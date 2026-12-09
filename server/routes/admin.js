@@ -12,6 +12,7 @@ const settingsService = require('../services/settingsService');
 const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
 const notificationService = require('../services/notificationService');
+const mailService = require('../services/mailService');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const { ok, created, badRequest, notFound, conflict } = require('../utils/http');
 const v = require('../utils/validators');
@@ -1784,6 +1785,75 @@ router.delete('/subscribers/:id', async (req, res, next) => {
     const id = parseInt(req.params.id, 10);
     await db.query('DELETE FROM Newsletter WHERE SubscriberId = @id', { id });
     return ok(res, { subscriberId: id }, 'Đã xóa email khỏi danh sách đăng ký nhận tin');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Lấy mẫu email bản tin mở cọc
+router.get('/newsletter-template', async (req, res, next) => {
+  try {
+    const settings = settingsService.getAll ? await settingsService.getAll(true) : {};
+    return ok(res, {
+      batchName: settings.newsletter_batch_name || '',
+      subject: settings.newsletter_mail_subject || '',
+      body: settings.newsletter_mail_body || ''
+    }, 'Lấy mẫu email bản tin thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Lưu mẫu email bản tin mở cọc
+router.put('/newsletter-template', async (req, res, next) => {
+  try {
+    const batchName = v.str(req.body.batchName ?? req.body.newsletter_batch_name, 200);
+    const subject = v.str(req.body.subject ?? req.body.newsletter_mail_subject, 250);
+    const body = v.str(req.body.body ?? req.body.newsletter_mail_body, 10000);
+
+    if (!subject) throw badRequest('Vui lòng nhập tiêu đề email (Subject)');
+    if (!body) throw badRequest('Vui lòng nhập nội dung email');
+
+    const updated = await settingsService.update({
+      newsletter_batch_name: batchName || 'Đợt mở cọc sắp tới',
+      newsletter_mail_subject: subject,
+      newsletter_mail_body: body
+    });
+    return ok(res, {
+      batchName: updated.newsletter_batch_name,
+      subject: updated.newsletter_mail_subject,
+      body: updated.newsletter_mail_body
+    }, 'Đã lưu mẫu email bản tin mở cọc thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Gửi thử mẫu email bản tin mở cọc
+router.post('/newsletter-template/test', async (req, res, next) => {
+  try {
+    const testEmail = v.str(req.body.testEmail || req.body.email, 150).toLowerCase();
+    if (!v.isEmail(testEmail)) {
+      throw badRequest('Vui lòng nhập địa chỉ email nhận thử hợp lệ');
+    }
+    const settings = settingsService.getAll ? await settingsService.getAll() : {};
+    const merged = {
+      ...settings,
+      newsletter_batch_name: v.str(req.body.batchName, 200) || settings.newsletter_batch_name,
+      newsletter_mail_subject: v.str(req.body.subject, 250) || settings.newsletter_mail_subject,
+      newsletter_mail_body: v.str(req.body.body, 10000) || settings.newsletter_mail_body
+    };
+    const result = await mailService.sendNewsletterWelcomeEmail(testEmail, merged);
+    if (!result.sent) {
+      return res.status(502).json({
+        success: false,
+        message: result.error === 'SMTP_NOT_CONFIGURED'
+          ? 'Máy chủ chưa cấu hình EMAIL_USER / EMAIL_PASS để gửi SMTP'
+          : `Không gửi được email thử: ${result.error || 'Lỗi SMTP'}`,
+        data: result
+      });
+    }
+    return ok(res, result, `Đã gửi thử email bản tin tới ${testEmail}`);
   } catch (error) {
     next(error);
   }

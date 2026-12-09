@@ -8,12 +8,19 @@ const PUBLIC_KEYS = [
   'shipping_fee', 'free_shipping_threshold', 'deposit_rate', 'preorder_deadline',
   'bank_id', 'bank_name', 'bank_account_no', 'bank_account_name', 'announcement'
 ];
-const EDITABLE_KEYS = [...PUBLIC_KEYS, 'low_stock_threshold'];
+const EDITABLE_KEYS = [
+  ...PUBLIC_KEYS,
+  'low_stock_threshold',
+  'newsletter_batch_name',
+  'newsletter_mail_subject',
+  'newsletter_mail_body'
+];
 const NUMERIC_KEYS = ['shipping_fee', 'free_shipping_threshold', 'deposit_rate', 'low_stock_threshold'];
+const LONG_TEXT_KEYS = ['newsletter_mail_body'];
 
 const DEFAULT_SETTINGS = {
   store_name: 'MINI GT STORE BIÊN HÒA',
-  store_hotline: '0988.164.164',
+  store_hotline: '0981.903.400',
   store_email: 'quocthinh.admin@minigt.vn',
   store_address: '38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai',
   shipping_fee: 11000,
@@ -25,8 +32,31 @@ const DEFAULT_SETTINGS = {
   bank_name: 'Ngân hàng Quân Đội (MB Bank)',
   bank_account_no: '87654321082007',
   bank_account_name: 'DO QUOC THINH',
-  announcement: 'Chào mừng bạn đến với MINI GT STORE BIÊN HÒA - Hệ thống phân phối mô hình tĩnh 1:64 chính hãng!'
+  announcement: 'Chào mừng bạn đến với MINI GT STORE BIÊN HÒA - Hệ thống phân phối mô hình tĩnh 1:64 chính hãng!',
+  newsletter_batch_name: 'Đợt mở cọc MINI GT & LBWK sắp tới',
+  newsletter_mail_subject: '[MINI GT BIÊN HÒA] Xác nhận đăng ký nhận lịch mở cọc — {batch_name}',
+  newsletter_mail_body: [
+    'Xin chào {email},',
+    '',
+    'Cảm ơn bạn đã đăng ký nhận thông báo sớm cho {batch_name} tại {store_name}.',
+    '',
+    'Hệ thống đã ghi nhận địa chỉ email của bạn vào danh sách ưu tiên. Ngay khi có lịch phát hành chính thức, giá cọc dự kiến và số lượng slot Pre-Order mới, chúng tôi sẽ gửi thông báo trực tiếp tới hộp thư này.',
+    '',
+    'Mọi nhu cầu tra cứu mẫu xe hoặc hỗ trợ đặt cọc nhanh, vui lòng liên hệ Hotline / Zalo: {hotline}.',
+    '',
+    'Trân trọng,',
+    '{store_name}'
+  ].join('\n')
 };
+
+let ensuredTextCol = false;
+async function ensureSettingsTextColumn() {
+  if (ensuredTextCol) return;
+  try {
+    await db.query('ALTER TABLE Settings ALTER COLUMN SettingValue TYPE TEXT');
+    ensuredTextCol = true;
+  } catch (_) {}
+}
 
 let cache = null;
 let cacheAt = 0;
@@ -59,9 +89,11 @@ async function getPublic() {
 }
 
 async function update(values) {
+  await ensureSettingsTextColumn();
   const entries = Object.entries(values || {}).filter(([k]) => EDITABLE_KEYS.includes(k));
   for (const [k, v] of entries) {
-    let val = v === null || v === undefined ? '' : String(v).trim().slice(0, 1000);
+    const maxLen = LONG_TEXT_KEYS.includes(k) ? 10000 : 1000;
+    let val = v === null || v === undefined ? '' : String(v).trim().slice(0, maxLen);
     if (NUMERIC_KEYS.includes(k)) {
       const n = Number(val);
       if (!Number.isFinite(n) || n < 0) {

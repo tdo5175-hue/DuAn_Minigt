@@ -2967,6 +2967,29 @@
       return { success: true, message: 'Đã xóa email khỏi danh sách bản tin' };
     }
 
+    if (method === 'GET' && path === '/api/admin/newsletter-template') {
+      let tpl = null;
+      try { tpl = JSON.parse(localStorage.getItem('minigt_nl_template_fallback') || 'null'); } catch (_) {}
+      return {
+        success: true,
+        data: tpl || {
+          batchName: 'Đợt mở cọc MINI GT & LBWK sắp tới',
+          subject: '[MINI GT BIÊN HÒA] Xác nhận đăng ký nhận lịch mở cọc — {batch_name}',
+          body: 'Xin chào {email},\n\nCảm ơn bạn đã đăng ký nhận thông báo sớm cho {batch_name} tại {store_name}.\nHotline: {hotline}'
+        }
+      };
+    }
+
+    if (method === 'PUT' && path === '/api/admin/newsletter-template') {
+      const saved = {
+        batchName: body.batchName || 'Đợt mở cọc sắp tới',
+        subject: body.subject || '',
+        body: body.body || ''
+      };
+      try { localStorage.setItem('minigt_nl_template_fallback', JSON.stringify(saved)); } catch (_) {}
+      return { success: true, data: saved, message: 'Đã lưu mẫu email bản tin mở cọc (local)' };
+    }
+
     if (method === 'GET' && (path === '/api/settings' || path === '/api/admin/settings')) {
       const defaultSet = {
         store_name: 'MINI GT STORE BIÊN HÒA',

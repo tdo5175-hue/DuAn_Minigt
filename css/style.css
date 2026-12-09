@@ -3,9 +3,9 @@
    Bundles all CSS modules for performance and clean organization
    ===================================================================== */
 
-@import url('./variables.css?v=20261209_04');
-@import url('./base.css?v=20261209_04');
-@import url('./components.css?v=20261209_04');
-@import url('./sections.css?v=20261209_04');
-@import url('./responsive.css?v=20261209_04');
+@import url('./variables.css?v=20261209_07');
+@import url('./base.css?v=20261209_07');
+@import url('./components.css?v=20261209_07');
+@import url('./sections.css?v=20261209_07');
+@import url('./responsive.css?v=20261209_07');
 

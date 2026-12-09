@@ -493,6 +493,22 @@
     "subscribers_th_email": "Email Khách Hàng",
     "subscribers_th_date": "Ngày Đăng Ký",
     "subscribers_th_action": "Thao Tác",
+    "subscribers_th_mail_status": "Trạng Thái Mail",
+    "nl_mail_sent": "Đã gửi email",
+    "nl_mail_pending": "Chờ cấu hình / Lưu DB",
+    "nl_tpl_title": "Mẫu Email Tự Động Bản Tin Mở Cọc",
+    "nl_tpl_subtitle": "Khi khách hàng đăng ký email ở trang chủ, hệ thống sẽ tự động gửi ngay nội dung này tới hộp thư của khách.",
+    "nl_tpl_batch_label": "Tên đợt mở cọc ({batch_name})",
+    "nl_tpl_batch_ph": "VD: Đợt mở cọc MINI GT & LBWK Tháng 01/2027",
+    "nl_tpl_subject_label": "Tiêu đề Email (Subject) *",
+    "nl_tpl_subject_ph": "VD: [MINI GT BIÊN HÒA] Lịch mở cọc {batch_name}",
+    "nl_tpl_body_label": "Nội dung Email gửi khách *",
+    "nl_tpl_body_ph": "Nhập nội dung email...",
+    "nl_tpl_vars_hint": "Chèn biến:",
+    "nl_tpl_btn_save": "Lưu mẫu email",
+    "nl_tpl_test_ph": "Email nhận thử...",
+    "nl_tpl_btn_test": "Gửi thử",
+    "nl_tpl_preview_title": "Xem trước Email gửi khách",
     "dash_kpi_pending_orders": "Đơn Hàng Mới (Chờ Duyệt)",
     "dash_kpi_pending_title": "Nhấn để xem các đơn chờ duyệt",
     "dash_kpi_pending_hint": "Nhấn để lọc đơn PENDING ➔",
@@ -1232,6 +1248,22 @@
     "subscribers_th_email": "Subscriber Email",
     "subscribers_th_date": "Subscribed Date",
     "subscribers_th_action": "Action",
+    "subscribers_th_mail_status": "Mail Status",
+    "nl_mail_sent": "Auto-email Sent",
+    "nl_mail_pending": "Saved (Pending SMTP)",
+    "nl_tpl_title": "Pre-Order Alert Auto-Email Template",
+    "nl_tpl_subtitle": "Automatically sent to the customer's inbox immediately after subscribing on the storefront.",
+    "nl_tpl_batch_label": "Pre-Order Batch Name ({batch_name})",
+    "nl_tpl_batch_ph": "e.g. MINI GT & LBWK Batch Jan 2027",
+    "nl_tpl_subject_label": "Email Subject *",
+    "nl_tpl_subject_ph": "e.g. [MINI GT STORE] Pre-order alert — {batch_name}",
+    "nl_tpl_body_label": "Email Body *",
+    "nl_tpl_body_ph": "Enter email body...",
+    "nl_tpl_vars_hint": "Insert variable:",
+    "nl_tpl_btn_save": "Save Template",
+    "nl_tpl_test_ph": "Test recipient email...",
+    "nl_tpl_btn_test": "Send Test",
+    "nl_tpl_preview_title": "Customer Email Preview",
     "dash_kpi_pending_orders": "New / Pending Orders",
     "dash_kpi_pending_title": "Click to view pending orders",
     "dash_kpi_pending_hint": "Click to filter PENDING orders ➔",
@@ -7598,14 +7630,127 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   // =====================================================================
-  // 8. TAB 5: BẢN TIN (NEWSLETTER)
+  // 8. TAB 5: BẢN TIN (NEWSLETTER & AUTO-EMAIL TEMPLATE)
   // =====================================================================
+  function interpolateNlPreview(text, batchName) {
+    return String(text || '')
+      .replace(/\{email\}/gi, 'khachhang@gmail.com')
+      .replace(/\{batch_name\}|\{dot_mo_coc\}/gi, batchName || 'Đợt mở cọc sắp tới')
+      .replace(/\{store_name\}/gi, 'MINI GT STORE BIÊN HÒA')
+      .replace(/\{hotline\}/gi, '0981.903.400');
+  }
+
+  function updateNewsletterLivePreview() {
+    const batch = document.getElementById('nlBatchNameInput')?.value.trim() || 'Đợt mở cọc MINI GT & LBWK sắp tới';
+    const subj = document.getElementById('nlMailSubjectInput')?.value || '';
+    const body = document.getElementById('nlMailBodyInput')?.value || '';
+    const subjEl = document.getElementById('nlLivePreviewSubject');
+    const bodyEl = document.getElementById('nlLivePreviewBody');
+    if (subjEl) subjEl.textContent = interpolateNlPreview(subj, batch) || '--';
+    if (bodyEl) bodyEl.textContent = interpolateNlPreview(body, batch) || '--';
+  }
+
+  function insertNewsletterVar(token) {
+    const ta = document.getElementById('nlMailBodyInput');
+    if (!ta) return;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+    ta.focus();
+    ta.setSelectionRange(start + token.length, start + token.length);
+    updateNewsletterLivePreview();
+  }
+
+  async function loadNewsletterTemplate() {
+    try {
+      const res = await api.get('/api/admin/newsletter-template');
+      if (res && res.success && res.data) {
+        const b = document.getElementById('nlBatchNameInput');
+        const s = document.getElementById('nlMailSubjectInput');
+        const body = document.getElementById('nlMailBodyInput');
+        if (b) b.value = res.data.batchName || '';
+        if (s) s.value = res.data.subject || '';
+        if (body) body.value = res.data.body || '';
+        updateNewsletterLivePreview();
+      }
+    } catch (_) {}
+  }
+
+  async function saveNewsletterTemplate(e) {
+    if (e) e.preventDefault();
+    const batchName = document.getElementById('nlBatchNameInput')?.value.trim() || '';
+    const subject = document.getElementById('nlMailSubjectInput')?.value.trim() || '';
+    const body = document.getElementById('nlMailBodyInput')?.value.trim() || '';
+    if (!subject || !body) {
+      adminToast(t('nl_tpl_required', 'Vui lòng nhập đầy đủ Tiêu đề và Nội dung email!'), 'error');
+      return;
+    }
+    const btn = document.getElementById('btnSaveNewsletterTpl');
+    const prevHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+    try {
+      const res = await api.put('/api/admin/newsletter-template', { batchName, subject, body });
+      if (res && res.success) {
+        adminToast(res.message || 'Đã lưu mẫu email bản tin mở cọc thành công!', 'success');
+        updateNewsletterLivePreview();
+      } else {
+        adminToast(res?.message || 'Không thể lưu mẫu email', 'error');
+      }
+    } catch (err) {
+      adminToast('Lỗi lưu mẫu email: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevHtml;
+      }
+    }
+  }
+
+  async function sendTestNewsletterEmail() {
+    const testEmail = document.getElementById('nlTestEmailInput')?.value.trim() || '';
+    if (!testEmail || !testEmail.includes('@')) {
+      adminToast('Vui lòng nhập địa chỉ email nhận thử hợp lệ!', 'error');
+      document.getElementById('nlTestEmailInput')?.focus();
+      return;
+    }
+    const batchName = document.getElementById('nlBatchNameInput')?.value.trim() || '';
+    const subject = document.getElementById('nlMailSubjectInput')?.value.trim() || '';
+    const body = document.getElementById('nlMailBodyInput')?.value.trim() || '';
+    const btn = document.getElementById('btnSendTestNewsletter');
+    const prevHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...';
+    }
+    try {
+      const res = await api.post('/api/admin/newsletter-template/test', { testEmail, batchName, subject, body });
+      if (res && res.success) {
+        adminToast(res.message || `Đã gửi thử email tới ${testEmail}`, 'success');
+      } else {
+        adminToast(res?.message || 'Chưa thể gửi email thử', 'warning');
+      }
+    } catch (err) {
+      adminToast('Lỗi gửi thử email: ' + err.message, 'warning');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevHtml;
+      }
+    }
+  }
+
   async function loadSubscribers() {
     startProgressBar();
     renderTableSkeletons('subscribersTbody', 4, 5);
     const search = document.getElementById('subscriberSearchInput')?.value.trim();
     try {
-      const res = await api.get('/api/admin/subscribers', { search });
+      const [res] = await Promise.all([
+        api.get('/api/admin/subscribers', { search }),
+        loadNewsletterTemplate()
+      ]);
       if (res && res.success && res.data) {
         cachedSubscribers = res.data;
         renderSubscribersTable(cachedSubscribers);
@@ -7629,22 +7774,31 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (!tbody) return;
 
     if (!subscribers || !subscribers.length) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:2rem; color:#64748b;">${t('subscribers_empty', 'Không có người đăng ký nào')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:#64748b;">${t('subscribers_empty', 'Không có người đăng ký nào')}</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = subscribers.map(s => `
-      <tr>
-        <td>#${s.SubscriberId}</td>
-        <td><strong style="color:#0f172a;">${escapeHtml(s.Email)}</strong></td>
-        <td style="color:#64748b;">${new Date(s.CreatedAt).toLocaleString(localStorage.getItem('minigt_lang') === 'en' ? 'en-US' : 'vi-VN')}</td>
-        <td style="text-align:right;">
-          <button class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px; color:#dc2626;" onclick="deleteSubscriber(${s.SubscriberId})" title="${t('btn_delete', 'Xóa')}">
-            <i class="fa-solid fa-trash-can"></i> ${t('btn_delete', 'Xóa')}
-          </button>
-        </td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = subscribers.map(s => {
+      const mailStatus = String(s.MailStatus || s.mailstatus || '').toLowerCase();
+      const isSent = mailStatus === 'sent' || Boolean(s.LastMailSentAt || s.lastmailsentat);
+      return `
+        <tr>
+          <td>#${s.SubscriberId}</td>
+          <td><strong style="color:var(--admin-text-main);">${escapeHtml(s.Email)}</strong></td>
+          <td style="color:var(--admin-text-muted);">${new Date(s.CreatedAt).toLocaleString(localStorage.getItem('minigt_lang') === 'en' ? 'en-US' : 'vi-VN')}</td>
+          <td>
+            <span class="nl-mail-badge ${isSent ? 'is-sent' : 'is-pending'}">
+              ${isSent ? t('nl_mail_sent', 'Đã gửi email') : t('nl_mail_pending', 'Chờ cấu hình / Lưu DB')}
+            </span>
+          </td>
+          <td style="text-align:right;">
+            <button class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px; color:#dc2626;" onclick="deleteSubscriber(${s.SubscriberId})" title="${t('btn_delete', 'Xóa')}">
+              <i class="fa-solid fa-trash-can"></i> ${t('btn_delete', 'Xóa')}
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
   }
 
   async function deleteSubscriber(id) {
@@ -8371,6 +8525,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.loadSubscribers = loadSubscribers;
   window.handleSubscriberSearchDebounced = handleSubscriberSearchDebounced;
   window.deleteSubscriber = deleteSubscriber;
+  window.updateNewsletterLivePreview = updateNewsletterLivePreview;
+  window.insertNewsletterVar = insertNewsletterVar;
+  window.loadNewsletterTemplate = loadNewsletterTemplate;
+  window.saveNewsletterTemplate = saveNewsletterTemplate;
+  window.sendTestNewsletterEmail = sendTestNewsletterEmail;
   window.loadStoreSettings = loadStoreSettings;
   window.saveStoreSettings = saveStoreSettings;
 

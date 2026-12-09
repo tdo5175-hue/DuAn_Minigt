@@ -1569,11 +1569,10 @@ function buildShippingConfirmSummaryHtml({
   address = '',
   addressType = 'new',
   note = '',
-  passwordChanged = false,
-  hintText = ''
+  passwordChanged = false
 } = {}) {
   const isOld = normalizeAddrTypeValue(addressType) === 'old';
-  const badgeText = isOld ? '(Địa chỉ CŨ)' : '(Địa chỉ MỚI)';
+  const badgeText = isOld ? 'Địa chỉ CŨ' : 'Địa chỉ MỚI';
   const badgeClass = isOld ? 'is-old' : 'is-new';
   return `
     <div class="store-confirm-summary-card">
@@ -1586,7 +1585,7 @@ function buildShippingConfirmSummaryHtml({
         <span class="store-confirm-summary-val">${escapeHtml(phone || '--')}</span>
       </div>
       <div class="store-confirm-summary-row">
-        <span class="store-confirm-summary-label">Địa chỉ SPX</span>
+        <span class="store-confirm-summary-label">Địa chỉ</span>
         <div class="store-confirm-summary-addr">
           <span class="store-confirm-summary-val">${escapeHtml(address || '--')}</span>
           <span class="checkout-addr-badge ${badgeClass}">${badgeText}</span>
@@ -1600,17 +1599,11 @@ function buildShippingConfirmSummaryHtml({
       ` : ''}
       ${passwordChanged ? `
         <div class="store-confirm-summary-row">
-          <span class="store-confirm-summary-label">Bảo mật</span>
-          <span class="store-confirm-summary-val">Cập nhật mật khẩu đăng nhập mới</span>
+          <span class="store-confirm-summary-label">Mật khẩu</span>
+          <span class="store-confirm-summary-val">Cập nhật mật khẩu mới</span>
         </div>
       ` : ''}
     </div>
-    ${hintText ? `
-      <div class="store-confirm-note-hint">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-        <span>${escapeHtml(hintText)}</span>
-      </div>
-    ` : ''}
   `;
 }
 
@@ -1654,12 +1647,12 @@ function showStoreConfirm({
     const cancelBtn = document.getElementById('storeConfirmCancelBtn');
     const closeBtn = document.getElementById('storeConfirmCloseBtn');
 
-    const iconMap = {
-      danger: 'fa-triangle-exclamation',
-      warning: 'fa-circle-exclamation',
-      primary: 'fa-circle-question',
-      success: 'fa-circle-check',
-      logout: 'fa-right-from-bracket'
+    const svgIconMap = {
+      danger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+      warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
+      primary: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+      success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>',
+      logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>'
     };
     const btnStyleMap = {
       danger: 'background:#dc2626; border-color:#dc2626; color:#fff;',
@@ -1674,11 +1667,7 @@ function showStoreConfirm({
     }
     if (iconWrap) {
       iconWrap.className = `store-confirm-icon is-${type || 'warning'}`;
-      if (iconHtml) {
-        iconWrap.innerHTML = iconHtml;
-      } else {
-        iconWrap.innerHTML = `<i id="storeConfirmIcon" class="fa-solid ${iconMap[type] || iconMap.warning}"></i>`;
-      }
+      iconWrap.innerHTML = iconHtml || svgIconMap[type] || svgIconMap.warning;
     }
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.innerHTML = message;
@@ -9317,54 +9306,49 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '', options 
   }
 }
 
+function getSadAiMascotSvg() {
+  return `
+    <svg class="sad-mascot-svg" viewBox="0 0 72 72" width="64" height="64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g transform="rotate(-10 36 14)">
+        <line x1="36" y1="15" x2="36" y2="8" stroke="#e10600" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M36 10.5C36 10.5 32 7.5 32 5.2C32 3.8 33.2 3 34.4 3C35.3 3 35.8 3.6 36 4.2C36.2 3.6 36.7 3 37.6 3C38.8 3 40 3.8 40 5.2C40 7.5 36 10.5 36 10.5Z" fill="#f43f5e"/>
+      </g>
+      <rect x="6" y="25" width="7" height="16" rx="3.5" fill="#e10600"/>
+      <rect x="59" y="25" width="7" height="16" rx="3.5" fill="#e10600"/>
+      <path d="M11 45C7 42.5 5.5 38 8 35.5" stroke="#e10600" stroke-width="3" stroke-linecap="round"/>
+      <path d="M61 44C64 46.5 66 49 63 51" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>
+      <rect x="11" y="14" width="50" height="38" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2.2"/>
+      <rect x="29" y="17" width="14" height="3.2" rx="1.6" fill="#fee2e2"/>
+      <rect x="16" y="22" width="40" height="25" rx="12" fill="#0f172a"/>
+      <path d="M22.5 28.5L30.5 26.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+      <path d="M49.5 28.5L41.5 26.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+      <ellipse cx="27" cy="33.5" rx="4.6" ry="5.2" fill="#38bdf8"/>
+      <circle cx="28.6" cy="31.8" r="1.8" fill="#ffffff"/>
+      <ellipse cx="45" cy="33.5" rx="4.6" ry="5.2" fill="#38bdf8"/>
+      <circle cx="46.6" cy="31.8" r="1.8" fill="#ffffff"/>
+      <path d="M49.5 36.5C50.7 38.4 51.2 39.8 49.5 41.2C47.8 41.2 47.4 39.5 49.5 36.5Z" fill="#7dd3fc"/>
+      <ellipse cx="20.5" cy="39" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.72"/>
+      <ellipse cx="51.5" cy="39" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.72"/>
+      <path d="M32.2 40.4C34 38 38 38 39.8 40.4" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M24 53C24 50.5 29 49 36 49C43 49 48 50.5 48 53V58C48 60 46 61 43 61H29C26 61 24 60 24 58V53Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+      <circle cx="36" cy="55" r="2.8" fill="#e10600"/>
+    </svg>
+  `;
+}
+
 async function logout(skipConfirm = false) {
   if (!skipConfirm && currentUser) {
     const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
-    const vip = typeof getCustomerVipInfo === 'function'
-      ? getCustomerVipInfo(Number(currentUser.deliveredSpent || currentUser.totalSpent || 0))
-      : { label: 'VIP 1', tierName: 'Collector', bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' };
-    const pts = currentUser.points != null ? currentUser.points : 100;
-    const cartCount = Array.isArray(cart) ? cart.reduce((s, it) => s + (Number(it.quantity) || 1), 0) : 0;
-    const wishCount = Array.isArray(wishlist) ? wishlist.length : 0;
-    const avatarSrc = currentUser.avatarUrl || DEFAULT_USER_AVATAR;
-
-    const logoutSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>';
-    const cloudSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>';
-
-    const identityAndSyncHtml = `
-      <div class="store-confirm-identity-card">
-        <img class="store-confirm-identity-avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(currentUser.fullName || 'Hội viên')}" onerror="this.src='image/anh-clone.jpg'">
-        <div class="store-confirm-identity-meta">
-          <div class="store-confirm-identity-name">${escapeHtml(currentUser.fullName || 'Hội viên MINI GT')}</div>
-          <div class="store-confirm-identity-email">${escapeHtml(currentUser.email || '')}</div>
-        </div>
-        <span class="store-confirm-identity-badge" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border};">
-          ${escapeHtml(vip.label)}
-        </span>
-      </div>
-      <div class="store-confirm-reassure">
-        ${cloudSvg}
-        <span>
-          ${isEn
-            ? `Your cart (${cartCount} items), wishlist (${wishCount}), VIP points (${pts} pts), and SPX order history remain safely synced on the cloud.`
-            : `Giỏ hàng (${cartCount} xe), danh sách yêu thích (${wishCount}), điểm VIP (${pts} pts) và lịch sử đơn SPX của bạn vẫn được đồng bộ an toàn trên Cloud.`
-          }
-        </span>
-      </div>
-    `;
-
     const { confirmed } = await showStoreConfirm({
-      title: isEn ? 'Sign out of MINI GT Store?' : 'Đăng xuất khỏi tài khoản?',
-      message: isEn
-        ? 'You will end your current collector session on this device.'
-        : 'Bạn sắp kết thúc phiên đăng nhập hội viên trên thiết bị này.',
+      title: isEn ? 'Are you sure you want to sign out?' : 'Bạn chắc chắn muốn đăng xuất?',
+      message: isEn ? 'See you again next time!' : 'Hẹn gặp bạn lại lần sau!',
       type: 'logout',
-      iconHtml: logoutSvg,
-      extraHtml: identityAndSyncHtml,
+      iconHtml: getSadAiMascotSvg(),
+      extraHtml: '',
       cardClass: 'is-logout',
       focusCancel: true,
-      confirmText: isEn ? 'Sign Out' : 'Đăng xuất ngay',
-      cancelText: isEn ? 'Stay Signed In' : 'Ở lại mua sắm'
+      confirmText: isEn ? 'Sign Out' : 'Đăng xuất',
+      cancelText: isEn ? 'Stay' : 'Ở lại'
     });
     if (!confirmed) return;
   }
@@ -9685,6 +9669,35 @@ async function handleCustomerNotificationClick(notificationId, orderId, orderCod
 }
 window.handleCustomerNotificationClick = handleCustomerNotificationClick;
 
+let isUserNotifPanelOpen = false;
+let isMobileNotifPanelOpen = false;
+
+function toggleUserOrderNotifPanel(e) {
+  if (e) e.stopPropagation();
+  isUserNotifPanelOpen = !isUserNotifPanelOpen;
+  const panel = document.getElementById('userNotifCollapsePanel');
+  const btn = document.getElementById('btnToggleUserOrderNotifs');
+  if (panel) panel.classList.toggle('is-open', isUserNotifPanelOpen);
+  if (btn) {
+    btn.classList.toggle('is-open', isUserNotifPanelOpen);
+    btn.setAttribute('aria-expanded', isUserNotifPanelOpen ? 'true' : 'false');
+  }
+}
+window.toggleUserOrderNotifPanel = toggleUserOrderNotifPanel;
+
+function toggleMobileOrderNotifPanel(e) {
+  if (e) e.stopPropagation();
+  isMobileNotifPanelOpen = !isMobileNotifPanelOpen;
+  const panel = document.getElementById('mobileNotifCollapsePanel');
+  const btn = document.getElementById('btnToggleMobileOrderNotifs');
+  if (panel) panel.classList.toggle('is-open', isMobileNotifPanelOpen);
+  if (btn) {
+    btn.classList.toggle('is-open', isMobileNotifPanelOpen);
+    btn.setAttribute('aria-expanded', isMobileNotifPanelOpen ? 'true' : 'false');
+  }
+}
+window.toggleMobileOrderNotifPanel = toggleMobileOrderNotifPanel;
+
 function updateUserHeaderUI() {
   const container = document.getElementById('userProfileArea');
   const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
@@ -9729,6 +9742,13 @@ function updateUserHeaderUI() {
         }).join('')
       : `<div class="user-notif-empty">${isEn ? 'No order notifications yet' : 'Chưa có thông báo đơn hàng nào'}</div>`;
 
+    const bellSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>';
+    const chevronSvg = '<svg class="user-notif-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+    const profileSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
+    const ordersSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>';
+    const trackSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+    const logoutIconSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>';
+
     if (container) {
       container.innerHTML = `
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -9738,52 +9758,54 @@ function updateUserHeaderUI() {
             <div class="user-info-text" style="display:flex; flex-direction:column; align-items:flex-start; text-align:left; line-height:1.2;">
               <span style="font-size:12px; font-weight:700; color:var(--color-navy);">${escapeHtml(currentUser.fullName || currentUser.email)}</span>
               ${unreadCount > 0
-                ? `<span class="user-notif-inline-notice"><i class="fa-solid fa-bell"></i> ${isEn ? `${unreadCount} new alerts` : `${unreadCount} thông báo mới`}</span>`
-                : `<span class="user-dropdown-tier"><i class="fa-solid fa-crown" style="font-size:9px;"></i> ${escapeHtml(tierName)}</span>`
+                ? `<span class="user-notif-inline-notice">${isEn ? `${unreadCount} new alerts` : `${unreadCount} thông báo mới`}</span>`
+                : `<span class="user-dropdown-tier">${escapeHtml(tierName)}</span>`
               }
             </div>
             <span class="user-caret" style="font-size:10px; color:#94a3b8; margin-left:4px;"><i class="fa-solid fa-chevron-down"></i></span>
-            <div class="user-dropdown ${notifs.length > 0 || unreadCount > 0 ? 'has-notifications' : ''} ${wasDropdownOpen ? 'active' : ''}" id="userDropdownMenu" onclick="event.stopPropagation()">
-              ${unreadCount > 0 ? `
-                <div class="user-notif-banner">
-                  <i class="fa-solid fa-bell"></i>
-                  <span>${escapeHtml(unreadNoticeText)}</span>
-                </div>
-              ` : ''}
+            <div class="user-dropdown has-notifications ${wasDropdownOpen ? 'active' : ''}" id="userDropdownMenu" onclick="event.stopPropagation()">
               <div class="user-dropdown-header">
                 <div class="user-dropdown-name">${escapeHtml(currentUser.fullName)}</div>
                 <div class="user-dropdown-email">${escapeHtml(currentUser.email)}</div>
-                <div style="font-size:11px; color:#e10600; font-weight:700; margin-top:4px;">
-                  <i class="fa-solid fa-coins"></i> ${isEn ? 'Collector Points:' : 'Điểm cọc:'} ${pts} pts
+                <div class="user-dropdown-pts">
+                  ${isEn ? 'Collector Points:' : 'Điểm cọc:'} <strong>${pts} pts</strong>
                 </div>
               </div>
-              <div class="user-notif-section">
+
+              <button type="button" id="btnToggleUserOrderNotifs" class="user-notif-toggle-btn ${unreadCount > 0 ? 'has-unread' : ''} ${isUserNotifPanelOpen ? 'is-open' : ''}" aria-expanded="${isUserNotifPanelOpen ? 'true' : 'false'}" onclick="toggleUserOrderNotifPanel(event)">
+                <span class="user-notif-toggle-left">
+                  ${bellSvg}
+                  <span>${unreadCount > 0 ? escapeHtml(unreadNoticeText) : (isEn ? 'Order Notifications' : 'Thông báo đơn hàng')}</span>
+                </span>
+                <span class="user-notif-toggle-right">
+                  ${unreadCount > 0 ? `<span class="user-notif-count-pill">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
+                  ${chevronSvg}
+                </span>
+              </button>
+
+              <div id="userNotifCollapsePanel" class="user-notif-panel ${isUserNotifPanelOpen ? 'is-open' : ''}">
                 <div class="user-notif-section-head">
-                  <span><i class="fa-solid fa-bell" style="color:#e10600; margin-right:4px;"></i> ${isEn ? 'Order Notifications' : 'Thông báo đơn hàng'}</span>
-                  ${unreadCount > 0 ? `<button type="button" class="user-notif-mark-all" onclick="event.stopPropagation(); markAllCustomerNotificationsRead()">${isEn ? 'Mark all read' : 'Đánh dấu tất cả đã đọc'}</button>` : ''}
+                  <span>${isEn ? 'Recent updates' : 'Cập nhật gần đây'}</span>
+                  ${unreadCount > 0 ? `<button type="button" class="user-notif-mark-all" onclick="event.stopPropagation(); markAllCustomerNotificationsRead()">${isEn ? 'Mark all read' : 'Đã đọc tất cả'}</button>` : ''}
                 </div>
                 <div class="user-notif-list">${notifItemsHtml}</div>
               </div>
-              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); openUserProfileModal()"><i class="fa-solid fa-id-card" style="margin-right:6px; color:#e10600;"></i> ${isEn ? 'Collector Pass' : 'Hồ sơ hội viên & Địa chỉ'}</div>
-              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); openMyOrdersModal()"><i class="fa-solid fa-box-archive" style="margin-right:6px;"></i> ${isEn ? 'My Orders (SPX)' : 'Đơn hàng của tôi (SPX)'} ${unreadCount > 0 ? `<span style="margin-left:auto; background:#e10600; color:#fff; font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px;">${unreadCount}</span>` : ''}</div>
-              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); openTrackingModal()"><i class="fa-solid fa-magnifying-glass" style="margin-right:6px;"></i> ${isEn ? 'Track Order' : 'Tra cứu đơn cọc'}</div>
-              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); logout()"><i class="fa-solid fa-right-from-bracket" style="margin-right:6px; color:#dc2626;"></i> <strong style="color:#dc2626;">${isEn ? 'Sign Out' : 'Đăng xuất tài khoản'}</strong></div>
+
+              <div class="user-dropdown-divider"></div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openUserProfileModal()">${profileSvg} <span>${isEn ? 'Profile & Address' : 'Hồ sơ hội viên & Địa chỉ'}</span></div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openMyOrdersModal()">${ordersSvg} <span>${isEn ? 'My Orders (SPX)' : 'Đơn hàng của tôi (SPX)'}</span> ${unreadCount > 0 ? `<span class="user-dropdown-item-badge">${unreadCount}</span>` : ''}</div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openTrackingModal()">${trackSvg} <span>${isEn ? 'Track Order' : 'Tra cứu đơn cọc'}</span></div>
+              <div class="user-dropdown-item is-danger" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; logout()">${logoutIconSvg} <span>${isEn ? 'Sign Out' : 'Đăng xuất tài khoản'}</span></div>
             </div>
           </div>
         </div>
       `;
     }
 
-    // Render khu vực tài khoản trong Mobile Drawer (Chuẩn cả Sáng & Tối)
+    // Render khu vực tài khoản trong Mobile Drawer (Chuẩn cả Sáng & Tối, bảng thông báo mặc định ẩn)
     if (drawerUserArea) {
       drawerUserArea.innerHTML = `
         <div class="drawer-user-card">
-          ${unreadCount > 0 ? `
-            <div class="user-notif-banner" style="margin-bottom:10px; cursor:pointer;" onclick="closeMobileNav(); openMyOrdersModal();">
-              <i class="fa-solid fa-bell"></i>
-              <span>${escapeHtml(unreadNoticeText)}</span>
-            </div>
-          ` : ''}
           <div class="drawer-user-card-head">
             <img src="${avatarSrc}" alt="${escapeHtml(currentUser.fullName)}" onerror="this.src='image/anh-clone.jpg'" class="drawer-user-avatar">
             <div style="overflow:hidden; flex:1;">
@@ -9794,20 +9816,40 @@ function updateUserHeaderUI() {
                 ${escapeHtml(currentUser.email || '')}
               </div>
               <div class="drawer-user-vip-badge">
-                <i class="fa-solid fa-crown" style="font-size:9px;"></i> ${escapeHtml(tierName)} • ${pts} pts
+                ${escapeHtml(tierName)} • ${pts} pts
               </div>
             </div>
           </div>
+
+          <button type="button" id="btnToggleMobileOrderNotifs" class="user-notif-toggle-btn is-mobile ${unreadCount > 0 ? 'has-unread' : ''} ${isMobileNotifPanelOpen ? 'is-open' : ''}" aria-expanded="${isMobileNotifPanelOpen ? 'true' : 'false'}" onclick="toggleMobileOrderNotifPanel(event)">
+            <span class="user-notif-toggle-left">
+              ${bellSvg}
+              <span>${unreadCount > 0 ? escapeHtml(unreadNoticeText) : (isEn ? 'Order Notifications' : 'Thông báo đơn hàng')}</span>
+            </span>
+            <span class="user-notif-toggle-right">
+              ${unreadCount > 0 ? `<span class="user-notif-count-pill">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
+              ${chevronSvg}
+            </span>
+          </button>
+
+          <div id="mobileNotifCollapsePanel" class="user-notif-panel is-mobile ${isMobileNotifPanelOpen ? 'is-open' : ''}">
+            <div class="user-notif-section-head">
+              <span>${isEn ? 'Recent updates' : 'Cập nhật gần đây'}</span>
+              ${unreadCount > 0 ? `<button type="button" class="user-notif-mark-all" onclick="event.stopPropagation(); markAllCustomerNotificationsRead()">${isEn ? 'Mark all read' : 'Đã đọc tất cả'}</button>` : ''}
+            </div>
+            <div class="user-notif-list">${notifItemsHtml}</div>
+          </div>
+
           <div class="drawer-user-quick-grid">
             <button type="button" class="drawer-user-quick-btn" onclick="closeMobileNav(); openUserProfileModal();">
-              <i class="fa-solid fa-id-card" style="color:#dc2626;"></i> ${isEn ? 'Profile' : 'Hồ sơ'}
+              ${profileSvg} ${isEn ? 'Profile' : 'Hồ sơ'}
             </button>
             <button type="button" class="drawer-user-quick-btn" onclick="closeMobileNav(); openMyOrdersModal();">
-              <i class="fa-solid fa-box-archive" style="color:#3b82f6;"></i> ${isEn ? 'Orders' : 'Đơn SPX'} ${unreadCount > 0 ? `<span style="background:#e10600; color:#fff; font-size:10px; padding:1px 6px; border-radius:999px; font-weight:800;">${unreadCount}</span>` : ''}
+              ${ordersSvg} ${isEn ? 'Orders' : 'Đơn SPX'} ${unreadCount > 0 ? `<span class="user-dropdown-item-badge">${unreadCount}</span>` : ''}
             </button>
           </div>
           <button type="button" class="drawer-user-logout-btn" onclick="closeMobileNav(); logout();">
-            <i class="fa-solid fa-right-from-bracket"></i> ${isEn ? 'SIGN OUT' : 'ĐĂNG XUẤT TÀI KHOẢN'}
+            ${logoutIconSvg} ${isEn ? 'SIGN OUT' : 'ĐĂNG XUẤT'}
           </button>
         </div>
       `;
@@ -9863,7 +9905,18 @@ window.handleMobileBottomUserClick = handleMobileBottomUserClick;
 function toggleUserDropdown(e) {
   e.stopPropagation();
   const menu = document.getElementById('userDropdownMenu');
-  if (menu) menu.classList.toggle('active');
+  if (!menu) return;
+  const nextActive = !menu.classList.contains('active');
+  menu.classList.toggle('active', nextActive);
+  if (!nextActive) {
+    isUserNotifPanelOpen = false;
+    document.getElementById('userNotifCollapsePanel')?.classList.remove('is-open');
+    const btn = document.getElementById('btnToggleUserOrderNotifs');
+    if (btn) {
+      btn.classList.remove('is-open');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
 }
 
 // User Profile Modal Logic (Giao diện lớn, to rõ, hiện đại & logic nhất)
@@ -10049,14 +10102,14 @@ function openUserProfileModal(options = {}) {
           <div class="auth-input-group">
             <label class="auth-label" for="profileFullName">Họ và tên người nhận hàng <span class="required-star">*</span></label>
             <div class="profile-clean-box">
-              <input type="text" id="profileFullName" class="profile-clean-input" value="${escapeHtml(currentUser.fullName || '')}" required placeholder="Ví dụ: Đỗ Quốc Thịnh">
+              <input type="text" id="profileFullName" class="profile-clean-input" value="${escapeHtml(currentUser.fullName || '')}" required placeholder="Nhập họ và tên người nhận">
             </div>
           </div>
 
           <div class="auth-input-group">
-            <label class="auth-label" for="profilePhone">Số điện thoại nhận hàng SPX <span class="required-star">*</span></label>
+            <label class="auth-label" for="profilePhone">Số điện thoại nhận hàng <span class="required-star">*</span></label>
             <div class="profile-clean-box">
-              <input type="tel" id="profilePhone" class="profile-clean-input" value="${escapeHtml(currentUser.phone || '')}" placeholder="0981903400" required pattern="[0-9]{10,11}">
+              <input type="tel" id="profilePhone" class="profile-clean-input" value="${escapeHtml(currentUser.phone || '')}" placeholder="Nhập số điện thoại liên hệ" required pattern="[0-9]{10,11}">
             </div>
           </div>
 
@@ -10162,7 +10215,7 @@ function openUserProfileModal(options = {}) {
         <div class="auth-input-group" style="margin-top:12px;">
           <label class="auth-label" for="profileDeliveryNote">Ghi chú giao hàng mặc định</label>
           <div class="profile-clean-box">
-            <input type="text" id="profileDeliveryNote" class="profile-clean-input" value="${escapeHtml(currentUser.deliveryNote || '')}" placeholder="Ví dụ: Gọi trước khi giao 15 phút, giao giờ hành chính">
+            <input type="text" id="profileDeliveryNote" class="profile-clean-input" value="${escapeHtml(currentUser.deliveryNote || '')}" placeholder="Ghi chú giao hàng mặc định (nếu có)...">
           </div>
         </div>
 
@@ -10372,22 +10425,19 @@ async function handleUpdateUserProfile(e) {
     address,
     addressType,
     note: deliveryNote,
-    passwordChanged: pwdChanged,
-    hintText: 'Thông tin này sẽ được lưu vào Hồ sơ hội viên và tự động điền khi đặt hàng qua SPX Express.'
+    passwordChanged: pwdChanged
   });
 
   await showStoreConfirm({
     title: isFirstAddress
-      ? 'Xác nhận lưu địa chỉ nhận hàng mặc định?'
-      : (infoChanged ? 'Xác nhận cập nhật thông tin nhận hàng?' : 'Xác nhận đổi mật khẩu tài khoản?'),
-    message: isFirstAddress
-      ? 'Vui lòng kiểm tra kỹ thông tin giao nhận trước khi lưu vào tài khoản:'
-      : 'Vui lòng xác nhận thông tin mới sẽ được đồng bộ lên hệ thống:',
+      ? 'Lưu địa chỉ nhận hàng mặc định?'
+      : (infoChanged ? 'Cập nhật thông tin nhận hàng?' : 'Cập nhật mật khẩu tài khoản?'),
+    message: 'Kiểm tra lại thông tin giao nhận trước khi lưu:',
     type: 'primary',
     iconHtml: mapPinSvg,
     extraHtml: summaryHtml,
-    confirmText: 'Xác nhận lưu',
-    cancelText: 'Quay lại chỉnh sửa',
+    confirmText: 'Lưu thay đổi',
+    cancelText: 'Chỉnh sửa',
     onConfirm: async () => {
       const btnSave = document.getElementById('btnSaveProfile');
       if (btnSave) {
@@ -10574,6 +10624,13 @@ async function handleUpdateUserProfile(e) {
 document.addEventListener('click', () => {
   const menu = document.getElementById('userDropdownMenu');
   if (menu) menu.classList.remove('active');
+  isUserNotifPanelOpen = false;
+  document.getElementById('userNotifCollapsePanel')?.classList.remove('is-open');
+  const btn = document.getElementById('btnToggleUserOrderNotifs');
+  if (btn) {
+    btn.classList.remove('is-open');
+    btn.setAttribute('aria-expanded', 'false');
+  }
 });
 
 // =====================================================================
@@ -10906,7 +10963,7 @@ function renderMyOrdersCenterUI(container) {
           Bạn có thể đặt mua mô hình ngay trên trang chủ, hoặc nhập <strong>Số điện thoại / Mã đơn hàng</strong> bên dưới để đồng bộ tất cả đơn hàng đã đặt.
         </p>
         <div style="display:flex; gap:8px; max-width:420px; margin:0 auto 14px;">
-          <input type="text" id="quickSyncPhoneOrCode" class="form-input" placeholder="Nhập SĐT (VD: 0988...) hoặc Mã đơn MGT-..." style="flex:1;">
+          <input type="text" id="quickSyncPhoneOrCode" class="form-input" placeholder="Nhập số điện thoại hoặc mã đơn MGT-..." style="flex:1;">
           <button type="button" class="btn btn-primary btn-sm" onclick="syncCustomerOrderByQuery()">
             <i class="fa-solid fa-rotate"></i> Đồng bộ đơn
           </button>
@@ -12126,18 +12183,17 @@ async function submitCustomerEditShipping(event) {
     phone,
     address,
     addressType: addrVal.address_type,
-    note,
-    hintText: `Áp dụng trực tiếp cho đơn hàng #${orderCode} nếu chưa bàn giao cho bưu tá SPX Express.`
+    note
   });
 
   await showStoreConfirm({
-    title: `Xác nhận đổi thông tin nhận hàng đơn #${orderCode}?`,
-    message: 'Vui lòng kiểm tra kỹ thông tin giao nhận mới của đơn hàng:',
+    title: `Cập nhật nhận hàng đơn #${orderCode}?`,
+    message: 'Kiểm tra thông tin giao nhận mới của đơn hàng:',
     type: 'primary',
     iconHtml: mapPinSvg,
     extraHtml: summaryHtml,
-    confirmText: 'Xác nhận cập nhật',
-    cancelText: 'Quay lại chỉnh sửa',
+    confirmText: 'Lưu cập nhật',
+    cancelText: 'Quay lại',
     onConfirm: async () => {
       try {
         const verifyPhone = getOrderVerificationPhone(orderCode) || phone;
@@ -13208,12 +13264,24 @@ function initSearchTypewriter(input) {
 async function handleNewsletterSubmit(e) {
   e.preventDefault();
   const input = document.getElementById('newsletterEmail');
+  const btn = document.getElementById('btnNewsletterSubmit');
+  const feedbackEl = document.getElementById('newsletterFeedbackMsg');
   if (!input) return;
   const email = input.value.trim();
 
   if (!email || !email.includes('@')) {
+    if (feedbackEl) {
+      feedbackEl.textContent = 'Vui lòng nhập địa chỉ email hợp lệ.';
+      feedbackEl.className = 'newsletter-feedback-msg is-error';
+    }
     showToast('Vui lòng nhập địa chỉ email hợp lệ!', 'error');
     return;
+  }
+
+  const prevBtnHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...';
   }
 
   try {
@@ -13222,11 +13290,34 @@ async function handleNewsletterSubmit(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email })
     });
-    showToast(json.message || 'Đăng ký thành công!', 'success');
+    const okMsg = json?.message || 'Đăng ký nhận lịch mở cọc thành công!';
+    if (json && json.success === false) {
+      if (feedbackEl) {
+        feedbackEl.textContent = okMsg;
+        feedbackEl.className = 'newsletter-feedback-msg is-error';
+      }
+      showToast(okMsg, 'error');
+    } else {
+      if (feedbackEl) {
+        feedbackEl.textContent = okMsg;
+        feedbackEl.className = 'newsletter-feedback-msg is-success';
+      }
+      showToast(okMsg, 'success');
+      input.value = '';
+    }
+  } catch (err) {
+    const fallbackMsg = 'Đăng ký nhận tin đợt mở cọc thành công!';
+    if (feedbackEl) {
+      feedbackEl.textContent = fallbackMsg;
+      feedbackEl.className = 'newsletter-feedback-msg is-success';
+    }
+    showToast(fallbackMsg, 'success');
     input.value = '';
-  } catch (e) {
-    showToast('Đăng ký nhận tin đợt mở cọc thành công!', 'success');
-    input.value = '';
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = prevBtnHtml;
+    }
   }
 }
 
@@ -14294,8 +14385,8 @@ const I18N_TRANSLATIONS = {
     // Newsletter
     nl_eyebrow: 'NEVER MISS A RARE DROP',
     nl_title: 'SUBSCRIBE FOR NEXT PRE-ORDER WAVE ALERTS',
-    nl_desc: 'Get early notifications on upcoming MINI GT, LBWK, Kaido House and Pop Race releases straight to your inbox.',
-    nl_placeholder: 'Enter your email address...',
+    nl_desc: 'Get pre-order schedules and new drops from MINI GT, LBWK, Kaido House, and Pop Race by email.',
+    nl_placeholder: 'Enter email for updates...',
     nl_btn: 'Subscribe',
     // Cart Drawer
     cart_drawer_title: 'Collector Pre-Order Cart',
@@ -14550,8 +14641,8 @@ const I18N_TRANSLATIONS = {
     // Newsletter
     nl_eyebrow: 'KHÔNG BỎ LỠ MẪU HIẾM',
     nl_title: 'ĐĂNG KÝ NHẬN THÔNG BÁO MỞ CỌC ĐỢT KẾ TIẾP',
-    nl_desc: 'Nhận thông tin sớm nhất về các đợt phát hành mới của MINI GT, LBWK, Kaido House và Pop Race trực tiếp vào hộp thư của bạn.',
-    nl_placeholder: 'Nhập địa chỉ email của bạn...',
+    nl_desc: 'Nhận lịch mở cọc và mẫu mới từ MINI GT, LBWK, Kaido House, Pop Race qua email.',
+    nl_placeholder: 'Nhập địa chỉ email nhận tin...',
     nl_btn: 'Đăng Ký',
     // Cart Drawer
     cart_drawer_title: 'Giỏ Đặt Cọc Mô Hình',

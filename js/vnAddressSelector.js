@@ -104,7 +104,7 @@
       this.prefix = String(options.prefix || 'vnAddr');
       this.onChange = typeof options.onChange === 'function' ? options.onChange : null;
       this.showTypeToggle = options.showTypeToggle !== false;
-      this.streetPlaceholder = options.streetPlaceholder || 'Ví dụ: 38/2 Võ Thị Sáu, Khu phố 1...';
+      this.streetPlaceholder = options.streetPlaceholder || 'Nhập số nhà, tên đường, khu phố / ấp...';
       this.destroyed = false;
 
       this.state = {

@@ -490,8 +490,12 @@ async function runUiTests() {
     });
     await browser.waitFor(() => {
       const cm = document.getElementById('storeConfirmModal');
-      return Boolean(cm && cm.classList.contains('active') && cm.querySelector('.store-confirm-card.is-logout'));
-    }, 6000, 'Redesigned logout confirmation dialog in Light mode');
+      const card = cm?.querySelector('.store-confirm-card.is-logout');
+      const titleEl = document.getElementById('storeConfirmTitle');
+      if (!cm || !card || !cm.classList.contains('active')) return false;
+      const cmStyle = getComputedStyle(cm);
+      return cmStyle.visibility === 'visible' && Number(cmStyle.opacity) >= 0.9 && Boolean((titleEl?.innerText || '').trim());
+    }, 6000, 'Redesigned logout confirmation dialog visible in Light mode');
     await browser.captureScreenshot('verify_logout_confirm_light.png');
 
     const logoutUiLight = await browser.evaluate(() => {
@@ -499,16 +503,17 @@ async function runUiTests() {
       const txt = card ? card.innerText : '';
       const emojiRe = /[\u{1F300}-\u{1FAFF}]/u;
       return {
-        hasSvgIcon: Boolean(card?.querySelector('#storeConfirmIconWrap svg')),
-        hasIdentityCard: Boolean(card?.querySelector('.store-confirm-identity-card')),
-        hasReassureBox: Boolean(card?.querySelector('.store-confirm-reassure')),
+        txt,
+        hasSvgIcon: Boolean(card?.querySelector('#storeConfirmIconWrap svg.sad-mascot-svg')),
+        hasExpectedCopy: txt.includes('Bạn chắc chắn muốn đăng xuất') && txt.includes('Hẹn gặp bạn lại lần sau'),
+        hasNoReassureBox: !card?.querySelector('.store-confirm-reassure') && !card?.querySelector('.store-confirm-identity-card'),
         hasNoisyEmoji: emojiRe.test(txt),
         bg: card ? getComputedStyle(card).backgroundColor : ''
       };
     });
-    assert.strictEqual(logoutUiLight.hasSvgIcon, true, 'Logout dialog must render crisp SVG icon');
-    assert.strictEqual(logoutUiLight.hasIdentityCard, true, 'Logout dialog must render account identity card');
-    assert.strictEqual(logoutUiLight.hasReassureBox, true, 'Logout dialog must render cloud sync reassurance box');
+    assert.strictEqual(logoutUiLight.hasSvgIcon, true, 'Logout dialog must render Sad AI Mascot SVG');
+    assert.strictEqual(logoutUiLight.hasExpectedCopy, true, `Logout dialog must show short farewell copy (got: ${JSON.stringify(logoutUiLight.txt)})`);
+    assert.strictEqual(logoutUiLight.hasNoReassureBox, true, 'Logout dialog must not render verbose cloud-reassure/identity filler');
     assert.strictEqual(logoutUiLight.hasNoisyEmoji, false, 'Logout dialog must have zero multicolor emojis');
 
     await browser.evaluate(() => {
@@ -614,15 +619,38 @@ async function runUiTests() {
       const menu = document.getElementById('userDropdownMenu');
       return Boolean(badge && menu && /Bạn có\s+\d+\s+thông báo mới/i.test(menu.textContent || ''));
     }, 10000, 'Top-corner "Bạn có [X] thông báo mới" notice');
-    const dropdownBannerVisible = await browser.evaluate(() => {
+    // Verify default-hidden notification panel, toggle behavior, and neutral placeholders
+    const dropdownNotifCheck = await browser.evaluate(() => {
       const btn = document.querySelector('#userProfileArea .user-profile-btn');
       if (btn) btn.click();
       const menu = document.getElementById('userDropdownMenu');
+      const panel = document.getElementById('userNotifCollapsePanel');
+      const toggleBtn = document.getElementById('btnToggleUserOrderNotifs');
+      const initiallyHidden = Boolean(panel && !panel.classList.contains('is-open') && getComputedStyle(panel).display === 'none');
+      if (toggleBtn) toggleBtn.click();
+      const openedAfterClick = Boolean(panel && panel.classList.contains('is-open') && getComputedStyle(panel).display !== 'none');
+      if (toggleBtn) toggleBtn.click();
+      const closedAfterSecondClick = Boolean(panel && !panel.classList.contains('is-open'));
       const txt = (menu?.innerText || menu?.textContent || '').replace(/\s+/g, ' ');
-      return Boolean(menu?.classList.contains('active') && /Bạn có\s+\d+\s+thông báo mới/i.test(txt));
+      const personalPh = Array.from(document.querySelectorAll('input[placeholder], textarea[placeholder]'))
+        .map(el => el.getAttribute('placeholder') || '')
+        .filter(ph => /Đỗ Quốc Thịnh|0981903400/i.test(ph));
+      return {
+        menuOpen: Boolean(menu?.classList.contains('active')),
+        hasNoticeText: /Bạn có\s+\d+\s+thông báo mới/i.test(txt),
+        initiallyHidden,
+        openedAfterClick,
+        closedAfterSecondClick,
+        personalPlaceholdersCount: personalPh.length
+      };
     });
-    assert.strictEqual(dropdownBannerVisible, true, 'Dropdown must open and visibly show "Bạn có [X] thông báo mới"');
-    logPass('Top-corner account menu displays "Bạn có [X] thông báo mới"');
+    assert.strictEqual(dropdownNotifCheck.menuOpen, true, 'User dropdown must open on click');
+    assert.strictEqual(dropdownNotifCheck.hasNoticeText, true, 'Dropdown must show "Bạn có [X] thông báo mới"');
+    assert.strictEqual(dropdownNotifCheck.initiallyHidden, true, 'Order notification list must stay hidden by default on page load');
+    assert.strictEqual(dropdownNotifCheck.openedAfterClick, true, 'Order notification list must open on toggle click');
+    assert.strictEqual(dropdownNotifCheck.closedAfterSecondClick, true, 'Order notification list must collapse on second click');
+    assert.strictEqual(dropdownNotifCheck.personalPlaceholdersCount, 0, 'No input placeholder may contain personal name/phone');
+    logPass('Default-hidden order notifications, toggle open/close & clean neutral placeholders verified');
 
     // Verify #userProfileModal top-right border-radius, NO #profileCity, and X non-overlap with .user-pass-tier-badge on Desktop & Mobile
     for (const vp of [
@@ -1181,6 +1209,53 @@ async function runUiTests() {
     })()`, 8000, `Floating order toast popup for ${toastOrder.orderCode}`);
     logPass(`Admin floating order alert popup displayed ${toastOrder.orderCode} without page refresh`);
 
+    // B6. Admin Newsletter Auto-Email Template + Storefront Subscribe
+    logStep('B6. Admin Newsletter Email Template Editor & Storefront Subscribe API');
+    const preTplRows = await db.query(
+      "SELECT SettingKey, SettingValue FROM Settings WHERE SettingKey IN ('newsletter_batch_name','newsletter_mail_subject','newsletter_mail_body')"
+    );
+    state.restoredNewsletterSettings = preTplRows.recordset || [];
+
+    await browser.evaluate(() => {
+      if (typeof window.switchTab === 'function') window.switchTab('subscribers');
+    });
+    await browser.waitFor(() => {
+      const subj = document.getElementById('nlMailSubjectInput');
+      const body = document.getElementById('nlMailBodyInput');
+      return Boolean(subj && body && subj.value.trim().length > 0 && body.value.trim().length > 0);
+    }, 8000, 'Admin newsletter template inputs hydrated');
+
+    const testNlSubj = `[TEST UI] Lịch mở cọc {batch_name} — ${ts}`;
+    await browser.evaluate(`(() => {
+      document.getElementById('nlBatchNameInput').value = 'Batch Test UI ${ts}';
+      document.getElementById('nlMailSubjectInput').value = ${JSON.stringify(testNlSubj)};
+      if (typeof window.updateNewsletterLivePreview === 'function') window.updateNewsletterLivePreview();
+    })()`);
+    const previewSubjText = await browser.evaluate(() => document.getElementById('nlLivePreviewSubject')?.textContent || '');
+    assert.strictEqual(previewSubjText.includes(`Batch Test UI ${ts}`), true, 'Admin newsletter live preview must interpolate {batch_name}');
+
+    const saveTplRes = await fetch(`${baseUrl}/api/admin/newsletter-template`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        batchName: `Batch Test UI ${ts}`,
+        subject: testNlSubj,
+        body: 'Xin chào {email}, đợt {batch_name} đã sẵn sàng tại {store_name}. Hotline: {hotline}'
+      })
+    }).then(r => r.json());
+    assert.strictEqual(saveTplRes.success, true, 'PUT /api/admin/newsletter-template must succeed');
+
+    const testSubEmail = `nl_ui_${ts}@gmail.com`;
+    state.createdNewsletterEmail = testSubEmail;
+    const subRes = await fetch(`${baseUrl}/api/newsletter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testSubEmail })
+    }).then(r => r.json());
+    assert.strictEqual(subRes.success, true, 'POST /api/newsletter must succeed');
+    assert.strictEqual(subRes.data.batchName, `Batch Test UI ${ts}`, 'POST /api/newsletter must reflect saved batchName');
+    logPass('Admin newsletter template editor & Storefront signup verified');
+
     console.log('\n========================================================================');
     console.log('🎉 ALL HEADLESS BROWSER UI E2E TESTS PASSED SUCCESSFULLY!');
     console.log('========================================================================');
@@ -1193,6 +1268,17 @@ async function runUiTests() {
         await db.query('DELETE FROM OrderStatusHistory WHERE OrderId = ANY(@oids::int[])', { oids: state.createdOrderIds });
         await db.query('DELETE FROM OrderItems WHERE OrderId = ANY(@oids::int[])', { oids: state.createdOrderIds });
         await db.query('DELETE FROM Orders WHERE OrderId = ANY(@oids::int[])', { oids: state.createdOrderIds });
+      }
+      if (state.createdNewsletterEmail) {
+        await db.query('DELETE FROM Newsletter WHERE LOWER(Email) = LOWER(@em)', { em: state.createdNewsletterEmail });
+      }
+      if (Array.isArray(state.restoredNewsletterSettings) && state.restoredNewsletterSettings.length > 0) {
+        for (const r of state.restoredNewsletterSettings) {
+          await db.query(
+            `UPDATE Settings SET SettingValue = @v, UpdatedAt = NOW() WHERE SettingKey = @k`,
+            { k: r.SettingKey || r.settingkey, v: r.SettingValue ?? r.settingvalue ?? '' }
+          );
+        }
       }
       if (state.createdUserIds.length > 0) {
         await db.query('DELETE FROM notifications WHERE user_id = ANY(@uids::int[])', { uids: state.createdUserIds });
@@ -1215,6 +1301,17 @@ async function runUiTests() {
           FROM UNNEST(@pids::int[], @ords::int[]) AS u(pid, ord)
           WHERE p.ProductId = u.pid
         `, { pids, ords });
+      }
+      if (state.createdNewsletterEmail) {
+        await db.query('DELETE FROM Newsletter WHERE LOWER(Email) = LOWER(@em)', { em: state.createdNewsletterEmail });
+      }
+      if (Array.isArray(state.restoredNewsletterSettings) && state.restoredNewsletterSettings.length > 0) {
+        for (const r of state.restoredNewsletterSettings) {
+          await db.query(
+            `UPDATE Settings SET SettingValue = @v, UpdatedAt = NOW() WHERE SettingKey = @k`,
+            { k: r.SettingKey || r.settingkey, v: r.SettingValue ?? r.settingvalue ?? '' }
+          );
+        }
       }
       if (state.createdUserIds.length > 0) {
         await db.query('DELETE FROM Users WHERE UserId = ANY(@uids::int[])', { uids: state.createdUserIds });

@@ -336,8 +336,115 @@ async function sendOrderDeliveredEmail(order) {
   }
 }
 
+/**
+ * 3. TỰ ĐỘNG GỬI EMAIL BẢN TIN MỞ CỌC ĐỢT KẾ TIẾP THEO MẪU ADMIN SOẠN SẴN
+ */
+function interpolateNewsletterVars(template, vars) {
+  if (!template) return '';
+  return String(template)
+    .replace(/\{email\}/gi, vars.email)
+    .replace(/\{batch_name\}/gi, vars.batchName)
+    .replace(/\{dot_mo_coc\}/gi, vars.batchName)
+    .replace(/\{store_name\}/gi, vars.storeName)
+    .replace(/\{hotline\}/gi, vars.hotline);
+}
+
+async function sendNewsletterWelcomeEmail(recipientEmail, settings = {}) {
+  const toEmail = String(recipientEmail || '').trim().toLowerCase();
+  if (!toEmail || !toEmail.includes('@')) {
+    return { sent: false, error: 'Email người nhận không hợp lệ' };
+  }
+
+  const vars = {
+    email: toEmail,
+    batchName: String(settings.newsletter_batch_name || settings.batchName || 'Đợt mở cọc MINI GT & LBWK sắp tới').trim(),
+    storeName: String(settings.store_name || 'MINI GT STORE BIÊN HÒA').trim(),
+    hotline: String(settings.store_hotline || '0981.903.400').trim()
+  };
+
+  const rawSubject = settings.newsletter_mail_subject || settings.subject || '[MINI GT BIÊN HÒA] Xác nhận đăng ký nhận lịch mở cọc — {batch_name}';
+  const rawBody = settings.newsletter_mail_body || settings.body || [
+    'Xin chào {email},',
+    '',
+    'Cảm ơn bạn đã đăng ký nhận thông báo sớm cho {batch_name} tại {store_name}.',
+    '',
+    'Hệ thống đã lưu email của bạn vào danh sách ưu tiên và sẽ gửi thông báo ngay khi đợt mở cọc mới bắt đầu.',
+    '',
+    'Hotline / Zalo hỗ trợ: {hotline}',
+    '{store_name}'
+  ].join('\n');
+
+  const resolvedSubject = interpolateNewsletterVars(rawSubject, vars).replace(/[\r\n]+/g, ' ').trim().slice(0, 220);
+  const resolvedTextBody = interpolateNewsletterVars(rawBody, vars).trim();
+
+  const emailUser = (process.env.EMAIL_USER || '').trim();
+  const emailPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
+  if (!emailUser || !emailPass) {
+    console.warn(`[MAIL NEWSLETTER] Chưa cấu hình EMAIL_USER/EMAIL_PASS, bỏ qua gửi SMTP tới ${toEmail}`);
+    return { sent: false, subject: resolvedSubject, error: 'SMTP_NOT_CONFIGURED' };
+  }
+
+  const bodyParagraphsHtml = resolvedTextBody
+    .split(/\r?\n\r?\n/)
+    .map(block => block.trim())
+    .filter(Boolean)
+    .map(block => `<p style="margin:0 0 14px; font-size:14px; line-height:1.65; color:#1e293b;">${escapeHtml(block).replace(/\r?\n/g, '<br>')}</p>`)
+    .join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html lang="vi">
+    <head>
+      <meta charset="utf-8">
+      <title>${escapeHtml(resolvedSubject)}</title>
+    </head>
+    <body style="margin:0; padding:24px 12px; background:#f1f5f9; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <div style="max-width:580px; margin:0 auto; background:#ffffff; border-radius:12px; overflow:hidden; border:1px solid #e2e8f0; box-shadow:0 8px 24px rgba(15,23,42,0.06);">
+        <div style="background:#0f172a; padding:22px 24px; border-bottom:3px solid #e10600;">
+          <div style="font-size:11px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; color:#94a3b8;">${escapeHtml(vars.storeName)}</div>
+          <div style="margin-top:4px; font-size:18px; font-weight:800; color:#ffffff;">Thông Báo Mở Cọc Pre-Order 1:64</div>
+        </div>
+        <div style="padding:26px 24px;">
+          <div style="display:inline-block; margin-bottom:16px; padding:4px 10px; border-radius:6px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px; font-weight:700; color:#0f172a;">
+            Đợt: ${escapeHtml(vars.batchName)}
+          </div>
+          ${bodyParagraphsHtml}
+        </div>
+        <div style="padding:16px 24px; background:#f8fafc; border-top:1px solid #e2e8f0; font-size:12px; color:#64748b; text-align:center;">
+          <strong style="color:#0f172a;">${escapeHtml(vars.storeName)}</strong> • 38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai • Hotline: ${escapeHtml(vars.hotline)}
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  try {
+    let timeoutId = null;
+    await Promise.race([
+      mailTransporter.sendMail({
+        from: `"${vars.storeName}" <${emailUser}>`,
+        to: toEmail,
+        subject: resolvedSubject,
+        text: resolvedTextBody,
+        html
+      }),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('SMTP_TIMEOUT')), 7000);
+      })
+    ]).finally(() => {
+      if (timeoutId) clearTimeout(timeoutId);
+    });
+    console.log(`[MAIL NEWSLETTER SUCCESS] Đã gửi email mở cọc tới ${toEmail}`);
+    return { sent: true, subject: resolvedSubject };
+  } catch (err) {
+    console.error('[MAIL NEWSLETTER ERROR]:', err.message);
+    return { sent: false, subject: resolvedSubject, error: err.message };
+  }
+}
+
 module.exports = {
   mailTransporter,
   sendOrderConfirmationEmail,
-  sendOrderDeliveredEmail
+  sendOrderDeliveredEmail,
+  sendNewsletterWelcomeEmail
 };

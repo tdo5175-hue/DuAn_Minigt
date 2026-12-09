@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261209_04">
-  <link rel="stylesheet" href="css/chat.css?v=20261209_04">
+  <link rel="stylesheet" href="css/style.css?v=20261209_07">
+  <link rel="stylesheet" href="css/chat.css?v=20261209_07">
 </head>
 <body>
 
@@ -1501,12 +1501,13 @@
           <span class="section-eyebrow" data-i18n="nl_eyebrow">KHÔNG BỎ LỠ MẪU HIẾM</span>
           <h2 class="section-title" style="font-size: var(--text-2xl); margin-bottom: 8px;" data-i18n="nl_title">ĐĂNG KÝ NHẬN THÔNG BÁO MỞ CỌC ĐỢT KẾ TIẾP</h2>
           <p class="section-desc" data-i18n="nl_desc">
-            Nhận thông tin sớm nhất về các đợt phát hành mới của MINI GT, LBWK, Kaido House và Pop Race trực tiếp vào hộp thư của bạn.
+            Nhận lịch mở cọc và mẫu mới từ MINI GT, LBWK, Kaido House, Pop Race qua email.
           </p>
           <form class="newsletter-form" onsubmit="handleNewsletterSubmit(event)">
-            <input type="email" id="newsletterEmail" class="newsletter-input" data-i18n-placeholder="nl_placeholder" placeholder="Nhập địa chỉ email của bạn..." required>
-            <button type="submit" class="btn btn-primary" data-i18n="nl_btn">Đăng Ký</button>
+            <input type="email" id="newsletterEmail" class="newsletter-input" data-i18n-placeholder="nl_placeholder" placeholder="Nhập địa chỉ email nhận tin..." required>
+            <button type="submit" id="btnNewsletterSubmit" class="btn btn-primary" data-i18n="nl_btn">Đăng Ký</button>
           </form>
+          <div id="newsletterFeedbackMsg" class="newsletter-feedback-msg" role="status" aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -1743,30 +1744,30 @@
           <form id="authFormRegister" class="auth-form-clean" style="display: none;" onsubmit="handleLocalRegister(event)">
             <div class="reg-welcome-callout">
               <i class="fa-solid fa-shield-halved"></i>
-              <span>Đăng ký nhanh thông tin cơ bản — ngay sau khi tạo tài khoản, bạn sẽ được hướng dẫn bổ sung địa chỉ nhận hàng SPX Express chuẩn xác.</span>
+              <span>Tạo tài khoản nhanh để tích điểm VIP và quản lý đơn hàng SPX Express.</span>
             </div>
 
             <div class="form-field">
               <label class="form-field-label" for="regFullName">Họ và tên người nhận hàng <span class="req">*</span></label>
               <div class="form-input-wrap">
                 <i class="fa-solid fa-user field-icon"></i>
-                <input type="text" id="regFullName" class="form-field-input" placeholder="Ví dụ: Đỗ Quốc Thịnh" required autocomplete="name">
+                <input type="text" id="regFullName" class="form-field-input" placeholder="Nhập họ và tên người nhận" required autocomplete="name">
               </div>
             </div>
 
             <div class="form-row-grid">
               <div class="form-field">
-                <label class="form-field-label" for="regPhone">Số điện thoại nhận hàng SPX <span class="req">*</span></label>
+                <label class="form-field-label" for="regPhone">Số điện thoại liên hệ <span class="req">*</span></label>
                 <div class="form-input-wrap">
                   <i class="fa-solid fa-phone field-icon"></i>
-                  <input type="tel" id="regPhone" class="form-field-input" placeholder="0912 345 678" required pattern="[0-9]{10,11}" autocomplete="tel">
+                  <input type="tel" id="regPhone" class="form-field-input" placeholder="Nhập số điện thoại liên hệ" required pattern="[0-9]{10,11}" autocomplete="tel">
                 </div>
               </div>
               <div class="form-field">
-                <label class="form-field-label" for="regEmail">Email nhận biên lai cọc <span class="req">*</span></label>
+                <label class="form-field-label" for="regEmail">Email nhận thông báo <span class="req">*</span></label>
                 <div class="form-input-wrap">
                   <i class="fa-regular fa-envelope field-icon"></i>
-                  <input type="email" id="regEmail" class="form-field-input" placeholder="name@gmail.com" required autocomplete="email">
+                  <input type="email" id="regEmail" class="form-field-input" placeholder="Nhập địa chỉ email" required autocomplete="email">
                 </div>
               </div>
             </div>
@@ -1971,8 +1972,7 @@
         <!-- Step 1: Review -->
         <div class="checkout-step-pane" id="checkoutStepPane1">
           <div class="step-pane-header">
-            <h3 class="step-pane-title"><i class="fa-solid fa-cart-shopping" style="color:var(--color-primary); margin-right:6px;"></i> 1. Kiểm Tra Mô Hình &amp; Đơn Hàng</h3>
-            <p class="step-pane-desc" id="checkoutStep1Desc">Xem lại danh sách mô hình diecast 1:64 và tổng tiền đơn hàng cần thanh toán.</p>
+            <h3 class="step-pane-title"><i class="fa-solid fa-cart-shopping" style="color:var(--color-primary); margin-right:6px;"></i> 1. Kiểm Tra Đơn Hàng</h3>
           </div>
           <div id="checkoutStep1ItemList" class="checkout-items-list"></div>
           <div id="checkoutStep1SummaryBox" class="checkout-summary-box"></div>
@@ -1990,16 +1990,16 @@
           <form id="checkoutStep2Form" onsubmit="event.preventDefault(); validateStep2AndProceed();">
             <div class="form-group">
               <label class="form-label" for="checkoutName">Họ và tên người nhận <span class="required-star">*</span></label>
-              <input type="text" id="checkoutName" class="form-input" placeholder="Ví dụ: Đỗ Quốc Thịnh" required oninput="saveCheckoutFormState()">
+              <input type="text" id="checkoutName" class="form-input" placeholder="Nhập họ và tên người nhận" required oninput="saveCheckoutFormState()">
             </div>
             <div class="form-row-grid">
               <div class="form-group">
                 <label class="form-label" for="checkoutPhone">Số điện thoại liên hệ <span class="required-star">*</span></label>
-                <input type="tel" id="checkoutPhone" class="form-input" placeholder="Ví dụ: 0981903400" required oninput="saveCheckoutFormState()">
+                <input type="tel" id="checkoutPhone" class="form-input" placeholder="Nhập số điện thoại liên hệ" required oninput="saveCheckoutFormState()">
               </div>
               <div class="form-group">
-                <label class="form-label" for="checkoutEmail">Email nhận đơn (Gmail)</label>
-                <input type="email" id="checkoutEmail" class="form-input" placeholder="vidu@gmail.com" oninput="saveCheckoutFormState()">
+                <label class="form-label" for="checkoutEmail">Email nhận thông báo đơn</label>
+                <input type="email" id="checkoutEmail" class="form-input" placeholder="Nhập địa chỉ email" oninput="saveCheckoutFormState()">
               </div>
             </div>
 
@@ -2009,8 +2009,8 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="checkoutNote">Ghi chú đóng gói / giao hàng (Tùy chọn)</label>
-              <input type="text" id="checkoutNote" class="form-input" placeholder="Ví dụ: Bọc xốp dày 4 lớp bảo vệ góc hộp..." oninput="saveCheckoutFormState()">
+              <label class="form-label" for="checkoutNote">Ghi chú giao hàng (tùy chọn)</label>
+              <input type="text" id="checkoutNote" class="form-input" placeholder="Nhập ghi chú đóng gói hoặc khung giờ nhận hàng..." oninput="saveCheckoutFormState()">
             </div>
             <div class="stepper-actions">
               <button type="button" class="btn btn-outline" onclick="goToCheckoutStep(1)">Quay lại Giỏ hàng</button>
@@ -2022,8 +2022,7 @@
         <!-- Step 3: Payment & Collector Options -->
         <div class="checkout-step-pane" id="checkoutStepPane3" style="display: none;">
           <div class="step-pane-header">
-            <h3 class="step-pane-title"><i class="fa-solid fa-credit-card" style="color:var(--color-primary); margin-right:6px;"></i> 3. Tùy Chọn Vận Chuyển, Bảo Vệ Hộp &amp; Thanh Toán</h3>
-            <p class="step-pane-desc">Tối ưu chi phí vận chuyển, chọn bọc hộp Protector và xác nhận phương thức thanh toán.</p>
+            <h3 class="step-pane-title"><i class="fa-solid fa-credit-card" style="color:var(--color-primary); margin-right:6px;"></i> 3. Vận Chuyển &amp; Thanh Toán</h3>
           </div>
 
           <!-- Collector Shipping & Box Protector Add-ons -->
@@ -2179,7 +2178,7 @@
           </span>
           <div>
             <h3 id="checkoutConfirmInfoTitle">Xác nhận thông tin nhận hàng</h3>
-            <p>Vui lòng kiểm tra chính xác thông tin trước khi chuyển sang bước thanh toán.</p>
+            <p>Kiểm tra thông tin giao nhận trước khi thanh toán.</p>
           </div>
         </div>
         <div class="checkout-confirm-summary">
@@ -2235,7 +2234,7 @@
           Nhập <strong>Mã đơn hàng</strong> (VD: <code>MGT-2026-...</code>), <strong>Số điện thoại</strong> người nhận hoặc <strong>Mã vận đơn SPX</strong> để kiểm tra trực tiếp.
         </p>
         <div style="display: flex; gap: 8px; margin-bottom: 16px;">
-          <input type="text" id="trackingInput" class="form-input" placeholder="Nhập Mã đơn (MGT-...), SĐT (0988...) hoặc Mã SPXVN..." onkeydown="if(event.key==='Enter') searchOrderTracking()">
+          <input type="text" id="trackingInput" class="form-input" placeholder="Nhập mã đơn (MGT-...) hoặc số điện thoại" onkeydown="if(event.key==='Enter') searchOrderTracking()">
           <button class="btn btn-primary" onclick="searchOrderTracking()">
             <i class="fa-solid fa-magnifying-glass"></i> Tra Cứu Ngay
           </button>
@@ -2294,19 +2293,19 @@
           <input type="hidden" id="editShippingOrderCode">
           <div class="form-group">
             <label class="form-label">Họ và tên người nhận *</label>
-            <input type="text" id="editShippingFullName" class="form-input" required>
+            <input type="text" id="editShippingFullName" class="form-input" placeholder="Nhập họ và tên người nhận" required>
           </div>
           <div class="form-group">
             <label class="form-label">Số điện thoại nhận hàng *</label>
-            <input type="tel" id="editShippingPhone" class="form-input" required>
+            <input type="tel" id="editShippingPhone" class="form-input" placeholder="Nhập số điện thoại liên hệ" required>
           </div>
           <div class="form-group">
             <div id="editShippingVnAddressMount"></div>
             <input type="hidden" id="editShippingAddress">
           </div>
           <div class="form-group">
-            <label class="form-label">Ghi chú đóng gói / giao hàng</label>
-            <input type="text" id="editShippingNote" class="form-input" placeholder="Ví dụ: Giao giờ hành chính, bọc kỹ góc hộp...">
+            <label class="form-label">Ghi chú giao hàng</label>
+            <input type="text" id="editShippingNote" class="form-input" placeholder="Nhập ghi chú đóng gói hoặc khung giờ nhận hàng...">
           </div>
           <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
             <button type="button" class="btn btn-outline" onclick="closeModal('editOrderShippingModal')">Hủy</button>
@@ -2654,7 +2653,7 @@
 
     <!-- Input footer -->
     <form class="ai-chat-input-bar" id="aiChatForm" onsubmit="handleSendChatMessage(event)">
-      <input type="text" class="ai-chat-input" id="aiChatInput" placeholder="Hỏi bất kỳ điều gì (VD: Roxy, mã giảm giá, ai tạo web...)" autocomplete="off">
+      <input type="text" class="ai-chat-input" id="aiChatInput" placeholder="Nhập tên mẫu xe, mã MGT hoặc câu hỏi..." autocomplete="off">
       <button type="submit" class="ai-chat-send-btn" id="aiChatSendBtn" aria-label="Gửi tin nhắn">
         <i class="fa-solid fa-paper-plane"></i>
       </button>
@@ -2709,8 +2708,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261209_05"></script>
-  <script src="js/vnAddressSelector.js?v=20261209_05"></script>
-  <script src="js/app.js?v=20261209_05"></script>
+  <script src="js/api.js?v=20261209_07"></script>
+  <script src="js/vnAddressSelector.js?v=20261209_07"></script>
+  <script src="js/app.js?v=20261209_07"></script>
 </body>
 </html>

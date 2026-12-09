@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261209_04">
+  <link rel="stylesheet" href="css/admin.css?v=20261209_06">
   <script>
     (function() {
       try {
@@ -874,8 +874,76 @@
         </div>
       </section>
 
-      <!-- PANE 5: BẢN TIN (NEWSLETTER) -->
+      <!-- PANE 5: BẢN TIN & MẪU EMAIL MỞ CỌC (NEWSLETTER) -->
       <section class="tab-pane" id="pane-subscribers" style="display: none;">
+        <!-- Thẻ Cấu hình Mẫu Email Tự Động Gửi Khi Khách Đăng Ký Mở Cọc -->
+        <div class="admin-card" style="margin-bottom: 1.25rem;">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="nl-tpl-header-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+              </span>
+              <div>
+                <h2 class="admin-card-title" style="margin:0;" data-i18n="nl_tpl_title">Mẫu Email Tự Động Bản Tin Mở Cọc</h2>
+                <div class="nl-tpl-sub" data-i18n="nl_tpl_subtitle">Khi khách hàng đăng ký email ở trang chủ, hệ thống sẽ tự động gửi ngay nội dung này tới hộp thư của khách.</div>
+              </div>
+            </div>
+          </div>
+
+          <form id="newsletterTemplateForm" onsubmit="saveNewsletterTemplate(event)" class="nl-tpl-grid">
+            <div class="nl-tpl-editor">
+              <div class="form-group">
+                <label class="form-label" for="nlBatchNameInput" data-i18n="nl_tpl_batch_label">Tên đợt mở cọc ({batch_name})</label>
+                <input type="text" id="nlBatchNameInput" class="form-control" placeholder="VD: Đợt mở cọc MINI GT & LBWK Tháng 01/2027" data-i18n-placeholder="nl_tpl_batch_ph" oninput="updateNewsletterLivePreview()">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="nlMailSubjectInput" data-i18n="nl_tpl_subject_label">Tiêu đề Email (Subject) *</label>
+                <input type="text" id="nlMailSubjectInput" class="form-control" required placeholder="VD: [MINI GT BIÊN HÒA] Lịch mở cọc {batch_name}" data-i18n-placeholder="nl_tpl_subject_ph" oninput="updateNewsletterLivePreview()">
+              </div>
+
+              <div class="form-group">
+                <div class="nl-tpl-var-row">
+                  <label class="form-label" for="nlMailBodyInput" style="margin:0;" data-i18n="nl_tpl_body_label">Nội dung Email gửi khách *</label>
+                  <div class="nl-tpl-vars">
+                    <span class="nl-tpl-vars-hint" data-i18n="nl_tpl_vars_hint">Chèn biến:</span>
+                    <button type="button" class="nl-var-chip" onclick="insertNewsletterVar('{email}')">{email}</button>
+                    <button type="button" class="nl-var-chip" onclick="insertNewsletterVar('{batch_name}')">{batch_name}</button>
+                    <button type="button" class="nl-var-chip" onclick="insertNewsletterVar('{store_name}')">{store_name}</button>
+                    <button type="button" class="nl-var-chip" onclick="insertNewsletterVar('{hotline}')">{hotline}</button>
+                  </div>
+                </div>
+                <textarea id="nlMailBodyInput" class="form-control" rows="6" required placeholder="Nhập nội dung email..." data-i18n-placeholder="nl_tpl_body_ph" oninput="updateNewsletterLivePreview()"></textarea>
+              </div>
+
+              <div class="nl-tpl-actions">
+                <button type="submit" id="btnSaveNewsletterTpl" class="btn-admin btn-admin-primary">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                  <span data-i18n="nl_tpl_btn_save">Lưu mẫu email</span>
+                </button>
+                <div class="nl-tpl-test-box">
+                  <input type="email" id="nlTestEmailInput" class="form-control" placeholder="Email nhận thử..." data-i18n-placeholder="nl_tpl_test_ph">
+                  <button type="button" id="btnSendTestNewsletter" class="btn-admin btn-admin-outline" onclick="sendTestNewsletterEmail()">
+                    <span data-i18n="nl_tpl_btn_test">Gửi thử</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="nl-tpl-preview">
+              <div class="nl-preview-bar">
+                <span data-i18n="nl_tpl_preview_title">Xem trước Email gửi khách</span>
+                <span class="nl-preview-tag">SMTP Auto</span>
+              </div>
+              <div class="nl-preview-subject-row">
+                <span class="nl-preview-lbl">Subject:</span>
+                <strong id="nlLivePreviewSubject">--</strong>
+              </div>
+              <div class="nl-preview-body" id="nlLivePreviewBody">--</div>
+            </div>
+          </form>
+        </div>
+
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <h2 class="admin-card-title"><i class="fa-solid fa-envelope-open-text"></i> <span data-i18n="subscribers_title">Danh Sách Đăng Ký Nhận Lịch Mở Cọc</span></h2>
@@ -891,6 +959,7 @@
                   <th style="width:80px;" data-i18n="col_id">ID</th>
                   <th data-i18n="col_email">Địa chỉ Email</th>
                   <th data-i18n="col_subscribed_at">Thời gian đăng ký</th>
+                  <th data-i18n="subscribers_th_mail_status">Trạng thái Mail</th>
                   <th style="text-align:right;" data-i18n="col_actions">Thao tác</th>
                 </tr>
               </thead>
@@ -1895,7 +1964,7 @@
   <div id="adminOrderAlertContainer" class="admin-order-alert-container" aria-live="assertive"></div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261209_03"></script>
-  <script src="js/admin.js?v=20261209_04"></script>
+  <script src="../js/api.js?v=20261209_06"></script>
+  <script src="js/admin.js?v=20261209_06"></script>
 </body>
 </html>
