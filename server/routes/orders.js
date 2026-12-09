@@ -5,10 +5,11 @@ const express = require('express');
 const router = express.Router();
 const PayOS = require('@payos/node');
 const db = require('../config/db');
-const { optionalAuth, authenticate } = require('../middleware/auth');
+const { optionalAuth, authenticate, requireActiveUser } = require('../middleware/auth');
 const orderService = require('../services/orderService');
 const mailService = require('../services/mailService');
 const aiChatService = require('../services/aiChatService');
+const notificationService = require('../services/notificationService');
 const { ok, badRequest, notFound, forbidden, conflict } = require('../utils/http');
 const v = require('../utils/validate');
 
@@ -24,6 +25,26 @@ const payos = new PayOS(
 const PAYOS_LINK_CACHE_TTL_MS = 15 * 60 * 1000;
 const payosLinkMemoryCache = new Map();
 const payosLinkInFlight = new Map();
+
+function invalidatePayosCacheForOrder(orderCode) {
+  const code = String(orderCode || '').trim().toUpperCase();
+  if (!code) return 0;
+  const prefix = `${code}_`;
+  let cleared = 0;
+  for (const key of Array.from(payosLinkMemoryCache.keys())) {
+    if (String(key).toUpperCase().startsWith(prefix)) {
+      payosLinkMemoryCache.delete(key);
+      cleared++;
+    }
+  }
+  for (const key of Array.from(payosLinkInFlight.keys())) {
+    if (String(key).toUpperCase().startsWith(prefix)) {
+      payosLinkInFlight.delete(key);
+    }
+  }
+  return cleared;
+}
+orderService.registerPayosCacheInvalidator(invalidatePayosCacheForOrder);
 
 function payosWithTimeout(promise, ms = 7500) {
   let timer = null;
@@ -254,7 +275,21 @@ router.get('/my-orders', optionalAuth, async (req, res, next) => {
         return itemUid === 0 || itemUid === authUid;
       });
       const safeItems = await Promise.all(strictlyOwnedItems.map(item => sanitizeOrderForCaller(item, req, uPhone)));
-      return ok(res, safeItems);
+      let unreadSummary = { totalUnreadNotifications: 0, unreadByOrderId: {}, unreadByOrderCode: {} };
+      try {
+        unreadSummary = await notificationService.getUnreadCountsForCustomerOrders(authUid);
+      } catch (_) {}
+      const enrichedItems = safeItems.map(item => {
+        const oid = Number(item.orderId || item.id || 0);
+        const ocode = String(item.orderCode || item.code || '').toUpperCase();
+        const cnt = Number(unreadSummary.unreadByOrderId[oid] ?? unreadSummary.unreadByOrderCode[ocode] ?? 0);
+        return {
+          ...item,
+          unreadNotificationCount: cnt,
+          hasUnreadUpdate: cnt > 0
+        };
+      });
+      return ok(res, enrichedItems, 'OK', { totalUnreadNotifications: unreadSummary.totalUnreadNotifications });
     }
 
     // 2. NẾU LÀ KHÁCH VÃNG LAI (CHƯA ĐĂNG NHẬP): Chỉ tra cứu đơn khách vãng lai theo mã đơn trong phiên hiện tại
@@ -270,15 +305,20 @@ router.get('/my-orders', optionalAuth, async (req, res, next) => {
         return itemUid === 0 || codeList.includes(itemCode);
       });
       const safeItems = await Promise.all(guestItems.map(item => sanitizeOrderForCaller(item, req, phone || '')));
-      return ok(res, safeItems);
+      const enrichedGuestItems = safeItems.map(item => ({
+        ...item,
+        unreadNotificationCount: 0,
+        hasUnreadUpdate: false
+      }));
+      return ok(res, enrichedGuestItems, 'OK', { totalUnreadNotifications: 0 });
     }
 
     // Mặc định trả về mảng rỗng [] nếu khách chưa có dữ liệu tra cứu
-    return ok(res, []);
+    return ok(res, [], 'OK', { totalUnreadNotifications: 0 });
   } catch (err) {
     console.error('[my-orders error]:', err.message);
     // Trả về mảng rỗng an toàn thay vì quăng lỗi 500 làm treo frontend
-    return ok(res, []);
+    return ok(res, [], 'OK', { totalUnreadNotifications: 0 });
   }
 });
 
@@ -370,6 +410,8 @@ router.post('/notify-transfer', async (req, res, next) => {
       VALUES (@oid, @st, @st, 'Khách hàng báo đã chuyển khoản thành công qua MB Bank (STK 87654321082007 - DO QUOC THINH). Chờ Admin check TK.', NULL)
     `, { oid, st: order.status });
 
+    await notificationService.notifyTransferReported(order).catch(() => {});
+
     // Kích hoạt PayOS check tức thì
     try {
       const histRes = await db.query(`
@@ -423,6 +465,20 @@ router.get('/:code', optionalAuth, async (req, res, next) => {
     if (!o) throw notFound('Không tìm thấy đơn hàng với mã này');
     const safeOrder = await sanitizeOrderForCaller(o, req);
     return ok(res, safeOrder);
+  } catch (err) { next(err); }
+});
+
+// PATCH /api/orders/:orderCode/items — Khách cập nhật số lượng sản phẩm trên đơn (chỉ PENDING & UNPAID)
+router.patch('/:orderCode/items', authenticate, requireActiveUser, async (req, res, next) => {
+  try {
+    const code = String(req.params.orderCode || '').trim().toUpperCase();
+    const payload = (req.body && req.body.items !== undefined) ? req.body.items : req.body;
+    const updated = await orderService.updateOrderItemQuantities(code, payload, {
+      actorId: req.user.userId,
+      isAdmin: req.user.role === 'admin'
+    });
+    aiChatService.invalidateStoreCache();
+    return ok(res, updated, 'Đã cập nhật số lượng và tính lại giá đơn hàng');
   } catch (err) { next(err); }
 });
 
@@ -494,14 +550,92 @@ router.put('/:code/shipping-info', optionalAuth, async (req, res, next) => {
     if (phone && !v.isVNPhone(phone)) {
       throw badRequest('Số điện thoại nhận hàng không hợp lệ');
     }
-    const address = v.cleanStr(req.body.address, 255) || o.address;
+
+    const rawAddrTypeInput = req.body.addressType ?? req.body.address_type;
+    if (rawAddrTypeInput !== undefined && rawAddrTypeInput !== null && String(rawAddrTypeInput).trim() !== '') {
+      const low = String(rawAddrTypeInput).trim().toLowerCase();
+      if (low !== 'old' && low !== 'new') {
+        throw badRequest('Loại địa chỉ không hợp lệ (chỉ chấp nhận old hoặc new)');
+      }
+    }
+
+    const hasStructuredInput = [
+      'addressType', 'address_type',
+      'provinceCode', 'province_code', 'provinceName', 'province_name',
+      'districtCode', 'district_code', 'districtName', 'district_name',
+      'wardCode', 'ward_code', 'wardName', 'ward_name',
+      'streetDetail', 'street_detail'
+    ].some(k => req.body[k] !== undefined);
+
+    const nextAddrType = rawAddrTypeInput !== undefined
+      ? (String(rawAddrTypeInput).trim().toLowerCase() === 'old' ? 'old' : 'new')
+      : (String(o.addressType || 'new').trim().toLowerCase() === 'old' ? 'old' : 'new');
+    const isOld = nextAddrType === 'old';
+
+    const provinceCode = (req.body.provinceCode ?? req.body.province_code) !== undefined
+      ? (v.cleanStr(req.body.provinceCode ?? req.body.province_code, 32) || null)
+      : (o.provinceCode ?? null);
+    const provinceName = (req.body.provinceName ?? req.body.province_name) !== undefined
+      ? (v.cleanStr(req.body.provinceName ?? req.body.province_name, 150) || null)
+      : (o.provinceName ?? null);
+    const districtCode = !isOld
+      ? null
+      : ((req.body.districtCode ?? req.body.district_code) !== undefined
+          ? (v.cleanStr(req.body.districtCode ?? req.body.district_code, 32) || null)
+          : (o.districtCode ?? null));
+    const districtName = !isOld
+      ? null
+      : ((req.body.districtName ?? req.body.district_name) !== undefined
+          ? (v.cleanStr(req.body.districtName ?? req.body.district_name, 150) || null)
+          : (o.districtName ?? null));
+    const wardCode = (req.body.wardCode ?? req.body.ward_code) !== undefined
+      ? (v.cleanStr(req.body.wardCode ?? req.body.ward_code, 32) || null)
+      : (o.wardCode ?? null);
+    const wardName = (req.body.wardName ?? req.body.ward_name) !== undefined
+      ? (v.cleanStr(req.body.wardName ?? req.body.ward_name, 150) || null)
+      : (o.wardName ?? null);
+    const rawStreet = req.body.streetDetail ?? req.body.street_detail;
+    const streetDetail = rawStreet !== undefined
+      ? (rawStreet !== null ? (String(rawStreet).trim().slice(0, 500) || null) : null)
+      : (o.streetDetail ?? null);
+
+    const composedAddress = (streetDetail && wardName && provinceName)
+      ? [streetDetail, wardName, isOld ? districtName : null, provinceName].filter(Boolean).join(', ').slice(0, 255)
+      : '';
+    const address = v.cleanStr(req.body.address, 255) || (hasStructuredInput && composedAddress ? composedAddress : o.address);
     const note = req.body.note !== undefined ? v.cleanStr(req.body.note, 500) : o.note;
 
     await db.query(`
       UPDATE Orders
-      SET FullName = @fullName, Phone = @phone, Address = @address, Note = @note, UpdatedAt = NOW()
+      SET FullName = @fullName,
+          Phone = @phone,
+          Address = @address,
+          address_type = @addressType,
+          province_code = @provinceCode,
+          province_name = @provinceName,
+          district_code = @districtCode,
+          district_name = @districtName,
+          ward_code = @wardCode,
+          ward_name = @wardName,
+          street_detail = @streetDetail,
+          Note = @note,
+          UpdatedAt = NOW()
       WHERE OrderId = @oid
-    `, { oid, fullName, phone, address, note });
+    `, {
+      oid,
+      fullName,
+      phone,
+      address,
+      addressType: nextAddrType,
+      provinceCode,
+      provinceName,
+      districtCode,
+      districtName,
+      wardCode,
+      wardName,
+      streetDetail,
+      note
+    });
 
     const updated = await orderService.getOrderByCodeOrId(oid);
     return ok(res, updated, 'Đã cập nhật thông tin nhận hàng thành công!');
@@ -804,4 +938,5 @@ router.post('/payos-webhook', async (req, res) => {
   }
 });
 
+router.invalidatePayosCacheForOrder = invalidatePayosCacheForOrder;
 module.exports = router;

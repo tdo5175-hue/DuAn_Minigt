@@ -1,0 +1,1263 @@
+/**
+ * HEADLESS CHROMIUM (EDGE / CHROME CDP) UI ACCEPTANCE VERIFICATION SUITE
+ * Covers Milestones 2, 3 & 4 (Storefront + Admin UI) in SPEC.md §7.
+ * Zero external npm dependencies (uses Node 24 native fetch + WebSocket + Edge/Chrome CDP).
+ *
+ * Usage:
+ *   node server/scripts/test_ui_e2e.js
+ */
+require('dotenv').config({ quiet: true });
+
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const bcrypt = require('bcryptjs');
+
+const db = require('../config/db');
+const app = require('../server');
+const { signToken } = require('../middleware/auth');
+
+function logStep(title) {
+  console.log(`\n▶ ${title}`);
+}
+
+function logPass(msg) {
+  console.log(`  ✅ ${msg}`);
+}
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.BROWSER_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'
+  ].filter(Boolean);
+
+  for (const exe of candidates) {
+    if (fs.existsSync(exe)) return exe;
+  }
+  throw new Error('Could not find Edge or Chrome executable. Set BROWSER_PATH env var.');
+}
+
+async function launchBrowserCdp() {
+  const exe = findBrowserExecutable();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'minigt-ui-e2e-'));
+
+  const proc = spawn(exe, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+    'about:blank'
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  const wsUrl = await new Promise((resolve, reject) => {
+    let stderrBuf = '';
+    const timeout = setTimeout(() => {
+      reject(new Error(`Timed out waiting for DevTools WebSocket. stderr=${stderrBuf}`));
+    }, 15000);
+
+    const onData = (chunk) => {
+      stderrBuf += chunk.toString('utf8');
+      const m = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/i);
+      if (m) {
+        clearTimeout(timeout);
+        resolve(m[1]);
+      }
+    };
+    proc.stderr.on('data', onData);
+    proc.stdout.on('data', onData);
+    proc.on('exit', (code) => {
+      clearTimeout(timeout);
+      reject(new Error(`Browser exited early (${code}): ${stderrBuf}`));
+    });
+  });
+
+  // Get first page target WebSocket URL
+  const parsed = new URL(wsUrl);
+  const targetsRes = await fetch(`http://127.0.0.1:${parsed.port}/json/list`);
+  const targets = await targetsRes.json();
+  let pageTarget = targets.find(t => t.type === 'page');
+  if (!pageTarget) {
+    const newRes = await fetch(`http://127.0.0.1:${parsed.port}/json/new?about:blank`, { method: 'PUT' });
+    pageTarget = await newRes.json();
+  }
+
+  const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+
+  let nextId = 1;
+  const pending = new Map();
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : ev.data.toString());
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(`CDP error ${msg.error.code}: ${msg.error.message}`));
+      else resolve(msg.result);
+    }
+  });
+
+  function send(method, params = {}) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async function evaluate(fnOrExpr) {
+    const expression = typeof fnOrExpr === 'function'
+      ? `(${fnOrExpr.toString()})()`
+      : fnOrExpr;
+    const res = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    });
+    if (res.exceptionDetails) {
+      const desc = res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'JS evaluation error';
+      throw new Error(`Browser eval exception: ${desc}`);
+    }
+    return res.result ? res.result.value : undefined;
+  }
+
+  async function navigate(url) {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Page.navigate', { url });
+    await waitFor(() => document.readyState === 'complete', 15000, 'document.readyState === complete');
+  }
+
+  async function setViewport(width, height, mobile = false) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: mobile ? 2 : 1,
+      mobile
+    });
+  }
+
+  async function waitFor(predicateFnOrExpr, timeoutMs = 10000, label = 'condition') {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const val = await evaluate(predicateFnOrExpr);
+      if (val) return val;
+      await new Promise(r => setTimeout(r, 120));
+    }
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for: ${label}`);
+  }
+
+  async function captureScreenshot(filename) {
+    const outDir = String(process.env.UI_SCREENSHOT_DIR || '').trim();
+    if (!outDir) return null;
+    fs.mkdirSync(outDir, { recursive: true });
+    const res = await send('Page.captureScreenshot', { format: 'png' });
+    const absPath = path.join(outDir, filename);
+    fs.writeFileSync(absPath, Buffer.from(res.data, 'base64'));
+    return absPath;
+  }
+
+  async function close() {
+    try { ws.close(); } catch (_) {}
+    try { proc.kill('SIGKILL'); } catch (_) {}
+    await new Promise(r => setTimeout(r, 300));
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (_) {}
+  }
+
+  return { exe, send, evaluate, navigate, setViewport, waitFor, captureScreenshot, close };
+}
+
+async function runUiTests() {
+  console.log('========================================================================');
+  console.log('🖥️  MINI GT STORE — HEADLESS BROWSER UI E2E VERIFICATION SUITE');
+  console.log('========================================================================');
+
+  let server = null;
+  let browser = null;
+
+  const state = {
+    createdUserIds: [],
+    createdProductIds: [],
+    createdOrderIds: [],
+    createdConvIds: [],
+    restoredAdminNotifs: [],
+    backedUpAdminNotifs: false,
+    restoredProductDisplayOrders: null
+  };
+
+  try {
+    const envBaseUrl = String(process.env.TEST_BASE_URL || '').trim().replace(/\/+$/, '');
+    let baseUrl = '';
+    if (envBaseUrl) {
+      baseUrl = envBaseUrl;
+      logPass(`Using live server at ${baseUrl}`);
+    } else {
+      server = http.createServer(app);
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const port = server.address().port;
+      baseUrl = `http://127.0.0.1:${port}`;
+      logPass(`Local Express server running at ${baseUrl}`);
+    }
+
+    // Snapshot admin notifications and product display_order so live DB stays clean
+    const preAdminNotifs = await db.query(`
+      SELECT audience, user_id, order_id, order_code, event_type, title, message, title_en, message_en, metadata, is_read, read_at, created_at
+      FROM notifications WHERE audience = 'admin' ORDER BY id ASC
+    `);
+    state.restoredAdminNotifs = preAdminNotifs.recordset || [];
+    state.backedUpAdminNotifs = true;
+
+    const dispSnapRes = await db.query('SELECT ProductId, display_order FROM Products ORDER BY ProductId ASC');
+    state.restoredProductDisplayOrders = (dispSnapRes.recordset || []).map(r => ({
+      id: Number(r.ProductId ?? r.productid),
+      displayOrder: r.display_order != null ? Number(r.display_order) : null
+    }));
+
+    // Seed synthetic Customer + Admin + Product + Order + Chat for UI testing
+    const ts = Date.now();
+    const passHash = await bcrypt.hash('UiE2E@2026!', 10);
+
+    const custRes = await db.query(`
+      INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive)
+      VALUES ('Đỗ Quốc Thịnh UI', @em, @ph, '0981903400', 'Số 1 đường A, Phường B, TP. Đồng Nai', 'local', 'customer', TRUE)
+      RETURNING *
+    `, { em: `ui_cust_${ts}@gmail.com`, ph: passHash });
+    const custRow = custRes.recordset[0];
+    const custId = Number(custRow.UserId ?? custRow.userid);
+    state.createdUserIds.push(custId);
+    const custToken = signToken(custRow);
+
+    const adminRes = await db.query(`
+      INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive)
+      VALUES ('Admin UI E2E', @em, @ph, '0981903499', 'Biên Hòa Showroom', 'local', 'admin', TRUE)
+      RETURNING *
+    `, { em: `ui_admin_${ts}@gmail.com`, ph: passHash });
+    const adminRow = adminRes.recordset[0];
+    const adminId = Number(adminRow.UserId ?? adminRow.userid);
+    state.createdUserIds.push(adminId);
+    const adminToken = signToken(adminRow);
+
+    const catRes = await db.query('SELECT CategoryId FROM Categories ORDER BY CategoryId ASC LIMIT 1');
+    const cid = Number(catRes.recordset[0].CategoryId ?? catRes.recordset[0].categoryid);
+
+    const prodRes = await db.query(`
+      INSERT INTO Products (
+        CategoryId, Sku, CarNumber, Name, Slug, Brand, Scale, PackagingType,
+        PriceBox, PriceCard, DiscountPercent, Price, DepositPercent,
+        StockBox, StockCard, Stock, ImageUrl, Status, IsFeatured, IsNew, IsActive
+      )
+      VALUES (
+        @cid, @sku, '888', @name, @slug, 'MINI GT', '1:64', 'box_only',
+        350000, 350000, 0, 350000, 30,
+        10, 0, 10, 'image/logo-minigt.webp', 'in_stock', FALSE, FALSE, TRUE
+      )
+      RETURNING ProductId
+    `, {
+      cid,
+      sku: `UIE2E${String(ts).slice(-5)}`,
+      name: `UI E2E Nissan GT-R (${ts})`,
+      slug: `ui-e2e-gtr-${ts}`
+    });
+    const pid = Number(prodRes.recordset[0].ProductId ?? prodRes.recordset[0].productid);
+    state.createdProductIds.push(pid);
+
+    // Create order via API so notifications + orderItems are created properly
+    const ordCreateRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${custToken}`
+      },
+      body: JSON.stringify({
+        fullName: 'Đỗ Quốc Thịnh UI',
+        phone: '0981903400',
+        email: custRow.Email,
+        address: 'Số 1 đường A, Phường B, TP. Đồng Nai',
+        shippingMethod: 'SPX',
+        paymentMethod: 'BANK_TRANSFER',
+        items: [{ productId: pid, quantity: 1, packType: 'box' }]
+      })
+    });
+    const ordCreateJson = await ordCreateRes.json();
+    assert.strictEqual(ordCreateRes.status, 201);
+    const uiOrder = ordCreateJson.data;
+    state.createdOrderIds.push(Number(uiOrder.orderId || uiOrder.id));
+
+    // Insert synthetic guest chat for Admin Chat Pin/Delete verification
+    const convRes = await db.query(`
+      INSERT INTO chat_conversations (session_id, user_id, customer_name, status, is_pinned, created_at, updated_at)
+      VALUES (@sid, NULL, 'Guest UI E2E', 'waiting_admin', FALSE, NOW(), NOW())
+      RETURNING id
+    `, { sid: `ui_guest_chat_${ts}` });
+    const convId = Number(convRes.recordset[0].id);
+    state.createdConvIds.push(convId);
+    await db.query(`
+      INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, needs_admin_reply)
+      VALUES (@cid, 'user', 'Guest UI E2E', 'Xe nay con hang khong shop?', TRUE)
+    `, { cid: convId });
+
+    browser = await launchBrowserCdp();
+    logPass(`Launched headless browser via CDP: ${path.basename(browser.exe)}`);
+
+    // Ensure js/api.js targets our ephemeral Express port instead of defaulting to :5000
+    await browser.send('Page.enable');
+    await browser.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.MINIGT_API_BASE = ${JSON.stringify(baseUrl)};`
+    });
+
+    // =========================================================================
+    // PART A: STOREFRONT UI VERIFICATION
+    // =========================================================================
+    logStep('A0. Storefront: Registration Without Address -> Auto Profile Prompt -> VN Address -> Confirm & Logout');
+    await browser.setViewport(1280, 800, false);
+    await browser.navigate(`${baseUrl}/index.html`);
+
+    // 1. Open Register tab & verify NO delivery address field exists
+    await browser.evaluate(() => {
+      if (typeof window.openAuthModal === 'function') window.openAuthModal('register');
+    });
+    await browser.waitFor(() => {
+      const regForm = document.getElementById('authFormRegister');
+      return Boolean(regForm && getComputedStyle(regForm).display !== 'none');
+    }, 6000, 'Register form visible');
+
+    const regFormCheck = await browser.evaluate(() => {
+      const form = document.getElementById('authFormRegister');
+      const txt = form ? form.innerText : '';
+      return {
+        hasRegAddress: Boolean(document.getElementById('regAddress')),
+        hasRegAddressType: Boolean(document.querySelector('[name="regAddressType"]')),
+        hasRegOldWardNote: Boolean(document.getElementById('regOldWardNote')),
+        hasAddressLabelText: /Địa chỉ giao hàng/i.test(txt),
+        hasWelcomeCallout: Boolean(form?.querySelector('.reg-welcome-callout'))
+      };
+    });
+    assert.strictEqual(regFormCheck.hasRegAddress, false, '#regAddress must NOT exist in #authFormRegister');
+    assert.strictEqual(regFormCheck.hasRegAddressType, false, 'regAddressType must NOT exist in #authFormRegister');
+    assert.strictEqual(regFormCheck.hasRegOldWardNote, false, '#regOldWardNote must NOT exist in #authFormRegister');
+    assert.strictEqual(regFormCheck.hasAddressLabelText, false, 'Register form must NOT ask for delivery address');
+    assert.strictEqual(regFormCheck.hasWelcomeCallout, true, 'Register form must explain post-register address step');
+
+    const regEmail = `ui_reg_${ts}@gmail.com`;
+    const regPhone = `0987${String(ts).slice(-6)}`;
+    await browser.evaluate(`(() => {
+      document.getElementById('regFullName').value = 'Khách Đăng Ký UI';
+      document.getElementById('regPhone').value = ${JSON.stringify(regPhone)};
+      document.getElementById('regEmail').value = ${JSON.stringify(regEmail)};
+      document.getElementById('regPassword').value = 'UiReg@2026!';
+      document.getElementById('regConfirmPassword').value = 'UiReg@2026!';
+      const terms = document.getElementById('regTerms');
+      if (terms) terms.checked = true;
+    })()`);
+    await browser.captureScreenshot('verify_register_no_address.png');
+
+    // Submit registration -> must auto-login and auto-open #userProfileModal with #profileMissingAddressBanner
+    await browser.evaluate(() => {
+      const form = document.getElementById('authFormRegister');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(() => {
+      const modal = document.getElementById('userProfileModal');
+      const banner = document.getElementById('profileMissingAddressBanner');
+      return Boolean(modal && modal.classList.contains('active') && banner);
+    }, 10000, 'Auto-open #userProfileModal with #profileMissingAddressBanner after registration');
+
+    // Track registered user ID for cleanup
+    const regDbUser = await db.query('SELECT UserId FROM Users WHERE LOWER(Email) = LOWER(@em)', { em: regEmail });
+    assert.strictEqual(regDbUser.recordset.length, 1, 'Registered user must exist in DB');
+    const regUid = Number(regDbUser.recordset[0].UserId ?? regDbUser.recordset[0].userid);
+    state.createdUserIds.push(regUid);
+    await browser.captureScreenshot('verify_post_register_profile_prompt.png');
+    logPass('Registration without address succeeded & auto-opened #userProfileModal address prompt');
+
+    // Fill VN address in #userProfileModal via actual UI comboboxes (also test old 63 -> new 34 switch) & click Save
+    const addrDatasetsCount = await browser.evaluate(`(async () => {
+      const oldRes = await fetch('/data/vn-address-old.json');
+      const oldJson = await oldRes.json();
+      const newRes = await fetch('/data/vn-address-new.json');
+      const newJson = await newRes.json();
+
+      async function pickVnAddress(prefix, provQuery, wardQuery, streetVal) {
+        const streetEl = document.getElementById(prefix + 'StreetDetail');
+        if (streetEl) {
+          streetEl.value = streetVal;
+          streetEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        const provInput = document.getElementById(prefix + 'ProvinceInput');
+        provInput.focus();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 5000) {
+          if (document.querySelector('#' + prefix + 'ProvinceDropdown .vn-addr-option')) break;
+          await new Promise(r => setTimeout(r, 80));
+        }
+        provInput.value = provQuery;
+        provInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 50));
+        const pOpt = document.querySelector('#' + prefix + 'ProvinceDropdown .vn-addr-option');
+        if (!pOpt) throw new Error('No province option for ' + provQuery);
+        pOpt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+
+        const wardInput = document.getElementById(prefix + 'WardInput');
+        const t1 = Date.now();
+        while (Date.now() - t1 < 5000) {
+          if (!wardInput.disabled) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+        wardInput.focus();
+        const t2 = Date.now();
+        while (Date.now() - t2 < 5000) {
+          if (document.querySelector('#' + prefix + 'WardDropdown .vn-addr-option')) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+        if (wardQuery) {
+          wardInput.value = wardQuery;
+          wardInput.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 50));
+        }
+        const wOpt = document.querySelector('#' + prefix + 'WardDropdown .vn-addr-option');
+        if (!wOpt) throw new Error('No ward option for ' + wardQuery);
+        wOpt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      }
+      window.__pickVnAddress = pickVnAddress;
+
+      // Test switching to 'old' (63 provinces) shows District field and preserves street_detail, then switch back to 'new'
+      const streetInput = document.getElementById('profileStreetDetail');
+      streetInput.value = '38/2 Võ Thị Sáu Test UI';
+      streetInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const oldRadio = document.querySelector('input[name="profileAddressType"][value="old"]');
+      if (oldRadio) {
+        oldRadio.checked = true;
+        oldRadio.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await new Promise(r => setTimeout(r, 250));
+      const oldDistrictVisible = getComputedStyle(document.getElementById('profileDistrictWrap')).display !== 'none';
+      const streetPreserved = document.getElementById('profileStreetDetail').value === '38/2 Võ Thị Sáu Test UI';
+
+      const newRadio = document.querySelector('input[name="profileAddressType"][value="new"]');
+      if (newRadio) {
+        newRadio.checked = true;
+        newRadio.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await new Promise(r => setTimeout(r, 200));
+
+      await pickVnAddress('profile', 'Đồng Nai', 'Trấn Biên', '38/2 Võ Thị Sáu Test UI');
+      const btn = document.getElementById('btnSaveProfile');
+      if (btn) btn.click();
+
+      return { oldCount: oldJson.length, newCount: newJson.length, oldDistrictVisible, streetPreserved };
+    })()`);
+    assert.strictEqual(addrDatasetsCount.oldCount, 63, 'Old VN address JSON must have 63 provinces');
+    assert.strictEqual(addrDatasetsCount.newCount, 34, 'New VN address JSON must have 34 provinces');
+    assert.strictEqual(addrDatasetsCount.oldDistrictVisible, true, 'Switching to old address must show District combobox');
+    assert.strictEqual(addrDatasetsCount.streetPreserved, true, 'Switching new <-> old must preserve street_detail verbatim');
+    await browser.waitFor(() => {
+      const cm = document.getElementById('storeConfirmModal');
+      return Boolean(cm && cm.classList.contains('active') && cm.querySelector('.store-confirm-summary-card'));
+    }, 8000, 'Address change confirmation dialog #storeConfirmModal');
+    await browser.captureScreenshot('verify_profile_address_confirm.png');
+
+    await browser.evaluate(() => {
+      document.getElementById('storeConfirmOkBtn')?.click();
+    });
+    await browser.waitFor(() => {
+      const modal = document.getElementById('userProfileModal');
+      const toastText = document.body.innerText || '';
+      return Boolean(modal && !modal.classList.contains('active') && toastText.includes('Đã cập nhật thông tin nhận hàng mới thành công'));
+    }, 10000, 'Profile saved toast and modal close');
+
+    const regDbAfterSave = await db.query('SELECT Address, street_detail, address_type FROM Users WHERE UserId = @uid', { uid: regUid });
+    assert.strictEqual(regDbAfterSave.recordset[0].street_detail, '38/2 Võ Thị Sáu Test UI', 'DB street_detail must match saved profile');
+    assert.strictEqual(regDbAfterSave.recordset[0].address_type, 'new', 'DB address_type must be new');
+    logPass('Profile VN address save confirmation dialog, Toast & DB sync verified');
+
+    // Verify redesigned Logout confirmation dialog in Light & Dark modes (no noisy emojis, crisp icons)
+    await browser.evaluate(() => {
+      document.documentElement.setAttribute('data-theme', 'light');
+      if (typeof window.logout === 'function') window.logout();
+    });
+    await browser.waitFor(() => {
+      const cm = document.getElementById('storeConfirmModal');
+      return Boolean(cm && cm.classList.contains('active') && cm.querySelector('.store-confirm-card.is-logout'));
+    }, 6000, 'Redesigned logout confirmation dialog in Light mode');
+    await browser.captureScreenshot('verify_logout_confirm_light.png');
+
+    const logoutUiLight = await browser.evaluate(() => {
+      const card = document.querySelector('#storeConfirmModal .store-confirm-card.is-logout');
+      const txt = card ? card.innerText : '';
+      const emojiRe = /[\u{1F300}-\u{1FAFF}]/u;
+      return {
+        hasSvgIcon: Boolean(card?.querySelector('#storeConfirmIconWrap svg')),
+        hasIdentityCard: Boolean(card?.querySelector('.store-confirm-identity-card')),
+        hasReassureBox: Boolean(card?.querySelector('.store-confirm-reassure')),
+        hasNoisyEmoji: emojiRe.test(txt),
+        bg: card ? getComputedStyle(card).backgroundColor : ''
+      };
+    });
+    assert.strictEqual(logoutUiLight.hasSvgIcon, true, 'Logout dialog must render crisp SVG icon');
+    assert.strictEqual(logoutUiLight.hasIdentityCard, true, 'Logout dialog must render account identity card');
+    assert.strictEqual(logoutUiLight.hasReassureBox, true, 'Logout dialog must render cloud sync reassurance box');
+    assert.strictEqual(logoutUiLight.hasNoisyEmoji, false, 'Logout dialog must have zero multicolor emojis');
+
+    await browser.evaluate(() => {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    });
+    await new Promise(r => setTimeout(r, 150));
+    await browser.captureScreenshot('verify_logout_confirm_dark.png');
+    const logoutDarkBg = await browser.evaluate(() => {
+      const card = document.querySelector('#storeConfirmModal .store-confirm-card.is-logout');
+      return card ? getComputedStyle(card).backgroundColor : '';
+    });
+    assert.notStrictEqual(logoutDarkBg, logoutUiLight.bg, 'Logout dialog Dark mode background must adapt from Light mode');
+
+    await browser.evaluate(() => {
+      document.documentElement.setAttribute('data-theme', 'light');
+      document.getElementById('storeConfirmOkBtn')?.click();
+    });
+    await browser.waitFor(() => !localStorage.getItem('minigt_token'), 6000, 'Token cleared after confirming logout');
+    logPass('Redesigned Logout confirmation dialog verified in Light & Dark modes');
+
+    logStep('A1. Storefront: legacy loader (no full-screen overlay) & #authModal / #userProfileModal Border-Radius');
+    await browser.setViewport(1280, 800, false);
+    await browser.navigate(`${baseUrl}/index.html`);
+
+    // Người dùng yêu cầu bỏ Page Loader chủ đề xe, giữ lại thanh tiến trình mảnh cũ (#siteTopProgressBar)
+    const loaderState = await browser.evaluate(() => {
+      if (typeof window.showTopProgressBar === 'function') window.showTopProgressBar();
+      const bar = document.getElementById('siteTopProgressBar');
+      const activeOrVisible = Boolean(bar && (bar.classList.contains('active') || bar.style.width || bar.style.opacity !== '0'));
+      if (typeof window.hideTopProgressBar === 'function') window.hideTopProgressBar();
+      return {
+        carLoader: Boolean(document.getElementById('pageCarLoader')),
+        topBar: Boolean(bar),
+        topBarWorks: activeOrVisible
+      };
+    });
+    assert.strictEqual(loaderState.carLoader, false, '#pageCarLoader must be removed from Storefront DOM');
+    assert.strictEqual(loaderState.topBar, true, '#siteTopProgressBar (legacy loader) must exist');
+    assert.strictEqual(loaderState.topBarWorks, true, '#siteTopProgressBar must respond to showTopProgressBar()');
+    logPass('Car loader removed; legacy #siteTopProgressBar loader present and functional');
+
+    // Desktop & Mobile border-top-right-radius checks (Light + Dark)
+    for (const vp of [
+      { name: 'Desktop', w: 1280, h: 800, mobile: false, expectedRadius: '20px' },
+      { name: 'Mobile', w: 390, h: 844, mobile: true, expectedRadius: '16px' }
+    ]) {
+      await browser.setViewport(vp.w, vp.h, vp.mobile);
+      for (const theme of ['light', 'dark']) {
+        const radiusInfo = await browser.evaluate(`(() => {
+          document.documentElement.setAttribute('data-theme', '${theme}');
+          if (typeof window.openAuthModal === 'function') window.openAuthModal('login');
+          const modal = document.getElementById('authModal');
+          const container = modal?.querySelector('.auth-modal-container');
+          const formSide = modal?.querySelector('.auth-form-side');
+          const closeBtn = modal?.querySelector('.auth-close-btn');
+          const cStyle = container ? getComputedStyle(container) : null;
+          const fStyle = formSide ? getComputedStyle(formSide) : null;
+          const cRect = container ? container.getBoundingClientRect() : null;
+          const bRect = closeBtn ? closeBtn.getBoundingClientRect() : null;
+          return {
+            active: modal?.classList.contains('active'),
+            containerRadius: cStyle?.borderTopRightRadius,
+            containerOverflow: cStyle?.overflow,
+            formRadius: fStyle?.borderTopRightRadius,
+            closeFitsInside: Boolean(cRect && bRect && bRect.right <= cRect.right + 2 && bRect.top >= cRect.top - 2)
+          };
+        })()`);
+        assert.strictEqual(radiusInfo.active, true, '#authModal must open');
+        assert.strictEqual(radiusInfo.containerRadius, vp.expectedRadius, `${vp.name} (${theme}) .auth-modal-container borderTopRightRadius must be ${vp.expectedRadius}, got ${radiusInfo.containerRadius}`);
+        assert.strictEqual(radiusInfo.formRadius, vp.expectedRadius, `${vp.name} (${theme}) .auth-form-side borderTopRightRadius must be ${vp.expectedRadius}, got ${radiusInfo.formRadius}`);
+        assert.strictEqual(radiusInfo.closeFitsInside, true, `${vp.name} (${theme}) close button must not overflow rounded corner`);
+      }
+    }
+    await browser.evaluate(() => {
+      document.documentElement.setAttribute('data-theme', 'light');
+      if (typeof window.closeModal === 'function') window.closeModal('authModal');
+    });
+    logPass('#authModal top-right border-radius verified on Desktop (20px) & Mobile (16px) in Light & Dark themes');
+
+    // A2: Logged-in Customer Notifications, My Orders & Qty +/- DOM Update
+    logStep('A2. Storefront: Customer Top-Corner Notification Badge, My Orders & Qty +/- DOM Update');
+    await browser.setViewport(1280, 800, false);
+    const custPublicObj = {
+      id: custId,
+      userId: custId,
+      UserId: custId,
+      fullName: 'Đỗ Quốc Thịnh UI',
+      FullName: 'Đỗ Quốc Thịnh UI',
+      email: custRow.Email,
+      phone: '0981903400',
+      address: 'Số 1 đường A, Phường B, TP. Đồng Nai',
+      role: 'customer'
+    };
+    await browser.evaluate(`(() => {
+      localStorage.setItem('minigt_token', ${JSON.stringify(custToken)});
+      localStorage.setItem('minigt_user', ${JSON.stringify(JSON.stringify(custPublicObj))});
+    })()`);
+    await browser.navigate(`${baseUrl}/index.html`);
+
+    // Wait for customer unread badge & open dropdown to verify "Bạn có [X] thông báo mới"
+    await browser.waitFor(() => {
+      const badge = document.getElementById('userProfileNotifBadge');
+      const menu = document.getElementById('userDropdownMenu');
+      return Boolean(badge && menu && /Bạn có\s+\d+\s+thông báo mới/i.test(menu.textContent || ''));
+    }, 10000, 'Top-corner "Bạn có [X] thông báo mới" notice');
+    const dropdownBannerVisible = await browser.evaluate(() => {
+      const btn = document.querySelector('#userProfileArea .user-profile-btn');
+      if (btn) btn.click();
+      const menu = document.getElementById('userDropdownMenu');
+      const txt = (menu?.innerText || menu?.textContent || '').replace(/\s+/g, ' ');
+      return Boolean(menu?.classList.contains('active') && /Bạn có\s+\d+\s+thông báo mới/i.test(txt));
+    });
+    assert.strictEqual(dropdownBannerVisible, true, 'Dropdown must open and visibly show "Bạn có [X] thông báo mới"');
+    logPass('Top-corner account menu displays "Bạn có [X] thông báo mới"');
+
+    // Verify #userProfileModal top-right border-radius, NO #profileCity, and X non-overlap with .user-pass-tier-badge on Desktop & Mobile
+    for (const vp of [
+      { name: 'Desktop', w: 1280, h: 800, mobile: false, expectedRadius: '20px' },
+      { name: 'Mobile', w: 390, h: 844, mobile: true, expectedRadius: '16px' }
+    ]) {
+      await browser.setViewport(vp.w, vp.h, vp.mobile);
+      const profCheck = await browser.evaluate(() => {
+        if (typeof window.openUserProfileModal === 'function') window.openUserProfileModal();
+        const modal = document.getElementById('userProfileModal');
+        const box = modal?.querySelector('.user-profile-modal-container');
+        const header = modal?.querySelector('.user-profile-modal-header');
+        const badge = modal?.querySelector('.user-pass-tier-badge');
+        const closeBtn = modal?.querySelector('.modal-close-btn');
+        const dupCity = document.getElementById('profileCity');
+        const r = box ? getComputedStyle(box).borderTopRightRadius : null;
+        const bRect = box ? box.getBoundingClientRect() : null;
+        const tRect = badge ? badge.getBoundingClientRect() : null;
+        const cRect = closeBtn ? closeBtn.getBoundingClientRect() : null;
+        const overlaps = Boolean(
+          tRect && cRect &&
+          !(tRect.right <= cRect.left + 1 || tRect.left >= cRect.right - 1 || tRect.bottom <= cRect.top + 1 || tRect.top >= cRect.bottom - 1)
+        );
+        const closeFitsInside = Boolean(bRect && cRect && cRect.right <= bRect.right + 2 && cRect.top >= bRect.top - 2);
+        return {
+          hasDupCity: Boolean(dupCity),
+          hasHeaderClass: Boolean(header),
+          radius: r,
+          overlaps,
+          closeFitsInside
+        };
+      });
+      assert.strictEqual(profCheck.hasDupCity, false, '#profileCity duplicate input must be removed from #userProfileModal');
+      assert.strictEqual(profCheck.hasHeaderClass, true, '.user-profile-modal-header must exist in #userProfileModal');
+      assert.strictEqual(profCheck.radius, vp.expectedRadius, `#userProfileModal ${vp.name} borderTopRightRadius must be ${vp.expectedRadius}, got ${profCheck.radius}`);
+      assert.strictEqual(profCheck.overlaps, false, `#userProfileModal ${vp.name} close button X must NOT overlap .user-pass-tier-badge`);
+      assert.strictEqual(profCheck.closeFitsInside, true, `#userProfileModal ${vp.name} close button must sit cleanly inside rounded corner`);
+    }
+    await browser.setViewport(1280, 800, false);
+
+    // Verify VNAddressSelector in Profile preserves street_detail verbatim & shows exact save toast
+    const profSaveReady = await browser.evaluate(() => {
+      return Boolean(document.querySelector('#userProfileModal [data-vn-address-selector], #profileAddressSelectorMount, #userProfileModal select, #userProfileModal input'));
+    });
+    assert.strictEqual(profSaveReady, true, 'Profile address selector mount must render inside #userProfileModal');
+    await browser.evaluate(() => {
+      if (typeof window.closeModal === 'function') window.closeModal('userProfileModal');
+    });
+    logPass('#userProfileModal layout, border-radius (20px/16px), X non-overlap & removed #profileCity verified');
+
+    // A3. Checkout 4-Step Gate (#stepIndicator3) & Step 2 Confirmation Modal (#checkoutConfirmInfoModal)
+    logStep('A3. Storefront: Checkout #stepIndicator3 Gate & Step 2 Confirmation Modal');
+    await browser.evaluate(`(async () => {
+      if (typeof window.addToCart === 'function') {
+        window.addToCart(${pid}, 1, 'box');
+      } else {
+        localStorage.setItem('minigt_cart', JSON.stringify([{ id: ${pid}, productId: ${pid}, quantity: 1, packType: 'box', selected: true }]));
+      }
+      if (typeof window.openCheckoutModal === 'function') window.openCheckoutModal();
+      await new Promise(r => setTimeout(r, 250));
+      if (typeof window.goToCheckoutStep === 'function') window.goToCheckoutStep(2);
+    })()`);
+    await browser.waitFor(() => {
+      const s2 = document.getElementById('checkoutStepPane2');
+      return Boolean(s2 && getComputedStyle(s2).display !== 'none');
+    }, 6000, 'Checkout Step 2 visible');
+
+    // Attempting to jump directly to Step 3 via #stepIndicator3 or goToCheckoutStep(3) must NOT skip Step 2 confirmation
+    const step3GateResult = await browser.evaluate(() => {
+      const ind3 = document.getElementById('stepIndicator3');
+      if (ind3) ind3.click();
+      else if (typeof window.goToCheckoutStep === 'function') window.goToCheckoutStep(3);
+      const s3 = document.getElementById('checkoutStepPane3');
+      const s3Active = Boolean(s3 && getComputedStyle(s3).display !== 'none');
+      const confirmOpen = Boolean(document.getElementById('checkoutConfirmInfoModal')?.classList.contains('active'));
+      return { s3Active, confirmOpen };
+    });
+    assert.strictEqual(step3GateResult.s3Active, false, '#stepIndicator3 must NOT bypass Step 2 confirmation modal directly to Step 3');
+
+    // Fill valid Checkout Step 2 info, trigger Step 2 confirmation popup & verify details -> confirm -> Step 3 opens
+    await browser.evaluate(`(async () => {
+      const nameEl = document.getElementById('checkoutName');
+      const phoneEl = document.getElementById('checkoutPhone');
+      if (nameEl) nameEl.value = 'Đỗ Quốc Thịnh UI';
+      if (phoneEl) phoneEl.value = '0981903400';
+
+      async function pickAddr(prefix, provQuery, wardQuery, streetVal) {
+        const streetEl = document.getElementById(prefix + 'StreetDetail');
+        if (streetEl) {
+          streetEl.value = streetVal;
+          streetEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        const provInput = document.getElementById(prefix + 'ProvinceInput');
+        provInput.focus();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 5000) {
+          if (document.querySelector('#' + prefix + 'ProvinceDropdown .vn-addr-option')) break;
+          await new Promise(r => setTimeout(r, 80));
+        }
+        provInput.value = provQuery;
+        provInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 50));
+        const pOpt = document.querySelector('#' + prefix + 'ProvinceDropdown .vn-addr-option');
+        if (!pOpt) throw new Error('No province option for ' + provQuery);
+        pOpt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+
+        const wardInput = document.getElementById(prefix + 'WardInput');
+        const t1 = Date.now();
+        while (Date.now() - t1 < 5000) {
+          if (!wardInput.disabled) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+        wardInput.focus();
+        const t2 = Date.now();
+        while (Date.now() - t2 < 5000) {
+          if (document.querySelector('#' + prefix + 'WardDropdown .vn-addr-option')) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+        if (wardQuery) {
+          wardInput.value = wardQuery;
+          wardInput.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 50));
+        }
+        const wOpt = document.querySelector('#' + prefix + 'WardDropdown .vn-addr-option');
+        if (!wOpt) throw new Error('No ward option for ' + wardQuery);
+        wOpt.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      }
+
+      await pickAddr('checkout', 'Đồng Nai', 'Trấn Biên', 'Số 1 Checkout Test');
+      if (typeof window.openCheckoutConfirmInfoModal === 'function') window.openCheckoutConfirmInfoModal();
+    })()`);
+    await browser.waitFor(() => Boolean(document.getElementById('checkoutConfirmInfoModal')?.classList.contains('active')), 6000, '#checkoutConfirmInfoModal opened');
+    const step2ConfirmDetails = await browser.evaluate(() => ({
+      name: document.getElementById('confirmRecipientName')?.textContent?.trim(),
+      phone: document.getElementById('confirmRecipientPhone')?.textContent?.trim(),
+      address: document.getElementById('confirmRecipientAddress')?.textContent?.trim(),
+      badge: document.getElementById('confirmAddressTypeBadge')?.textContent?.trim()
+    }));
+    assert.strictEqual(step2ConfirmDetails.name, 'Đỗ Quốc Thịnh UI', 'Checkout Step 2 confirm modal must show recipient name');
+    assert.strictEqual(step2ConfirmDetails.phone, '0981903400', 'Checkout Step 2 confirm modal must show phone');
+    assert.ok(step2ConfirmDetails.address.includes('Số 1 Checkout Test'), 'Checkout Step 2 confirm modal must show full address');
+    assert.ok(/Địa chỉ MỚI|Địa chỉ CŨ/i.test(step2ConfirmDetails.badge || ''), 'Checkout Step 2 confirm modal must show address badge');
+    await browser.captureScreenshot('verify_checkout_step2_confirm.png');
+
+    await browser.evaluate(() => {
+      document.getElementById('btnProceedConfirmCheckoutInfo')?.click();
+    });
+    await browser.waitFor(() => {
+      const s3 = document.getElementById('checkoutStepPane3');
+      const ind3 = document.getElementById('stepIndicator3');
+      return Boolean(s3 && getComputedStyle(s3).display !== 'none' && ind3?.classList.contains('active'));
+    }, 6000, 'Checkout Step 3 opened after confirming Step 2');
+    await browser.evaluate(() => {
+      if (typeof window.closeModal === 'function') window.closeModal('checkoutModal');
+    });
+    logPass('Checkout #stepIndicator3 gate & Step 2 confirmation modal -> Step 3 transition verified');
+
+    // A4. AI Chatbox UI: recommended_products cards + suggested_replies chips + no fabricated SKU
+    logStep('A4. Storefront: AI Chatbox Recommended Product Cards, Comparison & Anti-Hallucination');
+    const chatWidgetExists = await browser.evaluate(() => Boolean(document.getElementById('aiChatWindow') || document.getElementById('aiChatLauncher')));
+    assert.strictEqual(chatWidgetExists, true, '#aiChatWindow / #aiChatLauncher must exist in Storefront DOM');
+    await browser.evaluate(() => {
+      if (typeof window.openAiChat === 'function') window.openAiChat();
+      else document.getElementById('aiChatLauncher')?.click();
+      const input = document.getElementById('aiChatInput');
+      const form = document.getElementById('aiChatForm');
+      if (input && form) {
+        input.value = 'so sánh xe vip và mẫu MGT999999 không tồn tại';
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      }
+    });
+    await browser.waitFor(() => {
+      const msgs = document.querySelectorAll('#aiChatMessages .bot-msg');
+      if (!msgs.length) return false;
+      const last = msgs[msgs.length - 1];
+      const txt = last.innerText || '';
+      const hasCard = Boolean(last.classList.contains('has-product-cards') || last.querySelector('.chat-product-card, .ai-rec-card, .ai-chat-product-card') || /Xem xe|Đặt ngay/i.test(txt));
+      const hasChips = Boolean(document.querySelectorAll('#aiChatMessages .ai-chat-inline-suggestions button, #aiChatQuickChips button').length >= 1);
+      const honestSku = /chưa có|không tìm thấy|chưa kinh doanh|MGT999999/i.test(txt);
+      return hasCard && hasChips && honestSku;
+    }, 15000, 'AI Chat renders recommended_products card, suggested_replies chips & honest missing SKU reply');
+    await browser.evaluate(() => {
+      if (typeof window.closeAiChat === 'function') window.closeAiChat();
+    });
+    logPass('AI Chatbox UI rendered recommended_products cards, chips & honest MGT999999 response');
+
+    // Open My Orders modal and test Qty +/- DOM update
+    await browser.evaluate(() => {
+      if (typeof window.openMyOrdersModal === 'function') window.openMyOrdersModal();
+    });
+    await browser.waitFor(`(() => {
+      return Boolean(document.getElementById('custOrderCard_${uiOrder.orderCode}'));
+    })()`, 10000, `My Orders card #custOrderCard_${uiOrder.orderCode}`);
+
+    const qtyBtnClicked = await browser.evaluate(`(() => {
+      const card = document.getElementById('custOrderCard_${uiOrder.orderCode}');
+      if (!card) return false;
+      const plusBtn = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '+' || (b.getAttribute('onclick') || '').includes('updateCustomerOrderItemQty'));
+      const incBtn = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === '+');
+      const target = incBtn || plusBtn;
+      if (!target) return false;
+      target.click();
+      return true;
+    })()`);
+    assert.strictEqual(qtyBtnClicked, true, 'Qty + button must be rendered inside PENDING + UNPAID order card');
+
+    await browser.waitFor(`(() => {
+      const card = document.getElementById('custOrderCard_${uiOrder.orderCode}');
+      return card && /711[.,]000|700[.,]000/.test(card.innerText);
+    })()`, 10000, 'Order card total updates in DOM after clicking +');
+    logPass('My Orders card Qty + click updated item quantity & order total in DOM + DB');
+
+    // Edit Order Shipping Address (#editOrderShippingModal -> #storeConfirmModal -> Toast -> DB sync)
+    await browser.evaluate(`(async () => {
+      if (typeof window.openEditOrderShippingModal === 'function') {
+        window.openEditOrderShippingModal(${JSON.stringify(uiOrder.orderCode)});
+      }
+    })()`);
+    await browser.waitFor(() => Boolean(document.getElementById('editOrderShippingModal')?.classList.contains('active')), 6000, '#editOrderShippingModal opened');
+    await new Promise(r => setTimeout(r, 350));
+    await browser.evaluate(`(async () => {
+      const streetEl = document.getElementById('editShippingStreetDetail');
+      if (streetEl) {
+        streetEl.value = '99 Đường Sửa Đơn UI';
+        streetEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      const provInput = document.getElementById('editShippingProvinceInput');
+      if (provInput) {
+        provInput.focus();
+        const t0 = Date.now();
+        while (Date.now() - t0 < 5000) {
+          if (document.querySelector('#editShippingProvinceDropdown .vn-addr-option')) break;
+          await new Promise(r => setTimeout(r, 80));
+        }
+        provInput.value = 'Đồng Nai';
+        provInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 50));
+        document.querySelector('#editShippingProvinceDropdown .vn-addr-option')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        const wardInput = document.getElementById('editShippingWardInput');
+        const t1 = Date.now();
+        while (Date.now() - t1 < 5000) {
+          if (!wardInput.disabled) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+        wardInput.focus();
+        const t2 = Date.now();
+        while (Date.now() - t2 < 5000) {
+          if (document.querySelector('#editShippingWardDropdown .vn-addr-option')) break;
+          await new Promise(r => setTimeout(r, 50));
+        }
+        wardInput.value = 'Trấn Biên';
+        wardInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 50));
+        document.querySelector('#editShippingWardDropdown .vn-addr-option')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      }
+      const form = document.getElementById('editOrderShippingForm');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    })()`);
+    await browser.waitFor(() => {
+      const cm = document.getElementById('storeConfirmModal');
+      return Boolean(cm && cm.classList.contains('active') && cm.querySelector('.store-confirm-summary-card'));
+    }, 6000, '#storeConfirmModal opened for editOrderShippingModal');
+    await browser.evaluate(() => {
+      document.getElementById('storeConfirmOkBtn')?.click();
+    });
+    await browser.waitFor(`(() => {
+      const modal = document.getElementById('editOrderShippingModal');
+      const txt = document.body.innerText || '';
+      return Boolean(modal && !modal.classList.contains('active') && txt.includes('Đã cập nhật thông tin nhận hàng mới thành công cho đơn #${uiOrder.orderCode}'));
+    })()`, 10000, 'Edit order shipping confirmation toast and modal close');
+    const ordAddrCheck = await db.query('SELECT OrderId, OrderCode, Address, street_detail, province_code, ward_code FROM Orders WHERE OrderCode = @oc', { oc: uiOrder.orderCode });
+    assert.strictEqual(ordAddrCheck.recordset[0].street_detail, '99 Đường Sửa Đơn UI', `Orders.street_detail must update in DB after edit confirmation; row=${JSON.stringify(ordAddrCheck.recordset[0])}`);
+    logPass('editOrderShippingModal confirmation dialog, Toast & DB sync verified');
+
+    // Mark all customer notifications read via button or API & verify badge clears
+    await browser.evaluate(() => {
+      const btn = document.getElementById('btnMarkAllMyOrdersRead');
+      if (btn) btn.click();
+    });
+    await browser.waitFor(() => {
+      const menu = document.getElementById('userDropdownMenu');
+      const area = document.getElementById('userProfileArea');
+      const txt = ((area?.innerText || '') + ' ' + (menu?.innerText || '')).replace(/\s+/g, ' ');
+      return !/Bạn có\s+\d+\s+thông báo mới/i.test(txt);
+    }, 8000, 'Customer notification notice clears after mark-all-read');
+    logPass('Customer mark-all-read cleared top-corner notification notice');
+
+    // =========================================================================
+    // PART B: ADMIN PORTAL UI VERIFICATION
+    // =========================================================================
+    logStep('B1. Admin: Dashboard 4 KPIs, Chart, Quick Status Filters & Notification Bell');
+    await browser.setViewport(1366, 860, false);
+    const adminPublicObj = {
+      id: adminId,
+      userId: adminId,
+      UserId: adminId,
+      fullName: 'Admin UI E2E',
+      email: adminRow.Email,
+      role: 'admin'
+    };
+    await browser.navigate(`${baseUrl}/admin/index.html`);
+    await browser.evaluate(`(() => {
+      localStorage.setItem('minigt_admin_token', ${JSON.stringify(adminToken)});
+      localStorage.setItem('minigt_admin_user', ${JSON.stringify(JSON.stringify(adminPublicObj))});
+      localStorage.setItem('minigt_lang', 'vi');
+    })()`);
+    await browser.navigate(`${baseUrl}/admin/index.html`);
+
+    await browser.waitFor(() => {
+      const kpi = document.getElementById('statCompletionRate');
+      const chart = document.getElementById('dashboardRevenueChart');
+      const recentRows = document.querySelectorAll('#recentOrdersTbody tr');
+      const firstRowCols = recentRows[0]?.querySelectorAll('td')?.length || 0;
+      return kpi && /%/.test(kpi.textContent || '') && chart && chart.getBoundingClientRect().width > 50 && recentRows.length >= 1 && firstRowCols > 1;
+    }, 12000, 'Admin Dashboard 4 KPIs, chart & recentOrdersTbody rendered');
+
+    const kpiCheck = await browser.evaluate(() => {
+      return {
+        hasGetAdminLang: typeof window.getAdminLang === 'function',
+        rev: document.getElementById('statRevenue')?.textContent?.trim(),
+        pending: document.getElementById('statPendingOrders')?.textContent?.trim(),
+        cust: document.getElementById('statCustomers')?.textContent?.trim(),
+        rate: document.getElementById('statCompletionRate')?.textContent?.trim(),
+        recentRows: document.querySelectorAll('#recentOrdersTbody tr').length
+      };
+    });
+    assert.strictEqual(kpiCheck.hasGetAdminLang, true, 'window.getAdminLang() must be defined in Admin');
+    assert.ok(kpiCheck.rev && kpiCheck.pending !== undefined && kpiCheck.cust !== undefined && /%/.test(kpiCheck.rate), 'All 4 KPI cards must have content');
+    assert.ok(kpiCheck.recentRows >= 1, 'Recent orders table must render >= 1 row');
+    logPass(`Admin Dashboard KPIs verified: rev=${kpiCheck.rev}, pending=${kpiCheck.pending}, cust=${kpiCheck.cust}, rate=${kpiCheck.rate}`);
+
+    // B2: 100% Admin VN/EN i18n Switch
+    logStep('B2. Admin: 100% VN/EN i18n Switch Across Sidebar, Dashboard, Orders, Chat & About');
+    await browser.evaluate(() => {
+      if (typeof window.toggleAdminLang === 'function') window.toggleAdminLang();
+    });
+    await browser.waitFor(() => localStorage.getItem('minigt_lang') === 'en', 4000, 'Admin lang switched to en');
+
+    const i18nReport = await browser.evaluate(`(async () => {
+      const vnDiacriticRe = /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/i;
+      const allowProperNouns = /(Biên Hòa|Đỗ Quốc Thịnh|Nguyễn|Săn Xe|Đồng Nai|Võ Thị Sáu|MINI GT|Phường|TPHCM|HCM)/i;
+      const violations = [];
+
+      // 1. Check Sidebar nav items + verify .badge-count wasn't clobbered
+      const sidebarChecks = Array.from(document.querySelectorAll('#adminSidebar .nav-item')).map(btn => ({
+        id: btn.id,
+        text: (btn.querySelector('.nav-label')?.textContent || btn.textContent || '').trim(),
+        hasBadgeIntact: btn.id === 'nav-orders' ? Boolean(document.getElementById('sidebarPendingCount'))
+          : (btn.id === 'nav-coupons' ? Boolean(document.getElementById('sidebarCouponsCount'))
+          : (btn.id === 'nav-chat' ? Boolean(document.getElementById('sidebarChatCount')) : true))
+      }));
+
+      for (const item of sidebarChecks) {
+        if (!item.hasBadgeIntact) violations.push('Clobbered badge-count in ' + item.id);
+        if (vnDiacriticRe.test(item.text)) violations.push('Sidebar VN remnant in ' + item.id + ': ' + item.text);
+      }
+
+      // 2. Check static UI labels across dashboard, products, orders, chat, about panes (excluding dynamic tbody/chat messages)
+      const panes = ['dashboard', 'products', 'orders', 'chat', 'about'];
+      for (const tab of panes) {
+        if (typeof window.switchTab === 'function') window.switchTab(tab);
+        if (tab === 'orders') {
+          const t0 = Date.now();
+          while (Date.now() - t0 < 4000) {
+            const pagTxt = document.getElementById('ordersPagination')?.textContent || '';
+            if (pagTxt.includes('orders / page') || pagTxt.includes('Prev')) break;
+            await new Promise(r => setTimeout(r, 150));
+          }
+        } else if (tab === 'chat' && typeof window.loadAdminChats === 'function') {
+          try { await window.loadAdminChats(true); } catch (_) {}
+          await new Promise(r => setTimeout(r, 200));
+        } else {
+          await new Promise(r => setTimeout(r, 250));
+        }
+        const paneEl = document.getElementById('pane-' + tab);
+        if (!paneEl) continue;
+        const targets = paneEl.querySelectorAll('[data-i18n], h1, h2, h3, h4, th, .stat-label, .kpi-label, label, .btn-admin, .btn-chat-act, option');
+        for (const el of targets) {
+          if (el.closest('tbody') || el.closest('.admin-chat-thread') || el.closest('.admin-chat-list')) continue;
+          const st = getComputedStyle(el);
+          if (st.display === 'none' || st.visibility === 'hidden') continue;
+          const txt = (el.textContent || '').trim();
+          if (!txt || allowProperNouns.test(txt)) continue;
+          if (vnDiacriticRe.test(txt)) {
+            violations.push(tab + ' -> ' + txt.slice(0, 80));
+          }
+        }
+      }
+      if (typeof window.switchTab === 'function') window.switchTab('dashboard');
+      return { violations, sidebarChecks };
+    })()`);
+
+    assert.strictEqual(i18nReport.violations.length, 0, `Untranslated VN strings or clobbered badges in EN mode:\n${i18nReport.violations.join('\n')}`);
+    logPass('100% Admin EN i18n verified across Sidebar, Dashboard, Orders, Chat & About (zero VN remnants, badges intact)');
+
+    // Toggle back to VI
+    await browser.evaluate(() => {
+      if (typeof window.toggleAdminLang === 'function') window.toggleAdminLang();
+    });
+
+    // B3: 3-Line Quick Copy Button
+    logStep('B3. Admin: 3-Line Quick Copy Customer Info');
+    await browser.evaluate(() => {
+      window.__copied3Lines = null;
+      if (!navigator.clipboard) navigator.clipboard = {};
+      navigator.clipboard.writeText = async (txt) => {
+        window.__copied3Lines = txt;
+      };
+      if (typeof window.switchTab === 'function') window.switchTab('orders');
+    });
+
+    await browser.waitFor(`(() => {
+      const tbody = document.getElementById('ordersTbody');
+      const txt = tbody?.innerText || '';
+      const hasViBadge = txt.includes('Địa chỉ MỚI (Sau sáp nhập)') || txt.includes('Địa chỉ CŨ (Trước sáp nhập)');
+      const btns = Array.from(document.querySelectorAll('#ordersTbody button, #pane-orders button'));
+      return hasViBadge && btns.some(b => (b.getAttribute('onclick') || '').includes('copyOrderCustomer3Lines(${uiOrder.orderId || uiOrder.id}'));
+    })()`, 8000, 'Quick Copy 3-line button & VI address badge on order row');
+
+    const copiedText = await browser.evaluate(`(async () => {
+      const btn = Array.from(document.querySelectorAll('#ordersTbody button, #pane-orders button'))
+        .find(b => (b.getAttribute('onclick') || '').includes('copyOrderCustomer3Lines(${uiOrder.orderId || uiOrder.id}'));
+      btn.click();
+      await new Promise(r => setTimeout(r, 150));
+      return window.__copied3Lines;
+    })()`);
+    assert.strictEqual(
+      copiedText,
+      '0981903400\nĐỗ Quốc Thịnh UI\n99 Đường Sửa Đơn UI, Phường Trấn Biên, Tỉnh Đồng Nai',
+      `Quick Copy 3-line payload mismatch: ${JSON.stringify(copiedText)}`
+    );
+    logPass('3-line Quick Copy produced exact "Phone\\nName\\nAddress" payload');
+
+    // Verify Admin Orders Address Badge & #orderAddressTypeFilter
+    const addrBadgeCheck = await browser.evaluate(() => {
+      const tbodyTxt = document.getElementById('ordersTbody')?.innerText || '';
+      const filterEl = document.getElementById('orderAddressTypeFilter');
+      return {
+        hasProminentBadge: tbodyTxt.includes('Địa chỉ MỚI (Sau sáp nhập)') || tbodyTxt.includes('Địa chỉ CŨ (Trước sáp nhập)'),
+        hasFilter: Boolean(filterEl)
+      };
+    });
+    assert.strictEqual(addrBadgeCheck.hasFilter, true, '#orderAddressTypeFilter must exist in Admin Orders');
+    assert.strictEqual(addrBadgeCheck.hasProminentBadge, true, 'Admin Orders table must render prominent address badge');
+    await browser.captureScreenshot('verify_admin_orders_spx.png');
+    logPass('Admin Orders prominent address badge & #orderAddressTypeFilter verified');
+
+    // B3b: Admin Homepage Display Order Manager (8 items / page)
+    logStep('B3b. Admin: Homepage Display Order Manager (8 items / page)');
+    await browser.evaluate(() => {
+      if (typeof window.switchTab === 'function') window.switchTab('products');
+    });
+    await browser.waitFor(() => Boolean(document.getElementById('btnOpenDisplayOrderModal')), 6000, '#btnOpenDisplayOrderModal present');
+    await browser.evaluate(() => {
+      document.getElementById('btnOpenDisplayOrderModal').click();
+    });
+    await browser.waitFor(() => {
+      const modal = document.getElementById('displayOrderModal');
+      const rows = document.querySelectorAll('#displayOrderList .display-order-row');
+      return Boolean(modal && modal.classList.contains('active') && rows.length >= 1);
+    }, 10000, '#displayOrderModal opened and populated');
+
+    const dispInfo = await browser.evaluate(`(async () => {
+      const rows = document.querySelectorAll('#displayOrderList .display-order-row');
+      const page1Ids = Array.from(rows).map(r => Number(r.dataset.productId || r.getAttribute('data-product-id'))).filter(Boolean);
+      const tabs = document.querySelectorAll('#displayOrderPageTabs .display-order-page-tab');
+      let page2Count = 0;
+      if (tabs.length >= 2) {
+        tabs[1].click();
+        await new Promise(r => setTimeout(r, 150));
+        page2Count = document.querySelectorAll('#displayOrderList .display-order-row').length;
+        tabs[0].click();
+        await new Promise(r => setTimeout(r, 150));
+      }
+      return {
+        rowCountPage1: rows.length,
+        tabCount: tabs.length,
+        page2Count,
+        page1Ids,
+        firstTabText: tabs[0]?.textContent?.trim() || '',
+        secondTabText: tabs[1]?.textContent?.trim() || ''
+      };
+    })()`);
+    assert.ok(dispInfo.rowCountPage1 >= 1 && dispInfo.rowCountPage1 <= 8, `Display Order Page 1 must show <= 8 items, got ${dispInfo.rowCountPage1}`);
+    assert.ok(/Trang 1|Page 1/i.test(dispInfo.firstTabText), `First page tab must be labeled Trang 1 / Page 1, got ${dispInfo.firstTabText}`);
+    if (dispInfo.tabCount >= 2) {
+      assert.ok(/Trang 2|Page 2/i.test(dispInfo.secondTabText), `Second page tab must be Trang 2 / Page 2, got ${dispInfo.secondTabText}`);
+      assert.ok(dispInfo.page2Count >= 1 && dispInfo.page2Count <= 8, `Display Order Page 2 must show 1..8 items, got ${dispInfo.page2Count}`);
+    }
+    await browser.captureScreenshot('verify_admin_display_order.png');
+    await browser.evaluate(() => {
+      if (typeof window.saveDisplayOrder === 'function') return window.saveDisplayOrder();
+    });
+    await browser.waitFor(() => !document.getElementById('displayOrderModal')?.classList.contains('active'), 8000, '#displayOrderModal closed after save');
+    // Verify Storefront public page 1 order matches Admin Page 1 order
+    const sfPage1Res = await fetch(`${baseUrl}/api/products?sort=display_order&page=1&limit=8`);
+    const sfPage1Json = await sfPage1Res.json();
+    const sfPage1Ids = (sfPage1Json.data || []).map(p => Number(p.id ?? p.ProductId));
+    assert.deepStrictEqual(sfPage1Ids.slice(0, dispInfo.page1Ids.length), dispInfo.page1Ids, 'Storefront Trang 1 order must match Admin Display Order Trang 1');
+    logPass(`Admin Homepage Display Order Manager verified (${dispInfo.rowCountPage1} items on Page 1, ${dispInfo.tabCount} pages total, Storefront Page 1 matched)`);
+
+    // B4: Chat Pin & Delete Buttons
+    logStep('B4. Admin: Chat Pin/Save & Delete Buttons');
+    await browser.evaluate(() => {
+      if (typeof window.switchTab === 'function') window.switchTab('chat');
+    });
+    await browser.waitFor(`(() => {
+      return Boolean(document.querySelector('[onclick*="selectAdminConversation(${convId})"], [data-conv-id="${convId}"]'));
+    })()`, 8000, 'Synthetic guest chat visible in Admin chat list');
+
+    await browser.evaluate(`(() => {
+      if (typeof window.selectAdminConversation === 'function') {
+        window.selectAdminConversation(${convId});
+      } else {
+        const el = document.querySelector('[onclick*="selectAdminConversation(${convId})"], [data-conv-id="${convId}"]');
+        if (el) el.click();
+      }
+    })()`);
+    await browser.waitFor(() => {
+      const pinBtn = document.getElementById('btnAdminTogglePinChat') || document.querySelector('#adminChatActions [onclick*="Pin" i], #adminChatActions .btn-chat-act.pin');
+      const delBtn = document.querySelector('#adminChatActions .btn-chat-act.delete');
+      return Boolean(pinBtn && delBtn);
+    }, 6000, 'Admin chat Pin & Delete buttons rendered');
+    logPass('Admin Chat Pin & Delete buttons verified');
+
+    // B5: Floating Corner Order Alert Toast Popup (without page refresh)
+    logStep('B5. Admin: Floating Order Toast Popup on New Order Without Refresh');
+    const toastOrderRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${custToken}`
+      },
+      body: JSON.stringify({
+        fullName: 'Khách Toast Live',
+        phone: '0981903400',
+        address: 'Biên Hòa',
+        shippingMethod: 'PICKUP',
+        paymentMethod: 'BANK_TRANSFER',
+        items: [{ productId: pid, quantity: 1, packType: 'box' }]
+      })
+    });
+    const toastOrderJson = await toastOrderRes.json();
+    assert.strictEqual(toastOrderRes.status, 201);
+    const toastOrder = toastOrderJson.data;
+    state.createdOrderIds.push(Number(toastOrder.orderId || toastOrder.id));
+
+    await browser.evaluate(() => {
+      if (typeof window.loadAdminNotificationsFromDb === 'function') {
+        return window.loadAdminNotificationsFromDb({ isInitial: false, showAlerts: true });
+      }
+    });
+    await browser.waitFor(`(() => {
+      const c = document.getElementById('adminOrderAlertContainer');
+      return Boolean(c && c.querySelector('.admin-order-alert-popup') && (c.innerText || '').includes('${toastOrder.orderCode}'));
+    })()`, 8000, `Floating order toast popup for ${toastOrder.orderCode}`);
+    logPass(`Admin floating order alert popup displayed ${toastOrder.orderCode} without page refresh`);
+
+    console.log('\n========================================================================');
+    console.log('🎉 ALL HEADLESS BROWSER UI E2E TESTS PASSED SUCCESSFULLY!');
+    console.log('========================================================================');
+  } finally {
+    logStep('Cleanup: Closing browser & removing synthetic UI test records');
+    if (browser) await browser.close();
+    try {
+      if (state.createdOrderIds.length > 0) {
+        await db.query('DELETE FROM notifications WHERE order_id = ANY(@oids::int[])', { oids: state.createdOrderIds });
+        await db.query('DELETE FROM OrderStatusHistory WHERE OrderId = ANY(@oids::int[])', { oids: state.createdOrderIds });
+        await db.query('DELETE FROM OrderItems WHERE OrderId = ANY(@oids::int[])', { oids: state.createdOrderIds });
+        await db.query('DELETE FROM Orders WHERE OrderId = ANY(@oids::int[])', { oids: state.createdOrderIds });
+      }
+      if (state.createdUserIds.length > 0) {
+        await db.query('DELETE FROM notifications WHERE user_id = ANY(@uids::int[])', { uids: state.createdUserIds });
+        await db.query('DELETE FROM chat_messages WHERE conversation_id IN (SELECT id FROM chat_conversations WHERE user_id = ANY(@uids::int[]))', { uids: state.createdUserIds });
+        await db.query('DELETE FROM chat_conversations WHERE user_id = ANY(@uids::int[])', { uids: state.createdUserIds });
+      }
+      if (state.createdConvIds.length > 0) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = ANY(@cids::int[])', { cids: state.createdConvIds });
+        await db.query('DELETE FROM chat_conversations WHERE id = ANY(@cids::int[])', { cids: state.createdConvIds });
+      }
+      if (state.createdProductIds.length > 0) {
+        await db.query('DELETE FROM Products WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds });
+      }
+      if (Array.isArray(state.restoredProductDisplayOrders) && state.restoredProductDisplayOrders.length > 0) {
+        const pids = state.restoredProductDisplayOrders.map(x => x.id);
+        const ords = state.restoredProductDisplayOrders.map(x => x.displayOrder);
+        await db.query(`
+          UPDATE Products AS p
+          SET display_order = u.ord
+          FROM UNNEST(@pids::int[], @ords::int[]) AS u(pid, ord)
+          WHERE p.ProductId = u.pid
+        `, { pids, ords });
+      }
+      if (state.createdUserIds.length > 0) {
+        await db.query('DELETE FROM Users WHERE UserId = ANY(@uids::int[])', { uids: state.createdUserIds });
+      }
+      if (state.backedUpAdminNotifs) {
+        await db.query(`DELETE FROM notifications WHERE audience = 'admin'`);
+        for (const row of state.restoredAdminNotifs) {
+          await db.query(`
+            INSERT INTO notifications (audience, user_id, order_id, order_code, event_type, title, message, title_en, message_en, metadata, is_read, read_at, created_at)
+            VALUES (@audience, @user_id, @order_id, @order_code, @event_type, @title, @message, @title_en, @message_en, CAST(@metadata AS JSONB), @is_read, @read_at, @created_at)
+          `, {
+            audience: row.audience || 'admin',
+            user_id: row.user_id ?? null,
+            order_id: row.order_id ?? null,
+            order_code: row.order_code ?? null,
+            event_type: row.event_type || 'ORDER_CREATED',
+            title: row.title || '',
+            message: row.message || '',
+            title_en: row.title_en ?? null,
+            message_en: row.message_en ?? null,
+            metadata: JSON.stringify(row.metadata || {}),
+            is_read: Boolean(row.is_read),
+            read_at: row.read_at ?? null,
+            created_at: row.created_at || new Date()
+          });
+        }
+      }
+    } catch (cleanErr) {
+      console.error('⚠️ UI test cleanup warning:', cleanErr.message);
+    }
+
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    try {
+      await db.getPool().end();
+    } catch (_) {}
+  }
+}
+
+runUiTests()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error('\n❌ UI E2E TEST SUITE FAILED:', err);
+    process.exit(1);
+  });

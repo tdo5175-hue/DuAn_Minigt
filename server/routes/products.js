@@ -96,8 +96,10 @@ router.get('/', async (req, res, next) => {
       case 'newest':
         queryStr += ' ORDER BY p.IsNew DESC, p.CreatedAt DESC';
         break;
+      case 'display_order':
+      case 'default':
       default:
-        queryStr += ' ORDER BY p.IsFeatured DESC, p.ProductId ASC';
+        queryStr += ' ORDER BY p.display_order ASC NULLS LAST, p.ProductId ASC';
         break;
     }
 

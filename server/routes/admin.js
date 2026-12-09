@@ -11,6 +11,7 @@ const orderService = require('../services/orderService');
 const settingsService = require('../services/settingsService');
 const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
+const notificationService = require('../services/notificationService');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const { ok, created, badRequest, notFound, conflict } = require('../utils/http');
 const v = require('../utils/validators');
@@ -23,20 +24,86 @@ router.use(authenticate, requireAdmin);
 // =====================================================================
 router.get(['/stats', '/dashboard'], async (req, res, next) => {
   try {
+    const rawPeriod = String(req.query.period || '7d').trim().toLowerCase();
+    const period = ['7d', '30d', '12m'].includes(rawPeriod) ? rawPeriod : '7d';
+
     let lowStockThreshold = 5;
     try {
       const settings = settingsService.getAll ? await settingsService.getAll() : {};
       lowStockThreshold = Number(settings.low_stock_threshold) || 5;
     } catch (_) {}
 
-    // 1-5. Thực thi song song toàn bộ truy vấn thống kê Dashboard để tối ưu tốc độ phản hồi
+    const chartQuery = period === '12m'
+      ? db.query(`
+          WITH bounds AS (
+            SELECT DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS this_month_vn
+          ),
+          series AS (
+            SELECT generate_series(this_month_vn - INTERVAL '11 months', this_month_vn, INTERVAL '1 month')::date AS bucket_month
+            FROM bounds
+          ),
+          agg AS (
+            SELECT
+              DATE_TRUNC('month', o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS bucket_month,
+              COALESCE(SUM(CASE WHEN o.PaymentStatus = 'PAID' THEN o.Total
+                                WHEN o.PaymentStatus = 'PARTIALLY_PAID' THEN o.DepositAmount
+                                ELSE 0 END), 0) AS revenue,
+              COUNT(*)::int AS orders,
+              COUNT(*) FILTER (WHERE UPPER(COALESCE(o.Status, '')) = 'DELIVERED')::int AS delivered_orders
+            FROM Orders o, bounds b
+            WHERE DATE_TRUNC('month', o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= (b.this_month_vn - INTERVAL '11 months')
+              AND DATE_TRUNC('month', o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= b.this_month_vn
+            GROUP BY 1
+          )
+          SELECT
+            TO_CHAR(s.bucket_month, 'MM/YYYY') AS label,
+            COALESCE(a.revenue, 0) AS revenue,
+            COALESCE(a.orders, 0)::int AS orders,
+            COALESCE(a.delivered_orders, 0)::int AS delivered_orders
+          FROM series s
+          LEFT JOIN agg a ON a.bucket_month = s.bucket_month
+          ORDER BY s.bucket_month ASC
+        `)
+      : db.query(`
+          WITH bounds AS (
+            SELECT (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today_vn
+          ),
+          series AS (
+            SELECT generate_series(today_vn - (@days - 1) * INTERVAL '1 day', today_vn, INTERVAL '1 day')::date AS bucket_date
+            FROM bounds
+          ),
+          agg AS (
+            SELECT
+              (o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS bucket_date,
+              COALESCE(SUM(CASE WHEN o.PaymentStatus = 'PAID' THEN o.Total
+                                WHEN o.PaymentStatus = 'PARTIALLY_PAID' THEN o.DepositAmount
+                                ELSE 0 END), 0) AS revenue,
+              COUNT(*)::int AS orders,
+              COUNT(*) FILTER (WHERE UPPER(COALESCE(o.Status, '')) = 'DELIVERED')::int AS delivered_orders
+            FROM Orders o, bounds b
+            WHERE (o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= b.today_vn - (@days - 1)
+              AND (o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= b.today_vn
+            GROUP BY 1
+          )
+          SELECT
+            TO_CHAR(s.bucket_date, 'DD/MM') AS label,
+            COALESCE(a.revenue, 0) AS revenue,
+            COALESCE(a.orders, 0)::int AS orders,
+            COALESCE(a.delivered_orders, 0)::int AS delivered_orders
+          FROM series s
+          LEFT JOIN agg a ON a.bucket_date = s.bucket_date
+          ORDER BY s.bucket_date ASC
+        `, { days: period === '30d' ? 30 : 7 });
+
+    // 1-6. Thực thi song song toàn bộ truy vấn thống kê Dashboard để tối ưu tốc độ phản hồi
     const [
       productsRes,
       ordersRes,
       usersCountRes,
       subscribersCountRes,
       recentOrdersList,
-      bestSellersRes
+      bestSellersRes,
+      chartRes
     ] = await Promise.all([
       db.query(`
         SELECT 
@@ -52,6 +119,9 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
           COALESCE(SUM(CASE WHEN PaymentStatus = 'PAID' THEN Total 
                             WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount 
                             ELSE 0 END), 0) AS "totalRevenue",
+          COALESCE(SUM(CASE WHEN UPPER(COALESCE(Status, '')) <> 'CANCELLED'
+                             AND UPPER(COALESCE(PaymentStatus, '')) <> 'REFUNDED'
+                            THEN Total ELSE 0 END), 0) AS "grossOrderRevenue",
           COALESCE(SUM(CASE WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount ELSE 0 END), 0) AS "totalDeposits",
           COALESCE(SUM(CASE WHEN Status = 'PENDING' THEN 1 ELSE 0 END), 0) AS "pendingOrders",
           COALESCE(SUM(CASE WHEN Status = 'CONFIRMED' THEN 1 ELSE 0 END), 0) AS "confirmedOrders",
@@ -63,7 +133,7 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
       `),
       db.query(`SELECT COUNT(*) AS "total" FROM Users WHERE Role != 'admin'`),
       db.query(`SELECT COUNT(*) AS "total" FROM Newsletter`),
-      orderService.listOrders({ pageSize: 10, skipAutoCancel: true }),
+      orderService.listOrders({ pageSize: 15, skipAutoCancel: true }),
       db.query(`
         SELECT p.ProductId, p.Sku, p.Name, p.ImageUrl, p.Price, p.Stock, COALESCE(SUM(oi.Quantity), 0) AS "UnitsSold"
         FROM OrderItems oi
@@ -74,19 +144,38 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
         GROUP BY p.ProductId, p.Sku, p.Name, p.ImageUrl, p.Price, p.Stock
         ORDER BY "UnitsSold" DESC
         LIMIT 5
-      `)
+      `),
+      chartQuery
     ]);
 
     const p = productsRes.recordset[0] || {};
     const o = ordersRes.recordset[0] || {};
 
     const totalRevenueVal = Number(o.totalRevenue ?? o.totalrevenue ?? 0);
+    const grossOrderRevenueVal = Number(o.grossOrderRevenue ?? o.grossorderrevenue ?? 0);
     const totalOrdersVal = Number(o.totalOrders ?? o.totalorders ?? 0);
+    const pendingOrdersVal = Number(o.pendingOrders ?? o.pendingorders ?? 0);
+    const deliveredOrdersVal = Number(o.deliveredOrders ?? o.deliveredorders ?? 0);
+    const cancelledOrdersVal = Number(o.cancelledOrders ?? o.cancelledorders ?? 0);
+    const completionRate = totalOrdersVal > 0 ? Number(((deliveredOrdersVal / totalOrdersVal) * 100).toFixed(1)) : 0;
+    const nonCancelledOrdersVal = Math.max(0, totalOrdersVal - cancelledOrdersVal);
+    const nonCancelledCompletionRate = nonCancelledOrdersVal > 0
+      ? Number(((deliveredOrdersVal / nonCancelledOrdersVal) * 100).toFixed(1))
+      : 0;
     const totalProductsVal = Number(p.totalProducts ?? p.totalproducts ?? 0);
     const lowStockVal = Number(p.lowStockCount ?? p.lowstockcount ?? 0);
     const outOfStockVal = Number(p.outOfStockCount ?? p.outofstockcount ?? 0);
     const totalCustVal = Number(usersCountRes.recordset[0]?.total ?? 0);
     const totalSubVal = Number(subscribersCountRes.recordset[0]?.total ?? 0);
+
+    const chartRows = chartRes.recordset || [];
+    const chartSeries = {
+      period,
+      labels: chartRows.map(r => r.label),
+      revenue: chartRows.map(r => Number(r.revenue || 0)),
+      orders: chartRows.map(r => Number(r.orders || 0)),
+      deliveredOrders: chartRows.map(r => Number(r.delivered_orders || 0))
+    };
 
     const kpis = {
       revenue: {
@@ -94,7 +183,10 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
         totalFormatted: new Intl.NumberFormat('vi-VN').format(Math.round(totalRevenueVal)) + 'đ'
       },
       orders: {
-        total: totalOrdersVal
+        total: totalOrdersVal,
+        pending: pendingOrdersVal,
+        delivered: deliveredOrdersVal,
+        completionRate
       },
       products: {
         total: totalProductsVal,
@@ -108,6 +200,7 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
     return ok(res, {
       stats: {
         totalRevenue: totalRevenueVal,
+        grossOrderRevenue: grossOrderRevenueVal,
         totalDeposits: Number(o.totalDeposits ?? o.totaldeposits ?? 0),
         totalOrders: totalOrdersVal,
         totalProducts: totalProductsVal,
@@ -115,14 +208,17 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
         outOfStockProducts: outOfStockVal,
         totalCustomers: totalCustVal,
         totalSubscribers: totalSubVal,
-        pendingOrders: Number(o.pendingOrders ?? o.pendingorders ?? 0),
+        pendingOrders: pendingOrdersVal,
         confirmedOrders: Number(o.confirmedOrders ?? o.confirmedorders ?? 0),
         preparingOrders: Number(o.preparingOrders ?? o.preparingorders ?? 0),
         shippingOrders: Number(o.shippingOrders ?? o.shippingorders ?? 0),
-        deliveredOrders: Number(o.deliveredOrders ?? o.deliveredorders ?? 0),
-        cancelledOrders: Number(o.cancelledOrders ?? o.cancelledorders ?? 0)
+        deliveredOrders: deliveredOrdersVal,
+        cancelledOrders: cancelledOrdersVal,
+        completionRate,
+        nonCancelledCompletionRate
       },
       kpis,
+      chartSeries,
       recentOrders: recentOrdersList.items || [],
       bestSellers: (bestSellersRes.recordset || []).map(b => ({
         id: Number(b.ProductId ?? b.productid),
@@ -168,14 +264,16 @@ router.post('/categories', async (req, res, next) => {
 
 router.get('/products', async (req, res, next) => {
   try {
-    const { category, status, stock, search, sort, page = 1, limit = 20, showHidden } = req.query;
+    const { category, status, stock, search, sort, page = 1, limit = 20, showHidden, adminAll, all } = req.query;
+    const isAdminAll = (adminAll === '1' || adminAll === 'true' || all === '1' || all === 'true');
     const filter = {
       category,
       status,
       q: search,
-      sort,
+      sort: sort || 'display_order',
+      adminAll: isAdminAll,
       page: parseInt(page, 10) || 1,
-      pageSize: parseInt(limit, 10) || 20
+      pageSize: isAdminAll ? 'all' : (parseInt(limit, 10) || 20)
     };
     if (stock === 'out_of_stock') filter.status = 'sold_out';
 
@@ -504,20 +602,26 @@ router.post('/products', async (req, res, next) => {
     const primaryCatId = normalizedCatIds[0] || categoryId;
     const extraCategoryIds = JSON.stringify(normalizedCatIds.length ? normalizedCatIds : [primaryCatId]);
 
+    let displayOrder = v.int(req.body.displayOrder ?? req.body.display_order, { min: 1 });
+    if (!displayOrder) {
+      const maxOrderRes = await db.query('SELECT COALESCE(MAX(display_order), 0) + 1 AS next_order FROM Products');
+      displayOrder = Number(maxOrderRes.recordset[0]?.next_order ?? 1) || 1;
+    }
+
     const insertRes = await db.query(`
       INSERT INTO Products (
         Sku, CarNumber, Name, Slug, CategoryId, ExtraCategoryIds, Brand, Scale,
         PackagingType, PriceBox, PriceCard, DiscountPercent,
         Price, OldPrice, DepositAmount, DepositPercent, ExpectedDelivery, EditionNote,
         PreOrderDeadline, StockBox, StockCard, Stock, ImageUrl, CardImageUrl, Description, Status,
-        IsFeatured, IsNew, IsActive, CreatedAt, UpdatedAt
+        IsFeatured, IsNew, IsActive, display_order, CreatedAt, UpdatedAt
       )
       VALUES (
         @sku, @carNumber, @name, @slug, @categoryId, @extraCategoryIds, @brand, @scale,
         @packagingType, @priceBox, @priceCard, @discountPercent,
         @price, @oldPrice, @depositAmount, @depositPercent, @expectedDelivery, @editionNote,
         @preOrderDeadline, @stockBox, @stockCard, @stock, @imageUrl, @cardImageUrl, @description, @status,
-        @isFeatured, @isNew, TRUE, NOW(), NOW()
+        @isFeatured, @isNew, TRUE, @displayOrder, NOW(), NOW()
       )
       RETURNING ProductId
     `, {
@@ -525,7 +629,7 @@ router.post('/products', async (req, res, next) => {
       packagingType, priceBox, priceCard, discountPercent,
       price: mainPrice, oldPrice: mainOldPrice, depositAmount, depositPercent, expectedDelivery,
       editionNote, preOrderDeadline, stockBox, stockCard, stock, imageUrl, cardImageUrl, description,
-      status, isFeatured, isNew
+      status, isFeatured, isNew, displayOrder
     });
 
     const newId = Number(insertRes.recordset[0].ProductId ?? insertRes.recordset[0].productid);
@@ -534,6 +638,109 @@ router.post('/products', async (req, res, next) => {
 
     const product = await productService.getProductByIdOrSlug(newId, { includeInactive: true });
     return created(res, product, 'Thêm mô hình xe thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// SẮP XẾP THỨ TỰ HIỂN THỊ SẢN PHẨM TRANG CHỦ (DISPLAY ORDER)
+// PHẢI ĐĂNG KÝ TRƯỚC PUT /products/:id
+router.put('/products/display-order', async (req, res, next) => {
+  try {
+    let rawIds = null;
+    if (Array.isArray(req.body?.orderedIds)) {
+      rawIds = req.body.orderedIds;
+    } else if (Array.isArray(req.body?.items)) {
+      rawIds = [...req.body.items]
+        .map((it, idx) => ({
+          id: it?.productId ?? it?.ProductId ?? it?.id,
+          order: Number(it?.displayOrder ?? it?.display_order ?? (idx + 1)),
+          idx
+        }))
+        .sort((a, b) => (a.order - b.order) || (a.idx - b.idx))
+        .map(x => x.id);
+    }
+
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw badRequest('Vui lòng gửi danh sách orderedIds hoặc items không rỗng');
+    }
+
+    const parsedIds = [];
+    for (const raw of rawIds) {
+      const s = String(raw ?? '').trim();
+      if (!/^\d+$/.test(s)) {
+        throw badRequest(`Mã sản phẩm không hợp lệ trong orderedIds: "${raw}"`);
+      }
+      const n = parseInt(s, 10);
+      if (!Number.isInteger(n) || n <= 0) {
+        throw badRequest(`Mã sản phẩm phải là số nguyên dương: "${raw}"`);
+      }
+      parsedIds.push(n);
+    }
+
+    const txResult = await db.withTransaction(async (q) => {
+      const allRes = await q('SELECT ProductId FROM Products ORDER BY display_order ASC NULLS LAST, ProductId ASC');
+      const allIds = (allRes.recordset || []).map(r => Number(r.ProductId ?? r.productid)).filter(n => Number.isInteger(n) && n > 0);
+      const validSet = new Set(allIds);
+
+      const seen = new Set();
+      const ordered = [];
+      for (const pid of parsedIds) {
+        if (validSet.has(pid) && !seen.has(pid)) {
+          seen.add(pid);
+          ordered.push(pid);
+        }
+      }
+
+      if (ordered.length === 0) {
+        throw badRequest('Không có mã sản phẩm hợp lệ nào khớp với dữ liệu hiện tại');
+      }
+
+      // Deterministic append for any products omitted from orderedIds
+      for (const pid of allIds) {
+        if (!seen.has(pid)) {
+          seen.add(pid);
+          ordered.push(pid);
+        }
+      }
+
+      const ords = ordered.map((_, idx) => idx + 1);
+      await q(`
+        UPDATE Products AS p
+        SET display_order = u.ord,
+            UpdatedAt = NOW()
+        FROM UNNEST(@pids::int[], @ords::int[]) AS u(pid, ord)
+        WHERE p.ProductId = u.pid
+      `, { pids: ordered, ords });
+
+      const updatedRes = await q(`
+        SELECT ProductId, Sku, Name, display_order, IsActive
+        FROM Products
+        ORDER BY display_order ASC NULLS LAST, ProductId ASC
+      `);
+
+      const items = (updatedRes.recordset || []).map(r => ({
+        productId: Number(r.ProductId ?? r.productid),
+        id: Number(r.ProductId ?? r.productid),
+        sku: r.Sku ?? r.sku,
+        name: r.Name ?? r.name,
+        displayOrder: Number(r.display_order ?? r.DisplayOrder),
+        isActive: Boolean(r.IsActive ?? r.isactive ?? true)
+      }));
+
+      return {
+        updatedCount: items.length,
+        items
+      };
+    });
+
+    aiChatService.invalidateStoreCache();
+    return ok(
+      res,
+      txResult,
+      `Đã cập nhật thứ tự hiển thị cho ${txResult.updatedCount} sản phẩm!`,
+      { updatedCount: txResult.updatedCount, items: txResult.items }
+    );
   } catch (error) {
     next(error);
   }
@@ -880,20 +1087,26 @@ router.post('/products/:id/clone', async (req, res, next) => {
     const newName = orig.name + ' (Bản Sao)';
     const newSlug = v.slugify(newName) + '-' + Date.now().toString().slice(-4);
 
+    let cloneDisplayOrder = v.int(req.body?.displayOrder ?? req.body?.display_order, { min: 1 });
+    if (!cloneDisplayOrder) {
+      const maxOrderRes = await db.query('SELECT COALESCE(MAX(display_order), 0) + 1 AS next_order FROM Products');
+      cloneDisplayOrder = Number(maxOrderRes.recordset[0]?.next_order ?? 1) || 1;
+    }
+
     const insertRes = await db.query(`
       INSERT INTO Products (
         Sku, CarNumber, Name, Slug, CategoryId, Brand, Scale,
         PackagingType, PriceBox, PriceCard, DiscountPercent,
         Price, OldPrice, DepositAmount, DepositPercent, EditionNote,
         PreOrderDeadline, StockBox, StockCard, Stock, ImageUrl, Description, Status,
-        IsFeatured, IsNew, IsActive, CreatedAt, UpdatedAt
+        IsFeatured, IsNew, IsActive, display_order, CreatedAt, UpdatedAt
       )
       VALUES (
         @sku, @carNumber, @name, @slug, @categoryId, @brand, @scale,
         @packagingType, @priceBox, @priceCard, @discountPercent,
         @price, @oldPrice, @depositAmount, @depositPercent, @editionNote,
         @preOrderDeadline, @stockBox, @stockCard, @stock, @imageUrl, @description, @status,
-        FALSE, TRUE, TRUE, NOW(), NOW()
+        FALSE, TRUE, TRUE, @displayOrder, NOW(), NOW()
       )
       RETURNING ProductId
     `, {
@@ -919,7 +1132,8 @@ router.post('/products/:id/clone', async (req, res, next) => {
       stock: orig.stock,
       imageUrl: orig.imageUrl,
       description: orig.description,
-      status: orig.status
+      status: orig.status,
+      displayOrder: cloneDisplayOrder
     });
 
     const newId = Number(insertRes.recordset[0].ProductId ?? insertRes.recordset[0].productid);
@@ -939,7 +1153,7 @@ router.post('/products/:id/clone', async (req, res, next) => {
 
 router.get('/orders', async (req, res, next) => {
   try {
-    const { status, paymentStatus, paymentMethod, search, spxStatus, userId, preStage, sortBy, dateRange, page = 1, limit = 50 } = req.query;
+    const { status, paymentStatus, paymentMethod, addressType, search, spxStatus, userId, preStage, sortBy, dateRange, page = 1, limit = 50 } = req.query;
 
     await orderService.autoCancelExpiredUnpaidOrders().catch(() => {});
 
@@ -948,6 +1162,7 @@ router.get('/orders', async (req, res, next) => {
         status,
         paymentStatus,
         paymentMethod,
+        addressType,
         spxStatus,
         preStage,
         sortBy,
@@ -1012,6 +1227,20 @@ router.get('/orders/:id', async (req, res, next) => {
     const order = await orderService.getOrderByCodeOrId(req.params.id);
     if (!order) throw notFound('Không tìm thấy đơn hàng');
     return ok(res, order, 'Chi tiết đơn hàng');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/orders/:id/items', async (req, res, next) => {
+  try {
+    const payload = (req.body && req.body.items !== undefined) ? req.body.items : req.body;
+    const updated = await orderService.updateOrderItemQuantities(req.params.id, payload, {
+      actorId: req.user ? req.user.userId : null,
+      isAdmin: true
+    });
+    aiChatService.invalidateStoreCache();
+    return ok(res, updated, 'Đã cập nhật số lượng và tính lại giá đơn hàng');
   } catch (error) {
     next(error);
   }
@@ -1130,6 +1359,15 @@ router.put('/orders/:id/tracking', async (req, res, next) => {
     });
 
     const updated = await orderService.getOrderByCodeOrId(oid);
+    if (updated) {
+      await notificationService.notifyOrderStatusChanged(updated, {
+        fromStatus: o.status,
+        toStatus: nextStatus,
+        trackingCode: cleanTracking,
+        trackingCarrier: carrier || 'SPX Express',
+        isAdminActor: true
+      }).catch(() => {});
+    }
     return ok(res, updated, `Đã duyệt đơn & lưu mã vận đơn ${updated.trackingCarrier}: ${updated.trackingCode}`);
   } catch (error) {
     next(error);
@@ -1147,11 +1385,12 @@ router.put('/orders/:id/address-type', async (req, res, next) => {
       throw conflict('Đơn hàng đã giao thành công và hoàn tất, không thể thay đổi loại địa chỉ!');
     }
 
-    const targetType = addressType === 'OLD' ? 'OLD' : 'NEW';
+    const isOld = String(addressType || '').trim().toLowerCase() === 'old';
+    const targetType = isOld ? 'old' : 'new';
     const oid = o.orderId || o.id;
-    await db.query(`UPDATE Orders SET AddressType = @t, UpdatedAt = NOW() WHERE OrderId = @oid`, { oid, t: targetType });
+    await db.query(`UPDATE Orders SET address_type = @t, UpdatedAt = NOW() WHERE OrderId = @oid`, { oid, t: targetType });
     const updated = await orderService.getOrderByCodeOrId(oid);
-    return ok(res, updated, `Đã chuyển đổi sang ${targetType === 'OLD' ? 'Địa chỉ CŨ' : 'Địa chỉ MỚI'} thành công!`);
+    return ok(res, updated, `Đã chuyển đổi sang ${isOld ? 'Địa chỉ CŨ' : 'Địa chỉ MỚI'} thành công!`);
   } catch (err) { next(err); }
 });
 
@@ -1310,36 +1549,64 @@ router.get('/users', async (req, res, next) => {
     }
 
     const result = await db.query(`
-      SELECT u.UserId, u.FullName, u.Email, u.Role, u.AuthProvider, u.Phone, u.Address, u.IsActive, u.CreatedAt, u.LastLoginAt,
+      SELECT u.UserId, u.FullName, u.Email, u.Role, u.AuthProvider, u.Phone, u.Address,
+             u.address_type, u.province_code, u.province_name, u.district_code, u.district_name,
+             u.ward_code, u.ward_name, u.street_detail,
+             u.IsActive, u.CreatedAt, u.LastLoginAt,
              COALESCE(ord.total_orders, 0) AS "TotalOrders",
              COALESCE(ord.total_spent, 0) AS "TotalSpent"
       FROM Users u
       LEFT JOIN LATERAL (
         SELECT COUNT(o.OrderId) AS total_orders,
-               COALESCE(SUM(CASE WHEN UPPER(o.Status) = 'DELIVERED' THEN o.Total ELSE 0 END), 0) AS total_spent
+               COALESCE(SUM(
+                 CASE WHEN UPPER(o.Status) = 'DELIVERED'
+                      THEN GREATEST(0, COALESCE(o.Total, 0) - COALESCE(o.ShippingFee, 0))
+                      ELSE 0
+                 END
+               ), 0) AS total_spent
         FROM Orders o
         WHERE o.UserId = u.UserId
-           OR (u.Email IS NOT NULL AND u.Email <> '' AND LOWER(o.Email) = LOWER(u.Email))
-           OR (u.Phone IS NOT NULL AND u.Phone <> '' AND REPLACE(REPLACE(REPLACE(o.Phone, ' ', ''), '-', ''), '.', '') = REPLACE(REPLACE(REPLACE(u.Phone, ' ', ''), '-', ''), '.', ''))
+           OR (
+             (o.UserId IS NULL OR o.UserId = 0)
+             AND (
+               (u.Email IS NOT NULL AND TRIM(u.Email) <> '' AND o.Email IS NOT NULL AND LOWER(TRIM(o.Email)) = LOWER(TRIM(u.Email)))
+               OR (u.Phone IS NOT NULL AND REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g') <> '' AND o.Phone IS NOT NULL AND REGEXP_REPLACE(o.Phone, '[\\s.\\-()]', '', 'g') = REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g'))
+             )
+           )
       ) ord ON TRUE
       ${where}
       ORDER BY u.CreatedAt DESC
     `, params);
 
-    const users = (result.recordset || []).map(u => ({
-      userId: Number(u.UserId ?? u.userid),
-      fullName: u.FullName ?? u.fullname,
-      email: u.Email ?? u.email,
-      role: u.Role ?? u.role,
-      authProvider: u.AuthProvider ?? u.authprovider,
-      phone: u.Phone ?? u.phone,
-      address: u.Address ?? u.address,
-      isActive: Boolean(u.IsActive ?? u.isactive ?? true),
-      totalOrders: Number(u.TotalOrders ?? u.totalorders ?? 0),
-      totalSpent: Number(u.TotalSpent ?? u.totalspent ?? 0),
-      createdAt: u.CreatedAt ?? u.createdat,
-      lastLoginAt: u.LastLoginAt ?? u.lastloginat
-    }));
+    const users = (result.recordset || []).map(u => {
+      const totalSpent = Number(u.TotalSpent ?? u.totalspent ?? 0);
+      const vip = orderService.getCustomerVipInfo(totalSpent);
+      const addrType = String(u.address_type ?? u.AddressType ?? 'new').trim().toLowerCase() === 'old' ? 'old' : 'new';
+      return {
+        userId: Number(u.UserId ?? u.userid),
+        fullName: u.FullName ?? u.fullname,
+        email: u.Email ?? u.email,
+        role: u.Role ?? u.role,
+        authProvider: u.AuthProvider ?? u.authprovider,
+        phone: u.Phone ?? u.phone,
+        address: u.Address ?? u.address,
+        addressType: addrType,
+        provinceCode: u.province_code ?? u.ProvinceCode ?? null,
+        provinceName: u.province_name ?? u.ProvinceName ?? null,
+        districtCode: addrType === 'old' ? (u.district_code ?? u.DistrictCode ?? null) : null,
+        districtName: addrType === 'old' ? (u.district_name ?? u.DistrictName ?? null) : null,
+        wardCode: u.ward_code ?? u.WardCode ?? null,
+        wardName: u.ward_name ?? u.WardName ?? null,
+        streetDetail: u.street_detail ?? u.StreetDetail ?? null,
+        isActive: Boolean(u.IsActive ?? u.isactive ?? true),
+        totalOrders: Number(u.TotalOrders ?? u.totalorders ?? 0),
+        totalSpent,
+        vipLevel: vip.level,
+        vipLabel: vip.label,
+        createdAt: u.CreatedAt ?? u.createdat,
+        lastLoginAt: u.LastLoginAt ?? u.lastloginat
+      };
+    });
 
     return ok(res, users, 'Lấy danh sách người dùng thành công', { count: users.length });
   } catch (error) {
@@ -1409,7 +1676,7 @@ router.delete('/users/:id', async (req, res, next) => {
       await db.query('UPDATE OrderStatusHistory SET ChangedBy = NULL WHERE ChangedBy = @userId', { userId });
     } catch (_) {}
     try {
-      await db.query('UPDATE ChatConversations SET UserId = NULL WHERE UserId = @userId', { userId });
+      await db.query('UPDATE chat_conversations SET user_id = NULL WHERE user_id = @userId', { userId });
     } catch (_) {}
 
     // 2. Xóa các đánh giá hoặc dữ liệu phụ nếu có
@@ -1442,13 +1709,24 @@ router.get('/users/:id/orders', async (req, res, next) => {
     const result = await orderService.listOrders({
       userId,
       userEmail: user.Email || user.email,
-      phone: user.Phone || user.phone,
+      userPhone: user.Phone || user.phone,
       pageSize: 100
     });
 
     const orders = result.items || [];
-    const totalSpent = orders.reduce((sum, o) => sum + (o.status !== 'CANCELLED' ? Number(o.total || 0) : 0), 0);
-    const deliveredSpent = orders.reduce((sum, o) => sum + (o.status === 'DELIVERED' ? Number(o.total || 0) : 0), 0);
+    const totalSpent = orders.reduce((sum, o) => {
+      if (String(o.status || '').toUpperCase() === 'CANCELLED') return sum;
+      return sum + Math.max(0, Number(o.total || 0) - Number(o.shippingFee || 0));
+    }, 0);
+    const deliveredSpent = orders.reduce((sum, o) => {
+      if (String(o.status || '').toUpperCase() !== 'DELIVERED') return sum;
+      return sum + Math.max(0, Number(o.total || 0) - Number(o.shippingFee || 0));
+    }, 0);
+    const deliveredShippingTotal = orders.reduce((sum, o) => {
+      if (String(o.status || '').toUpperCase() !== 'DELIVERED') return sum;
+      return sum + Math.max(0, Number(o.shippingFee || 0));
+    }, 0);
+    const vip = orderService.getCustomerVipInfo(deliveredSpent);
 
     return ok(res, {
       user: {
@@ -1459,14 +1737,20 @@ router.get('/users/:id/orders', async (req, res, next) => {
         address: user.Address ?? user.address,
         createdAt: user.CreatedAt ?? user.createdat,
         totalOrders: orders.length,
-        totalSpent,
-        deliveredSpent
+        totalSpent: deliveredSpent,
+        deliveredSpent,
+        vipLevel: vip.level,
+        vipLabel: vip.label
       },
       stats: {
         totalOrders: orders.length,
         totalSpent: deliveredSpent,
         deliveredSpent,
-        allSpent: totalSpent
+        goodsTotal: deliveredSpent,
+        shippingFee: deliveredShippingTotal,
+        allSpent: totalSpent,
+        vipLevel: vip.level,
+        vipLabel: vip.label
       },
       orders
     }, 'Lấy lịch sử đơn hàng của khách thành công');

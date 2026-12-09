@@ -26,7 +26,10 @@ function ensureChatSchema() {
             ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(40),
             ADD COLUMN IF NOT EXISTS pending_admin_count INT DEFAULT 0,
             ADD COLUMN IF NOT EXISTS last_escalated_at TIMESTAMP,
-            ADD COLUMN IF NOT EXISTS last_escalated_question TEXT;
+            ADD COLUMN IF NOT EXISTS last_escalated_question TEXT,
+            ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMP NULL,
+            ADD COLUMN IF NOT EXISTS pinned_by INTEGER NULL;
         `);
         await db.query(`
           ALTER TABLE chat_messages
@@ -95,11 +98,13 @@ function ensureChatSchema() {
           CREATE INDEX IF NOT EXISTS idx_chat_conv_session ON chat_conversations(session_id);
           CREATE INDEX IF NOT EXISTS idx_chat_conv_user_id ON chat_conversations(user_id);
           CREATE INDEX IF NOT EXISTS idx_chat_conv_status ON chat_conversations(status, updated_at);
+          CREATE INDEX IF NOT EXISTS idx_chat_conv_guest_prune ON chat_conversations(user_id, is_pinned, created_at);
           CREATE INDEX IF NOT EXISTS idx_chat_msg_conv_id ON chat_messages(conversation_id, id);
         `);
-        // Kích hoạt dọn dẹp ngầm tự động để không bao giờ bị quá tải hoặc phình to bộ nhớ CSDL
-        autoPruneOldAnonymousChats();
+        // Kích hoạt dọn dẹp ngầm tự động các phiên chat khách vãng lai chưa ghim quá 7 ngày
+        pruneExpiredGuestConversations().catch(() => {});
       } catch (err) {
+        schemaReadyPromise = null;
         console.warn('[CHAT SCHEMA INIT]:', err.message);
       }
     })();
@@ -108,68 +113,55 @@ function ensureChatSchema() {
 }
 
 // =====================================================================
-// CƠ CHẾ DỌN DẸP TỰ ĐỘNG CHỐNG QUÁ TẢI DỮ LIỆU (ZERO-BLOAT AUTO PRUNE)
+// CƠ CHẾ DỌN DẸP TỰ ĐỘNG CHAT VÃNG LAI > 7 NGÀY (KHÔNG XÓA ĐÃ GHIM / ĐÃ ĐĂNG NHẬP)
 // =====================================================================
-let lastPruneAt = 0;
-const PRUNE_THROTTLE_MS = 12 * 60 * 60 * 1000; // 12 tiếng chạy ngầm 1 lần
+let _lastGuestChatPruneAt = 0;
+let _guestPruneInFlight = null;
+const PRUNE_THROTTLE_MS = 10 * 60 * 1000; // 10 phút / lần trên mỗi instance
 
-async function autoPruneOldAnonymousChats() {
+async function pruneExpiredGuestConversations({ force = false } = {}) {
+  if (_guestPruneInFlight) return _guestPruneInFlight;
   const now = Date.now();
-  if (now - lastPruneAt < PRUNE_THROTTLE_MS) return;
-  lastPruneAt = now;
-  try {
-    // 1. Dọn dẹp các phiên chat vãng lai cũ hơn 7 ngày:
-    // CHỈ XÓA: Khách không đăng nhập, không có SĐT, không có câu hỏi chờ Admin, không có admin can thiệp
-    const staleConvsRes = await db.query(`
-      SELECT c.id
-      FROM chat_conversations c
-      WHERE c.user_id IS NULL
-        AND COALESCE(c.customer_phone, '') = ''
-        AND COALESCE(c.pending_admin_count, 0) = 0
-        AND COALESCE(c.status, '') NOT IN ('waiting_admin', 'admin_joined')
-        AND c.updated_at < NOW() - INTERVAL '7 days'
-        AND NOT EXISTS (
-          SELECT 1 FROM chat_messages m
-          WHERE m.conversation_id = c.id
-            AND (COALESCE(m.needs_admin_reply, FALSE) = TRUE OR m.sender_type = 'admin' OR COALESCE(m.is_escalation, FALSE) = TRUE)
-        )
-      LIMIT 200;
-    `);
-
-    const staleIds = (staleConvsRes.recordset || []).map(r => r.id).filter(Boolean);
-    if (staleIds.length > 0) {
-      await db.query(`
-        DELETE FROM chat_messages WHERE conversation_id = ANY($1::int[]);
-        DELETE FROM chat_conversations WHERE id = ANY($1::int[]);
-      `, [staleIds]);
-      console.log(`[ZERO-BLOAT] Đã tự động dọn dẹp ${staleIds.length} phiên chat vãng lai cũ để giải phóng bộ nhớ CSDL.`);
-    }
-
-    // 2. Cắt tỉa các phiên chat vãng lai quá dài (giữ tối đa 40 tin mới nhất mỗi phiên vãng lai - Ring Buffer)
-    await db.query(`
-      DELETE FROM chat_messages
-      WHERE id IN (
-        SELECT m.id
-        FROM chat_messages m
-        JOIN chat_conversations c ON c.id = m.conversation_id
-        WHERE c.user_id IS NULL
-          AND COALESCE(m.needs_admin_reply, FALSE) = FALSE
-          AND COALESCE(m.is_escalation, FALSE) = FALSE
-          AND m.id < (
-            SELECT MIN(sub.id)
-            FROM (
-              SELECT m2.id
-              FROM chat_messages m2
-              WHERE m2.conversation_id = m.conversation_id
-              ORDER BY m2.id DESC
-              LIMIT 40
-            ) sub
-          )
-      );
-    `);
-  } catch (err) {
-    console.warn('[AUTO PRUNE CHAT]:', err.message);
+  if (!force && (now - _lastGuestChatPruneAt) < PRUNE_THROTTLE_MS) {
+    return 0;
   }
+
+  _guestPruneInFlight = (async () => {
+    try {
+      _lastGuestChatPruneAt = Date.now();
+      const deletedCount = await db.withTransaction(async (q) => {
+        await q(`
+          DELETE FROM chat_messages
+          WHERE conversation_id IN (
+            SELECT id
+            FROM chat_conversations
+            WHERE user_id IS NULL
+              AND COALESCE(is_pinned, FALSE) = FALSE
+              AND created_at < NOW() - INTERVAL '7 days'
+          )
+        `);
+        const delConvRes = await q(`
+          DELETE FROM chat_conversations
+          WHERE user_id IS NULL
+            AND COALESCE(is_pinned, FALSE) = FALSE
+            AND created_at < NOW() - INTERVAL '7 days'
+          RETURNING id
+        `);
+        return (delConvRes.recordset || []).length;
+      });
+      if (deletedCount > 0) {
+        console.log(`[CHAT RETENTION] Đã tự động xóa ${deletedCount} phiên chat khách vãng lai chưa ghim quá 7 ngày.`);
+      }
+      return deletedCount;
+    } catch (err) {
+      console.warn('[PRUNE GUEST CHAT]:', err.message);
+      return 0;
+    } finally {
+      _guestPruneInFlight = null;
+    }
+  })();
+
+  return _guestPruneInFlight;
 }
 
 // Bộ nhớ chống gửi đúp tức thời theo phiên (bắt cả 2 request song song cách nhau vài mili-giây)
@@ -198,52 +190,41 @@ async function resolveCanonicalConversation({
   customerPhone = '',
   createIfMissing = false
 }) {
-  let uid = (reqUser && (reqUser.userId || reqUser.id || reqUser.UserId))
+  const verifiedUid = (reqUser && (reqUser.userId || reqUser.id || reqUser.UserId))
     ? Number(reqUser.userId || reqUser.id || reqUser.UserId)
     : 0;
+  let uid = (Number.isFinite(verifiedUid) && verifiedUid > 0) ? verifiedUid : 0;
   let name = String(customerName || (reqUser && (reqUser.fullName || reqUser.FullName)) || '').trim();
-  let email = String(customerEmail || (reqUser && (reqUser.email || reqUser.Email)) || '').trim().toLowerCase();
-  let phone = String(customerPhone || (reqUser && (reqUser.phone || reqUser.Phone)) || '').trim();
+  // BẢO MẬT PII: Chỉ giữ email/SĐT xác thực khi đã đăng nhập JWT hợp lệ; khách vãng lai không được dùng email/SĐT từ body để đối chiếu Users
+  let email = uid > 0
+    ? String((reqUser && (reqUser.email || reqUser.Email)) || customerEmail || '').trim().toLowerCase()
+    : '';
+  let phone = uid > 0
+    ? String((reqUser && (reqUser.phone || reqUser.Phone)) || customerPhone || '').trim()
+    : '';
   const cleanSid = String(sessionId || '').trim();
 
-  // Nếu sessionId truyền lên mang định dạng mgt_chat_user_<id>, kiểm tra khớp uid
-  if (!uid && cleanSid.startsWith('mgt_chat_user_')) {
-    const parsedFromSid = parseInt(cleanSid.replace('mgt_chat_user_', ''), 10);
-    if (Number.isFinite(parsedFromSid) && parsedFromSid > 0 && reqUser) {
-      uid = parsedFromSid;
-    }
-  }
-
-  // Bổ sung hồ sơ thật từ bảng Users khi đã đăng nhập hoặc có email
-  if (uid > 0 || email) {
+  // CHỈ truy vấn bảng Users khi reqUser đã xác thực JWT (uid > 0) — tuyệt đối không truy vấn theo req.body.customerEmail của khách vãng lai
+  if (uid > 0) {
     try {
       const uRes = await db.query(`
         SELECT UserId, FullName, Email, Phone
         FROM Users
-        WHERE (@uid::int > 0 AND UserId = @uid::int)
-           OR (@em::text <> '' AND LOWER(Email) = LOWER(@em::text))
-        ORDER BY CASE WHEN @uid::int > 0 AND UserId = @uid::int THEN 0 ELSE 1 END ASC
+        WHERE UserId = @uid::int
         LIMIT 1
-      `, { uid: uid || 0, em: email || '' });
+      `, { uid });
       if (uRes.recordset && uRes.recordset.length > 0) {
         const u = uRes.recordset[0];
-        if (uid > 0 || reqUser) {
-          uid = uid || Number(u.UserId ?? u.userid ?? 0) || 0;
-        }
-        if (!name || name === 'Khách hàng') {
+        if (!name || name === 'Khách hàng' || name === 'Khách vãng lai') {
           name = String(u.FullName ?? u.fullname ?? name ?? 'Khách hàng').trim();
         }
-        if (!email) {
-          email = String(u.Email ?? u.email ?? '').trim().toLowerCase();
-        }
-        if (!phone) {
-          phone = String(u.Phone ?? u.phone ?? '').trim();
-        }
+        email = String(u.Email ?? u.email ?? email ?? '').trim().toLowerCase();
+        phone = String(u.Phone ?? u.phone ?? phone ?? '').trim();
       }
     } catch (_) {}
   }
 
-  if (!name) name = 'Khách hàng';
+  if (!name) name = uid > 0 ? 'Khách hàng' : 'Khách vãng lai';
 
   // TRƯỜNG HỢP 1: Tài khoản hội viên đã xác thực -> Gộp toàn bộ lịch sử chat đa thiết bị về 1 phiên chuẩn duy nhất
   if (uid > 0) {
@@ -424,23 +405,29 @@ async function resolveCanonicalConversation({
 // =====================================================================
 
 /**
- * 1. POST /api/chat/message — Khách gửi tin nhắn
+ * 1. POST /api/chat & POST /api/chat/message — Khách gửi tin nhắn
  * - Chống gửi đúp 2 lần liên tiếp (anti-duplicate 2s guard)
  * - Luôn cho phép Bé Bot AI trả lời câu mới ngay cả khi đang có câu hỏi cũ chờ Admin (Non-blocking)
  * - Nếu gặp câu hỏi khó/ngoài phạm vi -> lưu kèm các tin nhắn trước đó (context_snapshot) & báo Admin ngay
  */
-router.post('/message', optionalAuth, async (req, res, next) => {
+router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
   let dedupKey = null;
   let resolveLock = null;
   try {
     await ensureChatSchema();
+    await pruneExpiredGuestConversations();
 
     const sessionId = String(req.body.sessionId || '').trim();
     const userMessage = String(req.body.message || '').trim();
-    let customerName = String(req.body.customerName || (req.user ? (req.user.fullName || req.user.FullName) : '') || '').trim();
-    let customerEmail = String(req.body.customerEmail || (req.user ? (req.user.email || req.user.Email) : '') || '').trim();
-    let customerPhone = String(req.body.customerPhone || (req.user ? (req.user.phone || req.user.Phone) : '') || '').trim();
-    let userId = (req.user && (req.user.id || req.user.userId || req.user.UserId)) ? Number(req.user.id || req.user.userId || req.user.UserId) : null;
+    const hasVerifiedAuth = Boolean(req.user && (req.user.id || req.user.userId || req.user.UserId));
+    let customerName = String(req.body.customerName || (hasVerifiedAuth ? (req.user.fullName || req.user.FullName) : '') || '').trim();
+    let customerEmail = hasVerifiedAuth
+      ? String((req.user.email || req.user.Email || req.body.customerEmail) || '').trim()
+      : '';
+    let customerPhone = hasVerifiedAuth
+      ? String((req.user.phone || req.user.Phone || req.body.customerPhone) || '').trim()
+      : '';
+    let userId = hasVerifiedAuth ? Number(req.user.id || req.user.userId || req.user.UserId) : null;
 
     if (!sessionId || !userMessage) {
       throw badRequest('Thiếu sessionId hoặc nội dung tin nhắn.');
@@ -466,7 +453,7 @@ router.post('/message', optionalAuth, async (req, res, next) => {
     // 1. Tìm hoặc hợp nhất cuộc hội thoại chuẩn xuyên thiết bị (Laptop <-> Điện thoại)
     const resolvedCtx = await resolveCanonicalConversation({
       sessionId,
-      reqUser: req.user,
+      reqUser: hasVerifiedAuth ? req.user : null,
       customerName,
       customerEmail,
       customerPhone,
@@ -504,17 +491,32 @@ router.post('/message', optionalAuth, async (req, res, next) => {
         const existingBotMsg = followBotRes.recordset?.[0] || null;
         await aiChatService.getStoreData();
         const dupCards = existingBotMsg
-          ? aiChatService.resolveProductCardsBySkus(aiChatService.extractSkusFromText(existingBotMsg.message))
+          ? aiChatService.resolveProductCardsBySkus(aiChatService.extractSkusFromText(existingBotMsg.message)).slice(0, 4)
           : [];
+        const dupSuggestions = aiChatService.normalizeSuggestedReplies([], dupCards, Boolean(prevUserMsg.needs_admin_reply));
+        const dupMatchedSkus = dupCards.map(c => c.sku);
+        const enrichedDupBotMsg = existingBotMsg
+          ? {
+              ...existingBotMsg,
+              matchedProducts: dupMatchedSkus,
+              matchedProductCards: dupCards,
+              recommended_products: dupCards,
+              suggestions: dupSuggestions,
+              suggested_replies: dupSuggestions
+            }
+          : null;
         const pendingCnt = await getPendingAdminCount(convId);
 
         const dupPayload = {
           conversationId: convId,
           userMessage: prevUserMsg,
-          botMessage: existingBotMsg,
-          suggestions: [],
-          matchedProducts: dupCards.map(c => c.sku),
+          botMessage: enrichedDupBotMsg,
+          reply: existingBotMsg ? existingBotMsg.message : '',
+          suggestions: dupSuggestions,
+          suggested_replies: dupSuggestions,
+          matchedProducts: dupMatchedSkus,
           matchedProductCards: dupCards,
+          recommended_products: dupCards,
           catalogSig: aiChatService.getCatalogSignature(),
           status: conv.status,
           isEscalated: Boolean(prevUserMsg.needs_admin_reply),
@@ -556,25 +558,32 @@ router.post('/message', optionalAuth, async (req, res, next) => {
     let botResult;
     if (isExplicitResumeBot) {
       const currentPending = await getPendingAdminCount(convId);
-      botResult = {
+      botResult = aiChatService.finalizeBotResult({
         message: currentPending > 0
           ? `Dạ **Bé Bot AI** vẫn luôn trực tuyến ở đây cùng anh/chị ạ! ✨\n*(Câu hỏi trước đó của anh/chị vẫn đang được giữ trên bảng chờ của **Admin Thịnh & Nam** để phản hồi ngay khi anh vào nhé!)*\n\nTrong lúc chờ, anh/chị muốn xem mẫu xe, hỏi giá **Box / Card**, **mã giảm giá** hay thông tin gì cứ nhắn em trả lời ngay lập tức ạ! 💕`
           : `Dạ **Bé Bot AI** đã sẵn sàng hỗ trợ anh/chị ngay đây ạ! ✨ Anh/chị cần tìm mẫu xe nào, tư vấn tầm giá hay tra cứu đơn hàng cứ nhắn em nhé! 💕`,
         isEscalated: false,
-        suggestions: ['🔥 Xe sẵn hot nhất', '🏎️ Xe đua F1', '🎟️ Mã giảm giá hiện có', '👨‍💻 Ai tạo web này?'],
+        suggestions: ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'],
         matchedProducts: []
-      };
+      });
     } else {
       // NON-BLOCKING AI: Bé Bot luôn đọc hiểu và trả lời thông minh các câu hỏi tiếp theo của khách
+      await aiChatService.getStoreData();
+      const enrichedPrior = enrichMessagesWithLiveCards(priorHistory);
       const historyForAi = [
-        ...priorHistory.map(m => ({ sender_type: m.sender_type, message: m.message })),
+        ...enrichedPrior.map(m => ({
+          sender_type: m.sender_type,
+          message: m.message,
+          matchedProducts: m.matchedProducts || [],
+          matchedProductCards: m.matchedProductCards || []
+        })),
         { sender_type: 'user', message: userMessage }
       ];
       botResult = await aiChatService.generateBotReply(userMessage, historyForAi, {
         customerName,
-        userId,
-        customerEmail,
-        customerPhone,
+        userId: hasVerifiedAuth ? userId : null,
+        customerEmail: hasVerifiedAuth ? customerEmail : '',
+        customerPhone: hasVerifiedAuth ? customerPhone : '',
         waitingAdmin: conv.status === 'waiting_admin'
       });
     }
@@ -610,7 +619,18 @@ router.post('/message', optionalAuth, async (req, res, next) => {
       cid: convId,
       msg: botResult.message
     });
-    const savedBotMsg = botMsgRes.recordset[0];
+    const savedBotRow = botMsgRes.recordset[0];
+    const recProducts = (botResult.recommended_products || botResult.matchedProductCards || []).slice(0, 4);
+    const suggReplies = (botResult.suggested_replies || botResult.suggestions || []).slice(0, 3);
+    const matchedSkus = botResult.matchedProducts || recProducts.map(c => c.sku);
+    const savedBotMsg = {
+      ...savedBotRow,
+      matchedProducts: matchedSkus,
+      matchedProductCards: recProducts,
+      recommended_products: recProducts,
+      suggestions: suggReplies,
+      suggested_replies: suggReplies
+    };
 
     // 8. Tính toán số lượng câu hỏi đang chờ Admin giải đáp (giữ nguyên trạng thái chờ Admin nếu vẫn còn câu hỏi cũ chưa giải đáp!)
     const pendingCount = await getPendingAdminCount(convId);
@@ -658,9 +678,12 @@ router.post('/message', optionalAuth, async (req, res, next) => {
       conversationId: convId,
       userMessage: savedUserMsg,
       botMessage: savedBotMsg,
-      suggestions: botResult.suggestions || [],
-      matchedProducts: botResult.matchedProducts || [],
-      matchedProductCards: botResult.matchedProductCards || [],
+      reply: botResult.reply || botResult.message,
+      suggestions: suggReplies,
+      suggested_replies: suggReplies,
+      matchedProducts: matchedSkus,
+      matchedProductCards: recProducts,
+      recommended_products: recProducts,
       catalogSig: botResult.catalogSig || aiChatService.getCatalogSignature(),
       status: nextStatus,
       isEscalated: Boolean(botResult.isEscalated),
@@ -684,11 +707,12 @@ function enrichMessagesWithLiveCards(rows = []) {
     if (m && m.sender_type === 'bot' && !m.is_escalation) {
       const skus = aiChatService.extractSkusFromText(m.message);
       if (skus.length > 0) {
-        const cards = aiChatService.resolveProductCardsBySkus(skus);
+        const cards = aiChatService.resolveProductCardsBySkus(skus).slice(0, 4);
         return {
           ...m,
           matchedProducts: cards.map(c => c.sku),
-          matchedProductCards: cards
+          matchedProductCards: cards,
+          recommended_products: cards
         };
       }
     }
@@ -702,6 +726,7 @@ function enrichMessagesWithLiveCards(rows = []) {
 router.get('/messages', optionalAuth, async (req, res, next) => {
   try {
     await ensureChatSchema();
+    await pruneExpiredGuestConversations();
     await aiChatService.getStoreData();
     const catalogSig = aiChatService.getCatalogSignature();
 
@@ -873,6 +898,8 @@ router.post('/escalate', optionalAuth, async (req, res, next) => {
 router.get('/admin/conversations', authenticate, requireAdmin, async (req, res, next) => {
   try {
     await ensureChatSchema();
+    const clientHash = String(req.query.clientHash || '').trim();
+    await pruneExpiredGuestConversations({ force: !clientHash });
 
     const status = String(req.query.status || 'all').trim();
     const search = String(req.query.search || '').trim();
@@ -939,6 +966,15 @@ router.get('/admin/conversations', authenticate, requireAdmin, async (req, res, 
           c.id,
           c.session_id,
           c.user_id,
+          COALESCE(c.is_pinned, FALSE) AS is_pinned,
+          c.pinned_at,
+          c.pinned_by,
+          (c.user_id IS NULL) AS is_guest,
+          CASE
+            WHEN c.user_id IS NULL AND NOT COALESCE(c.is_pinned, FALSE)
+            THEN c.created_at + INTERVAL '7 days'
+            ELSE NULL
+          END AS expires_at,
           COALESCE(NULLIF(u.FullName, ''), NULLIF(c.customer_name, ''), 'Khách vãng lai') AS customer_name,
           COALESCE(NULLIF(c.customer_email, ''), NULLIF(u.Email, '')) AS customer_email,
           COALESCE(NULLIF(c.customer_phone, ''), NULLIF(u.Phone, '')) AS customer_phone,
@@ -986,6 +1022,7 @@ router.get('/admin/conversations', authenticate, requireAdmin, async (req, res, 
       FROM base
       WHERE ${whereClauses.join(' AND ')}
       ORDER BY
+        COALESCE(base.is_pinned, FALSE) DESC,
         (base.pending_count > 0) DESC,
         (base.status = 'waiting_admin') DESC,
         base.unread_admin DESC,
@@ -995,10 +1032,9 @@ router.get('/admin/conversations', authenticate, requireAdmin, async (req, res, 
 
     const result = await db.query(queryStr, params);
     const rows = result.recordset || [];
-    const clientHash = String(req.query.clientHash || '').trim();
     const serverHash = [
       `${summary.total_conversations}.${summary.waiting_conversations}.${summary.total_pending_questions}.${summary.active_admin_conversations}.${summary.bot_handled_conversations}.${summary.resolved_conversations}`,
-      ...rows.map(r => `${r.id}:${r.status}:${r.unread_admin}:${r.pending_count}:${r.total_messages}`)
+      ...rows.map(r => `${r.id}:${r.status}:${r.unread_admin}:${r.pending_count}:${r.total_messages}:${Boolean(r.is_pinned)}`)
     ].join('|');
 
     if (clientHash && clientHash === serverHash) {
@@ -1043,6 +1079,11 @@ router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, asyn
     conv.customer_email = conv.real_customer_email || conv.customer_email;
     conv.customer_phone = conv.real_customer_phone || conv.customer_phone;
     conv.customer_avatar = conv.real_customer_avatar || null;
+    conv.is_pinned = Boolean(conv.is_pinned);
+    conv.is_guest = conv.user_id == null;
+    conv.expires_at = (conv.is_guest && !conv.is_pinned && conv.created_at)
+      ? new Date(new Date(conv.created_at).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      : null;
 
     if (Number(conv.unread_admin || 0) > 0) {
       await db.query(`UPDATE chat_conversations SET unread_admin = 0 WHERE id = @id`, { id });
@@ -1062,7 +1103,7 @@ router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, asyn
       WHERE conversation_id = @cid
     `, { cid: id });
     const sigRow = sigRes.recordset?.[0] || {};
-    const serverSig = `${id}:${conv.status}:${sigRow.total_cnt || 0}:${sigRow.max_id || 0}:${sigRow.pending_ids || ''}`;
+    const serverSig = `${id}:${conv.status}:${Boolean(conv.is_pinned)}:${sigRow.total_cnt || 0}:${sigRow.max_id || 0}:${sigRow.pending_ids || ''}`;
 
     if (clientSig && clientSig === serverSig) {
       return ok(res, { unchanged: true, sig: serverSig });
@@ -1336,6 +1377,50 @@ router.put('/admin/conversations/:id/status', authenticate, requireAdmin, async 
 });
 
 /**
+ * 8b. PATCH /api/chat/admin/conversations/:id/pin — Admin ghim / lưu vĩnh viễn hội thoại (miễn trừ xóa sau 7 ngày)
+ */
+router.patch('/admin/conversations/:id/pin', authenticate, requireAdmin, async (req, res, next) => {
+  try {
+    await ensureChatSchema();
+
+    const id = parseInt(req.params.id, 10);
+    if (!id) throw badRequest('ID hội thoại không hợp lệ.');
+
+    const curRes = await db.query('SELECT id, COALESCE(is_pinned, FALSE) AS is_pinned FROM chat_conversations WHERE id = @id LIMIT 1', { id });
+    if (!curRes.recordset || curRes.recordset.length === 0) {
+      throw notFound('Hội thoại không tồn tại.');
+    }
+    const currentPinned = Boolean(curRes.recordset[0].is_pinned);
+    const nextPinned = (req.body && req.body.isPinned !== undefined)
+      ? Boolean(req.body.isPinned)
+      : !currentPinned;
+    const adminId = req.user ? Number(req.user.userId || 0) || null : null;
+
+    const updRes = await db.query(`
+      UPDATE chat_conversations
+      SET is_pinned = @isPinned::boolean,
+          pinned_at = CASE WHEN @isPinned::boolean THEN NOW() ELSE NULL::timestamp END,
+          pinned_by = CASE WHEN @isPinned::boolean THEN @adminId::int ELSE NULL::int END
+      WHERE id = @id::int
+      RETURNING id, user_id, is_pinned, pinned_at, pinned_by
+    `, { id, isPinned: nextPinned, adminId });
+
+    const updated = updRes.recordset[0];
+    return ok(res, {
+      id: Number(updated.id),
+      isPinned: Boolean(updated.is_pinned),
+      is_pinned: Boolean(updated.is_pinned),
+      pinnedAt: updated.pinned_at || null,
+      pinned_at: updated.pinned_at || null,
+      pinnedBy: updated.pinned_by != null ? Number(updated.pinned_by) : null,
+      isGuest: updated.user_id == null
+    }, nextPinned ? 'Đã ghim và lưu vĩnh viễn cuộc hội thoại' : 'Đã bỏ ghim cuộc hội thoại');
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * 9. DELETE /api/chat/admin/conversations/:id — Admin xóa cuộc hội thoại không cần thiết
  */
 router.delete('/admin/conversations/:id', authenticate, requireAdmin, async (req, res, next) => {
@@ -1345,10 +1430,15 @@ router.delete('/admin/conversations/:id', authenticate, requireAdmin, async (req
     const id = parseInt(req.params.id, 10);
     if (!id) throw badRequest('ID hội thoại không hợp lệ.');
 
-    await db.query(`DELETE FROM chat_messages WHERE conversation_id = @id`, { id });
-    await db.query(`DELETE FROM chat_conversations WHERE id = @id`, { id });
+    const deleted = await db.withTransaction(async (q) => {
+      await q(`DELETE FROM chat_messages WHERE conversation_id = @id`, { id });
+      const delRes = await q(`DELETE FROM chat_conversations WHERE id = @id RETURNING id`, { id });
+      return (delRes.recordset || []).length > 0;
+    });
 
-    return ok(res, { id }, 'Đã xóa cuộc hội thoại');
+    if (!deleted) throw notFound('Hội thoại không tồn tại.');
+
+    return ok(res, { id, deletedId: id }, 'Đã xóa cuộc hội thoại');
   } catch (err) {
     next(err);
   }

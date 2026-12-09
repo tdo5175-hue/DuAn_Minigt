@@ -16,6 +16,8 @@ const settingsRoutes = require('./routes/settings');
 const adminRoutes = require('./routes/admin');
 const couponRoutes = require('./routes/coupons');
 const chatRoutes = require('./routes/chat');
+const notificationRoutes = require('./routes/notifications');
+const notificationService = require('./services/notificationService');
 const { autoCancelExpiredUnpaidOrders } = require('./services/orderService');
 
 const app = express();
@@ -60,6 +62,14 @@ app.use((req, res, next) => {
 
 // 3. Phục vụ Static Files
 const rootDir = path.join(__dirname, '..');
+app.use('/data', express.static(path.join(rootDir, 'data'), {
+  maxAge: '1d',
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.json')) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    }
+  }
+}));
 app.use(express.static(rootDir));
 
 app.get('/admin', (req, res) => {
@@ -72,6 +82,8 @@ app.use(['/api/products', '/products'], productRoutes);
 app.use(['/api/orders', '/orders'], orderRoutes);
 app.use(['/api/newsletter', '/newsletter'], newsletterRoutes);
 app.use(['/api/settings', '/settings'], settingsRoutes);
+app.use(['/api/notifications', '/notifications'], notificationRoutes.customerRouter);
+app.use(['/api/admin/notifications', '/admin/notifications'], notificationRoutes.adminRouter);
 app.use(['/api/admin', '/admin'], adminRoutes);
 app.use(['/api/coupons', '/coupons'], couponRoutes);
 app.use(['/api/chat', '/chat'], chatRoutes);
@@ -196,6 +208,15 @@ app.use('/api', (req, res) => {
   });
 });
 
+app.use('/data', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Data file not found',
+    code: 'NOT_FOUND',
+    data: null
+  });
+});
+
 app.use((req, res, next) => {
   if (req.method === 'GET') {
     res.sendFile(path.join(rootDir, 'index.html'));
@@ -223,6 +244,9 @@ async function startServer() {
           NULL;
         END $$;
       `);
+      await notificationService.ensureNotificationSchema().catch((nErr) => {
+        console.warn('Cảnh báo khởi tạo bảng notifications:', nErr.message);
+      });
     } catch (dbErr) { console.warn('Cảnh báo DB khởi động:', dbErr.message); }
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 MINI GT STORE Server đang chạy tại Port: ${PORT} (0.0.0.0 & 127.0.0.1)`);

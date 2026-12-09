@@ -38,7 +38,19 @@ const COLUMN_MAP = {
   unitprice: 'UnitPrice', quantity: 'Quantity', linetotal: 'LineTotal',
   historyid: 'HistoryId', fromstatus: 'FromStatus', tostatus: 'ToStatus', changedby: 'ChangedBy',
   reviewid: 'ReviewId', rating: 'Rating', comment: 'Comment',
-  settingkey: 'SettingKey', settingvalue: 'SettingValue', subscriberid: 'SubscriberId'
+  settingkey: 'SettingKey', settingvalue: 'SettingValue', subscriberid: 'SubscriberId',
+  is_pinned: 'isPinned', pinned_at: 'pinnedAt', pinned_by: 'pinnedBy',
+  display_order: 'DisplayOrder',
+  address_type: 'AddressType',
+  province_code: 'ProvinceCode',
+  province_name: 'ProvinceName',
+  district_code: 'DistrictCode',
+  district_name: 'DistrictName',
+  ward_code: 'WardCode',
+  ward_name: 'WardName',
+  street_detail: 'StreetDetail',
+  vip_level: 'VipLevel',
+  total_spent: 'TotalSpent'
 };
 
 function normalizeRows(rows) {

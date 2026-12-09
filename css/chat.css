@@ -1303,3 +1303,78 @@
     height: 40px;
   }
 }
+
+/* Guest 7-day chat retention hint bar */
+.ai-chat-retention-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
+  background: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+}
+
+.ai-chat-retention-bar i {
+  color: #e10600;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.ai-chat-retention-bar.is-hidden {
+  display: none;
+}
+
+[data-theme="dark"] .ai-chat-retention-bar,
+body.dark-mode .ai-chat-retention-bar {
+  background: #0f172a;
+  border-top-color: #1e293b;
+  color: #94a3b8;
+}
+
+.ai-mini-card-actions .btn-card-quickview,
+.ai-mini-card-actions .btn-card-addcart {
+  padding: 4px 9px;
+  font-size: 10.5px;
+  border-radius: 6px;
+}
+
+.ai-mini-card-prices .ai-mini-price-old {
+  text-decoration: line-through;
+  color: #94a3b8;
+  font-size: 9.5px;
+  margin-left: 3px;
+}
+
+[data-theme="dark"] .ai-chat-mini-card,
+body.dark-mode .ai-chat-mini-card {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .ai-mini-card-name,
+body.dark-mode .ai-mini-card-name {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .ai-mini-card-prices,
+body.dark-mode .ai-mini-card-prices {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .ai-inline-sugg-pill,
+body.dark-mode .ai-inline-sugg-pill {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .ai-inline-sugg-pill:hover,
+body.dark-mode .ai-inline-sugg-pill:hover {
+  background: rgba(225, 6, 0, 0.2);
+  border-color: #f87171;
+  color: #fecaca;
+}
+

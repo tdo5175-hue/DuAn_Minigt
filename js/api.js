@@ -62,10 +62,12 @@
   const API_BASE = getApiBase();
   let localServerOffline = false;
   try {
-    const sessionOff = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('minigt_local_offline') === 'true';
-    const localTs = typeof localStorage !== 'undefined' ? Number(localStorage.getItem('minigt_local_offline_timestamp') || 0) : 0;
-    // Nhớ trạng thái server 5000 offline trong 1 tiếng để mở tab mới không bị nghẽn mạng chờ timeout
-    localServerOffline = sessionOff || (Date.now() - localTs < 60 * 60 * 1000);
+    if (!isDirectNodeServer()) {
+      const sessionOff = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('minigt_local_offline') === 'true';
+      const localTs = typeof localStorage !== 'undefined' ? Number(localStorage.getItem('minigt_local_offline_timestamp') || 0) : 0;
+      // Nhớ trạng thái server 5000 offline trong 1 tiếng để mở tab mới không bị nghẽn mạng chờ timeout (chỉ áp dụng khi không chạy trực tiếp trên server Node)
+      localServerOffline = sessionOff || (Date.now() - localTs < 60 * 60 * 1000);
+    }
   } catch (_) {}
   const SHARED_ORDERS_KEY = 'minigt_shared_orders_v3';
   const SHARED_PRODUCTS_KEY = 'minigt_products_catalog_v6_canonical';
@@ -1254,6 +1256,10 @@
     const description = raw.description || raw.Description || '';
     const isFeatured = Boolean(raw.isFeatured ?? raw.IsFeatured);
     const isNew = Boolean(raw.isNew ?? raw.IsNew);
+    const rawDisplayOrder = raw.displayOrder ?? raw.DisplayOrder ?? raw.display_order;
+    const displayOrder = (rawDisplayOrder !== undefined && rawDisplayOrder !== null && rawDisplayOrder !== '' && Number.isFinite(Number(rawDisplayOrder)))
+      ? Number(rawDisplayOrder)
+      : null;
     const carNumber = raw.carNumber || raw.CarNumber || sku.replace(/\D/g, '').replace(/^0+/, '') || '64';
 
     const normalized = {
@@ -1336,6 +1342,8 @@
       IsFeatured: isFeatured ? 1 : 0,
       isNew,
       IsNew: isNew ? 1 : 0,
+      displayOrder,
+      DisplayOrder: displayOrder,
       soldCount,
       SoldCount: soldCount,
       soldBox,
@@ -1698,13 +1706,21 @@
     const phone = ord.phone || ord.Phone || (ord.customer && ord.customer.phone) || '';
     const email = ord.email || ord.Email || (ord.customer && ord.customer.email) || '';
     const address = ord.address || ord.Address || (ord.shipping && ord.shipping.address) || (ord.customer && ord.customer.address) || '';
-    const addressType = String(ord.addressType || ord.AddressType || (ord.isOldAddress ? 'OLD' : 'NEW')).toUpperCase();
-    const isOldAddress = addressType === 'OLD';
+    const rawAddrType = ord.addressType ?? ord.AddressType ?? ord.address_type ?? (ord.isOldAddress ? 'old' : 'new');
+    const isOldAddress = String(rawAddrType).trim().toLowerCase() === 'old';
+    const addressType = isOldAddress ? 'old' : 'new';
     const addressTypeLabel = isOldAddress ? 'Địa chỉ CŨ (Trước sáp nhập)' : 'Địa chỉ MỚI (Sau sáp nhập)';
     const oldAddressNote = ord.oldAddressNote || ord.OldAddressNote || '';
     const newAddressEquivalent = ord.newAddressEquivalent || ord.NewAddressEquivalent || '';
-    const city = ord.city || ord.City || (ord.shipping && ord.shipping.city) || (ord.customer && ord.customer.city) || '';
-    const district = ord.district || ord.District || (ord.shipping && ord.shipping.district) || (ord.customer && ord.customer.district) || '';
+    const provinceCode = ord.provinceCode ?? ord.ProvinceCode ?? ord.province_code ?? null;
+    const provinceName = ord.provinceName ?? ord.ProvinceName ?? ord.province_name ?? ord.city ?? ord.City ?? (ord.shipping && ord.shipping.city) ?? (ord.customer && ord.customer.city) ?? '';
+    const districtCode = isOldAddress ? (ord.districtCode ?? ord.DistrictCode ?? ord.district_code ?? null) : null;
+    const districtName = isOldAddress ? (ord.districtName ?? ord.DistrictName ?? ord.district_name ?? ord.district ?? ord.District ?? (ord.shipping && ord.shipping.district) ?? (ord.customer && ord.customer.district) ?? '') : null;
+    const wardCode = ord.wardCode ?? ord.WardCode ?? ord.ward_code ?? null;
+    const wardName = ord.wardName ?? ord.WardName ?? ord.ward_name ?? null;
+    const streetDetail = ord.streetDetail ?? ord.StreetDetail ?? ord.street_detail ?? null;
+    const city = provinceName;
+    const district = districtName || '';
     const codAmount = payableOnDelivery;
     const preOrderNotified = Boolean(ord.preOrderNotified ?? ord.PreOrderNotified) || ['PREPARING', 'SHIPPING', 'DELIVERED'].includes(status);
     const wasPreOrder = Boolean(
@@ -1742,9 +1758,24 @@
       Address: address,
       addressType,
       AddressType: addressType,
+      address_type: addressType,
       isOldAddress,
       addressTypeLabel,
       AddressTypeLabel: addressTypeLabel,
+      provinceCode,
+      province_code: provinceCode,
+      provinceName: provinceName || null,
+      province_name: provinceName || null,
+      districtCode,
+      district_code: districtCode,
+      districtName: districtName || null,
+      district_name: districtName || null,
+      wardCode,
+      ward_code: wardCode,
+      wardName,
+      ward_name: wardName,
+      streetDetail,
+      street_detail: streetDetail,
       oldAddressNote,
       OldAddressNote: oldAddressNote,
       newAddressEquivalent,
@@ -1762,6 +1793,13 @@
         addressType,
         isOldAddress,
         addressTypeLabel,
+        provinceCode,
+        provinceName: provinceName || null,
+        districtCode,
+        districtName: districtName || null,
+        wardCode,
+        wardName,
+        streetDetail,
         oldAddressNote,
         newAddressEquivalent,
         city,
@@ -2009,6 +2047,11 @@
       const orderPayload = d.order ? d.order : d;
       const saved = upsertSharedOrder(orderPayload);
       emitRealtimeSync('ORDER_UPDATED', saved);
+      return;
+    }
+
+    if (method === 'POST' && endpoint.includes('/notifications/customer/read')) {
+      emitRealtimeSync('CUSTOMER_NOTIFICATIONS_UPDATED', d || {});
       return;
     }
 
@@ -2633,6 +2676,9 @@
       saveSharedProducts(catalog);
       emitRealtimeSync('PRODUCTS_UPDATED', { type: 'STOCK_DEDUCTED' });
 
+      const rawOrderAddrType = body.address_type ?? body.addressType ?? 'new';
+      const orderIsOld = String(rawOrderAddrType).trim().toLowerCase() === 'old';
+      const normalizedOrderAddrType = orderIsOld ? 'old' : 'new';
       const newOrder = normalizeOrderObject({
         id: Date.now(),
         code,
@@ -2640,11 +2686,19 @@
         phone: body.phone || '',
         email: body.email || '',
         address: body.address || '',
-        addressType: body.addressType || 'NEW',
+        addressType: normalizedOrderAddrType,
+        address_type: normalizedOrderAddrType,
+        provinceCode: body.provinceCode ?? body.province_code ?? null,
+        provinceName: body.provinceName ?? body.province_name ?? body.city ?? null,
+        districtCode: orderIsOld ? (body.districtCode ?? body.district_code ?? null) : null,
+        districtName: orderIsOld ? (body.districtName ?? body.district_name ?? body.district ?? null) : null,
+        wardCode: body.wardCode ?? body.ward_code ?? null,
+        wardName: body.wardName ?? body.ward_name ?? null,
+        streetDetail: body.streetDetail ?? body.street_detail ?? null,
         oldAddressNote: body.oldAddressNote || '',
         newAddressEquivalent: body.newAddressEquivalent || '',
-        city: body.city || '',
-        district: body.district || '',
+        city: body.provinceName || body.province_name || body.city || '',
+        district: orderIsOld ? (body.districtName || body.district_name || body.district || '') : '',
         note: body.note || '',
         paymentMethod: payMethod,
         paymentStatus: 'UNPAID',
@@ -2681,9 +2735,8 @@
         });
         if (target) {
           target.totalOrders = (Number(target.totalOrders) || 0) + 1;
-          target.totalSpent = (Number(target.totalSpent) || 0) + totalAmount;
           if (body.address && !target.address) target.address = body.address;
-          if (body.addressType) target.addressType = body.addressType;
+          if (body.addressType || body.address_type) target.addressType = normalizedOrderAddrType;
           if (body.oldAddressNote) target.oldAddressNote = body.oldAddressNote;
         } else if (oEmail || oPhone) {
           users.unshift({
@@ -2693,13 +2746,13 @@
             email: oEmail,
             phone: body.phone || '',
             address: body.address || '',
-            addressType: body.addressType || 'NEW',
+            addressType: normalizedOrderAddrType,
             oldAddressNote: body.oldAddressNote || '',
             role: 'customer',
             tier: 'Collector',
             points: 100,
             totalOrders: 1,
-            totalSpent: totalAmount,
+            totalSpent: 0,
             avatarUrl: 'image/anh-clone.jpg',
             isActive: true,
             createdAt: now.toISOString()
@@ -2772,9 +2825,9 @@
       if (params.paymentMethod && params.paymentMethod !== 'ALL') {
         filtered = filtered.filter(o => o.paymentMethod === params.paymentMethod);
       }
-      if (params.addressType && params.addressType !== 'ALL') {
-        const isOld = params.addressType === 'OLD';
-        filtered = filtered.filter(o => isOld ? (o.addressType === 'OLD' || o.isOldAddress) : (o.addressType !== 'OLD' && !o.isOldAddress));
+      if (params.addressType && String(params.addressType).toUpperCase() !== 'ALL') {
+        const isOld = String(params.addressType).trim().toLowerCase() === 'old';
+        filtered = filtered.filter(o => isOld ? (String(o.addressType || '').toLowerCase() === 'old' || o.isOldAddress) : (String(o.addressType || '').toLowerCase() !== 'old' && !o.isOldAddress));
       }
       if (params.spxStatus && params.spxStatus !== 'ALL') {
         if (params.spxStatus === 'UNASSIGNED') {
@@ -3218,9 +3271,11 @@
           target.status = 'CANCELLED';
           target.cancelReason = body.cancelReason || 'Admin hủy đơn';
         } else if (action === 'address-type') {
-          target.addressType = body.addressType === 'OLD' ? 'OLD' : 'NEW';
-          target.isOldAddress = target.addressType === 'OLD';
-          target.addressTypeLabel = target.addressType === 'OLD' ? 'Địa chỉ CŨ (Trước sáp nhập)' : 'Địa chỉ MỚI (Sau sáp nhập)';
+          const isOld = String(body.addressType ?? body.address_type ?? 'new').trim().toLowerCase() === 'old';
+          target.addressType = isOld ? 'old' : 'new';
+          target.address_type = target.addressType;
+          target.isOldAddress = isOld;
+          target.addressTypeLabel = isOld ? 'Địa chỉ CŨ (Trước sáp nhập)' : 'Địa chỉ MỚI (Sau sáp nhập)';
           if (body.oldAddressNote !== undefined) target.oldAddressNote = body.oldAddressNote;
           if (body.newAddressEquivalent !== undefined) target.newAddressEquivalent = body.newAddressEquivalent;
         }
@@ -3353,7 +3408,26 @@
           if (body.city) target.city = body.city;
           if (body.district) target.district = body.district;
           if (body.note !== undefined) target.note = body.note;
-          if (body.addressType) target.addressType = String(body.addressType).toUpperCase();
+          if (body.addressType || body.address_type) {
+            const isOld = String(body.address_type ?? body.addressType).trim().toLowerCase() === 'old';
+            target.addressType = isOld ? 'old' : 'new';
+            target.address_type = target.addressType;
+            target.isOldAddress = isOld;
+            if (!isOld) {
+              target.districtCode = null;
+              target.district_code = null;
+              target.districtName = null;
+              target.district_name = null;
+            }
+          }
+          ['provinceCode', 'provinceName', 'districtCode', 'districtName', 'wardCode', 'wardName', 'streetDetail'].forEach((k) => {
+            const snake = k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase());
+            if (body[k] !== undefined || body[snake] !== undefined) {
+              const v = body[k] !== undefined ? body[k] : body[snake];
+              target[k] = v;
+              target[snake] = v;
+            }
+          });
           if (body.oldAddressNote !== undefined) target.oldAddressNote = body.oldAddressNote;
         }
         target.updatedAt = new Date().toISOString();
@@ -3389,8 +3463,9 @@
     }
 
     const isHttp = endpoint.startsWith('http');
-    // Khi đang chạy Live Server local nhưng server 5000 chưa bật: gọi thẳng lên Cloud Vercel để tránh spam lỗi ERR_CONNECTION_REFUSED
-    const shouldUseCloudFirst = isLocalEnvironment() && localServerOffline && !isHttp && API_BASE && API_BASE !== CLOUD_BACKEND_URL;
+    const directNode = isDirectNodeServer();
+    // Khi chạy trực tiếp trên server Node (port 5000 hoặc MINIGT_API_BASE): luôn gọi thẳng local, tuyệt đối không failover sang Cloud Vercel
+    const shouldUseCloudFirst = !directNode && isLocalEnvironment() && localServerOffline && !isHttp && API_BASE && API_BASE !== CLOUD_BACKEND_URL;
     let primaryUrl = isHttp
       ? endpoint
       : (shouldUseCloudFirst ? (CLOUD_BACKEND_URL + endpoint) : (API_BASE + endpoint));
@@ -3415,12 +3490,15 @@
     }
 
     let response;
-    const isTargetingLocalDev = isLocalEnvironment() && !shouldUseCloudFirst && !isHttp && primaryUrl.includes(':5000');
+    // Chỉ đặt timeout ngắn 1500ms cho GET probe khi đang ở Live Server (không phải direct Node server) để failover nhanh nếu port 5000 chưa bật.
+    // Tuyệt đối không ngắt ở 1500ms đối với direct Node server hoặc các thao tác ghi (POST/PUT/PATCH/DELETE).
+    const isShortLocalGetProbe = !directNode && !isCriticalWrite && method === 'GET' && isLocalEnvironment() && !shouldUseCloudFirst && !isHttp && primaryUrl.includes(':5000');
+    const isLocalWriteWithFloor = !directNode && isCriticalWrite && isLocalEnvironment() && !shouldUseCloudFirst && !isHttp && primaryUrl.includes(':5000');
     try {
-      if (isTargetingLocalDev) {
-        // Tối ưu tốc độ: Khi gọi port 5000 nội bộ, đặt timeout nhanh 1500ms để nếu server chưa bật thì lập tức failover sang Vercel Cloud, không để trình duyệt bị treo 1-2 phút (120s TCP SYN timeout)
+      if (isShortLocalGetProbe || isLocalWriteWithFloor) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 1500);
+        const timeoutMs = isShortLocalGetProbe ? 1500 : 15000;
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         const localConfig = Object.assign({}, config, { signal: controller.signal });
         try {
           response = await fetch(primaryUrl, localConfig);
@@ -3439,8 +3517,10 @@
         } catch (_) {}
       }
     } catch (netErr) {
-      // Nếu gọi port 5000 thất bại hoặc timeout (server local chưa chạy), tự động chuyển tiếp lên Cloud Backend Vercel
-      if (isLocalEnvironment() && !isHttp && API_BASE && API_BASE !== CLOUD_BACKEND_URL && !shouldUseCloudFirst) {
+      // Chỉ failover sang Cloud Backend Vercel khi KHÔNG phải direct Node server (port 5000 / MINIGT_API_BASE)
+      // và không tự ý failover nếu đây là thao tác ghi bị timeout sau khi server vẫn có thể đang xử lý.
+      const canFailoverToCloud = !directNode && isLocalEnvironment() && !isHttp && API_BASE && API_BASE !== CLOUD_BACKEND_URL && !shouldUseCloudFirst && !(isCriticalWrite && netErr && netErr.name === 'AbortError');
+      if (canFailoverToCloud) {
         localServerOffline = true;
         try {
           sessionStorage.setItem('minigt_local_offline', 'true');
@@ -3561,14 +3641,22 @@
     return data;
   }
 
+  const resolveUrl = (endpoint = '') => {
+    const ep = String(endpoint || '');
+    if (!ep || ep.startsWith('http')) return ep;
+    const shouldUseCloudFirst = isLocalEnvironment() && localServerOffline && API_BASE && API_BASE !== CLOUD_BACKEND_URL;
+    return shouldUseCloudFirst ? (CLOUD_BACKEND_URL + ep) : (API_BASE + ep);
+  };
+
   const api = {
     BASE_URL: API_BASE,
     CLOUD_BACKEND_URL,
+    resolveUrl,
     resolveImageUrl: resolveImageUrlForClient,
     ApiError,
     isLocalEnvironment,   // <-- Thêm dòng này để hết lỗi TypeError ở admin.js:134
     isDirectNodeServer,   // <-- Thêm dòng này
-     isAdminContext,
+    isAdminContext,
     getToken,
     getCurrentUser,
     setAuthSession,
@@ -3590,8 +3678,25 @@
     emitRealtimeSync,
     TAB_INSTANCE_ID,
     normalizeOrderObject,
-    isLocalEnvironment,
     isLocalServerOffline: () => localServerOffline,
+    isOffline: () => localServerOffline,
+
+    notifications: {
+      getCustomer(params = {}) {
+        return api.get('/api/notifications/customer', params);
+      },
+      markCustomerRead(payload = {}) {
+        return api.post('/api/notifications/customer/read', payload);
+      }
+    },
+
+    orders: {
+      updateItems(orderCode, items) {
+        const cleanCode = encodeURIComponent(String(orderCode || '').trim().toUpperCase());
+        const body = Array.isArray(items) ? { items } : (items || {});
+        return api.patch(`/api/orders/${cleanCode}/items`, body);
+      }
+    },
 
     get(url, params = {}) {
       let finalUrl = url;

@@ -22,7 +22,7 @@ const settingsService = require('./settingsService');
 const couponService = require('./couponService');
 const { calcDiscountedPrice } = require('./productService');
 // v6: Bộ đọc hiểu tiếng Việt 0-token + Bản đồ tri thức website (chạy hoàn toàn trên RAM)
-const { normalizeVietnamese, setVocabulary } = require('./aiVietNormalizer');
+const { normalizeVietnamese, extractSkuCandidates, setVocabulary } = require('./aiVietNormalizer');
 const { searchKnowledge, docPlainText, allKeyPhrases } = require('./aiSiteKnowledge');
 
 const SHOP = {
@@ -118,7 +118,7 @@ async function queryLiveCatalogFingerprint() {
           COALESCE(PriceBox, 0)::text || ':' || COALESCE(PriceCard, 0)::text || ':' ||
           COALESCE(DiscountPercent, 0)::text || ':' ||
           COALESCE(StockBox, 0)::text || ':' || COALESCE(StockCard, 0)::text || ':' ||
-          COALESCE(Stock, 0)::text || ':' || COALESCE(ImageUrl, ''),
+          COALESCE(Stock, 0)::text || ':' || COALESCE(ReleaseDate::text, '') || ':' || COALESCE(ImageUrl, ''),
           '|' ORDER BY ProductId ASC
         ), '')) AS h
       FROM Products
@@ -323,12 +323,14 @@ function buildIndex(p) {
   for (const [re, add] of TAG_RULES) if (re.test(base) || re.test(descForTags)) tags += ' ' + add;
   const text = `${base} ${tags}`.replace(/\s+/g, ' ').trim();
   const skuKey = String(p.Sku || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const carDigits = String(p.CarNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
   const tokens = new Set(text.split(' ').filter(t => t.length >= 2));
   return {
     text,
     tokens,
     skuKey,
-    skuDigits: skuKey.replace(/[^0-9]/g, '').replace(/^0+/, '')
+    skuDigits: skuKey.replace(/[^0-9]/g, '').replace(/^0+/, ''),
+    carDigits
   };
 }
 
@@ -368,17 +370,18 @@ async function getStoreData(force = false) {
   try {
     const [prodRes, allCoupons, liveSettings] = await Promise.all([
       db.query(`
-        SELECT p.ProductId, p.Sku, p.CarNumber, p.Name, p.Brand, p.Scale, p.CategoryId,
+        SELECT p.ProductId, p.Sku, p.CarNumber, p.Name, p.Slug, p.Brand, p.Scale, p.CategoryId,
                p.Price, p.OldPrice, p.PriceBox, p.PriceCard, p.DiscountPercent, p.PackagingType,
                p.DepositAmount, p.DepositPercent, p.ImageUrl,
                p.Status, p.Stock, p.StockBox, p.StockCard, c.Name AS CategoryName,
-               p.ExpectedDelivery, p.EditionNote, p.Description, p.IsFeatured, p.IsNew,
+               p.ReleaseDate, p.ExpectedDelivery, p.EditionNote, p.Description, p.IsFeatured, p.IsNew,
                COALESCE((
                  SELECT SUM(oi.Quantity)::int
                  FROM OrderItems oi
                  JOIN Orders o ON o.OrderId = oi.OrderId
                  WHERE oi.ProductId = p.ProductId
                    AND UPPER(COALESCE(o.Status, '')) <> 'CANCELLED'
+                   AND UPPER(COALESCE(o.PaymentStatus, '')) <> 'REFUNDED'
                ), 0) AS SoldCount
         FROM Products p
         LEFT JOIN Categories c ON p.CategoryId = c.CategoryId
@@ -425,12 +428,20 @@ async function getStoreData(force = false) {
       const depositPercent = depPctRaw > 0 ? depPctRaw : Math.round(SHOP.depositRate * 100);
       const depAmtRaw = Number(r.DepositAmount ?? r.depositamount ?? 0);
 
+      const rawReleaseDate = r.ReleaseDate ?? r.releasedate;
+      const releaseDate = rawReleaseDate
+        ? (rawReleaseDate instanceof Date
+            ? rawReleaseDate.toISOString().slice(0, 10)
+            : String(rawReleaseDate).slice(0, 10))
+        : null;
+
       const p = {
         ProductId: Number(r.ProductId ?? r.productid),
         CategoryId: Number(r.CategoryId ?? r.categoryid ?? 0),
         Sku: String(r.Sku ?? r.sku ?? '').trim(),
         CarNumber: String(r.CarNumber ?? r.carnumber ?? '').trim(),
         Name: String(r.Name ?? r.name ?? '').trim(),
+        Slug: String(r.Slug ?? r.slug ?? '').trim(),
         Brand: String(r.Brand ?? r.brand ?? 'MINI GT').trim(),
         Scale: String(r.Scale ?? r.scale ?? '1:64').trim(),
         PackagingType: packagingType,
@@ -449,7 +460,8 @@ async function getStoreData(force = false) {
         StockCard: stockCard,
         ImageUrl: String(r.ImageUrl ?? r.imageurl ?? 'image/hero-banner.jpg').trim() || 'image/hero-banner.jpg',
         CategoryName: String(r.CategoryName ?? r.categoryname ?? 'Mô hình 1:64').trim(),
-        ExpectedDelivery: r.ExpectedDelivery ?? r.expecteddelivery ?? SHOP.preorderDeadline,
+        ReleaseDate: releaseDate,
+        ExpectedDelivery: r.ExpectedDelivery ?? r.expecteddelivery ?? (releaseDate ? `Tháng ${new Date(releaseDate).getMonth() + 1}/${new Date(releaseDate).getFullYear()}` : SHOP.preorderDeadline),
         EditionNote: stripHtmlCompact(r.EditionNote ?? r.editionnote ?? '', 120),
         Description: stripHtmlCompact(r.Description ?? r.description ?? '', 190),
         IsFeatured: Boolean(r.IsFeatured ?? r.isfeatured),
@@ -513,6 +525,7 @@ function toLiveCardPayload(p) {
     carNumber: p.CarNumber,
     name: p.Name,
     Name: p.Name,
+    slug: p.Slug || '',
     brand: p.Brand,
     scale: p.Scale,
     packagingType: p.PackagingType,
@@ -534,6 +547,9 @@ function toLiveCardPayload(p) {
     stockCard: p.StockCard,
     imageUrl: p.ImageUrl || 'image/hero-banner.jpg',
     categoryName: p.CategoryName,
+    releaseDate: p.ReleaseDate || null,
+    expectedDelivery: p.ExpectedDelivery || null,
+    editionNote: p.EditionNote || '',
     soldCount: p.SoldCount || 0
   };
 }
@@ -586,11 +602,11 @@ function computeVipTierFromSpend(totalSpent = 0) {
   if (spent > 5000000) {
     return { level: 5, name: 'VIP 5 — Kim Cương', couponCode: 'VIP5', discountPercent: 10, maxDiscount: 300000, canCod: true, nextName: null, needed: 0 };
   }
-  if (spent >= 1000000) {
+  if (spent > 1000000) {
     return { level: 4, name: 'VIP 4 — Bạch Kim', couponCode: 'VIP4', discountPercent: 7, maxDiscount: 150000, canCod: true, nextName: 'VIP 5 — Kim Cương', needed: 5000001 - spent };
   }
   if (spent > 500000) {
-    return { level: 3, name: 'VIP 3 — Collector Vàng', couponCode: 'VIP3', discountPercent: 4, maxDiscount: 100000, canCod: false, nextName: 'VIP 4 — Bạch Kim (mở khóa Ship COD)', needed: 1000000 - spent };
+    return { level: 3, name: 'VIP 3 — Collector Vàng', couponCode: 'VIP3', discountPercent: 4, maxDiscount: 100000, canCod: false, nextName: 'VIP 4 — Bạch Kim (mở khóa Ship COD)', needed: 1000001 - spent };
   }
   if (spent > 200000) {
     return { level: 2, name: 'VIP 2 — Collector Bạc', couponCode: 'VIP2', discountPercent: 2, maxDiscount: 50000, canCod: false, nextName: 'VIP 3 — Collector Vàng', needed: 500001 - spent };
@@ -598,86 +614,87 @@ function computeVipTierFromSpend(totalSpent = 0) {
   return { level: 1, name: 'VIP 1 — Tân Thủ 1:64', couponCode: null, discountPercent: 0, maxDiscount: 0, canCod: false, nextName: 'VIP 2 — Collector Bạc', needed: 200001 - spent };
 }
 
-async function getLoggedInAccountContext(opts = {}) {
-  const uid = opts && opts.userId && Number.isFinite(Number(opts.userId)) && Number(opts.userId) > 0 ? Number(opts.userId) : null;
-  const email = opts && opts.customerEmail ? String(opts.customerEmail).trim().toLowerCase() : '';
-  const rawPhone = opts && opts.customerPhone ? String(opts.customerPhone).replace(/[\s.\-()]/g, '') : '';
-  const phone = rawPhone ? (rawPhone.startsWith('+84') ? '0' + rawPhone.slice(3) : rawPhone) : '';
+function buildOrderOwnershipFilter(uid, effEmail, effPhone) {
+  const params = {
+    uid: Number(uid) || 0,
+    em: String(effEmail || '').trim().toLowerCase(),
+    ph: String(effPhone || '').replace(/[\s.\-()]/g, '')
+  };
+  const fallbackConds = [];
+  if (params.em) fallbackConds.push(`(o.Email IS NOT NULL AND LOWER(TRIM(o.Email)) = @em)`);
+  if (params.ph && params.ph.length >= 9) {
+    fallbackConds.push(`(o.Phone IS NOT NULL AND REGEXP_REPLACE(o.Phone, '[\\s.\\-()]', '', 'g') = @ph)`);
+  }
+  const whereClause = fallbackConds.length
+    ? `(o.UserId = @uid OR ((o.UserId IS NULL OR o.UserId = 0) AND (${fallbackConds.join(' OR ')})))`
+    : `(o.UserId = @uid)`;
+  return { whereClause, params };
+}
 
-  if (!uid && !email && !phone) {
+async function getLoggedInAccountContext(opts = {}) {
+  // CHỈ chạy khi có userId đã xác thực từ JWT (tuyệt đối không tin email/SĐT từ req.body của khách vãng lai)
+  const uid = opts && opts.userId && Number.isFinite(Number(opts.userId)) && Number(opts.userId) > 0 ? Number(opts.userId) : null;
+
+  if (!uid) {
     return { isLoggedIn: false, userId: null, orders: [], totalSpent: 0, vip: computeVipTierFromSpend(0), cartItems: [], wishlistIds: [] };
   }
 
   try {
-    let userRow = null;
-    if (uid) {
-      const uRes = await db.query('SELECT UserId, FullName, Email, Phone, CartData, WishlistData FROM Users WHERE UserId = @uid LIMIT 1', { uid });
-      userRow = uRes.recordset?.[0] || null;
-    }
-    const effEmail = email || String(userRow?.Email || userRow?.email || '').trim().toLowerCase();
-    const uPhoneRaw = String(userRow?.Phone || userRow?.phone || '').replace(/[\s.\-()]/g, '');
-    const effPhone = phone || (uPhoneRaw ? (uPhoneRaw.startsWith('+84') ? '0' + uPhoneRaw.slice(3) : uPhoneRaw) : '');
-
-    const conds = [];
-    const params = {};
-    if (uid) {
-      conds.push('o.UserId = @uid');
-      params.uid = uid;
-    }
-    if (effEmail) {
-      conds.push('LOWER(COALESCE(o.Email, \'\')) = @em');
-      params.em = effEmail;
-    }
-    if (effPhone && effPhone.length >= 9) {
-      conds.push("REPLACE(REPLACE(REPLACE(COALESCE(o.Phone, ''), ' ', ''), '-', ''), '.', '') = @ph");
-      params.ph = effPhone;
+    const uRes = await db.query(
+      'SELECT UserId, FullName, Email, Phone, CartData, WishlistData, IsActive FROM Users WHERE UserId = @uid LIMIT 1',
+      { uid }
+    );
+    const userRow = uRes.recordset?.[0] || null;
+    if (!userRow) {
+      return { isLoggedIn: false, userId: null, orders: [], totalSpent: 0, vip: computeVipTierFromSpend(0), cartItems: [], wishlistIds: [] };
     }
 
-    let orders = [];
-    let totalSpent = 0;
-    if (conds.length > 0) {
-      const whereClause = conds.join(' OR ');
-      const [ordRes, spentRes] = await Promise.all([
-        db.query(`
-          SELECT o.OrderId, o.OrderCode, o.Status, o.PaymentMethod, o.PaymentStatus,
-                 o.Subtotal, o.ShippingFee, o.ShippingMethod, o.Total, o.DepositAmount,
-                 o.FullName, o.Phone, o.Email, o.Address, o.Note,
-                 o.TrackingCode, o.TrackingCarrier, o.HasPreOrder, o.PreOrderExpected, o.PreOrderNotified,
-                 o.CancelReason, o.CreatedAt, o.UpdatedAt,
-                 (SELECT STRING_AGG(oi.Quantity::text || 'x ' || oi.ProductName || ' (' || UPPER(COALESCE(oi.PackagingOption, 'box')) || ')', ', ')
-                  FROM OrderItems oi WHERE oi.OrderId = o.OrderId) AS ItemsSummary
-          FROM Orders o
-          WHERE (${whereClause})
-          ORDER BY o.OrderId DESC
-          LIMIT 5
-        `, params),
-        db.query(`
-          SELECT COALESCE(SUM(o.Total), 0)::bigint AS spent
-          FROM Orders o
-          WHERE (${whereClause}) AND UPPER(COALESCE(o.Status, '')) = 'DELIVERED'
-        `, params)
-      ]);
-      orders = ordRes.recordset || [];
-      totalSpent = Number(spentRes.recordset?.[0]?.spent || 0);
-    }
+    const effEmail = String(userRow.Email ?? userRow.email ?? '').trim().toLowerCase();
+    const uPhoneRaw = String(userRow.Phone ?? userRow.phone ?? '').replace(/[\s.\-()]/g, '');
+    const effPhone = uPhoneRaw ? (uPhoneRaw.startsWith('+84') ? '0' + uPhoneRaw.slice(3) : uPhoneRaw) : '';
+
+    const { whereClause, params } = buildOrderOwnershipFilter(uid, effEmail, effPhone);
+    const [ordRes, spentRes] = await Promise.all([
+      db.query(`
+        SELECT o.OrderId, o.OrderCode, o.Status, o.PaymentMethod, o.PaymentStatus,
+               o.Subtotal, o.ShippingFee, o.ShippingMethod, o.Total, o.DepositAmount,
+               o.FullName, o.Phone, o.Email, o.Address, o.Note,
+               o.TrackingCode, o.TrackingCarrier, o.HasPreOrder, o.PreOrderExpected, o.PreOrderNotified,
+               o.CancelReason, o.CreatedAt, o.UpdatedAt,
+               (SELECT STRING_AGG(oi.Quantity::text || 'x ' || oi.ProductName || ' (' || UPPER(COALESCE(oi.PackagingOption, 'box')) || ')', ', ')
+                FROM OrderItems oi WHERE oi.OrderId = o.OrderId) AS ItemsSummary
+        FROM Orders o
+        WHERE ${whereClause}
+        ORDER BY o.OrderId DESC
+        LIMIT 5
+      `, params),
+      db.query(`
+        SELECT COALESCE(SUM(GREATEST(0, COALESCE(o.Total, 0) - COALESCE(o.ShippingFee, 0))), 0)::bigint AS spent
+        FROM Orders o
+        WHERE ${whereClause} AND UPPER(COALESCE(o.Status, '')) = 'DELIVERED'
+      `, params)
+    ]);
+
+    const orders = ordRes.recordset || [];
+    const totalSpent = Number(spentRes.recordset?.[0]?.spent || 0);
 
     let cartItems = [];
     let wishlistIds = [];
-    const rawCart = userRow?.CartData ?? userRow?.cartdata;
+    const rawCart = userRow.CartData ?? userRow.cartdata;
     if (rawCart) {
       const parsedCart = typeof rawCart === 'string' ? JSON.parse(rawCart) : rawCart;
       if (Array.isArray(parsedCart)) cartItems = parsedCart;
     }
-    const rawWish = userRow?.WishlistData ?? userRow?.wishlistdata;
+    const rawWish = userRow.WishlistData ?? userRow.wishlistdata;
     if (rawWish) {
       const parsedWish = typeof rawWish === 'string' ? JSON.parse(rawWish) : rawWish;
       if (Array.isArray(parsedWish)) wishlistIds = parsedWish;
     }
 
     return {
-      isLoggedIn: Boolean(uid || effEmail),
+      isLoggedIn: true,
       userId: uid,
-      fullName: userRow?.FullName || userRow?.fullname || opts.customerName || '',
+      fullName: userRow.FullName || userRow.fullname || opts.customerName || '',
       email: effEmail,
       phone: effPhone,
       orders,
@@ -688,7 +705,7 @@ async function getLoggedInAccountContext(opts = {}) {
     };
   } catch (err) {
     console.warn('[AI Chat getLoggedInAccountContext Error]:', err.message);
-    return { isLoggedIn: Boolean(uid || email), userId: uid, orders: [], totalSpent: 0, vip: computeVipTierFromSpend(0), cartItems: [], wishlistIds: [] };
+    return { isLoggedIn: false, userId: null, orders: [], totalSpent: 0, vip: computeVipTierFromSpend(0), cartItems: [], wishlistIds: [] };
   }
 }
 
@@ -745,16 +762,37 @@ function isOrderFollowUpQuestion(ctx, products = []) {
 }
 
 // Tra cứu đơn hàng thông minh theo Mã đơn (MGT-... / ORD-... / DH-...) HOẶC theo SĐT HOẶC theo Bộ nhớ hội thoại
-// Tuyệt đối không nhầm với mã SKU sản phẩm (MGT01093, MGTS0026, PR64-0102...)
-async function lookupOrderSmart(rawText, hasOrderIntent = false, products = [], history = [], ctx = null) {
+// Tuyệt đối KHÔNG trả dữ liệu đơn hàng / PII cho khách vãng lai chưa đăng nhập, và chỉ trả đơn thuộc quyền sở hữu của user đã xác thực JWT!
+async function lookupOrderSmart(rawText, hasOrderIntent = false, products = [], history = [], ctx = null, userCtx = null) {
   const explicitCode = extractOrderCodeFromText(rawText, products);
+  const cleanDigits = String(rawText || '').replace(/[\s.\-()]/g, '');
+  const phoneMatch = hasOrderIntent ? cleanDigits.match(/(?:\+?84|0)(3|5|7|8|9)\d{8}\b/) : null;
+  const isFollowUp = Boolean(ctx && isOrderFollowUpQuestion(ctx, products));
+  const contextCode = isFollowUp ? getContextOrderCodeFromHistory(history, products) : null;
+
+  const isOrderLookupAttempt = Boolean(explicitCode || phoneMatch || (isFollowUp && contextCode));
+  if (!isOrderLookupAttempt) return null;
+
+  // CHỐT BẢO MẬT: Khách chưa đăng nhập (không có JWT req.user) -> tuyệt đối không truy vấn đơn hàng / lộ PII
+  if (!userCtx || !userCtx.isLoggedIn || !(Number(userCtx.userId) > 0)) {
+    return {
+      mode: 'auth_required',
+      found: false,
+      orders: [],
+      query: explicitCode || (phoneMatch ? 'SĐT' : (contextCode || ''))
+    };
+  }
+
+  const { whereClause, params } = buildOrderOwnershipFilter(userCtx.userId, userCtx.email, userCtx.phone);
+
   if (explicitCode) {
     try {
       const res = await db.query(`
         ${ORDER_LOOKUP_SELECT_SQL}
         WHERE UPPER(o.OrderCode) = @code
+          AND ${whereClause}
         LIMIT 1
-      `, { code: explicitCode });
+      `, { ...params, code: explicitCode });
       if (res.recordset && res.recordset.length > 0) {
         return { mode: 'code', found: true, orders: [res.recordset[0]], query: explicitCode };
       }
@@ -765,47 +803,42 @@ async function lookupOrderSmart(rawText, hasOrderIntent = false, products = [], 
     }
   }
 
-  if (hasOrderIntent) {
-    const cleanDigits = String(rawText || '').replace(/[\s.\-()]/g, '');
-    const phoneMatch = cleanDigits.match(/(?:\+?84|0)(3|5|7|8|9)\d{8}\b/);
-    if (phoneMatch) {
-      const normPhone = '0' + phoneMatch[0].replace(/^(?:\+?84|0)/, '');
-      try {
-        const res = await db.query(`
-          ${ORDER_LOOKUP_SELECT_SQL}
-          WHERE REPLACE(REPLACE(REPLACE(COALESCE(o.Phone, ''), ' ', ''), '-', ''), '.', '') = @ph
-          ORDER BY o.OrderId DESC
-          LIMIT 3
-        `, { ph: normPhone });
-        return {
-          mode: 'phone',
-          found: Boolean(res.recordset && res.recordset.length > 0),
-          orders: res.recordset || [],
-          query: normPhone
-        };
-      } catch (err) {
-        console.warn('[AI Chat lookupOrderSmart by phone Error]:', err.message);
-        return null;
-      }
+  if (phoneMatch) {
+    const normPhone = '0' + phoneMatch[0].replace(/^(?:\+?84|0)/, '');
+    try {
+      const res = await db.query(`
+        ${ORDER_LOOKUP_SELECT_SQL}
+        WHERE REPLACE(REPLACE(REPLACE(COALESCE(o.Phone, ''), ' ', ''), '-', ''), '.', '') = @lookupPh
+          AND ${whereClause}
+        ORDER BY o.OrderId DESC
+        LIMIT 3
+      `, { ...params, lookupPh: normPhone });
+      return {
+        mode: 'phone',
+        found: Boolean(res.recordset && res.recordset.length > 0),
+        orders: res.recordset || [],
+        query: normPhone
+      };
+    } catch (err) {
+      console.warn('[AI Chat lookupOrderSmart by phone Error]:', err.message);
+      return null;
     }
   }
 
-  // Tra cứu nối tiếp theo bộ nhớ hội thoại khi khách vừa hỏi 1 đơn #MGT-... trước đó
-  if (ctx && isOrderFollowUpQuestion(ctx, products)) {
-    const contextCode = getContextOrderCodeFromHistory(history, products);
-    if (contextCode) {
-      try {
-        const res = await db.query(`
-          ${ORDER_LOOKUP_SELECT_SQL}
-          WHERE UPPER(o.OrderCode) = @code
-          LIMIT 1
-        `, { code: contextCode });
-        if (res.recordset && res.recordset.length > 0) {
-          return { mode: 'followup', found: true, orders: [res.recordset[0]], query: contextCode };
-        }
-      } catch (err) {
-        console.warn('[AI Chat lookupOrderSmart followup Error]:', err.message);
+  // Tra cứu nối tiếp theo bộ nhớ hội thoại khi hội viên đã đăng nhập hỏi tiếp về đơn của mình
+  if (isFollowUp && contextCode) {
+    try {
+      const res = await db.query(`
+        ${ORDER_LOOKUP_SELECT_SQL}
+        WHERE UPPER(o.OrderCode) = @code
+          AND ${whereClause}
+        LIMIT 1
+      `, { ...params, code: contextCode });
+      if (res.recordset && res.recordset.length > 0) {
+        return { mode: 'followup', found: true, orders: [res.recordset[0]], query: contextCode };
       }
+    } catch (err) {
+      console.warn('[AI Chat lookupOrderSmart followup Error]:', err.message);
     }
   }
 
@@ -939,7 +972,17 @@ const P = {
   orderTracking: ['tra cuu don', 'kiem tra don', 'xem don hang', 'theo doi don', 'tra don hang', 'tra ma don', 'tra cuu don hang', 'xem tinh trang don', 'tinh trang don', 'tien trinh don', 'tien trinh giao', 'kiem tra chi tiet don', 'hoi ve don', 've don nay'],
   myOrderAsk: ['don cua toi', 'don hang cua toi', 'don cua minh', 'don hang cua minh', 'don cua em', 'don hang cua em', 'kien hang cua em', 'ma van don', 'don vua dat', 'don moi dat', 'don hang bao lau toi', 'don bao lau toi', 'khi nao nhan duoc', 'bao gio nhan duoc', 'kiem tra don cua toi', 'don toi dau', 'tien trinh cua toi'],
   myCartAsk: ['gio hang cua toi', 'gio cua toi', 'tinh tien gio hang', 'gio hang co gi', 'trong gio co gi', 'gio coc cua toi'],
-  followUp: ['mau do', 'mau nay', 'mau tren', 'xe do', 'xe nay', 'chiec do', 'chiec nay', 'con do', 'cai do', 'cai nay', 'em do', 'em nay', 'mau vua roi', 'mau vua noi']
+  comboAsk: ['combo', 'bo doi', 'cap doi', 'ghep don', 'mua gop', '2 xe', '3 xe', 'hai xe', 'ba xe'],
+  followUp: [
+    'mau do', 'mau nay', 'mau tren', 'xe do', 'xe nay', 'xe tren',
+    'chiec do', 'chiec nay', 'chiec tren', 'con do', 'con nay', 'con tren',
+    'cai do', 'cai nay', 'cai tren', 'em do', 'em nay', 'em tren',
+    'mau vua roi', 'mau vua noi', '2 con tren', 'hai con tren', '2 mau tren',
+    'hai mau tren', 'hai con vua nay', '2 con vua nay', 'cac mau tren', 'cac xe tren',
+    'ban hop giay thi sao', 'ban hop thi sao', 'ban box thi sao',
+    'ban vi thi sao', 'ban card thi sao', 'con ban card', 'con ban box',
+    'chiec thu 2', 'chiec thu hai', 'con thu 2', 'con thu hai'
+  ]
 };
 
 const ESC = {
@@ -1009,10 +1052,10 @@ function analyze(raw) {
     .trim();
 
   let ordinal = null;
-  if (/(^|\s)(dau tien|thu nhat|so 1|cai 1|mau 1|cai dau|mau dau)(\s|$)/.test(text)) ordinal = 0;
-  else if (/(^|\s)(thu|so|cai|mau)\s*(2|hai)(\s|$)/.test(text)) ordinal = 1;
-  else if (/(^|\s)(thu|so|cai|mau)\s*(3|ba)(\s|$)/.test(text)) ordinal = 2;
-  else if (/(^|\s)(thu|so|cai|mau)\s*(4|tu|bon)(\s|$)/.test(text)) ordinal = 3;
+  if (/(^|\s)(dau tien|thu nhat|so 1|cai 1|mau 1|chiec 1|con 1|cai dau|mau dau|chiec dau|con dau)(\s|$)/.test(text)) ordinal = 0;
+  else if (/(^|\s)(thu|so|cai|mau|chiec|con)\s*(2|hai)(\s|$)/.test(text)) ordinal = 1;
+  else if (/(^|\s)(thu|so|cai|mau|chiec|con)\s*(3|ba)(\s|$)/.test(text)) ordinal = 2;
+  else if (/(^|\s)(thu|so|cai|mau|chiec|con)\s*(4|tu|bon)(\s|$)/.test(text)) ordinal = 3;
   else if (/(^|\s)(cuoi|cuoi cung)(\s|$)/.test(text)) ordinal = -1;
 
   const intents = {};
@@ -1032,6 +1075,8 @@ function analyze(raw) {
   intents.preorderList = intents.preorderWord && (intents.listWord || /(xe|mau|san pham)\s+(pre\s*order|preorder|dat truoc)/.test(text));
   intents.preorderPolicy = intents.preorderPolicy || (intents.preorderWord && !intents.preorderList);
 
+  const skuCandidates = extractSkuCandidates(raw);
+
   return {
     raw: String(raw || '').trim(),
     text,
@@ -1042,6 +1087,7 @@ function analyze(raw) {
     pref,
     ordinal,
     explicitCouponCode,
+    skuCandidates,
     intents
   };
 }
@@ -1171,22 +1217,187 @@ function searchProducts(searchText, products) {
   return scored.filter(x => x.score >= threshold).map(x => x.p);
 }
 
-function getContextProducts(history, products) {
-  const bySku = new Map(products.map(p => [String(p.Sku).toUpperCase(), p]));
-  let checked = 0;
-  for (let i = history.length - 1; i >= 0 && checked < 4; i--) {
-    const h = history[i];
-    if (h.sender_type === 'user') continue;
-    checked++;
-    const skus = [...String(h.message || '').matchAll(/\[([A-Z0-9][A-Z0-9-]{2,})\]/gi)].map(m => m[1].toUpperCase());
-    const found = [];
-    for (const s of skus) {
-      const p = bySku.get(s);
-      if (p && !found.includes(p)) found.push(p);
-    }
-    if (found.length) return found;
+function resolveProductsBySkuCandidates(candidates = [], products = []) {
+  if (!Array.isArray(candidates) || !candidates.length || !Array.isArray(products) || !products.length) {
+    return { matched: [], missing: [], hits: [] };
   }
-  return [];
+  const matched = [];
+  const missing = [];
+  const hits = [];
+  const seenIds = new Set();
+
+  for (const rawCand of candidates) {
+    const cand = String(rawCand || '').trim().toUpperCase();
+    if (!cand) continue;
+    const candNorm = cand.replace(/[-_]/g, '');
+    const isPureDigits = /^\d+$/.test(cand);
+    const isMgtPrefixed = /^(?:MGT|MGTS|MG)\d+$/.test(candNorm);
+    const candDigits = (isPureDigits || isMgtPrefixed) ? candNorm.replace(/\D/g, '').replace(/^0+/, '') : '';
+
+    let foundProd = products.find(p => {
+      const ps = String(p.Sku || '').toUpperCase();
+      return ps === cand || ps.replace(/[-_]/g, '') === candNorm;
+    });
+
+    if (!foundProd && candDigits.length >= 2) {
+      foundProd = products.find(p => {
+        const cn = String(p.CarNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const cnDigits = cn.replace(/\D/g, '').replace(/^0+/, '');
+        return cn === cand || (isPureDigits && cnDigits && cnDigits === candDigits);
+      });
+    }
+
+    if (!foundProd && candDigits.length >= 2) {
+      foundProd = products.find(p => {
+        const idx = p._idx || buildIndex(p);
+        if (!idx.skuDigits || idx.skuDigits !== candDigits) return false;
+        if (isMgtPrefixed) return String(p.Sku || '').toUpperCase().startsWith('MGT');
+        return true;
+      });
+    }
+
+    if (!foundProd && isPureDigits) {
+      const numId = parseInt(cand, 10);
+      if (numId > 0) {
+        foundProd = products.find(p => Number(p.ProductId) === numId);
+      }
+    }
+
+    if (foundProd) {
+      hits.push({ cand, product: foundProd });
+      if (!seenIds.has(foundProd.ProductId)) {
+        seenIds.add(foundProd.ProductId);
+        matched.push(foundProd);
+      }
+    } else {
+      missing.push(cand);
+    }
+  }
+
+  return { matched, missing, hits };
+}
+
+function isExplicitMissingSkuCandidate(cand, ctx, foundProducts = []) {
+  const c = String(cand || '').trim().toUpperCase();
+  if (!c) return false;
+  if (/^(1[-/:]64|GT[-_]?R\d*|GT[-_]?3\w*|LB[-_]?W\w*|S[-_]?15|R[-_]?3[2345]|F[-_]?40|RB[-_]?\d+|AMR[-_]?\d+|A[-_]?80|787B)$/i.test(c)) {
+    return false;
+  }
+  const rawLower = String(ctx?.raw || '').toLowerCase();
+  // Nếu mã số xuất hiện như một phần tên xe thật đã tìm thấy (VD: "911" trong "Porsche 911") thì không coi là SKU thiếu
+  if (/^\d+$/.test(c) && Array.isArray(foundProducts) && foundProducts.some(p => {
+    const t = p._idx ? p._idx.text : cleanText(p.Name);
+    return new RegExp(`(?:^|\\s)${escapeRe(c.toLowerCase())}(?=\\s|$)`).test(t);
+  })) {
+    return false;
+  }
+  if (/[A-Z]/.test(c) && /\d/.test(c)) return true;
+  if (new RegExp(`(?:^|\\s)(?:#|\\[|(?:ma|sku|mau)\\s+)${escapeRe(c.toLowerCase())}(?=$|[\\s\\],.;:!?/)])`).test(rawLower)) {
+    return true;
+  }
+  if ((ctx?.intents?.compare || (ctx?.skuCandidates && ctx.skuCandidates.length >= 2)) && /^\d{3,5}$/.test(c)) {
+    return true;
+  }
+  if ((!foundProducts || foundProducts.length === 0) && !ctx?.price && /^\d{3,5}$/.test(c)) {
+    return true;
+  }
+  return false;
+}
+
+function getContextProducts(history, products) {
+  if (!Array.isArray(history) || !history.length || !Array.isArray(products) || !products.length) return [];
+  const bySku = new Map(products.map(p => [String(p.Sku).toUpperCase(), p]));
+  const byId = new Map(products.map(p => [Number(p.ProductId), p]));
+  // Kiểm tra 6 tin nhắn gần nhất (cả user & bot, kèm metadata matchedProducts / matchedProductCards nếu có)
+  const recent = history.slice(-6);
+  const collected = [];
+  const seenIds = new Set();
+
+  const pushProd = (p) => {
+    if (p && !seenIds.has(p.ProductId) && collected.length < 6) {
+      seenIds.add(p.ProductId);
+      collected.push(p);
+    }
+  };
+
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const h = recent[i];
+    if (!h) continue;
+
+    // 1. Metadata matchedProductCards / matchedProducts từ tin nhắn trước
+    if (Array.isArray(h.matchedProductCards) && h.matchedProductCards.length) {
+      for (const card of h.matchedProductCards) {
+        const pid = Number(card && (card.id || card.productId || card.ProductId));
+        const sku = String((card && (card.sku || card.Sku)) || '').toUpperCase();
+        pushProd((pid && byId.get(pid)) || (sku && bySku.get(sku)));
+      }
+    }
+    if (Array.isArray(h.matchedProducts) && h.matchedProducts.length) {
+      for (const rawSku of h.matchedProducts) {
+        const sku = String(rawSku || '').toUpperCase();
+        pushProd(bySku.get(sku));
+      }
+    }
+
+    // 2. Mã [SKU] trong nội dung tin nhắn
+    const bracketSkus = [...String(h.message || '').matchAll(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/gi)].map(m => m[1].toUpperCase());
+    for (const s of bracketSkus) {
+      pushProd(bySku.get(s));
+    }
+
+    // 3. Mã SKU ngắn khách từng nhắc trong tin nhắn user (VD: "491", "mgt 678")
+    if (h.sender_type === 'user' && h.message) {
+      const cands = extractSkuCandidates(h.message);
+      if (cands.length) {
+        const res = resolveProductsBySkuCandidates(cands, products);
+        for (const p of res.matched) pushProd(p);
+      }
+    }
+  }
+  return collected;
+}
+
+function resolveContextualProducts(ctx, history, products) {
+  const memory = getContextProducts(history, products);
+  if (!memory.length) return { focus: [], fromMemory: false, memory };
+
+  const t = ctx.text || '';
+  const I = ctx.intents || {};
+  const isPairRef = /(2 con tren|hai con tren|2 mau tren|hai mau tren|hai con vua nay|2 con vua nay|ca 2|ca hai|2 chiec tren|hai chiec tren)/.test(t);
+  const isPluralRef = isPairRef || /(cac mau tren|cac xe tren|nhung mau tren|nhung con tren)/.test(t);
+  const isSingleRef = /(con nay|con do|mau nay|mau do|em nay|em do|xe nay|xe do|chiec nay|chiec do|cai nay|cai do|mau vua roi|mau vua noi)/.test(t);
+  const hasVariantFollowUp = Boolean(ctx.pref) && /(thi sao|con hang|bao nhieu|gia|box|card|hop|vi)/.test(t);
+  const hasColorFollowUp = [...COLOR_WORDS].some(cw => new RegExp(`(?:^|\\s)${escapeRe(cw)}(?=\\s|$)`).test(t)) && /(con mau|mau .* thi|con cai mau)/.test(t);
+
+  if (isPairRef) {
+    return { focus: memory.slice(0, 2), fromMemory: true, memory };
+  }
+  if (isPluralRef) {
+    return { focus: memory.slice(0, 3), fromMemory: true, memory };
+  }
+  if (ctx.ordinal !== null) {
+    const p = ctx.ordinal === -1 ? memory[memory.length - 1] : memory[ctx.ordinal];
+    return { focus: p ? [p] : [], fromMemory: Boolean(p), memory };
+  }
+  if (I.compare && memory.length >= 2) {
+    const nums = [...t.matchAll(/(?:cai|mau|so|thu|con|chiec)\s*(\d)/g)]
+      .map(m => parseInt(m[1], 10) - 1)
+      .filter(n => n >= 0 && n < memory.length);
+    const pair = nums.length >= 2 ? [memory[nums[0]], memory[nums[1]]] : memory.slice(0, 2);
+    return { focus: pair, fromMemory: true, memory };
+  }
+  if (isSingleRef) {
+    return { focus: [memory[0]], fromMemory: true, memory };
+  }
+  if (hasVariantFollowUp || I.followUp || !!ctx.explicitCouponCode) {
+    return { focus: memory.length > 1 ? [memory[0]] : memory.slice(0, 1), fromMemory: true, memory };
+  }
+  if (hasColorFollowUp) {
+    const colorTok = [...COLOR_WORDS].find(cw => new RegExp(`(?:^|\\s)${escapeRe(cw)}(?=\\s|$)`).test(t));
+    const memMatch = memory.filter(p => (p._idx ? p._idx.text : '').includes(colorTok));
+    if (memMatch.length) return { focus: memMatch, fromMemory: true, memory };
+  }
+  return { focus: [], fromMemory: false, memory };
 }
 
 function wasLastTopicCreators(history) {
@@ -1258,19 +1469,32 @@ function calcCouponSaving(coupon, subtotal) {
   return Math.min(subtotal, coupon.discountValue);
 }
 
-function bestCouponHint(subtotal, coupons) {
-  if (!Array.isArray(coupons) || !coupons.length || subtotal <= 0) return '';
+function bestCouponInfo(subtotal, coupons, userCtx = null) {
+  if (!subtotal || subtotal <= 0) return null;
   let best = null;
   let bestSave = 0;
-  for (const c of coupons) {
+  for (const c of (coupons || [])) {
     const save = calcCouponSaving(c, subtotal);
     if (save > bestSave) {
       bestSave = save;
-      best = c;
+      best = { code: c.code, discount: save, isVip: false, minOrderAmount: c.minOrderAmount || 0 };
     }
   }
-  if (!best || bestSave <= 0) return '';
-  return `🎟️ **Mẹo săn deal:** Đơn này đủ điều kiện áp mã **${best.code}** giảm ngay **${formatVnd(bestSave)}** → tiền xe chỉ còn **${formatVnd(Math.max(0, subtotal - bestSave))}**!`;
+  if (userCtx && userCtx.isLoggedIn && userCtx.vip && userCtx.vip.couponCode) {
+    const vipSave = Math.min(roundK((subtotal * userCtx.vip.discountPercent) / 100), userCtx.vip.maxDiscount || Infinity);
+    if (vipSave > bestSave) {
+      bestSave = vipSave;
+      best = { code: userCtx.vip.couponCode, discount: vipSave, isVip: true, minOrderAmount: 0 };
+    }
+  }
+  if (!best || bestSave <= 0) return null;
+  return { ...best, afterVoucher: Math.max(0, subtotal - bestSave) };
+}
+
+function bestCouponHint(subtotal, coupons, userCtx = null) {
+  const best = bestCouponInfo(subtotal, coupons, userCtx);
+  if (!best) return '';
+  return `🎟️ **Mẹo săn deal:** Đơn này đủ điều kiện áp mã **${best.code}**${best.isVip ? ' (ưu đãi VIP)' : ''} giảm ngay **${formatVnd(best.discount)}** → tiền xe chỉ còn **${formatVnd(best.afterVoucher)}**!`;
 }
 
 function formatPackPriceLine(p, pack) {
@@ -1306,6 +1530,8 @@ function productDetail(p) {
       : (p.PackagingType === 'card_only' ? `Card **${formatVnd(depCard)}**` : `Box **${formatVnd(depBox)}** / Card **${formatVnd(depCard)}**`);
     lines.push(`• ⏳ Pre-Order · dự kiến về: **${p.ExpectedDelivery || SHOP.preorderDeadline}** · cọc ${depPct}%: ${depStr}`);
   }
+  if (p.SoldCount > 0) lines.push(`• Đã bán thực tế: **${p.SoldCount} xe**`);
+  if (p.ReleaseDate) lines.push(`• Ngày phát hành: **${p.ReleaseDate}**`);
   if (p.EditionNote) lines.push(`• ✨ Điểm nhấn: ${p.EditionNote}`);
   if (p.Description) lines.push(`• 📝 Chi tiết: ${p.Description}`);
   return lines.join('\n');
@@ -1435,7 +1661,7 @@ function appendSecondaryIntents(baseMsg, ctx, coupons, skipKeys = {}) {
     extras.push(`🚚 **Vận chuyển:** Giao nhanh **SPX Express** toàn quốc phí chỉ **${formatVnd(SHOP.shippingFee)}** (hộp cứng chống sốc 4 lớp), **FREESHIP 0đ** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**.`);
   }
   if (I.payment && !skipKeys.payment && !baseMsg.includes('VietQR')) {
-    extras.push(`💳 **Thanh toán:** Quét **VietQR tự động** (${SHOP.bankName}) xác nhận trong vài giây, đặt cọc 30% cho xe Pre-Order, hoặc **Ship COD** cho hội viên VIP 4+ (tích lũy từ 1 triệu).`);
+    extras.push(`💳 **Thanh toán:** Quét **VietQR tự động** (${SHOP.bankName}) xác nhận trong vài giây, đặt cọc 30% cho xe Pre-Order, hoặc **Ship COD** cho hội viên VIP 4+ (tích lũy trên 1 triệu).`);
   }
   if (I.boxcard && !skipKeys.boxcard && !baseMsg.includes('Blister Card')) {
     extras.push('📦 **Box vs Card:** Bản **Box** (hộp giấy) tiết kiệm hơn và dễ mở ngắm xe; bản **Card** (vỉ nhựa ép tranh Art) sang trọng để treo trưng bày & làm quà tặng.');
@@ -1674,25 +1900,146 @@ function answerStock(p, pack, products) {
   return reply(msg, ['Mua 1 chiếc hết bao nhiêu?', 'Box và Card khác nhau thế nào?'], { matchedProducts: [p.Sku] });
 }
 
-function answerCompare(a, b) {
+function formatCompareSpecBlock(p, idx) {
+  const statusVi = p.Status === 'sold_out'
+    ? 'Cháy hàng'
+    : (p.Status === 'pre_order' ? `Pre-Order (cọc ${p.DepositPercent || 30}%)` : ((p.StockBox + p.StockCard) > 0 ? 'Có sẵn tại kho' : 'Tạm hết'));
+  const priceParts = [];
+  if (p.PackagingType !== 'card_only') {
+    const discTxt = p.DiscountPercent > 0 && p.BasePriceBox > p.PriceBox
+      ? ` (gốc ${formatVnd(p.BasePriceBox)}, giảm -${p.DiscountPercent}%)`
+      : '';
+    priceParts.push(`Box **${formatVnd(p.PriceBox)}**${discTxt} [Kho Box: ${p.StockBox}]`);
+  }
+  if (p.PackagingType !== 'box_only') {
+    const discTxt = p.DiscountPercent > 0 && p.BasePriceCard > p.PriceCard
+      ? ` (gốc ${formatVnd(p.BasePriceCard)}, giảm -${p.DiscountPercent}%)`
+      : '';
+    priceParts.push(`Card **${formatVnd(p.PriceCard)}**${discTxt} [Kho Card: ${p.StockCard}]`);
+  }
+  const extraParts = [];
+  if (p.ReleaseDate) extraParts.push(`Phát hành: ${p.ReleaseDate}`);
+  if (p.Status === 'pre_order' && p.ExpectedDelivery) extraParts.push(`Dự kiến về: ${p.ExpectedDelivery}`);
+  if (p.EditionNote) extraParts.push(`Phiên bản: ${p.EditionNote}`);
+
   const lines = [
-    '⚖️ **Đặt lên bàn cân 2 siêu phẩm 1:64:**', '',
-    `🅰️ **[${a.Sku}] ${a.Name}**`,
-    `• Hãng: ${a.Brand} · Dòng: ${a.CategoryName}`,
-    `• Giá thực tế: ${a.PackagingType === 'box_only' ? `Box **${formatVnd(a.PriceBox)}**` : `Box **${formatVnd(a.PriceBox)}** | Card **${formatVnd(a.PriceCard)}**`} — ${statusTag(a)}`, '',
-    `🅱️ **[${b.Sku}] ${b.Name}**`,
-    `• Hãng: ${b.Brand} · Dòng: ${b.CategoryName}`,
-    `• Giá thực tế: ${b.PackagingType === 'box_only' ? `Box **${formatVnd(b.PriceBox)}**` : `Box **${formatVnd(b.PriceBox)}** | Card **${formatVnd(b.PriceCard)}**`} — ${statusTag(b)}`, ''
+    `${idx + 1}. **[${p.Sku}] ${p.Name}**`,
+    `• Thương hiệu: **${p.Brand}** · Dòng: ${p.CategoryName} · Tỷ lệ: **${p.Scale || '1:64'}**`,
+    `• Giá & Tồn kho thực tế: ${priceParts.join(' | ')}`,
+    `• Trạng thái: **${statusVi}** · Đã bán thực tế: **${p.SoldCount || 0} xe**`
   ];
-  const notes = [];
-  const diff = a.PriceBox - b.PriceBox;
-  if (diff !== 0) notes.push(`**[${diff < 0 ? a.Sku : b.Sku}]** mềm hơn **${formatVnd(Math.abs(diff))}** (bản Box)`);
-  else notes.push('Cả 2 mẫu có cùng mức giá bản Box');
-  if (isOrderable(a) !== isOrderable(b)) notes.push(`hiện chỉ **[${isOrderable(a) ? a.Sku : b.Sku}]** còn suất đặt mua`);
-  else if (a.Status !== b.Status) notes.push(`**[${a.Status === 'in_stock' ? a.Sku : b.Sku}]** sẵn hàng nhận ngay, mẫu kia là Pre-Order cọc trước`);
-  lines.push(`💡 **Đánh giá nhanh:** ${notes.join('; ')}.`);
-  lines.push('Anh/chị ưng mẫu nào hơn để em tính tổng kèm mã giảm giá cho mình luôn ạ? ✨');
-  return reply(lines.join('\n'), [`Tính tiền mẫu ${a.Sku}`, `Tính tiền mẫu ${b.Sku}`, 'Tính tiền mua cả 2 mẫu'], { matchedProducts: [a.Sku, b.Sku] });
+  if (extraParts.length) {
+    lines.push(`• Thông tin thêm: ${extraParts.join(' · ')}`);
+  } else if (p.Description) {
+    lines.push(`• Mô tả: ${p.Description}`);
+  } else {
+    lines.push('• Thông tin chi tiết bổ sung: Chưa có ghi chú thêm trên hệ thống.');
+  }
+  return lines.join('\n');
+}
+
+function answerCompare(items = [], missingSkus = [], products = [], ctx = null) {
+  const list = Array.isArray(items) ? items.slice(0, 5) : [];
+  const missingList = Array.isArray(missingSkus) ? missingSkus.filter(Boolean) : [];
+  const missingNotice = missingList.length
+    ? `⚠️ **Lưu ý mã chưa có trên hệ thống:** Các mã ${missingList.map(s => `**#${s}**`).join(', ')} hiện **không có trong danh mục đang bán** (hoặc đã ngừng kinh doanh), nên em không tự suy đoán thông số cho mã này ạ.`
+    : '';
+
+  if (list.length === 0) {
+    const alt = (products || []).filter(isOrderable)
+      .sort((a, b) => (b.SoldCount - a.SoldCount) || ((b.StockBox + b.StockCard) - (a.StockBox + a.StockCard)))
+      .slice(0, 3);
+    return reply(
+      `${missingNotice || 'Dạ hiện em chưa tìm thấy mã xe khớp trong danh mục đang kinh doanh ạ.'}\n\n` +
+      (alt.length ? `Gợi ý **${alt.length} mẫu thực tế** đang đặt được tại Showroom để anh/chị tham khảo thay thế:\n\n${alt.map(listLine).join('\n\n')}` : ''),
+      alt.length ? [`Chi tiết mẫu ${alt[0].Sku}`, 'Xe nào đang có sẵn?', 'Xe nào đang giảm giá?'] : ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?'],
+      { matchedProducts: alt.map(p => p.Sku) }
+    );
+  }
+
+  if (list.length === 1) {
+    const foundOne = list[0];
+    const alts = findSimilar(foundOne, products || [], 2);
+    const lines = [];
+    if (missingNotice) lines.push(missingNotice, '');
+    lines.push('**Phần 1 — Thông số thực tế mã có trong hệ thống:**', '');
+    lines.push(formatCompareSpecBlock(foundOne, 0), '');
+    lines.push('**Phần 2 — Gợi ý mẫu thay thế đang có trong danh mục để đối chiếu:**');
+    if (alts.length) {
+      lines.push(alts.map(listLine).join('\n'));
+    } else {
+      lines.push('Hiện chưa có thêm mẫu tương đương khác còn suất đặt.');
+    }
+    const cards = [foundOne, ...alts].slice(0, 4);
+    return reply(
+      lines.join('\n'),
+      alts.length ? [`So sánh ${foundOne.Sku} và ${alts[0].Sku}`, `Tính tiền mẫu ${foundOne.Sku}`, 'Xe nào đang có sẵn?'] : [`Tính tiền mẫu ${foundOne.Sku}`, 'Xe nào đang có sẵn?'],
+      { matchedProducts: cards.map(p => p.Sku) }
+    );
+  }
+
+  const lines = [];
+  if (missingNotice) lines.push(missingNotice, '');
+  lines.push(`**Phần 1 — Đối chiếu thông số thực tế ${list.length} mẫu từ CSDL Showroom:**`, '');
+  list.forEach((p, idx) => {
+    lines.push(formatCompareSpecBlock(p, idx));
+    lines.push('');
+  });
+
+  // Phần 2: Đề xuất khách quan theo độ hot/SoldCount, tối ưu giá, và giá trị sưu tầm (Box vs Card)
+  const byHot = list.slice().sort((a, b) => (b.SoldCount - a.SoldCount) || ((b.StockBox + b.StockCard) - (a.StockBox + a.StockCard)));
+  const hottest = byHot[0];
+  const minEffectivePrice = (p) => (p.PackagingType === 'card_only' ? p.PriceCard : p.PriceBox);
+  const byPrice = list.slice().sort((a, b) => minEffectivePrice(a) - minEffectivePrice(b));
+  const cheapest = byPrice[0];
+  const priciest = byPrice[byPrice.length - 1];
+  const priceDiff = minEffectivePrice(priciest) - minEffectivePrice(cheapest);
+  const discounted = list.filter(p => p.DiscountPercent > 0).sort((a, b) => b.DiscountPercent - a.DiscountPercent);
+
+  lines.push('**Phần 2 — Đề xuất khách quan:**');
+  if ((hottest.SoldCount || 0) > 0) {
+    lines.push(`• **Độ hot (theo lượt bán thực tế):** **[${hottest.Sku}] ${hottest.Name}** đang dẫn đầu với **${hottest.SoldCount} xe đã bán**.`);
+  } else {
+    const orderableOnes = list.filter(isOrderable);
+    lines.push(`• **Độ sẵn sàng & nhu cầu:** Các mẫu được hỏi hiện có lượt bán thực tế ngang nhau (0 xe); ${orderableOnes.length ? `**[${orderableOnes[0].Sku}]** hiện có sẵn suất đặt ngay.` : 'hiện các mẫu đang tạm hết hàng.'}`);
+  }
+
+  if (priceDiff > 0) {
+    const saleExtra = discounted.length ? ` (trong đó **[${discounted[0].Sku}]** đang giảm **-${discounted[0].DiscountPercent}%**)` : '';
+    lines.push(`• **Tối ưu chi phí:** **[${cheapest.Sku}]** có giá tốt nhất từ **${formatVnd(minEffectivePrice(cheapest))}**, tiết kiệm hơn **${formatVnd(priceDiff)}** so với **[${priciest.Sku}]**${saleExtra}.`);
+  } else {
+    lines.push(`• **Tối ưu chi phí:** Các mẫu đang có mức giá ngang nhau (**${formatVnd(minEffectivePrice(cheapest))}**)${discounted.length ? `; **[${discounted[0].Sku}]** đang áp giảm **-${discounted[0].DiscountPercent}%**` : ''}.`);
+  }
+
+  const cardSupported = list.filter(p => p.PackagingType !== 'box_only');
+  const boxOnlyList = list.filter(p => p.PackagingType === 'box_only');
+  const specialNotes = list.filter(p => p.EditionNote);
+  let collectAdvice = 'Chọn bản **Box (hộp giấy)** nếu ưu tiên tiết kiệm và mở ra trưng bày sa bàn; chọn bản **Card (vỉ nhựa)** nếu thích giữ nguyên seal treo tường hoặc làm quà tặng.';
+  if (boxOnlyList.length === list.length) {
+    collectAdvice = 'Các mẫu này đều phát hành chuẩn **Box (hộp giấy)** gọn nhẹ, thuận tiện trưng bày tủ mica hoặc mở ngắm chi tiết.';
+  } else if (cardSupported.length > 0 && boxOnlyList.length > 0) {
+    collectAdvice = `**[${cardSupported.map(x => x.Sku).join(', ')}]** có thêm lựa chọn **Card (vỉ treo Art)** giữ giá trị sưu tầm nguyên vỉ; **[${boxOnlyList.map(x => x.Sku).join(', ')}]** tối ưu theo chuẩn **Box**.`;
+  }
+  if (specialNotes.length > 0) {
+    collectAdvice += ` Điểm nhấn sưu tầm ghi nhận: ${specialNotes.map(x => `**[${x.Sku}]** (${x.EditionNote})`).join('; ')}.`;
+  }
+  lines.push(`• **Giá trị sưu tầm (Box vs Card):** ${collectAdvice}`);
+
+  let matchedCards = list.slice(0, 4);
+  if (missingList.length > 0 && matchedCards.length < 4) {
+    const alt = findSimilar(list[0], products || [], 1)[0];
+    if (alt && !matchedCards.includes(alt)) {
+      lines.push('', `Gợi ý thêm mẫu tương tự đang sẵn trong danh mục: **[${alt.Sku}] ${alt.Name}** (${formatVnd(minEffectivePrice(alt))}).`);
+      matchedCards.push(alt);
+    }
+  }
+
+  const sugg = [
+    `Tính tiền mẫu ${list[0].Sku}`,
+    `Tính tiền mẫu ${list[1].Sku}`,
+    'Shop có mã giảm giá không?'
+  ];
+  return reply(lines.join('\n'), sugg, { matchedProducts: matchedCards.map(p => p.Sku) });
 }
 
 function answerComboTotal(items, ctx, coupons) {
@@ -1757,50 +2104,88 @@ function answerSaleCars(products, coupons) {
   );
 }
 
-function answerBudgetCombo(budget, desiredQty, requestedPack, products, coupons) {
-  const ready = products.filter(p => {
-    if (p.Status !== 'in_stock') return false;
+function answerBudgetCombo(budget, desiredQty, requestedPack, products, coupons, poolOverride = null, userCtx = null) {
+  const sourcePool = (Array.isArray(poolOverride) && poolOverride.length > 0) ? poolOverride : products;
+  const pickReady = (pool) => pool.filter(p => {
+    if (!isOrderable(p)) return false;
+    if (p.Status === 'pre_order') return true;
     const pk = effectivePack(p, requestedPack);
     return stockOf(p, pk) > 0;
-  }).sort((a, b) => priceOf(a, requestedPack) - priceOf(b, requestedPack));
+  }).sort((a, b) => {
+    // Ưu tiên hàng sẵn kho trước Pre-Order, rồi tăng dần theo giá
+    const aReady = a.Status === 'in_stock' ? 0 : 1;
+    const bReady = b.Status === 'in_stock' ? 0 : 1;
+    if (aReady !== bReady) return aReady - bReady;
+    return priceOf(a, requestedPack) - priceOf(b, requestedPack);
+  });
 
+  let ready = pickReady(sourcePool);
+  let fallbackUsed = false;
+  if (ready.length < 2 && poolOverride && poolOverride.length > 0) {
+    ready = pickReady(products);
+    fallbackUsed = true;
+  }
   if (ready.length < 2) return null;
 
-  const qty = Math.min(Math.max(desiredQty || 2, 2), 3);
-  let bestCombo = null;
-  let bestSum = 0;
-
-  if (qty === 2) {
-    for (let i = 0; i < ready.length; i++) {
-      for (let j = i + 1; j < ready.length; j++) {
-        const sum = priceOf(ready[i], requestedPack) + priceOf(ready[j], requestedPack);
-        if (sum <= budget && sum > bestSum) {
-          bestSum = sum;
-          bestCombo = [ready[i], ready[j]];
+  const findComboForQty = (targetQty) => {
+    let bestCombo = null;
+    let bestSum = 0;
+    if (targetQty === 2) {
+      for (let i = 0; i < ready.length; i++) {
+        for (let j = i + 1; j < ready.length; j++) {
+          const sum = priceOf(ready[i], requestedPack) + priceOf(ready[j], requestedPack);
+          if (sum <= budget && sum > bestSum) {
+            bestSum = sum;
+            bestCombo = [ready[i], ready[j]];
+          }
         }
       }
-    }
-  } else {
-    const picked = [];
-    let sum = 0;
-    for (const p of ready) {
-      if (picked.length < qty && sum + priceOf(p, requestedPack) <= budget) {
-        picked.push(p);
-        sum += priceOf(p, requestedPack);
+    } else {
+      const picked = [];
+      let sum = 0;
+      for (const p of ready) {
+        if (picked.length < targetQty && sum + priceOf(p, requestedPack) <= budget) {
+          picked.push(p);
+          sum += priceOf(p, requestedPack);
+        }
       }
+      if (picked.length >= 2) { bestCombo = picked; bestSum = sum; }
     }
-    if (picked.length >= 2) { bestCombo = picked; bestSum = sum; }
-  }
+    return bestCombo ? { combo: bestCombo, sum: bestSum } : null;
+  };
 
-  if (!bestCombo) return null;
-  const cHint = bestCouponHint(bestSum, coupons);
+  const qty = Math.min(Math.max(desiredQty || 2, 2), 3);
+  let chosen = findComboForQty(qty) || (qty > 2 ? findComboForQty(2) : null);
+  if (!chosen && poolOverride && !fallbackUsed) {
+    ready = pickReady(products);
+    fallbackUsed = true;
+    chosen = findComboForQty(qty) || (qty > 2 ? findComboForQty(2) : null);
+  }
+  if (!chosen) return null;
+
+  const bestCombo = chosen.combo;
+  const bestSum = chosen.sum;
+  const bestCoup = bestCouponInfo(bestSum, coupons, userCtx);
+  const afterVoucher = bestCoup ? bestCoup.afterVoucher : bestSum;
+  const ship = bestSum >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+
+  const lines = [
+    `🎯 Với ngân sách **${formatVnd(budget)}**, Bé Bot ghép được combo **${bestCombo.length} mẫu thực tế** (bản ${packName(requestedPack || 'box')})${fallbackUsed ? ' *(mở rộng toàn kho vì nhóm vừa lọc chưa đủ 2 mẫu khớp ngân sách)*' : ''}:`,
+    '',
+    bestCombo.map(listLine).join('\n\n'),
+    '',
+    `• Tạm tính ${bestCombo.length} xe: **${formatVnd(bestSum)}** (còn dư **${formatVnd(Math.max(0, budget - bestSum))}** trong ngân sách)`
+  ];
+  if (bestCoup) {
+    lines.push(`• 🎟️ Áp mã **${bestCoup.code}**${bestCoup.isVip ? ' (VIP)' : ''}: giảm **-${formatVnd(bestCoup.discount)}** → tiền xe còn **${formatVnd(afterVoucher)}**`);
+  }
+  lines.push(`• Phí ship SPX Express: ${ship === 0 ? '**0đ (FREESHIP)**' : `**${formatVnd(ship)}**`}`);
+  lines.push(`• **Tổng dự kiến cả ship: ${formatVnd(afterVoucher + ship)}**`);
+  lines.push('', 'Anh/chị bấm **Xem xe** hoặc **+Box / +Card** trên thẻ sản phẩm bên dưới để đặt nhanh nhé.');
+
   return reply(
-    `🎯 Với ngân sách **${formatVnd(budget)}**, Bé Bot ghép được combo **${bestCombo.length} mẫu sẵn hàng** cực hợp lý (bản ${packName(requestedPack || 'box')}):\n\n` +
-    bestCombo.map(listLine).join('\n\n') +
-    `\n\n• 🧮 Tổng ${bestCombo.length} xe: **${formatVnd(bestSum)}** (dư **${formatVnd(budget - bestSum)}** trong ngân sách!)` +
-    (cHint ? `\n• ${cHint}` : '') +
-    '\n\n👉 Anh/chị bấm trực tiếp nút **+Box / +Card** trên thẻ xe bên dưới để bỏ giỏ ngay nhé! ✨',
-    ['So sánh cái 1 và cái 2', 'Shop có mã giảm giá không?'],
+    lines.join('\n'),
+    [`So sánh ${bestCombo[0].Sku} và ${bestCombo[1].Sku}`, 'Shop có mã giảm giá không?', 'Xe nào đang có sẵn?'],
     { matchedProducts: bestCombo.map(p => p.Sku) }
   );
 }
@@ -1845,20 +2230,23 @@ function answerList(list, ctx, products, fromMemory, coupons) {
   return reply(msg, sugg, { matchedProducts: shown.map(x => x.Sku) });
 }
 
-function answerFilter(products, ctx, coupons) {
+function answerFilter(products, ctx, coupons, userCtx = null) {
   const I = ctx.intents;
   const pack = ctx.pref || 'box';
 
-  if (ctx.price && ctx.price.exactBudget && ctx.qty && ctx.qty >= 2) {
-    const comboReply = answerBudgetCombo(ctx.price.exactBudget, ctx.qty, pack, products, coupons);
-    if (comboReply) return comboReply;
+  if (ctx.price && (I.comboAsk || (ctx.qty && ctx.qty >= 2))) {
+    const budget = ctx.price.exactBudget || (ctx.price.max !== Infinity ? ctx.price.max : null);
+    if (budget) {
+      const comboReply = answerBudgetCombo(budget, ctx.qty || 2, pack, products, coupons, null, userCtx);
+      if (comboReply) return comboReply;
+    }
   }
 
   if (I.saleList && !ctx.price && !I.preorderList) {
     return answerSaleCars(products, coupons);
   }
 
-  let list = applyFilters(products.filter(p => p.Status !== 'sold_out'), ctx);
+  let list = applyFilters(products.filter(isOrderable), ctx);
   if (!I.cheapest && !I.expensive && !I.bestSeller && !I.newArrival) {
     list.sort((a, b) => priceOf(a, pack) - priceOf(b, pack));
   }
@@ -1883,11 +2271,17 @@ function answerFilter(products, ctx, coupons) {
   else if (I.instockList) head = `✅ Hiện Showroom đang có **${list.length} mẫu sẵn hàng** giao ngay trong ngày:`;
 
   const shown = list.slice(0, limit);
+  const sampleSub = priceOf(shown[0], pack);
+  const cHint = bestCouponHint(sampleSub, coupons, userCtx);
   let msg = `${head}\n\n${shown.map(listLine).join('\n\n')}`;
   if (list.length > shown.length) msg += `\n\n…cùng **${list.length - shown.length} mẫu** khác trên kệ Showroom ạ.`;
+  if (cHint) msg += `\n\n${cHint}`;
   msg += '\n\n👉 Bấm vào **mã xe** hoặc **thẻ xe bên dưới** để xem ảnh sắc nét & bỏ giỏ nhanh nhé!';
   msg = appendSecondaryIntents(msg, ctx, coupons);
-  return reply(msg, [`Chi tiết mẫu ${shown[0].Sku}`, 'So sánh cái 1 và cái 2', 'Xe nào đang giảm giá?'], { matchedProducts: shown.map(x => x.Sku) });
+  const sugg = shown.length >= 2
+    ? [`So sánh ${shown[0].Sku} và ${shown[1].Sku}`, `Tính tiền mẫu ${shown[0].Sku}`, 'Shop có mã giảm giá không?']
+    : [`Tính tiền mẫu ${shown[0].Sku}`, 'Shop có mã giảm giá không?', 'Xe nào đang giảm giá?'];
+  return reply(msg, sugg, { matchedProducts: shown.slice(0, 4).map(x => x.Sku) });
 }
 
 function answerGift(products, ctx) {
@@ -1967,9 +2361,9 @@ function answerVipTiers(userCtx = null) {
     '• **VIP 1 (0đ – 200k):** Tích điểm hội viên & nhận thông báo suất Pre-Order sớm\n' +
     '• **VIP 2 — Collector Bạc (trên 200k):** Mã **VIP2** giảm **2%** tổng đơn (tối đa 50k)\n' +
     '• **VIP 3 — Collector Vàng (trên 500k):** Mã **VIP3** giảm **4%** tổng đơn (tối đa 100k)\n' +
-    '• **VIP 4 — Bạch Kim (từ 1.000.000đ):** Mã **VIP4** giảm **7%** (tối đa 150k) + **Mở khóa đặc quyền Ship COD tiền mặt 100%**\n' +
+    '• **VIP 4 — Bạch Kim (trên 1.000.000đ):** Mã **VIP4** giảm **7%** (tối đa 150k) + **Mở khóa đặc quyền Ship COD tiền mặt 100%**\n' +
     '• **VIP 5 — Kim Cương (trên 5.000.000đ):** Mã **VIP5** giảm kịch trần **10%** (tối đa 300k) + Ưu tiên giữ xe hiếm!\n\n' +
-    '💡 Hệ thống tự động đồng bộ hạng VIP trên mọi thiết bị theo **Tài khoản & Số điện thoại** sau mỗi đơn giao thành công ạ!',
+    '💡 Hệ thống tự động đồng bộ hạng VIP trên mọi thiết bị theo **Tài khoản & Số điện thoại** sau mỗi đơn giao thành công (tính trên tiền hàng, không gồm phí ship) ạ!',
     ['Shop có mã giảm giá không?', 'Kiểm tra đơn hàng của tôi', 'Xe nào đang có sẵn?']
   );
 }
@@ -2200,12 +2594,18 @@ function answerMyCart(userCtx, products, coupons) {
 }
 
 function answerOrderLookup(lookup, ctx = null) {
+  if (lookup.mode === 'auth_required') {
+    return reply(
+      'Để bảo mật thông tin cá nhân và đơn hàng, anh/chị vui lòng **đăng nhập tài khoản** đã đặt hàng để Bé Bot kiểm tra chi tiết đơn hàng, mã vận đơn SPX và tiến độ giao nhận giúp mình nhé.',
+      ['Hướng dẫn đăng nhập', 'Xe nào đang có sẵn?', 'Shop có mã giảm giá không?']
+    );
+  }
   if (!lookup.found) {
     const label = lookup.mode === 'phone' ? `số điện thoại **${lookup.query}**` : `mã đơn **#${lookup.query}**`;
     return reply(
-      `Dạ em vừa tra trực tiếp trên CSDL nhưng chưa tìm thấy đơn hàng nào khớp với ${label} ạ 🥺\n` +
-      '• Anh/chị kiểm tra lại mã đơn (VD: _#MGT-2026..._) hoặc đăng nhập đúng tài khoản đặt hàng rồi hỏi _"đơn hàng của tôi"_ nhé.\n' +
-      '• Nếu cần Admin hỗ trợ trực tiếp ngay, anh/chị chỉ cần nhắn _"gặp admin"_ hoặc gọi/Zalo **0981.903.400** để Quản trị viên tiếp quản liền ạ!',
+      `Dạ em vừa kiểm tra trong lịch sử đơn hàng thuộc tài khoản của anh/chị nhưng chưa tìm thấy đơn hàng nào khớp với ${label} ạ 🥺\n` +
+      '• Anh/chị kiểm tra lại mã đơn (VD: _#MGT-2026..._) hoặc chắc chắn rằng mình đang đăng nhập đúng tài khoản đã đặt đơn nhé.\n' +
+      '• Nếu cần Admin hỗ trợ trực tiếp ngay, anh/chị có thể nhắn _"gặp admin"_ hoặc gọi/Zalo **0981.903.400** ạ!',
       ['Kiểm tra đơn hàng của tôi', 'Gặp Admin hỗ trợ đơn hàng', 'Bao lâu nhận được xe?']
     );
   }
@@ -2488,75 +2888,51 @@ function answerOtherBrand(brand, products) {
 async function runEngine(ctx, history, opts) {
   const { products, coupons } = await getStoreData();
   const I = ctx.intents;
+  const hasVerifiedUser = Boolean(opts && opts.userId && Number(opts.userId) > 0);
+  const authUserCtx = hasVerifiedUser ? await getLoggedInAccountContext(opts) : null;
 
   // 1. Tra cứu đơn hàng trực tiếp theo Mã đơn (MGT-...) HOẶC theo SĐT HOẶC câu hỏi nối tiếp về đơn vừa xem
-  const orderLookup = await lookupOrderSmart(ctx.raw, I.orderTracking || I.myOrderAsk, products, history, ctx);
+  // CHỈ cho phép khi đã đăng nhập JWT hợp lệ; khách vãng lai sẽ được nhắc đăng nhập, tuyệt đối không lộ PII
+  const orderLookup = await lookupOrderSmart(ctx.raw, I.orderTracking || I.myOrderAsk, products, history, ctx, authUserCtx);
   if (orderLookup) return answerOrderLookup(orderLookup, ctx);
 
   // 1b. Tra cứu đơn hàng hoặc giỏ hàng đồng bộ của tài khoản đang đăng nhập
   if (I.myCartAsk) {
-    const userCtx = await getLoggedInAccountContext(opts);
-    return answerMyCart(userCtx, products, coupons);
+    return answerMyCart(authUserCtx, products, coupons);
   }
   if (I.myOrderAsk || I.orderTracking) {
-    const userCtx = await getLoggedInAccountContext(opts);
-    if (userCtx.isLoggedIn || (userCtx.orders && userCtx.orders.length > 0)) {
-      return answerLoggedInOrders(userCtx);
+    if (authUserCtx && authUserCtx.isLoggedIn) {
+      return answerLoggedInOrders(authUserCtx);
     }
-    if (I.myOrderAsk && !I.orderTracking) {
-      return KNOWLEDGE.tracking();
+    if (I.myOrderAsk) {
+      return answerOrderLookup({ mode: 'auth_required', found: false, orders: [], query: '' }, ctx);
     }
   }
 
-  // 2. Hỏi về Nhà sáng tạo web Thịnh & Nam (nếu câu chỉ hỏi về tác giả hoặc hỏi nối tiếp chủ đề Thịnh & Nam)
-  const found = searchProducts(ctx.searchText, products);
+  // 2. Tìm theo SKU đa mã + tìm kiếm từ khóa Inverted Index
+  const skuResolution = resolveProductsBySkuCandidates(ctx.skuCandidates || [], products);
+  const textFound = searchProducts(ctx.searchText, products);
+  const found = skuResolution.matched.length > 0 ? skuResolution.matched : textFound;
+
   const prevWasCreators = wasLastTopicCreators(history);
-  if (!found.length && (I.creatorAsk || (prevWasCreators && (I.moreInfo || /(^|\s)(thinh|nam|2 ban|hai ban|ho|truong|cong nghe)(\s|$)/.test(ctx.text))))) {
+  if (!found.length && !skuResolution.missing.length && (I.creatorAsk || (prevWasCreators && (I.moreInfo || /(^|\s)(thinh|nam|2 ban|hai ban|ho|truong|cong nghe)(\s|$)/.test(ctx.text))))) {
     const crReply = answerCreators(ctx, prevWasCreators && !I.creatorAsk);
     crReply.message = appendSecondaryIntents(crReply.message, ctx, coupons, { creatorAsk: true });
     return crReply;
   }
 
-  // 2b. Nếu khách gõ đích danh một mã SKU sản phẩm (VD: MGTS0026, MGT9999, F1-TEST-99, [POP001]...) nhưng mã đó KHÔNG tồn tại hoặc ĐÃ BỊ ADMIN XÓA khỏi kho -> báo rõ ngay, tuyệt đối không trả nhầm xe cùng dòng (VD: chữ "F1" trong "F1-TEST-99") hay xe cũ trong bộ nhớ!
-  if (!ctx.explicitCouponCode && !I.orderTracking && !I.myOrderAsk && !extractOrderCodeFromText(ctx.raw, products)) {
-    const rawStr = String(ctx.raw || '');
-    const normStr = normalize(rawStr);
-    const bracketSku = rawStr.match(/\[([A-Z0-9][A-Z0-9\-_]{2,22})\]/i);
-    const hashSku = rawStr.match(/#([A-Z][A-Z0-9\-_]{3,22})\b/i);
-    const labeledSku = normStr.match(/(?:^|\s)(?:ma|mau|sku)\s+([a-z0-9]+-[a-z0-9\-]{1,18}|[a-z]{2,6}\d{3,10})\b/i);
-    const prefixSku = rawStr.match(/\b((?:MGT\d|MGTS\d|MG\d{3,}|PR\d{2,}|KH\d{2,}|KHMG|POP\d{2,}|INNO\d{2,}|TW\d{2,})[A-Z0-9\-_]{0,14})\b/i);
-    const hyphenCodeSku = rawStr.match(/\b([A-Z]{1,6}\d{0,3}-[A-Z0-9]+-[A-Z0-9\-_]+)\b/i);
+  // 2b. Xử lý mã SKU không tồn tại trong DB (hoặc so sánh một phần có mã không tồn tại) — tuyệt đối không bịa số liệu
+  const hasOrderCode = Boolean(extractOrderCodeFromText(ctx.raw, products));
+  const explicitMissingSkus = (!ctx.explicitCouponCode && !I.orderTracking && !I.myOrderAsk && !hasOrderCode)
+    ? skuResolution.missing.filter(c => isExplicitMissingSkuCandidate(c, ctx, textFound))
+    : [];
 
-    const candidateSku = (
-      (bracketSku && bracketSku[1]) ||
-      (labeledSku && labeledSku[1]) ||
-      (prefixSku && prefixSku[1]) ||
-      (hyphenCodeSku && hyphenCodeSku[1]) ||
-      (hashSku && /\d/.test(hashSku[1]) ? hashSku[1] : '')
-    ).trim();
-
-    if (candidateSku && /[a-z]/i.test(candidateSku) && /\d/.test(candidateSku) && !/^(1[-/:]64|gt[-_]?r\d*|gt[-_]?3\w*|lb[-_]?w\w*|s[-_]?15|r[-_]?3[2345]|f[-_]?40|mgt[-_\s]*20\d{2}[a-z0-9\-_]*|ord[-_][a-z0-9\-_]*|dh[-_][a-z0-9\-_]*)$/i.test(candidateSku)) {
-      const askSku = candidateSku.toUpperCase();
-      const askNorm = askSku.replace(/[-_]/g, '');
-      const isMgtShorthand = /^MGT0*\d{2,5}$/.test(askNorm);
-      const askDigits = isMgtShorthand ? askNorm.replace(/\D/g, '').replace(/^0+/, '') : '';
-
-      const skuExistsInCatalog = products.some(p => {
-        const ps = String(p.Sku || '').toUpperCase();
-        if (ps === askSku || ps.replace(/[-_]/g, '') === askNorm) return true;
-        if (askDigits && p._idx && p._idx.skuDigits === askDigits && ps.startsWith('MGT')) return true;
-        return false;
-      });
-
-      if (!skuExistsInCatalog) {
-        return reply(
-          `Dạ em vừa kiểm tra trực tiếp trên hệ thống kho hiện tại nhưng Showroom **chưa có (hoặc đã ngừng kinh doanh) mã #${askSku}** ạ 🥺\n\n` +
-          `• Anh/chị kiểm tra lại mã xe giúp em, hoặc bấm gợi ý bên dưới để nhờ **Admin Thịnh & Nam** tìm nguồn đặt riêng nhé!\n` +
-          `• Anh/chị cũng có thể xem ngay các siêu phẩm đang sẵn kho giao ngay tại shop ạ! ✨`,
-          [`Nhờ Admin đặt riêng mã ${askSku}`, 'Xe nào đang có sẵn?', 'Xe nào đang giảm giá?'],
-          { matchedProducts: [] }
-        );
-      }
+  if (explicitMissingSkus.length > 0) {
+    if (skuResolution.matched.length === 0 && (I.compare || explicitMissingSkus.length >= 1)) {
+      return answerCompare([], explicitMissingSkus, products, ctx);
+    }
+    if (skuResolution.matched.length >= 1) {
+      return answerCompare(skuResolution.matched, explicitMissingSkus, products, ctx);
     }
   }
 
@@ -2579,8 +2955,9 @@ async function runEngine(ctx, history, opts) {
     }
   }
 
-  // 4. Kết hợp sản phẩm tìm được & bộ nhớ ngữ cảnh hội thoại
-  const memory = getContextProducts(history, products);
+  // 4. Kết hợp sản phẩm tìm được & bộ nhớ ngữ cảnh hội thoại (4–6 tin nhắn gần nhất)
+  const ctxRes = resolveContextualProducts(ctx, history, products);
+  const memory = ctxRes.memory;
 
   const policyIntent = I.shipping || I.payment || I.address || I.hours || I.contact || I.boxcard ||
                        I.preorderPolicy || I.authentic || I.howToOrder || I.categories ||
@@ -2593,21 +2970,16 @@ async function runEngine(ctx, history, opts) {
   let focus = found;
   let fromMemory = false;
   if (!found.length && memory.length) {
-    if (ctx.ordinal !== null) {
-      const p = ctx.ordinal === -1 ? memory[memory.length - 1] : memory[ctx.ordinal];
-      if (p) { focus = [p]; fromMemory = true; }
-    } else if (I.followUp || !!ctx.explicitCouponCode || (productQuestion && !catalogListIntent && !ctx.price && !(policyIntent && !ctx.qty) && !I.boxcard)) {
-      focus = memory;
+    if (ctxRes.focus.length > 0) {
+      focus = ctxRes.focus;
+      fromMemory = ctxRes.fromMemory;
+    } else if (productQuestion && !catalogListIntent && !ctx.price && !(policyIntent && !ctx.qty) && !I.boxcard) {
+      focus = memory.slice(0, 2);
       fromMemory = true;
     }
-  }
-
-  if (!found.length && I.compare && memory.length >= 2) {
-    const nums = [...ctx.text.matchAll(/(?:cai|mau|so|thu)\s*(\d)/g)]
-      .map(m => parseInt(m[1], 10) - 1)
-      .filter(n => n >= 0 && n < memory.length);
-    focus = nums.length >= 2 ? [memory[nums[0]], memory[nums[1]]] : memory.slice(0, 2);
-    fromMemory = true;
+  } else if (found.length === 1 && I.compare && memory.length >= 1) {
+    const otherMem = memory.find(m => m.ProductId !== found[0].ProductId);
+    if (otherMem) focus = [found[0], otherMem];
   }
 
   // Nếu khách gõ mã giảm giá cụ thể mà chưa nêu xe nào
@@ -2642,8 +3014,19 @@ async function runEngine(ctx, history, opts) {
     return reply('Dạ vâng ạ! 😊 Anh/chị cần Bé Bot kiểm tra thêm mẫu xe nào hay tư vấn tầm giá bao nhiêu cứ nhắn em nhé!', ['Xe nào đang giảm giá?', 'Xe dưới 400k']);
   }
 
-  // 6. Trả lời sản phẩm cụ thể / So sánh / Tính Combo
-  if (focus.length >= 2 && I.compare) return answerCompare(focus[0], focus[1]);
+  // 6. Tư vấn Combo theo ngân sách (VD: "tầm 500k mua 2 xe", "khoảng 1 triệu combo lbwk")
+  if (ctx.price && (I.comboAsk || (ctx.qty && ctx.qty >= 2))) {
+    const budget = ctx.price.exactBudget || (ctx.price.max !== Infinity ? ctx.price.max : null);
+    if (budget) {
+      const comboReply = answerBudgetCombo(budget, ctx.qty || 2, ctx.pref || 'box', products, coupons, found.length ? found : null, authUserCtx);
+      if (comboReply) return comboReply;
+    }
+  }
+
+  // 6b. Trả lời sản phẩm cụ thể / So sánh đa mẫu (2 hoặc >2 mẫu) / Tính Combo
+  if (focus.length >= 2 && (I.compare || skuResolution.matched.length >= 2 && !hasAny(ctx.text, ['ca 2', 'ca hai', 'mua ca', 'gop lai', 'tong 2', '2 mau']) && !I.total && !ctx.explicitCouponCode)) {
+    return answerCompare(focus, explicitMissingSkus, products, ctx);
+  }
   const wantsMultiCombo = hasAny(ctx.text, ['ca 2', 'ca hai', 'mua ca', 'gop lai', 'tong 2', '2 mau']) ||
                           (ctx.qty && ctx.qty >= 2 && found.length >= 2) ||
                           ((I.total || !!ctx.explicitCouponCode) && /\b(va|voi|cung)\b/.test(ctx.searchText) && found.length >= 2);
@@ -2662,16 +3045,14 @@ async function runEngine(ctx, history, opts) {
 
   // 8. Lọc theo Sale giảm giá / Ngân sách / Rẻ nhất / Đắt nhất / Bán chạy / Mới về / Có sẵn / Pre-Order
   if (I.saleList || ctx.price || I.cheapest || I.expensive || I.bestSeller || I.newArrival || I.instockList || I.preorderList) {
-    return answerFilter(products, ctx, coupons);
+    return answerFilter(products, ctx, coupons, authUserCtx);
   }
   if (I.gift) return answerGift(products, ctx);
   if (I.vipAsk) {
-    const userCtx = await getLoggedInAccountContext(opts);
-    return answerVipTiers(userCtx);
+    return answerVipTiers(authUserCtx);
   }
   if (I.couponAsk) {
-    const userCtx = await getLoggedInAccountContext(opts);
-    const r = answerCoupons(coupons, userCtx);
+    const r = answerCoupons(coupons, authUserCtx);
     r.message = appendSecondaryIntents(r.message, ctx, coupons, { couponAsk: true });
     return r;
   }
@@ -2920,16 +3301,68 @@ function sanitizeGeminiSkus(message) {
 // =====================================================================
 // 9. ĐIỀU PHỐI CHÍNH
 // =====================================================================
+function stripDecorativeEmojis(str) {
+  return String(str || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildDefaultSuggestions(cards = [], isEscalated = false) {
+  if (isEscalated) {
+    return ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'];
+  }
+  if (Array.isArray(cards) && cards.length >= 2) {
+    return [`So sánh ${cards[0].sku} và ${cards[1].sku}`, `Tính tiền mẫu ${cards[0].sku}`, 'Shop có mã giảm giá không?'];
+  }
+  if (Array.isArray(cards) && cards.length === 1) {
+    return [`Tính tiền mẫu ${cards[0].sku}`, 'Còn bản Card không?', 'Shop có mã giảm giá không?'];
+  }
+  return ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'];
+}
+
+function normalizeSuggestedReplies(rawList = [], cards = [], isEscalated = false) {
+  const defaults = buildDefaultSuggestions(cards, isEscalated);
+  const out = [];
+  const seen = new Set();
+  const pushClean = (item) => {
+    const clean = stripDecorativeEmojis(item);
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+  for (const s of (Array.isArray(rawList) ? rawList : [])) {
+    pushClean(s);
+    if (out.length >= 3) break;
+  }
+  for (const d of defaults) {
+    if (out.length >= 2 && out.length >= 3) break;
+    if (out.length < 3) pushClean(d);
+  }
+  return out.slice(0, 3);
+}
+
 function finalizeBotResult(resObj) {
   if (!resObj || typeof resObj !== 'object') return resObj;
   const rawSkus = (Array.isArray(resObj.matchedProducts) && resObj.matchedProducts.length)
     ? resObj.matchedProducts
     : (!resObj.isEscalated ? extractSkusFromText(resObj.message) : []);
-  const matchedProductCards = resolveProductCardsBySkus(rawSkus);
+  const matchedProductCards = resolveProductCardsBySkus(rawSkus).slice(0, 4);
+  const suggestedReplies = normalizeSuggestedReplies(
+    resObj.suggested_replies || resObj.suggestions,
+    matchedProductCards,
+    Boolean(resObj.isEscalated)
+  );
   return {
     ...resObj,
+    reply: resObj.message,
     matchedProducts: matchedProductCards.map(c => c.sku),
     matchedProductCards,
+    recommended_products: matchedProductCards,
+    suggestions: suggestedReplies,
+    suggested_replies: suggestedReplies,
     catalogSig: getCatalogSignature()
   };
 }
@@ -3002,6 +3435,23 @@ module.exports = {
   extractOrderCodeFromText,
   getContextOrderCodeFromHistory,
   resolveProductCardsBySkus,
+  resolveProductsBySkuCandidates,
+  normalizeSuggestedReplies,
+  buildDefaultSuggestions,
+  finalizeBotResult,
   buildEscalationMessage,
-  _internal: { analyze, detectEscalation, searchProducts, parsePriceRange, parseQuantity, expandSlang, extractOrderCodeFromText, getContextOrderCodeFromHistory }
+  _internal: {
+    analyze,
+    detectEscalation,
+    searchProducts,
+    parsePriceRange,
+    parseQuantity,
+    expandSlang,
+    extractOrderCodeFromText,
+    getContextOrderCodeFromHistory,
+    resolveProductsBySkuCandidates,
+    getContextProducts,
+    resolveContextualProducts,
+    computeVipTierFromSpend
+  }
 };

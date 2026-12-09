@@ -1311,6 +1311,32 @@ header nav.desktop-only,
     overscroll-behavior: contain !important;
   }
 
+  .modal-container.auth-modal-container,
+  .modal-container.user-profile-modal-container {
+    border-radius: 16px !important;
+    overflow: hidden !important;
+    max-height: 90vh !important;
+    max-height: 90dvh !important;
+  }
+
+  .modal-container.auth-modal-container .auth-modal-split,
+  .modal-container.user-profile-modal-container .modal-body {
+    max-height: 90vh !important;
+    max-height: 90dvh !important;
+    overflow-y: auto !important;
+    border-radius: 16px !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+  }
+
+  .modal-container.auth-modal-container .auth-form-side {
+    border-radius: 16px !important;
+  }
+
+  .user-dropdown.has-notifications {
+    width: min(340px, calc(100vw - 24px)) !important;
+  }
+
   .modal-body {
     padding: 1rem 0.85rem !important;
   }
@@ -1584,5 +1610,35 @@ body.dark-mode .drawer-footer-close-btn {
   .gt3-explore-actions .btn {
     width: 100% !important;
     justify-content: center !important;
+  }
+
+  .user-profile-modal-header {
+    padding-right: 46px !important;
+    align-items: flex-start !important;
+  }
+
+  .vn-addr-type-switch,
+  .vn-addr-grid.cols-2,
+  .vn-addr-grid.cols-3 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .profile-actions-row,
+  .checkout-confirm-actions {
+    flex-direction: column !important;
+  }
+
+  .profile-btn-save,
+  .profile-btn-orders,
+  .checkout-confirm-actions .btn {
+    width: 100% !important;
+  }
+
+  .modal-container.checkout-confirm-container {
+    border-radius: 16px !important;
+  }
+
+  .checkout-confirm-body {
+    padding: 18px 16px !important;
   }
 }

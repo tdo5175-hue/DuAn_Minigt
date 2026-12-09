@@ -990,6 +990,15 @@ let pendingPostLoginCartAction = null;
 let cloudStateSyncTimer = null;
 let isApplyingCloudState = false;
 let lastCloudStatePullAt = 0;
+let lastLocalCartEditAt = 0;
+let lastCloudStateUpdatedAt = 0;
+let customerNotificationsState = {
+  unreadCount: 0,
+  unreadOrderIds: [],
+  unreadByOrderCode: {},
+  notifications: [],
+  lastFetchedAt: 0
+};
 
 function buildCompactCartPayload(items) {
   if (!Array.isArray(items)) return [];
@@ -1004,6 +1013,7 @@ function buildCompactCartPayload(items) {
       productId: pid,
       packType: pack,
       quantity: qty,
+      selected: it.selected !== false,
       name: String(it.name || '').slice(0, 180),
       sku: String(it.sku || '').slice(0, 40),
       price: Number(it.price || 0),
@@ -1016,6 +1026,32 @@ function buildCompactCartPayload(items) {
     });
   });
   return out.slice(0, 100);
+}
+
+function mergeLocalAndCloudCartsClient(cloudItems, guestItems) {
+  const base = Array.isArray(cloudItems) ? cloudItems.map(it => Object.assign({}, it)) : [];
+  const incoming = Array.isArray(guestItems) ? guestItems : [];
+  const map = new Map();
+  base.forEach(it => {
+    const pid = parseInt(it.productId ?? it.id, 10);
+    if (!Number.isFinite(pid) || pid <= 0) return;
+    const pack = String(it.packType || 'box').toLowerCase() === 'card' ? 'card' : 'box';
+    map.set(`${pid}_${pack}`, Object.assign({}, it, { productId: pid, packType: pack, selected: it.selected !== false }));
+  });
+  incoming.forEach(it => {
+    const pid = parseInt(it.productId ?? it.id, 10);
+    if (!Number.isFinite(pid) || pid <= 0) return;
+    const pack = String(it.packType || 'box').toLowerCase() === 'card' ? 'card' : 'box';
+    const key = `${pid}_${pack}`;
+    if (map.has(key)) {
+      const prev = map.get(key);
+      prev.quantity = Math.min(99, Math.max(Number(prev.quantity || 1), Number(it.quantity || 1)));
+      prev.selected = it.selected !== false;
+    } else if (map.size < 60) {
+      map.set(key, Object.assign({}, it, { productId: pid, packType: pack, selected: it.selected !== false }));
+    }
+  });
+  return Array.from(map.values());
 }
 
 function hydrateCloudCartItems(rawItems) {
@@ -1075,7 +1111,8 @@ function hydrateCloudCartItems(rawItems) {
         depositPercent: depPct,
         depositAmount: liveDepAmt,
         imageUrl: liveImg,
-        quantity: qty
+        quantity: qty,
+        selected: it.selected !== false
       });
     } else {
       hydrated.push({
@@ -1090,7 +1127,8 @@ function hydrateCloudCartItems(rawItems) {
         depositPercent: Number(it.depositPercent || 0),
         depositAmount: Number(it.depositAmount || 0),
         imageUrl: it.imageUrl || 'image/hero-banner.jpg',
-        quantity: qty
+        quantity: qty,
+        selected: it.selected !== false
       });
     }
   });
@@ -1124,9 +1162,15 @@ function applyCloudAccountState(payload) {
   if (!payload || typeof payload !== 'object') return;
   isApplyingCloudState = true;
   try {
+    if (payload.stateUpdatedAt) {
+      const parsedCloudTs = new Date(payload.stateUpdatedAt).getTime();
+      if (Number.isFinite(parsedCloudTs) && parsedCloudTs > 0) {
+        lastCloudStateUpdatedAt = Math.max(lastCloudStateUpdatedAt, parsedCloudTs);
+      }
+    }
     if (currentUser) {
       let profileChanged = false;
-      ['fullName', 'phone', 'address', 'city', 'addressType', 'oldAddressNote', 'deliveryNote', 'stateUpdatedAt'].forEach(k => {
+      ['fullName', 'phone', 'address', 'city', 'addressType', 'address_type', 'provinceCode', 'province_code', 'provinceName', 'province_name', 'districtCode', 'district_code', 'districtName', 'district_name', 'wardCode', 'ward_code', 'wardName', 'ward_name', 'streetDetail', 'street_detail', 'oldAddressNote', 'deliveryNote', 'stateUpdatedAt'].forEach(k => {
         if (payload[k] !== undefined && payload[k] !== null && payload[k] !== '') {
           if (currentUser[k] !== payload[k]) {
             currentUser[k] = payload[k];
@@ -1229,8 +1273,17 @@ async function pushAccountStateToCloudNow({ merge = false, tokenOverride = null,
       });
       if (!resp.ok) return null;
       const json = await resp.json().catch(() => null);
-      if (merge && json && json.success && json.data && !tokenOverride) {
-        applyCloudAccountState(json.data);
+      if (json && json.success && json.data) {
+        lastCloudStatePullAt = Date.now();
+        lastLocalCartEditAt = 0;
+        if (json.data.stateUpdatedAt) {
+          const ts = new Date(json.data.stateUpdatedAt).getTime();
+          if (Number.isFinite(ts) && ts > 0) lastCloudStateUpdatedAt = Math.max(lastCloudStateUpdatedAt, ts);
+          if (currentUser) currentUser.stateUpdatedAt = json.data.stateUpdatedAt;
+        }
+        if (merge && !tokenOverride) {
+          applyCloudAccountState(json.data);
+        }
       }
       return json;
     }
@@ -1238,10 +1291,18 @@ async function pushAccountStateToCloudNow({ merge = false, tokenOverride = null,
     const res = await api.put('/api/auth/sync-state', bodyObj);
     if (res && res.success && res.data) {
       lastCloudStatePullAt = Date.now();
+      lastLocalCartEditAt = 0;
+      if (res.data.stateUpdatedAt) {
+        const ts = new Date(res.data.stateUpdatedAt).getTime();
+        if (Number.isFinite(ts) && ts > 0) lastCloudStateUpdatedAt = Math.max(lastCloudStateUpdatedAt, ts);
+      }
       if (merge) {
         applyCloudAccountState(res.data);
       } else if (currentUser && res.data.stateUpdatedAt) {
         currentUser.stateUpdatedAt = res.data.stateUpdatedAt;
+      }
+      if (api && typeof api.emitRealtimeSync === 'function') {
+        api.emitRealtimeSync('ACCOUNT_STATE_SYNCED', { stateUpdatedAt: res.data.stateUpdatedAt || new Date().toISOString() });
       }
     }
     return res;
@@ -1252,6 +1313,7 @@ async function pushAccountStateToCloudNow({ merge = false, tokenOverride = null,
 
 function scheduleCloudAccountStateSync(delayMs = 280) {
   if (isApplyingCloudState || !isCustomerAuthenticated()) return;
+  lastLocalCartEditAt = Date.now();
   if (cloudStateSyncTimer) clearTimeout(cloudStateSyncTimer);
   cloudStateSyncTimer = setTimeout(() => {
     cloudStateSyncTimer = null;
@@ -1267,7 +1329,13 @@ async function pullAccountStateFromCloud(force = false) {
   try {
     const res = await api.get('/api/auth/sync-state');
     if (res && res.success && res.data && !cloudStateSyncTimer) {
-      applyCloudAccountState(res.data);
+      const serverTs = res.data.stateUpdatedAt ? new Date(res.data.stateUpdatedAt).getTime() : 0;
+      if (!force && lastLocalCartEditAt > 0 && serverTs > 0 && lastLocalCartEditAt > serverTs && (Date.now() - lastLocalCartEditAt) < 15000) {
+        return;
+      }
+      if (force || serverTs === 0 || serverTs > lastCloudStateUpdatedAt) {
+        applyCloudAccountState(res.data);
+      }
     }
   } catch (_) {}
 }
@@ -1495,12 +1563,67 @@ function showToast(message, type = 'info', title = null) {
 // =====================================================================
 let _storeConfirmBusy = false;
 
+function buildShippingConfirmSummaryHtml({
+  fullName = '',
+  phone = '',
+  address = '',
+  addressType = 'new',
+  note = '',
+  passwordChanged = false,
+  hintText = ''
+} = {}) {
+  const isOld = normalizeAddrTypeValue(addressType) === 'old';
+  const badgeText = isOld ? '(Địa chỉ CŨ)' : '(Địa chỉ MỚI)';
+  const badgeClass = isOld ? 'is-old' : 'is-new';
+  return `
+    <div class="store-confirm-summary-card">
+      <div class="store-confirm-summary-row">
+        <span class="store-confirm-summary-label">Người nhận</span>
+        <span class="store-confirm-summary-val">${escapeHtml(fullName || '--')}</span>
+      </div>
+      <div class="store-confirm-summary-row">
+        <span class="store-confirm-summary-label">Số điện thoại</span>
+        <span class="store-confirm-summary-val">${escapeHtml(phone || '--')}</span>
+      </div>
+      <div class="store-confirm-summary-row">
+        <span class="store-confirm-summary-label">Địa chỉ SPX</span>
+        <div class="store-confirm-summary-addr">
+          <span class="store-confirm-summary-val">${escapeHtml(address || '--')}</span>
+          <span class="checkout-addr-badge ${badgeClass}">${badgeText}</span>
+        </div>
+      </div>
+      ${note ? `
+        <div class="store-confirm-summary-row">
+          <span class="store-confirm-summary-label">Ghi chú</span>
+          <span class="store-confirm-summary-val">${escapeHtml(note)}</span>
+        </div>
+      ` : ''}
+      ${passwordChanged ? `
+        <div class="store-confirm-summary-row">
+          <span class="store-confirm-summary-label">Bảo mật</span>
+          <span class="store-confirm-summary-val">Cập nhật mật khẩu đăng nhập mới</span>
+        </div>
+      ` : ''}
+    </div>
+    ${hintText ? `
+      <div class="store-confirm-note-hint">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        <span>${escapeHtml(hintText)}</span>
+      </div>
+    ` : ''}
+  `;
+}
+
 function showStoreConfirm({
   title = 'Xác nhận thao tác',
   message = 'Bạn có chắc chắn muốn thực hiện thao tác này không?',
-  type = 'warning', // 'danger' | 'warning' | 'primary' | 'success'
+  type = 'warning', // 'danger' | 'warning' | 'primary' | 'success' | 'logout'
   confirmText = 'Xác nhận',
   cancelText = 'Quay lại',
+  iconHtml = null,
+  extraHtml = '',
+  cardClass = '',
+  focusCancel = false,
   showInput = false,
   inputLabel = 'Lý do',
   inputPlaceholder = 'Nhập thông tin...',
@@ -1518,10 +1641,11 @@ function showStoreConfirm({
   }
 
   return new Promise((resolve) => {
+    const cardEl = modal.querySelector('.store-confirm-card');
     const iconWrap = document.getElementById('storeConfirmIconWrap');
-    const iconEl = document.getElementById('storeConfirmIcon');
     const titleEl = document.getElementById('storeConfirmTitle');
     const msgEl = document.getElementById('storeConfirmMessage');
+    const extraWrap = document.getElementById('storeConfirmBodyExtra');
     const inputWrap = document.getElementById('storeConfirmInputWrap');
     const inputLbl = document.getElementById('storeConfirmInputLabel');
     const chipsWrap = document.getElementById('storeConfirmReasonChips');
@@ -1534,19 +1658,40 @@ function showStoreConfirm({
       danger: 'fa-triangle-exclamation',
       warning: 'fa-circle-exclamation',
       primary: 'fa-circle-question',
-      success: 'fa-circle-check'
+      success: 'fa-circle-check',
+      logout: 'fa-right-from-bracket'
     };
     const btnStyleMap = {
       danger: 'background:#dc2626; border-color:#dc2626; color:#fff;',
       warning: 'background:#d97706; border-color:#d97706; color:#fff;',
       primary: 'background:#e10600; border-color:#e10600; color:#fff;',
-      success: 'background:#16a34a; border-color:#16a34a; color:#fff;'
+      success: 'background:#16a34a; border-color:#16a34a; color:#fff;',
+      logout: 'background:#dc2626; border-color:#dc2626; color:#fff;'
     };
 
-    if (iconWrap) iconWrap.className = `store-confirm-icon is-${type || 'warning'}`;
-    if (iconEl) iconEl.className = `fa-solid ${iconMap[type] || iconMap.warning}`;
+    if (cardEl) {
+      cardEl.className = cardClass ? `modal-container store-confirm-card ${cardClass}` : 'modal-container store-confirm-card';
+    }
+    if (iconWrap) {
+      iconWrap.className = `store-confirm-icon is-${type || 'warning'}`;
+      if (iconHtml) {
+        iconWrap.innerHTML = iconHtml;
+      } else {
+        iconWrap.innerHTML = `<i id="storeConfirmIcon" class="fa-solid ${iconMap[type] || iconMap.warning}"></i>`;
+      }
+    }
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.innerHTML = message;
+
+    if (extraWrap) {
+      if (extraHtml) {
+        extraWrap.innerHTML = extraHtml;
+        extraWrap.style.display = 'flex';
+      } else {
+        extraWrap.innerHTML = '';
+        extraWrap.style.display = 'none';
+      }
+    }
 
     if (inputWrap && inputField) {
       if (showInput) {
@@ -1655,8 +1800,9 @@ function showStoreConfirm({
     }
 
     modal.classList.add('active');
-    if (!showInput && okBtn) {
-      setTimeout(() => okBtn.focus(), 60);
+    if (!showInput) {
+      const targetFocus = focusCancel ? cancelBtn : okBtn;
+      if (targetFocus) setTimeout(() => targetFocus.focus(), 60);
     }
   });
 }
@@ -3704,6 +3850,15 @@ function renderProductsGrid() {
     filtered.sort((a, b) => ((b.IsNew || b.isNew || 0) - (a.IsNew || a.isNew || 0)) || ((b.ProductId || b.id) - (a.ProductId || a.id)));
   } else if (currentSort === 'best_selling' || (currentFilter === 'bestseller' && currentSort === 'default')) {
     filtered.sort((a, b) => (getProductRealSoldCount(b) - getProductRealSoldCount(a)) || ((b.ProductId || b.id) - (a.ProductId || a.id)));
+  } else {
+    filtered.sort((a, b) => {
+      const da = a.displayOrder ?? a.DisplayOrder ?? a.display_order;
+      const db = b.displayOrder ?? b.DisplayOrder ?? b.display_order;
+      const na = (da !== null && da !== undefined && Number.isFinite(Number(da))) ? Number(da) : Number.MAX_SAFE_INTEGER;
+      const nb = (db !== null && db !== undefined && Number.isFinite(Number(db))) ? Number(db) : Number.MAX_SAFE_INTEGER;
+      if (na !== nb) return na - nb;
+      return (Number(a.ProductId || a.id) || 0) - (Number(b.ProductId || b.id) || 0);
+    });
   }
 
   // Cập nhật nhãn bộ lọc trên toolbar
@@ -4561,6 +4716,7 @@ function saveCart(skipCloud = false) {
   }
   updateCartBadge();
   if (!skipCloud) {
+    if (!isApplyingCloudState) lastLocalCartEditAt = Date.now();
     scheduleCloudAccountStateSync(280);
   }
 }
@@ -4861,7 +5017,7 @@ function renderCartDrawer() {
 
   const isCodEligible = typeof isCustomerCodEligible === 'function' ? isCustomerCodEligible() : false;
   const deliveredSpent = typeof getCustomerDeliveredSpent === 'function' ? getCustomerDeliveredSpent() : 0;
-  const isVip4Plus = isCodEligible || deliveredSpent >= 1000000;
+  const isVip4Plus = isCodEligible || deliveredSpent > 1000000;
 
   // Cập nhật tiêu đề drawer theo loại hàng (Pre-Order vs Sẵn kho)
   const drawerTitleEl = document.querySelector('.cart-drawer-title-row h3');
@@ -5971,203 +6127,163 @@ window.selectVoucherChip = selectVoucherChip;
 window.applyCheckoutVoucher = applyCheckoutVoucher;
 window.renderCheckoutVoucherChips = renderCheckoutVoucherChips;
 
-let currentCheckoutAddressType = 'NEW';
+let currentCheckoutAddressType = 'new';
+let profileVnAddressSelector = null;
+let checkoutVnAddressSelector = null;
+let editShippingVnAddressSelector = null;
+let checkoutStep2ConfirmedSnapshot = null;
 
-const KNOWN_MERGED_MAP = [
-  { match: /hòa\s*bình/i, oldName: 'P. Hòa Bình', newName: 'P. Quang Vinh', city: 'TP. Biên Hòa' },
-  { match: /thanh\s*bình/i, oldName: 'P. Thanh Bình', newName: 'P. Quyết Thắng', city: 'TP. Biên Hòa' },
-  { match: /tam\s*hòa/i, oldName: 'P. Tam Hòa', newName: 'P. Bình Đa', city: 'TP. Biên Hòa' },
-  { match: /quận\s*2|quận\s*9|quận\s*thủ\s*đức/i, oldName: 'Q.2 / Q.9 / Q.Thủ Đức', newName: 'TP. Thủ Đức', city: 'TP.HCM' },
-  { match: /phường\s*6\s*,\s*quận\s*3|phường\s*7\s*,\s*quận\s*3|phường\s*8\s*,\s*quận\s*3/i, oldName: 'P.6 / P.7 / P.8 (Q.3)', newName: 'Phường Võ Thị Sáu (Quận 3)', city: 'TP.HCM' }
-];
+function normalizeAddrTypeValue(val) {
+  return String(val || '').trim().toLowerCase() === 'old' ? 'old' : 'new';
+}
+window.normalizeAddrTypeValue = normalizeAddrTypeValue;
+
+function isValidVNPhoneClient(val) {
+  return /^(0|\+?84)\d{8,10}$/.test(String(val || '').replace(/[\s.\-()]/g, ''));
+}
+
+function ensureCheckoutVnAddressSelector() {
+  const mountEl = document.getElementById('checkoutVnAddressMount');
+  if (!mountEl || typeof window.VNAddressSelector !== 'function') return null;
+  if (!checkoutVnAddressSelector || !mountEl.querySelector('.vn-addr-selector')) {
+    if (checkoutVnAddressSelector && typeof checkoutVnAddressSelector.destroy === 'function') {
+      checkoutVnAddressSelector.destroy();
+    }
+    checkoutVnAddressSelector = new window.VNAddressSelector({
+      containerEl: mountEl,
+      prefix: 'checkout',
+      onChange: (val) => {
+        currentCheckoutAddressType = val.address_type === 'old' ? 'old' : 'new';
+        const hiddenAddr = document.getElementById('checkoutAddress');
+        if (hiddenAddr) hiddenAddr.value = val.address || '';
+        saveCheckoutFormState();
+      }
+    });
+  }
+  return checkoutVnAddressSelector;
+}
 
 function handleCheckoutAddressTypeChange(type) {
-  currentCheckoutAddressType = type === 'OLD' ? 'OLD' : 'NEW';
-  const badge = document.getElementById('checkoutAddrTypeBadge');
-  const cardNew = document.getElementById('addrCardNew');
-  const cardOld = document.getElementById('addrCardOld');
-  const helper = document.getElementById('checkoutOldAddrHelper');
-
-  if (currentCheckoutAddressType === 'OLD') {
-    if (badge) {
-      badge.textContent = '⚠️ Địa chỉ CŨ (Trước sáp nhập)';
-      badge.style.background = '#fffbeb';
-      badge.style.color = '#b45309';
-      badge.style.borderColor = '#fde68a';
-    }
-    if (cardNew) {
-      cardNew.classList.remove('active');
-      cardNew.style.borderColor = '#cbd5e1';
-    }
-    if (cardOld) {
-      cardOld.classList.add('active');
-      cardOld.style.borderColor = 'var(--color-primary)';
-    }
-    if (helper) helper.style.display = 'block';
-  } else {
-    if (badge) {
-      badge.textContent = '✓ Địa chỉ MỚI (Sau sáp nhập)';
-      badge.style.background = '#ecfdf5';
-      badge.style.color = '#047857';
-      badge.style.borderColor = '#a7f3d0';
-    }
-    if (cardNew) {
-      cardNew.classList.add('active');
-      cardNew.style.borderColor = 'var(--color-primary)';
-    }
-    if (cardOld) {
-      cardOld.classList.remove('active');
-      cardOld.style.borderColor = '#cbd5e1';
-    }
-    if (helper) helper.style.display = 'none';
+  currentCheckoutAddressType = normalizeAddrTypeValue(type);
+  const sel = ensureCheckoutVnAddressSelector();
+  if (sel && sel.state && sel.state.address_type !== currentCheckoutAddressType) {
+    sel.switchAddressType(currentCheckoutAddressType);
   }
   saveCheckoutFormState();
 }
 
 function handleAddressInputDebounced(val) {
   saveCheckoutFormState();
-  const tip = document.getElementById('checkoutAddrMatchTip');
-  if (!tip) return;
-  if (!val || val.length < 3) {
-    tip.style.display = 'none';
-    return;
-  }
-
-  const matched = KNOWN_MERGED_MAP.find(m => m.match.test(val));
-  if (matched) {
-    tip.style.display = 'block';
-    tip.innerHTML = `<i class="fa-solid fa-circle-info"></i> <strong>Lưu ý sáp nhập ĐVHC (${matched.city}):</strong> Địa chỉ có chứa <strong>${matched.oldName}</strong> cũ. Trong hệ thống SPX Express, khu vực này tương ứng là <strong>${matched.newName}</strong>. Shop sẽ tự động bổ sung ghi chú để shipper phát chuẩn xác!`;
-  } else {
-    tip.style.display = 'none';
-  }
-}
-
-function handleRegAddressTypeChange(type) {
-  const isOld = type === 'OLD';
-  const cardNew = document.getElementById('regAddrCardNew');
-  const cardOld = document.getElementById('regAddrCardOld');
-  const helper = document.getElementById('regOldAddrHelper');
-  if (isOld) {
-    if (cardOld) { cardOld.classList.add('active'); cardOld.style.borderColor = 'var(--color-primary)'; }
-    if (cardNew) { cardNew.classList.remove('active'); cardNew.style.borderColor = '#cbd5e1'; }
-    if (helper) helper.style.display = 'block';
-  } else {
-    if (cardNew) { cardNew.classList.add('active'); cardNew.style.borderColor = 'var(--color-primary)'; }
-    if (cardOld) { cardOld.classList.remove('active'); cardOld.style.borderColor = '#cbd5e1'; }
-    if (helper) helper.style.display = 'none';
-  }
-}
-
-function handleRegAddressInput(val) {
-  const tip = document.getElementById('regAddrMatchTip');
-  if (!tip) return;
-  if (!val || val.length < 3) {
-    tip.style.display = 'none';
-    return;
-  }
-  const matched = KNOWN_MERGED_MAP.find(m => m.match.test(val));
-  if (matched) {
-    tip.style.display = 'block';
-    tip.innerHTML = `<i class="fa-solid fa-circle-info"></i> <strong>Lưu ý (${matched.city}):</strong> Địa chỉ có chứa <strong>${matched.oldName}</strong> cũ. Trong hệ thống SPX Express, khu vực này tương ứng là <strong>${matched.newName}</strong>.`;
-  } else {
-    tip.style.display = 'none';
-  }
 }
 
 function handleProfileAddressTypeChange(type) {
-  const isOld = type === 'OLD';
-  const cardNew = document.getElementById('profileAddrCardNew');
-  const cardOld = document.getElementById('profileAddrCardOld');
-  const helper = document.getElementById('profileOldAddrHelper');
-  if (isOld) {
-    if (cardOld) { cardOld.classList.add('active'); cardOld.style.borderColor = '#dc2626'; }
-    if (cardNew) { cardNew.classList.remove('active'); cardNew.style.borderColor = '#cbd5e1'; }
-    if (helper) helper.style.display = 'block';
-  } else {
-    if (cardNew) { cardNew.classList.add('active'); cardNew.style.borderColor = '#dc2626'; }
-    if (cardOld) { cardOld.classList.remove('active'); cardOld.style.borderColor = '#cbd5e1'; }
-    if (helper) helper.style.display = 'none';
+  const nextType = normalizeAddrTypeValue(type);
+  if (profileVnAddressSelector && profileVnAddressSelector.state.address_type !== nextType) {
+    profileVnAddressSelector.switchAddressType(nextType);
   }
 }
 
 function handleEditShippingAddressTypeChange(type) {
-  const isOld = type === 'OLD';
-  const cardNew = document.getElementById('editShippingCardNew');
-  const cardOld = document.getElementById('editShippingCardOld');
-  const helper = document.getElementById('editShippingOldAddrHelper');
-  if (isOld) {
-    if (cardOld) { cardOld.classList.add('active'); cardOld.style.borderColor = 'var(--color-primary)'; }
-    if (cardNew) { cardNew.classList.remove('active'); cardNew.style.borderColor = '#cbd5e1'; }
-    if (helper) helper.style.display = 'block';
-  } else {
-    if (cardNew) { cardNew.classList.add('active'); cardNew.style.borderColor = 'var(--color-primary)'; }
-    if (cardOld) { cardOld.classList.remove('active'); cardOld.style.borderColor = '#cbd5e1'; }
-    if (helper) helper.style.display = 'none';
+  const nextType = normalizeAddrTypeValue(type);
+  if (editShippingVnAddressSelector && editShippingVnAddressSelector.state.address_type !== nextType) {
+    editShippingVnAddressSelector.switchAddressType(nextType);
   }
 }
 
 window.handleCheckoutAddressTypeChange = handleCheckoutAddressTypeChange;
 window.handleAddressInputDebounced = handleAddressInputDebounced;
-window.handleRegAddressTypeChange = handleRegAddressTypeChange;
-window.handleRegAddressInput = handleRegAddressInput;
 window.handleProfileAddressTypeChange = handleProfileAddressTypeChange;
 window.handleEditShippingAddressTypeChange = handleEditShippingAddressTypeChange;
 
 function saveCheckoutFormState() {
+  const addrVal = checkoutVnAddressSelector ? checkoutVnAddressSelector.getValue() : null;
+  const fullAddr = addrVal ? addrVal.address : (document.getElementById('checkoutAddress')?.value || '');
+  const addrType = addrVal ? addrVal.address_type : normalizeAddrTypeValue(currentCheckoutAddressType);
+  const hiddenAddr = document.getElementById('checkoutAddress');
+  if (hiddenAddr && addrVal) hiddenAddr.value = fullAddr;
+
   const formState = {
     name: document.getElementById('checkoutName')?.value || '',
     phone: document.getElementById('checkoutPhone')?.value || '',
     email: document.getElementById('checkoutEmail')?.value || '',
-    address: document.getElementById('checkoutAddress')?.value || '',
-    addressType: currentCheckoutAddressType,
-    oldWardNote: document.getElementById('checkoutOldWardNote')?.value || '',
+    address: fullAddr,
+    address_type: addrType,
+    addressType: addrType,
+    province_code: addrVal ? addrVal.province_code : null,
+    province_name: addrVal ? addrVal.province_name : null,
+    district_code: addrVal ? addrVal.district_code : null,
+    district_name: addrVal ? addrVal.district_name : null,
+    ward_code: addrVal ? addrVal.ward_code : null,
+    ward_name: addrVal ? addrVal.ward_name : null,
+    street_detail: addrVal ? addrVal.street_detail : '',
     note: document.getElementById('checkoutNote')?.value || ''
   };
-  sessionStorage.setItem('minigt_checkout_info', JSON.stringify(formState));
+  try {
+    sessionStorage.setItem('minigt_checkout_info', JSON.stringify(formState));
+  } catch (_) {}
 }
 
 function loadCheckoutFormState() {
+  const sel = ensureCheckoutVnAddressSelector();
+  let sessionData = null;
   try {
     const saved = sessionStorage.getItem('minigt_checkout_info');
-    if (saved) {
-      const data = JSON.parse(saved);
-      if (document.getElementById('checkoutName') && data.name) document.getElementById('checkoutName').value = data.name;
-      if (document.getElementById('checkoutPhone') && data.phone) document.getElementById('checkoutPhone').value = data.phone;
-      if (document.getElementById('checkoutEmail') && data.email) document.getElementById('checkoutEmail').value = data.email;
-      if (document.getElementById('checkoutAddress') && data.address) document.getElementById('checkoutAddress').value = data.address;
-      if (document.getElementById('checkoutNote') && data.note) document.getElementById('checkoutNote').value = data.note;
-      if (document.getElementById('checkoutOldWardNote') && data.oldWardNote) document.getElementById('checkoutOldWardNote').value = data.oldWardNote;
-      if (data.addressType) {
-        const radio = document.querySelector(`input[name="checkoutAddressType"][value="${data.addressType}"]`);
-        if (radio) radio.checked = true;
-        handleCheckoutAddressTypeChange(data.addressType);
-      }
-    }
+    if (saved) sessionData = JSON.parse(saved);
   } catch (e) {
     console.warn('Không thể khôi phục form từ sessionStorage:', e);
   }
 
-  // Nếu đã đăng nhập, tự động ưu tiên thông tin tài khoản nếu trường đang trống
-  if (currentUser) {
-    const nameInput = document.getElementById('checkoutName');
-    const emailInput = document.getElementById('checkoutEmail');
-    const phoneInput = document.getElementById('checkoutPhone');
-    const addressInput = document.getElementById('checkoutAddress');
-    if (nameInput && !nameInput.value) nameInput.value = currentUser.fullName || '';
-    if (emailInput && !emailInput.value) emailInput.value = currentUser.email || '';
-    if (phoneInput && !phoneInput.value && currentUser.phone) phoneInput.value = currentUser.phone;
-    if (addressInput && !addressInput.value && currentUser.address) addressInput.value = currentUser.address;
-    if (currentUser.addressType) {
-      const radio = document.querySelector(`input[name="checkoutAddressType"][value="${currentUser.addressType}"]`);
-      if (radio) {
-        radio.checked = true;
-        handleCheckoutAddressTypeChange(currentUser.addressType);
-      }
-    }
-    if (currentUser.oldAddressNote) {
-      const oldWardInput = document.getElementById('checkoutOldWardNote');
-      if (oldWardInput && !oldWardInput.value) oldWardInput.value = currentUser.oldAddressNote;
-    }
+  const nameInput = document.getElementById('checkoutName');
+  const emailInput = document.getElementById('checkoutEmail');
+  const phoneInput = document.getElementById('checkoutPhone');
+  const noteInput = document.getElementById('checkoutNote');
+  const addressInput = document.getElementById('checkoutAddress');
+
+  const source = Object.assign(
+    {},
+    currentUser ? {
+      name: currentUser.fullName || '',
+      phone: currentUser.phone || '',
+      email: currentUser.email || '',
+      note: currentUser.deliveryNote || '',
+      address: currentUser.address || '',
+      address_type: normalizeAddrTypeValue(currentUser.address_type ?? currentUser.addressType),
+      province_code: currentUser.province_code ?? currentUser.provinceCode ?? null,
+      province_name: currentUser.province_name ?? currentUser.provinceName ?? currentUser.city ?? null,
+      district_code: currentUser.district_code ?? currentUser.districtCode ?? null,
+      district_name: currentUser.district_name ?? currentUser.districtName ?? null,
+      ward_code: currentUser.ward_code ?? currentUser.wardCode ?? null,
+      ward_name: currentUser.ward_name ?? currentUser.wardName ?? null,
+      street_detail: currentUser.street_detail ?? currentUser.streetDetail ?? ''
+    } : {},
+    sessionData && typeof sessionData === 'object' ? {
+      ...(sessionData.name ? { name: sessionData.name } : {}),
+      ...(sessionData.phone ? { phone: sessionData.phone } : {}),
+      ...(sessionData.email ? { email: sessionData.email } : {}),
+      ...(sessionData.note ? { note: sessionData.note } : {}),
+      ...((sessionData.province_code || sessionData.address || sessionData.street_detail) ? {
+        address: sessionData.address || '',
+        address_type: normalizeAddrTypeValue(sessionData.address_type ?? sessionData.addressType),
+        province_code: sessionData.province_code ?? sessionData.provinceCode ?? null,
+        province_name: sessionData.province_name ?? sessionData.provinceName ?? null,
+        district_code: sessionData.district_code ?? sessionData.districtCode ?? null,
+        district_name: sessionData.district_name ?? sessionData.districtName ?? null,
+        ward_code: sessionData.ward_code ?? sessionData.wardCode ?? null,
+        ward_name: sessionData.ward_name ?? sessionData.wardName ?? null,
+        street_detail: sessionData.street_detail ?? sessionData.streetDetail ?? ''
+      } : {})
+    } : {}
+  );
+
+  if (nameInput) nameInput.value = source.name || '';
+  if (emailInput) emailInput.value = source.email || '';
+  if (phoneInput) phoneInput.value = source.phone || '';
+  if (noteInput) noteInput.value = source.note || '';
+  if (addressInput) addressInput.value = source.address || '';
+  currentCheckoutAddressType = normalizeAddrTypeValue(source.address_type);
+
+  if (sel) {
+    sel.setValue(source);
   }
 }
 
@@ -6195,6 +6311,7 @@ function openCheckoutModal() {
   if (modal) {
     currentCheckoutStep = 1;
     activeStep4OrderCode = null;
+    checkoutStep2ConfirmedSnapshot = null;
     sessionStorage.removeItem('minigt_checkout_step');
     loadCheckoutFormState();
 
@@ -6228,6 +6345,254 @@ function openCheckoutModal() {
   }
 }
 
+function getCheckoutRecipientSnapshot() {
+  const name = (document.getElementById('checkoutName')?.value || '').trim();
+  const phone = (document.getElementById('checkoutPhone')?.value || '').trim();
+  const email = (document.getElementById('checkoutEmail')?.value || '').trim();
+  const sel = ensureCheckoutVnAddressSelector();
+  const addrVal = sel ? sel.getValue() : {
+    address_type: normalizeAddrTypeValue(currentCheckoutAddressType),
+    province_code: null,
+    district_code: null,
+    ward_code: null,
+    street_detail: '',
+    address: (document.getElementById('checkoutAddress')?.value || '').trim()
+  };
+  return JSON.stringify({
+    name,
+    phone,
+    email,
+    address_type: addrVal.address_type,
+    province_code: addrVal.province_code || '',
+    district_code: addrVal.district_code || '',
+    ward_code: addrVal.ward_code || '',
+    street_detail: addrVal.street_detail || '',
+    address: addrVal.address || ''
+  });
+}
+
+function validateCheckoutStep2Fields() {
+  const nameEl = document.getElementById('checkoutName');
+  const phoneEl = document.getElementById('checkoutPhone');
+  const emailEl = document.getElementById('checkoutEmail');
+  const name = nameEl ? nameEl.value.trim() : '';
+  const phone = phoneEl ? phoneEl.value.trim() : '';
+  const email = emailEl ? emailEl.value.trim() : '';
+
+  if (name.length < 2) {
+    showToast('Vui lòng nhập họ và tên người nhận hợp lệ!', 'error');
+    if (nameEl) nameEl.focus();
+    return { valid: false };
+  }
+  if (!isValidVNPhoneClient(phone)) {
+    showToast('Vui lòng nhập số điện thoại nhận hàng hợp lệ (10–11 chữ số)!', 'error');
+    if (phoneEl) phoneEl.focus();
+    return { valid: false };
+  }
+
+  const sel = ensureCheckoutVnAddressSelector();
+  if (sel) {
+    const check = sel.validate();
+    if (!check.valid) {
+      showToast(check.message || 'Vui lòng chọn đầy đủ địa chỉ nhận hàng!', 'error');
+      if (check.firstInvalidEl && typeof check.firstInvalidEl.focus === 'function') {
+        check.firstInvalidEl.focus();
+      }
+      return { valid: false };
+    }
+    const addrVal = sel.getValue();
+    const hiddenAddr = document.getElementById('checkoutAddress');
+    if (hiddenAddr) hiddenAddr.value = addrVal.address;
+    return { valid: true, name, phone, email, addrVal };
+  }
+
+  const fallbackAddr = (document.getElementById('checkoutAddress')?.value || '').trim();
+  if (!fallbackAddr) {
+    showToast('Vui lòng điền đầy đủ địa chỉ nhận hàng!', 'error');
+    return { valid: false };
+  }
+  return {
+    valid: true,
+    name,
+    phone,
+    email,
+    addrVal: {
+      address_type: normalizeAddrTypeValue(currentCheckoutAddressType),
+      addressType: normalizeAddrTypeValue(currentCheckoutAddressType).toUpperCase(),
+      isOldAddress: normalizeAddrTypeValue(currentCheckoutAddressType) === 'old',
+      address: fallbackAddr
+    }
+  };
+}
+
+function hasCheckoutRecipientDiff(check) {
+  if (!isCustomerAuthenticated() || !currentUser || !check) return false;
+  const curAddrType = normalizeAddrTypeValue(currentUser.address_type ?? currentUser.addressType);
+  return (
+    String(currentUser.fullName || '').trim() !== check.name ||
+    String(currentUser.phone || '').trim() !== check.phone ||
+    curAddrType !== check.addrVal.address_type ||
+    String(currentUser.province_code ?? currentUser.provinceCode ?? '') !== String(check.addrVal.province_code || '') ||
+    String(currentUser.district_code ?? currentUser.districtCode ?? '') !== String(check.addrVal.district_code || '') ||
+    String(currentUser.ward_code ?? currentUser.wardCode ?? '') !== String(check.addrVal.ward_code || '') ||
+    String(currentUser.street_detail ?? currentUser.streetDetail ?? '').trim() !== String(check.addrVal.street_detail || '').trim() ||
+    String(currentUser.address || '').trim() !== String(check.addrVal.address || '').trim()
+  );
+}
+
+function openCheckoutConfirmInfoModal() {
+  const check = validateCheckoutStep2Fields();
+  if (!check.valid) return false;
+  saveCheckoutFormState();
+
+  const modal = document.getElementById('checkoutConfirmInfoModal');
+  if (!modal) {
+    checkoutStep2ConfirmedSnapshot = getCheckoutRecipientSnapshot();
+    goToCheckoutStep(3);
+    return true;
+  }
+
+  const nameEl = document.getElementById('confirmRecipientName');
+  const phoneEl = document.getElementById('confirmRecipientPhone');
+  const addrEl = document.getElementById('confirmRecipientAddress');
+  const badgeEl = document.getElementById('confirmAddressTypeBadge');
+  const noteRow = document.getElementById('confirmRecipientNoteRow');
+  const noteEl = document.getElementById('confirmRecipientNote');
+  const syncNoteEl = document.getElementById('confirmProfileSyncNote');
+  const checkoutNote = (document.getElementById('checkoutNote')?.value || '').trim();
+
+  if (nameEl) nameEl.textContent = check.name;
+  if (phoneEl) phoneEl.textContent = check.phone;
+  if (addrEl) addrEl.textContent = check.addrVal.address;
+  if (badgeEl) {
+    const isOld = check.addrVal.address_type === 'old';
+    badgeEl.textContent = isOld ? '(Địa chỉ CŨ)' : '(Địa chỉ MỚI)';
+    badgeEl.className = `checkout-addr-badge ${isOld ? 'is-old' : 'is-new'}`;
+  }
+  if (noteRow && noteEl) {
+    if (checkoutNote) {
+      noteEl.textContent = checkoutNote;
+      noteRow.style.display = 'flex';
+    } else {
+      noteRow.style.display = 'none';
+    }
+  }
+  if (syncNoteEl) {
+    syncNoteEl.style.display = hasCheckoutRecipientDiff(check) ? 'flex' : 'none';
+  }
+
+  modal.classList.add('active');
+  return true;
+}
+window.openCheckoutConfirmInfoModal = openCheckoutConfirmInfoModal;
+
+function cancelCheckoutConfirmModal() {
+  closeModal('checkoutConfirmInfoModal');
+  if (currentCheckoutStep !== 2) {
+    goToCheckoutStep(2);
+  }
+  setTimeout(() => {
+    document.getElementById('checkoutName')?.focus();
+  }, 80);
+}
+window.cancelCheckoutConfirmModal = cancelCheckoutConfirmModal;
+
+async function confirmCheckoutStep2AndProceed() {
+  const check = validateCheckoutStep2Fields();
+  if (!check.valid) {
+    closeModal('checkoutConfirmInfoModal');
+    return;
+  }
+
+  const btnConfirm = document.getElementById('btnProceedConfirmCheckoutInfo');
+  const originalLabel = btnConfirm ? btnConfirm.innerHTML : '';
+  if (btnConfirm) {
+    btnConfirm.disabled = true;
+    btnConfirm.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang đồng bộ...';
+  }
+
+  try {
+    if (isCustomerAuthenticated() && currentUser) {
+      const changed = hasCheckoutRecipientDiff(check);
+
+      if (changed) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
+        const res = await safeFetch('/api/auth/profile', {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            userId: currentUser.userId || currentUser.id,
+            email: currentUser.email,
+            fullName: check.name,
+            phone: check.phone,
+            address: check.addrVal.address,
+            address_type: check.addrVal.address_type,
+            addressType: check.addrVal.address_type,
+            province_code: check.addrVal.province_code,
+            province_name: check.addrVal.province_name,
+            district_code: check.addrVal.district_code,
+            district_name: check.addrVal.district_name,
+            ward_code: check.addrVal.ward_code,
+            ward_name: check.addrVal.ward_name,
+            street_detail: check.addrVal.street_detail,
+            city: check.addrVal.province_name || currentUser.city || ''
+          })
+        });
+
+        if (res && res.success) {
+          const updatedUser = res.user || res.data || {};
+          currentUser = Object.assign({}, currentUser, updatedUser, {
+            fullName: check.name,
+            phone: check.phone,
+            address: check.addrVal.address,
+            address_type: check.addrVal.address_type,
+            addressType: check.addrVal.address_type,
+            isOldAddress: check.addrVal.address_type === 'old',
+            isProfileIncomplete: false,
+            province_code: check.addrVal.province_code,
+            provinceCode: check.addrVal.province_code,
+            province_name: check.addrVal.province_name,
+            provinceName: check.addrVal.province_name,
+            district_code: check.addrVal.district_code,
+            districtCode: check.addrVal.district_code,
+            district_name: check.addrVal.district_name,
+            districtName: check.addrVal.district_name,
+            ward_code: check.addrVal.ward_code,
+            wardCode: check.addrVal.ward_code,
+            ward_name: check.addrVal.ward_name,
+            wardName: check.addrVal.ward_name,
+            street_detail: check.addrVal.street_detail,
+            streetDetail: check.addrVal.street_detail,
+            city: check.addrVal.province_name || currentUser.city || ''
+          });
+          if (res.token) {
+            currentToken = res.token;
+            if (api && api.setAuthSession) api.setAuthSession(res.token, currentUser);
+          } else {
+            try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+          }
+          if (typeof updateUserHeaderUI === 'function') updateUserHeaderUI();
+          showToast('Đã cập nhật thông tin nhận hàng mới thành công', 'success');
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Checkout Confirm Profile Sync]:', err?.message || err);
+  } finally {
+    if (btnConfirm) {
+      btnConfirm.disabled = false;
+      btnConfirm.innerHTML = originalLabel;
+    }
+  }
+
+  saveCheckoutFormState();
+  checkoutStep2ConfirmedSnapshot = getCheckoutRecipientSnapshot();
+  closeModal('checkoutConfirmInfoModal');
+  goToCheckoutStep(3);
+}
+window.confirmCheckoutStep2AndProceed = confirmCheckoutStep2AndProceed;
+
 function goToCheckoutStep(step) {
   if (!Number.isInteger(step) || step < 1 || step > 4) return;
 
@@ -6244,22 +6609,33 @@ function goToCheckoutStep(step) {
     return;
   }
 
+  if (step === 2) {
+    ensureCheckoutVnAddressSelector();
+  }
+
   if (step === 3) {
-    const name = document.getElementById('checkoutName')?.value.trim();
-    const phone = document.getElementById('checkoutPhone')?.value.trim();
-    const address = document.getElementById('checkoutAddress')?.value.trim();
-    if (!name || !phone || !address) {
-      showToast('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Địa chỉ nhận hàng!', 'error');
-      goToCheckoutStep(2);
+    const check = validateCheckoutStep2Fields();
+    if (!check.valid) {
+      if (currentCheckoutStep !== 2) {
+        goToCheckoutStep(2);
+      }
+      return;
+    }
+    const currentSnapshot = getCheckoutRecipientSnapshot();
+    if (checkoutStep2ConfirmedSnapshot !== currentSnapshot) {
+      if (currentCheckoutStep !== 2) {
+        goToCheckoutStep(2);
+      }
+      openCheckoutConfirmInfoModal();
       return;
     }
     // Cập nhật thông tin tóm tắt bước 3
     const nameEl = document.getElementById('reviewRecipientName');
     const phoneEl = document.getElementById('reviewRecipientPhone');
     const addrEl = document.getElementById('reviewRecipientAddress');
-    if (nameEl) nameEl.textContent = name;
-    if (phoneEl) phoneEl.textContent = phone;
-    if (addrEl) addrEl.textContent = address;
+    if (nameEl) nameEl.textContent = check.name;
+    if (phoneEl) phoneEl.textContent = check.phone;
+    if (addrEl) addrEl.textContent = check.addrVal.address;
   }
 
   currentCheckoutStep = step;
@@ -6456,17 +6832,19 @@ function renderCheckoutStep1() {
 }
 
 function validateStep2AndProceed() {
-  const name = document.getElementById('checkoutName')?.value.trim();
-  const phone = document.getElementById('checkoutPhone')?.value.trim();
-  const address = document.getElementById('checkoutAddress')?.value.trim();
-
-  if (!name || !phone || !address) {
-    showToast('Vui lòng điền Họ tên, Số điện thoại và Địa chỉ nhận hàng!', 'error');
-    return;
-  }
+  const check = validateCheckoutStep2Fields();
+  if (!check.valid) return;
   saveCheckoutFormState();
-  goToCheckoutStep(3);
+  openCheckoutConfirmInfoModal();
 }
+
+function getOrderGoodsSpent(o) {
+  if (!o || typeof o !== 'object') return 0;
+  const total = Number(o.total ?? o.totalAmount ?? o.Total ?? o.TotalAmount ?? 0);
+  const ship = Number(o.shippingFee ?? o.ShippingFee ?? o.shippingfee ?? 0);
+  return Math.max(0, total - ship);
+}
+window.getOrderGoodsSpent = getOrderGoodsSpent;
 
 function getCustomerDeliveredSpent() {
   const user = (api && api.getCurrentUser) ? api.getCurrentUser() : (typeof currentUser !== 'undefined' ? currentUser : null);
@@ -6497,7 +6875,7 @@ function getCustomerDeliveredSpent() {
       return Boolean(!oUid && userEmail && oEmail && userEmail === oEmail);
     });
 
-    spent = myOrders.reduce((sum, o) => sum + Number(o.total || o.totalAmount || o.Total || 0), 0);
+    spent = myOrders.reduce((sum, o) => sum + getOrderGoodsSpent(o), 0);
   } catch (_) {}
 
   // Lấy chi tiêu thực tế từ các đơn đã giao thành công được server xác nhận cho đúng UserId hiện tại
@@ -6514,9 +6892,8 @@ function isCustomerCodEligible() {
   if (!user) return false;
   const spent = getCustomerDeliveredSpent();
   const vip = getCustomerVipInfo(spent);
-  // BẮT BUỘC: Chỉ mở cho thành viên từ VIP 4 trở lên (tích lũy đơn trên 1.000.000đ)
-  // VIP 1 (0 - 200K), VIP 2 (201K - 500K), VIP 3 (501K - 1TR) -> KHÓA HOÀN TOÀN
-  return vip.level >= 4 && spent >= 1000000;
+  // BẮT BUỘC: Chỉ mở cho thành viên từ VIP 4 trở lên (tích lũy tiền hàng > 1.000.000đ)
+  return vip.level >= 4 && spent > 1000000;
 }
 window.isCustomerCodEligible = isCustomerCodEligible;
 
@@ -6537,7 +6914,7 @@ function handlePaymentMethodChange(val) {
     if (!isCustomerCodEligible()) {
       const deliveredSpent = getCustomerDeliveredSpent();
       const vip = getCustomerVipInfo(deliveredSpent);
-      showToast(`🔒 Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ áp dụng cho tài khoản từ VIP 4 trở lên (đã mua & nhận hàng trên 1.000.000đ). Cấp hiện tại của bạn: ${vip.label} (Đã tích lũy: ${formatVND(deliveredSpent)} / 1.000.000đ). Vui lòng chọn Thanh toán PayOS VietQR hoặc Chuyển khoản MB Bank!`, 'warning', 5000);
+      showToast(`Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ áp dụng cho tài khoản từ VIP 4 trở lên (đã mua & nhận hàng trên 1.000.000đ). Cấp hiện tại của bạn: ${vip.label} (Đã tích lũy: ${formatVND(deliveredSpent)} / 1.000.000đ). Vui lòng chọn Thanh toán PayOS VietQR hoặc Chuyển khoản MB Bank!`, 'warning', 5000);
       const fallbackRadio = document.querySelector('input[name="checkoutPaymentMethod"][value="VIETQR_PAYOS"]') || document.querySelector('input[name="checkoutPaymentMethod"][value="BANK_TRANSFER"]');
       if (fallbackRadio) fallbackRadio.checked = true;
       selectedCheckoutPaymentMethod = fallbackRadio ? fallbackRadio.value : 'VIETQR_PAYOS';
@@ -6623,7 +7000,7 @@ function renderCheckoutStep3() {
       const depDesc = optDeposit.querySelector('.opt-desc');
       if (depTitle) depTitle.innerHTML = '<i class="fa-solid fa-bolt" style="color:#dc2626; margin-right:4px;"></i> Đặt cọc giữ mẫu (VietQR PayOS Tự Động)';
       if (depBadge) {
-        depBadge.textContent = '⚡ Khuyên Dùng Pre-Order • Tự Động Duyệt';
+        depBadge.innerHTML = '<i class="fa-solid fa-bolt" style="margin-right:3px;"></i> Khuyên Dùng Pre-Order • Tự Động Duyệt';
         depBadge.style.background = '#dc2626';
       }
       if (depDesc) depDesc.innerHTML = 'Quét mã VietQR chuyển cọc 30% giữ slot xe giới hạn. Hệ thống tự động xác nhận &amp; duyệt đơn ngay tức thì. Số tiền còn lại thanh toán COD khi nhận xe.';
@@ -6652,7 +7029,7 @@ function renderCheckoutStep3() {
       const depDesc = optDeposit.querySelector('.opt-desc');
       if (depTitle) depTitle.innerHTML = '<i class="fa-solid fa-money-bill-transfer" style="color:#dc2626; margin-right:4px;"></i> Đặt cọc trước 30% + COD khi nhận xe (PayOS VietQR)';
       if (depBadge) {
-        depBadge.textContent = '⚡ Đặt Cọc Linh Hoạt (30%)';
+        depBadge.innerHTML = '<i class="fa-solid fa-bolt" style="margin-right:3px;"></i> Đặt Cọc Linh Hoạt (30%)';
         depBadge.style.background = '#ea580c';
       }
       if (depDesc) depDesc.innerHTML = 'Quét mã VietQR chuyển cọc 30% chốt đơn giữ xe. Số tiền còn lại sẽ thanh toán COD cho Shipper SPX khi nhận xe.';
@@ -6683,7 +7060,7 @@ function renderCheckoutStep3() {
           codBadge.style.borderColor = '#fecaca';
         }
         if (codDesc) {
-          codDesc.innerHTML = `🔒 <strong>Phương thức bị khóa để phòng chống bom đơn.</strong> Chỉ mở cho thành viên từ VIP 4 trở lên (đã mua & nhận hàng thành công từ 1.000.001đ trở lên). Di chuột vào để xem chi tiết.`;
+          codDesc.innerHTML = `            <i class="fa-solid fa-lock" style="margin-right:4px;"></i> Phương thức bị khóa để phòng chống bom đơn. Chỉ mở cho thành viên từ VIP 4 trở lên (đã mua &amp; nhận hàng thành công trên 1.000.000đ). Di chuột vào để xem chi tiết.`;
         }
         if (codProgressText) {
           codProgressText.innerHTML = `Cấp bậc hiện tại: <strong>${vip.label} (${vip.tierName})</strong><br>Tích lũy nhận hàng: <strong>${formatVND(deliveredSpent)} / 1.000.000đ</strong><br><span style="color:#f59e0b;">(Cần thêm ${formatVND(Math.max(0, 1000001 - deliveredSpent))} để mở khóa Ship COD)</span>`;
@@ -6691,7 +7068,7 @@ function renderCheckoutStep3() {
         optCod.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          showToast(`🔒 Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ mở cho thành viên từ VIP 4 trở lên (đã mua & nhận hàng trên 1.000.000đ). Hiện tại: ${vip.label} (${formatVND(deliveredSpent)} / 1.000.000đ). Bạn có thể chọn Đặt cọc 30% hoặc Thanh toán PayOS VietQR!`, 'warning', 5000);
+          showToast(`Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ mở cho thành viên từ VIP 4 trở lên (đã mua & nhận hàng trên 1.000.000đ). Hiện tại: ${vip.label} (${formatVND(deliveredSpent)} / 1.000.000đ). Bạn có thể chọn Đặt cọc 30% hoặc Thanh toán PayOS VietQR!`, 'warning', 5000);
           return false;
         };
       } else {
@@ -6821,7 +7198,7 @@ function renderCheckoutStep3() {
       <div style="border-top:1.5px solid #e2e8f0; margin-top:8px; padding-top:8px; display:flex; flex-direction:column; gap:5px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:12.5px; font-weight:800; color:${payNowAmount > 0 ? '#dc2626' : '#475569'};">
-            💳 ${labelPayNow}
+            ${labelPayNow}
           </span>
           <span style="font-size:16px; font-weight:900; color:${payNowAmount > 0 ? '#dc2626' : '#475569'};">
             ${formatVND(payNowAmount)}
@@ -6829,7 +7206,7 @@ function renderCheckoutStep3() {
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; background:#fff7ed; border:1px solid #fed7aa; padding:6px 10px; border-radius:7px;">
           <span style="font-size:12px; font-weight:800; color:#c2410c;">
-            🚚 Thanh toán cho bưu tá SPX khi nhận xe:
+            Thanh toán cho bưu tá SPX khi nhận xe:
           </span>
           <span style="font-size:14px; font-weight:900; color:#c2410c;">
             ${formatVND(payableOnDelivery)}${shippingFee > 0 ? ` <em style="font-size:11px; font-weight:600; font-style:normal;">(${remainingProductCod > 0 ? `Hàng ${formatVND(remainingProductCod)} + ` : ''}Ship SPX ${formatVND(shippingFee)})</em>` : ''}
@@ -6848,17 +7225,17 @@ let activeStep4OrderCode = null;
 async function handleCheckoutSubmit(e) {
   if (e && e.preventDefault) e.preventDefault();
 
-  const name = document.getElementById('checkoutName')?.value.trim();
-  const phone = document.getElementById('checkoutPhone')?.value.trim();
-  const email = document.getElementById('checkoutEmail')?.value.trim();
-  const address = document.getElementById('checkoutAddress')?.value.trim();
-  const rawNote = document.getElementById('checkoutNote')?.value.trim() || '';
-
-  if (!name || !phone || !address) {
-    showToast('Vui lòng điền Họ tên, Số điện thoại và Địa chỉ nhận hàng!', 'error');
+  const check = validateCheckoutStep2Fields();
+  if (!check.valid) {
     goToCheckoutStep(2);
     return;
   }
+  const name = check.name;
+  const phone = check.phone;
+  const email = check.email;
+  const addrVal = check.addrVal;
+  const address = addrVal.address;
+  const rawNote = document.getElementById('checkoutNote')?.value.trim() || '';
 
   const btn = document.getElementById('btnSubmitOrder');
   const btnText = document.getElementById('submitOrderBtnText');
@@ -6872,7 +7249,7 @@ async function handleCheckoutSubmit(e) {
   if (normalizedPayMethod === 'COD' && !isCustomerCodEligible()) {
     const deliveredSpent = getCustomerDeliveredSpent();
     const vip = getCustomerVipInfo(deliveredSpent);
-    showToast(`🔒 Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ áp dụng cho tài khoản từ VIP 4 trở lên (đã mua & nhận hàng trên 1.000.000đ). Cấp hiện tại của bạn: ${vip.label} (${formatVND(deliveredSpent)} / 1.000.000đ). Vui lòng chọn Đặt cọc 30% hoặc Chuyển khoản VietQR MB Bank!`, 'error', 5500);
+    showToast(`Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ áp dụng cho tài khoản từ VIP 4 trở lên (đã mua & nhận hàng trên 1.000.000đ). Cấp hiện tại của bạn: ${vip.label} (${formatVND(deliveredSpent)} / 1.000.000đ). Vui lòng chọn Đặt cọc 30% hoặc Chuyển khoản VietQR MB Bank!`, 'error', 5500);
     if (btn) btn.disabled = false;
     if (btnText) btnText.innerHTML = 'Xác Nhận Đặt Cọc & Hoàn Tất Đơn Hàng <i class="fa-solid fa-arrow-right" style="margin-left:6px;"></i>';
     selectedCheckoutPaymentMethod = 'DEPOSIT';
@@ -6936,8 +7313,15 @@ async function handleCheckoutSubmit(e) {
     phone: phone,
     email: email || (currentUser ? currentUser.email : ''),
     address: address,
-    addressType: (typeof currentCheckoutAddressType !== 'undefined' ? currentCheckoutAddressType : 'NEW'),
-    oldAddressNote: document.getElementById('checkoutOldWardNote')?.value.trim() || '',
+    address_type: addrVal.address_type || 'new',
+    addressType: addrVal.address_type || 'new',
+    province_code: addrVal.province_code || null,
+    province_name: addrVal.province_name || null,
+    district_code: addrVal.address_type === 'old' ? (addrVal.district_code || null) : null,
+    district_name: addrVal.address_type === 'old' ? (addrVal.district_name || null) : null,
+    ward_code: addrVal.ward_code || null,
+    ward_name: addrVal.ward_name || null,
+    street_detail: addrVal.street_detail || null,
     note: finalNote,
     paymentMethod: normalizedPayMethod,
     shippingMethod: shippingMethod,
@@ -7012,7 +7396,16 @@ async function handleCheckoutSubmit(e) {
                 email: currentUser.email,
                 fullName: currentUser.fullName,
                 phone: currentUser.phone,
-                address: currentUser.address
+                address: currentUser.address,
+                address_type: addrVal.address_type || 'new',
+                addressType: addrVal.address_type || 'new',
+                province_code: addrVal.province_code || null,
+                province_name: addrVal.province_name || null,
+                district_code: addrVal.address_type === 'old' ? (addrVal.district_code || null) : null,
+                district_name: addrVal.address_type === 'old' ? (addrVal.district_name || null) : null,
+                ward_code: addrVal.ward_code || null,
+                ward_name: addrVal.ward_name || null,
+                street_detail: addrVal.street_detail || null
               })
             }).catch(() => {});
           } catch (_) {}
@@ -7030,7 +7423,7 @@ async function handleCheckoutSubmit(e) {
         updateUserHeaderUI();
       }
 
-      showToast(`🎉 Đặt đơn #${code} thành công! Cảm ơn bạn đã đặt hàng, thông tin xác nhận kiện mô hình đã được gửi tự động qua email của bạn!`, 'success', 6000);
+      showToast(`Đặt đơn #${code} thành công! Cảm ơn bạn đã đặt hàng, thông tin xác nhận kiện mô hình đã được gửi tự động qua email của bạn!`, 'success', 6000);
       renderCheckoutStep4(createdOrder);
       // Đồng bộ lại ngay số lượng Đã bán thật & tồn kho trên toàn bộ sản phẩm
       if (typeof loadProducts === 'function') {
@@ -7089,7 +7482,10 @@ function renderCheckoutStep4(rawOrder) {
 
   // Chỉ xóa các mô hình xe đã được tích chọn và thanh toán trong đơn này, giữ lại xe chưa chọn
   cart = cart.filter(it => it.selected === false);
-  saveCart();
+  saveCart(true);
+  if (isCustomerAuthenticated()) {
+    pushAccountStateToCloudNow({ merge: false });
+  }
   renderCartDrawer();
   updateCartBadge();
   sessionStorage.removeItem('minigt_checkout_info');
@@ -7965,7 +8361,7 @@ function switchAuthTab(tab) {
     if (formLogin) formLogin.style.display = 'none';
     if (formForgot) formForgot.style.display = 'none';
     if (title) title.textContent = 'Đăng Ký Hội Viên Mới';
-    if (subtitle) subtitle.textContent = 'Tạo tài khoản để tự động lưu địa chỉ nhận hàng SPX và tra cứu biên lai cọc xe.';
+    if (subtitle) subtitle.textContent = 'Tạo tài khoản nhanh, sau đó bổ sung địa chỉ giao hàng SPX Express để tự động điền khi mua xe.';
   } else if (tab === 'forgot') {
     if (tabsNav) tabsNav.style.display = 'none';
     if (socialWrapper) socialWrapper.style.display = 'none';
@@ -8171,10 +8567,6 @@ async function handleLocalRegister(e) {
   const fullName = document.getElementById('regFullName')?.value.trim();
   const email = document.getElementById('regEmail')?.value.trim();
   const phone = document.getElementById('regPhone')?.value.trim();
-  const address = document.getElementById('regAddress')?.value.trim() || '';
-  const addressTypeRadio = document.querySelector('input[name="regAddressType"]:checked');
-  const addressType = addressTypeRadio ? addressTypeRadio.value : 'NEW';
-  const oldWardNote = document.getElementById('regOldWardNote')?.value.trim() || '';
   const password = document.getElementById('regPassword')?.value;
   const confirmPassword = document.getElementById('regConfirmPassword')?.value;
   const termsCheckbox = document.getElementById('regTerms');
@@ -8229,19 +8621,16 @@ async function handleLocalRegister(e) {
     const json = await safeFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fullName, email, phone, address, addressType, oldAddressNote: oldWardNote, password, avatarUrl: DEFAULT_USER_AVATAR })
+      body: JSON.stringify({ fullName, email, phone, password, avatarUrl: DEFAULT_USER_AVATAR })
     });
 
     if (json && json.success) {
       const userObj = Object.assign({}, json.user, {
-        avatarUrl: DEFAULT_USER_AVATAR,
+        avatarUrl: json.user?.avatarUrl || DEFAULT_USER_AVATAR,
         tier: json.user?.tier || 'Collector',
-        points: json.user?.points || 100,
-        addressType,
-        oldAddressNote: oldWardNote
+        points: json.user?.points ?? 100
       });
-      showToast('Đăng ký tài khoản thành công! Tặng bạn 100 điểm thưởng hội viên chào mừng.', 'success');
-      loginSuccess(userObj, json.token, true);
+      loginSuccess(userObj, json.token, true, password, { justRegistered: true });
     } else {
       const errMsg = json?.message || json?.error || 'Đăng ký không thành công!';
       showToast(errMsg, 'error', 5000);
@@ -8662,7 +9051,7 @@ async function handleGoogleLoginClick() {
   showToast('Đang tải thư viện Google Identity Services... Vui lòng thử lại sau 2 giây.', 'info');
 }
 
-function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
+function loginSuccess(user, token, rememberMe = true, rawPassword = '', options = {}) {
   // Nếu trước đó đang có một tài khoản khác đăng nhập, lưu riêng giỏ hàng/yêu thích của tài khoản cũ trước khi chuyển đổi
   const prevUserKey = currentUser ? (currentUser.userId || currentUser.id || currentUser.email) : null;
   const incomingUserKey = user ? (user.userId || user.id || user.email) : null;
@@ -8746,18 +9135,27 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
   const checkoutEmail = document.getElementById('checkoutEmail');
   const checkoutPhone = document.getElementById('checkoutPhone');
   const checkoutAddress = document.getElementById('checkoutAddress');
-  const checkoutOldWard = document.getElementById('checkoutOldWardNote');
   const checkoutNote = document.getElementById('checkoutNote');
   if (checkoutName) checkoutName.value = cleanUser.fullName || '';
   if (checkoutEmail) checkoutEmail.value = cleanUser.email || '';
   if (checkoutPhone) checkoutPhone.value = cleanUser.phone || '';
   if (checkoutAddress) checkoutAddress.value = cleanUser.address || '';
-  if (checkoutOldWard) checkoutOldWard.value = cleanUser.oldAddressNote || '';
   if (checkoutNote) checkoutNote.value = cleanUser.deliveryNote || '';
+  checkoutStep2ConfirmedSnapshot = null;
+  if (checkoutVnAddressSelector) {
+    checkoutVnAddressSelector.setValue(cleanUser);
+  }
 
   // Reset sạch sẽ bộ nhớ cache đơn hàng, voucher VIP & trạng thái của phiên cũ
   myOrdersCache = [];
   customerOrderStateSnapshot = {};
+  customerNotificationsState = {
+    unreadCount: 0,
+    unreadOrderIds: [],
+    unreadByOrderCode: {},
+    notifications: [],
+    lastFetchedAt: 0
+  };
   activeStep4OrderCode = null;
   checkoutAppliedVoucher = null;
   window._lastMyOrdersRenderSnapshot = '';
@@ -8767,6 +9165,9 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
   const myOrdersContent = document.getElementById('myOrdersModalContent');
   if (myOrdersContent) myOrdersContent.innerHTML = '';
 
+  if (typeof fetchCustomerNotificationsFromDb === 'function') {
+    fetchCustomerNotificationsFromDb().catch(() => {});
+  }
   if (typeof fetchCustomerOrdersUnified === 'function') {
     fetchCustomerOrdersUnified({ isInitialHydration: true }).then(orders => {
       if (Array.isArray(orders)) {
@@ -8784,6 +9185,8 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
 
   // Đồng bộ Giỏ hàng, Wishlist & Địa chỉ đa thiết bị từ Cloud PostgreSQL (Laptop ↔ Điện thoại)
   const uKey = cleanUser.userId || cleanUser.id || cleanUser.email;
+  const guestPreLoginCart = Array.isArray(cart) ? cart.slice() : [];
+  const guestPreLoginWish = Array.isArray(wishlist) ? wishlist.slice() : [];
   let localSavedCart = [];
   let localSavedWish = [];
   if (uKey) {
@@ -8804,21 +9207,30 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
   }
 
   const hasCloudArrays = Array.isArray(cleanUser.cartData) || Array.isArray(cleanUser.wishlistData);
-  const cloudCartCount = Array.isArray(cleanUser.cartData) ? cleanUser.cartData.length : 0;
-  const cloudWishCount = Array.isArray(cleanUser.wishlistData) ? cleanUser.wishlistData.length : 0;
 
-  if (hasCloudArrays && (cloudCartCount > 0 || cloudWishCount > 0 || (localSavedCart.length === 0 && localSavedWish.length === 0))) {
+  if (hasCloudArrays) {
+    // Cloud DB là nguồn chuẩn duy nhất (kể cả khi cartData === [] sau khi thiết bị khác đã đặt hàng hoặc xóa giỏ).
     applyCloudAccountState(cleanUser);
+    if (guestPreLoginCart.length > 0 || guestPreLoginWish.length > 0) {
+      cart = mergeLocalAndCloudCartsClient(cart, guestPreLoginCart);
+      wishlist = Array.from(new Set([...(wishlist || []), ...guestPreLoginWish]));
+      saveCart(true);
+      try {
+        localStorage.setItem('minigt_wishlist', JSON.stringify(wishlist));
+        if (uKey) localStorage.setItem('minigt_wishlist_user_' + uKey, JSON.stringify(wishlist));
+      } catch (_) {}
+      pushAccountStateToCloudNow({ merge: true });
+    }
   } else {
-    cart = localSavedCart;
-    wishlist = localSavedWish;
+    cart = guestPreLoginCart.length > 0 ? guestPreLoginCart : localSavedCart;
+    wishlist = guestPreLoginWish.length > 0 ? guestPreLoginWish : localSavedWish;
     try {
       localStorage.setItem('minigt_cart', JSON.stringify(cart));
       localStorage.setItem('minigt_wishlist', JSON.stringify(wishlist));
     } catch (_) {}
-    if (localSavedCart.length > 0 || localSavedWish.length > 0) {
+    if (cart.length > 0 || wishlist.length > 0) {
       pushAccountStateToCloudNow({ merge: true });
-    } else if (!hasCloudArrays) {
+    } else {
       pullAccountStateFromCloud(true);
     }
   }
@@ -8848,7 +9260,7 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
           box.querySelectorAll('.ai-chat-auth-hint').forEach(el => el.remove());
           const notif = document.createElement('div');
           notif.className = 'ai-chat-action-confirmed';
-          notif.innerHTML = `<i class="fa-solid fa-circle-check"></i> Đăng nhập thành công! Đã tự động thêm bản <strong>${pending.packType === 'card' ? 'Vỉ (Card)' : 'Hộp (Box)'}</strong> vào giỏ hàng cho anh/chị ạ. 💕`;
+          notif.innerHTML = `<i class="fa-solid fa-circle-check"></i> Đăng nhập thành công! Đã tự động thêm bản <strong>${pending.packType === 'card' ? 'Vỉ (Card)' : 'Hộp (Box)'}</strong> vào giỏ hàng cho anh/chị ạ.`;
           box.appendChild(notif);
           if (typeof scrollChatToBottom === 'function') scrollChatToBottom();
         }
@@ -8860,26 +9272,40 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
 
   // Thông báo đăng nhập thông minh & duy nhất (Tránh spam nhiều thông báo chồng chéo)
   const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+  const justRegistered = Boolean(options && options.justRegistered);
   // Thông tin giao hàng bắt buộc: Số điện thoại & Địa chỉ giao hàng SPX
-  const hasShippingInfo = Boolean(cleanUser.phone && cleanUser.address);
+  const hasShippingInfo = Boolean(cleanUser.phone && cleanUser.address) && !cleanUser.isProfileIncomplete;
 
   if (!hasShippingInfo) {
-    // Tài khoản mới chưa có SĐT hoặc Địa chỉ nhận hàng
     const missing = [];
     if (!cleanUser.phone) missing.push(isEn ? 'Phone number' : 'Số điện thoại');
     if (!cleanUser.address) missing.push(isEn ? 'Shipping address' : 'Địa chỉ nhận hàng SPX');
 
-    showToast(
-      isEn
-        ? `🔔 Welcome, ${cleanUser.fullName || cleanUser.email}! Please update your ${missing.join(' & ')} to receive orders via SPX Express.`
-        : `🔔 Xin chào, ${cleanUser.fullName || cleanUser.email}! Vui lòng cập nhật ${missing.join(' & ')} để SPX Express giao hàng tận nơi.`,
-      'info',
-      6000
-    );
-    // Tự động mở form Hồ sơ hội viên & Địa chỉ sau 600ms để khách hàng dễ dàng cập nhật thông tin nhận hàng
+    if (justRegistered) {
+      showToast(
+        isEn
+          ? 'Account created (+100 welcome pts)! Please add your SPX Express delivery address so future checkouts auto-fill.'
+          : 'Đăng ký thành công (+100 điểm chào mừng)! Vui lòng hoàn tất địa chỉ nhận hàng SPX để tự động điền khi đặt mua xe.',
+        'info',
+        isEn ? 'WELCOME COLLECTOR' : 'HOÀN TẤT ĐỊA CHỈ'
+      );
+    } else {
+      showToast(
+        isEn
+          ? `Welcome, ${cleanUser.fullName || cleanUser.email}! Please update your ${missing.join(' & ')} to receive orders via SPX Express.`
+          : `Xin chào, ${cleanUser.fullName || cleanUser.email}! Vui lòng bổ sung ${missing.join(' & ')} để SPX Express giao hàng tận nơi.`,
+        'info',
+        isEn ? 'COMPLETE PROFILE' : 'BỔ SUNG THÔNG TIN'
+      );
+    }
+
+    // Tự động mở ngay form Hồ sơ hội viên & Địa chỉ để khách hàng bổ sung địa chỉ giao nhận
     setTimeout(() => {
-      openUserProfileModal();
-    }, 600);
+      openUserProfileModal({
+        promptReason: 'missing_address',
+        justRegistered
+      });
+    }, 180);
   } else {
     // Tài khoản đã có đầy đủ thông tin giao hàng
     showToast(
@@ -8894,14 +9320,51 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '') {
 async function logout(skipConfirm = false) {
   if (!skipConfirm && currentUser) {
     const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+    const vip = typeof getCustomerVipInfo === 'function'
+      ? getCustomerVipInfo(Number(currentUser.deliveredSpent || currentUser.totalSpent || 0))
+      : { label: 'VIP 1', tierName: 'Collector', bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' };
+    const pts = currentUser.points != null ? currentUser.points : 100;
+    const cartCount = Array.isArray(cart) ? cart.reduce((s, it) => s + (Number(it.quantity) || 1), 0) : 0;
+    const wishCount = Array.isArray(wishlist) ? wishlist.length : 0;
+    const avatarSrc = currentUser.avatarUrl || DEFAULT_USER_AVATAR;
+
+    const logoutSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>';
+    const cloudSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>';
+
+    const identityAndSyncHtml = `
+      <div class="store-confirm-identity-card">
+        <img class="store-confirm-identity-avatar" src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(currentUser.fullName || 'Hội viên')}" onerror="this.src='image/anh-clone.jpg'">
+        <div class="store-confirm-identity-meta">
+          <div class="store-confirm-identity-name">${escapeHtml(currentUser.fullName || 'Hội viên MINI GT')}</div>
+          <div class="store-confirm-identity-email">${escapeHtml(currentUser.email || '')}</div>
+        </div>
+        <span class="store-confirm-identity-badge" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border};">
+          ${escapeHtml(vip.label)}
+        </span>
+      </div>
+      <div class="store-confirm-reassure">
+        ${cloudSvg}
+        <span>
+          ${isEn
+            ? `Your cart (${cartCount} items), wishlist (${wishCount}), VIP points (${pts} pts), and SPX order history remain safely synced on the cloud.`
+            : `Giỏ hàng (${cartCount} xe), danh sách yêu thích (${wishCount}), điểm VIP (${pts} pts) và lịch sử đơn SPX của bạn vẫn được đồng bộ an toàn trên Cloud.`
+          }
+        </span>
+      </div>
+    `;
+
     const { confirmed } = await showStoreConfirm({
-      title: isEn ? 'Sign Out?' : 'Đăng xuất tài khoản?',
+      title: isEn ? 'Sign out of MINI GT Store?' : 'Đăng xuất khỏi tài khoản?',
       message: isEn
-        ? 'Are you sure you want to sign out of your MINI GT account?'
-        : 'Bạn có chắc chắn muốn đăng xuất khỏi tài khoản hiện tại không? Giỏ hàng và xe yêu thích của bạn vẫn được lưu an toàn.',
-      type: 'warning',
-      confirmText: isEn ? 'Sign Out' : 'Đăng xuất',
-      cancelText: isEn ? 'Stay Signed In' : 'Ở lại'
+        ? 'You will end your current collector session on this device.'
+        : 'Bạn sắp kết thúc phiên đăng nhập hội viên trên thiết bị này.',
+      type: 'logout',
+      iconHtml: logoutSvg,
+      extraHtml: identityAndSyncHtml,
+      cardClass: 'is-logout',
+      focusCancel: true,
+      confirmText: isEn ? 'Sign Out' : 'Đăng xuất ngay',
+      cancelText: isEn ? 'Stay Signed In' : 'Ở lại mua sắm'
     });
     if (!confirmed) return;
   }
@@ -8928,6 +9391,15 @@ async function logout(skipConfirm = false) {
   // 3. Reset sạch cache đơn hàng, voucher & số điện thoại phiên cũ để không rò rỉ sang tài khoản khác
   myOrdersCache = [];
   customerOrderStateSnapshot = {};
+  customerNotificationsState = {
+    unreadCount: 0,
+    unreadOrderIds: [],
+    unreadByOrderCode: {},
+    notifications: [],
+    lastFetchedAt: 0
+  };
+  lastLocalCartEditAt = 0;
+  lastCloudStateUpdatedAt = 0;
   activeStep4OrderCode = null;
   checkoutAppliedVoucher = null;
   window._lastMyOrdersRenderSnapshot = '';
@@ -8971,14 +9443,16 @@ async function logout(skipConfirm = false) {
   const checkoutEmail = document.getElementById('checkoutEmail');
   const checkoutPhone = document.getElementById('checkoutPhone');
   const checkoutAddress = document.getElementById('checkoutAddress');
-  const checkoutOldWard = document.getElementById('checkoutOldWardNote');
   const checkoutNote = document.getElementById('checkoutNote');
   if (checkoutName) checkoutName.value = '';
   if (checkoutEmail) checkoutEmail.value = '';
   if (checkoutPhone) checkoutPhone.value = '';
   if (checkoutAddress) checkoutAddress.value = '';
-  if (checkoutOldWard) checkoutOldWard.value = '';
   if (checkoutNote) checkoutNote.value = '';
+  checkoutStep2ConfirmedSnapshot = null;
+  if (checkoutVnAddressSelector) {
+    checkoutVnAddressSelector.setValue({ address_type: 'new', street_detail: '' });
+  }
 
   // 6. Cập nhật giao diện header & phân lập lại phiên AI Chatbox của khách vãng lai
   pendingPostLoginCartAction = null;
@@ -8991,12 +9465,233 @@ async function logout(skipConfirm = false) {
   showToast(isEn ? 'Signed out successfully!' : 'Đã đăng xuất tài khoản!', 'info');
 }
 
+function formatRelativeNotifTime(isoStr) {
+  if (!isoStr) return '';
+  const ts = new Date(isoStr).getTime();
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+  if (diffSec < 60) return isEn ? 'Just now' : 'Vừa xong';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return isEn ? `${diffMin}m ago` : `${diffMin} phút trước`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return isEn ? `${diffHr}h ago` : `${diffHr} giờ trước`;
+  return new Date(ts).toLocaleDateString('vi-VN');
+}
+
+function syncCustomerUnreadCountsOntoOrdersCache() {
+  if (!Array.isArray(myOrdersCache) || myOrdersCache.length === 0) return;
+  const byCode = customerNotificationsState.unreadByOrderCode || {};
+  const unreadIds = new Set((customerNotificationsState.unreadOrderIds || []).map(Number));
+  myOrdersCache.forEach(o => {
+    const code = String(o.OrderCode || o.orderCode || o.code || '').toUpperCase();
+    const oid = Number(o.OrderId || o.orderId || o.id || 0);
+    let cnt = Number(byCode[code] ?? 0);
+    if (cnt === 0 && oid > 0 && unreadIds.has(oid) && Array.isArray(customerNotificationsState.notifications)) {
+      cnt = customerNotificationsState.notifications.filter(n => !n.isRead && Number(n.orderId) === oid).length;
+    }
+    o.unreadNotificationCount = cnt;
+    o.hasUnreadUpdate = cnt > 0;
+  });
+}
+
+async function fetchCustomerNotificationsFromDb() {
+  if (!isCustomerAuthenticated() || !api || !api.notifications) {
+    customerNotificationsState = {
+      unreadCount: 0,
+      unreadOrderIds: [],
+      unreadByOrderCode: {},
+      notifications: [],
+      lastFetchedAt: Date.now()
+    };
+    return null;
+  }
+  try {
+    const res = await api.notifications.getCustomer({ limit: 30 });
+    if (res && res.success && res.data) {
+      const d = res.data;
+      const prevSig = `${customerNotificationsState.unreadCount}:${(customerNotificationsState.notifications || []).slice(0, 5).map(n => `${n.id}:${n.isRead}`).join(',')}`;
+      customerNotificationsState = {
+        unreadCount: Number(d.unreadCount || 0),
+        unreadOrderIds: Array.isArray(d.unreadOrderIds) ? d.unreadOrderIds : [],
+        unreadByOrderCode: (d.unreadByOrderCode && typeof d.unreadByOrderCode === 'object') ? d.unreadByOrderCode : {},
+        notifications: Array.isArray(d.notifications) ? d.notifications : [],
+        lastFetchedAt: Date.now()
+      };
+      syncCustomerUnreadCountsOntoOrdersCache();
+      const nextSig = `${customerNotificationsState.unreadCount}:${customerNotificationsState.notifications.slice(0, 5).map(n => `${n.id}:${n.isRead}`).join(',')}`;
+      if (prevSig !== nextSig) {
+        updateUserHeaderUI();
+        if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
+          const container = document.getElementById('myOrdersModalContent');
+          if (container) {
+            const newOrderSnap = typeof computeOrdersRenderSnapshot === 'function' ? computeOrdersRenderSnapshot(myOrdersCache) : '';
+            if (newOrderSnap && newOrderSnap !== window._lastMyOrdersRenderSnapshot) {
+              window._lastMyOrdersRenderSnapshot = newOrderSnap;
+              renderMyOrdersCenterUI(container);
+            } else if (typeof syncMyOrdersMarkAllReadButton === 'function') {
+              syncMyOrdersMarkAllReadButton();
+            }
+          }
+        }
+      }
+      return d;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function markCustomerOrderNotificationsRead(orderId, orderCode) {
+  if (!isCustomerAuthenticated() || !api || !api.notifications) return;
+  const cleanCode = String(orderCode || '').trim().toUpperCase();
+  const oid = Number(orderId || 0);
+  if (!oid && !cleanCode) return;
+
+  // Optimistic local UI clear for snappy UX
+  let changed = false;
+  (customerNotificationsState.notifications || []).forEach(n => {
+    const matchId = oid > 0 && Number(n.orderId) === oid;
+    const matchCode = cleanCode && String(n.orderCode || '').toUpperCase() === cleanCode;
+    if ((matchId || matchCode) && !n.isRead) {
+      n.isRead = true;
+      changed = true;
+    }
+  });
+  if (cleanCode && customerNotificationsState.unreadByOrderCode) {
+    delete customerNotificationsState.unreadByOrderCode[cleanCode];
+  }
+  customerNotificationsState.unreadCount = (customerNotificationsState.notifications || []).filter(n => !n.isRead).length;
+  (myOrdersCache || []).forEach(o => {
+    const c = String(o.OrderCode || o.orderCode || o.code || '').toUpperCase();
+    const id = Number(o.OrderId || o.orderId || o.id || 0);
+    if ((oid > 0 && id === oid) || (cleanCode && c === cleanCode)) {
+      if (Number(o.unreadNotificationCount || 0) > 0) changed = true;
+      o.unreadNotificationCount = 0;
+      o.hasUnreadUpdate = false;
+    }
+  });
+  if (changed) {
+    updateUserHeaderUI();
+    const cardEl = cleanCode ? document.getElementById(`custOrderCard_${cleanCode}`) : null;
+    if (cardEl) {
+      cardEl.classList.remove('has-unread-notif');
+      cardEl.querySelectorAll('.order-unread-pill, .order-mark-read-mini-btn').forEach(el => el.remove());
+    }
+    if (typeof syncMyOrdersMarkAllReadButton === 'function') syncMyOrdersMarkAllReadButton();
+  }
+
+  try {
+    const res = await api.notifications.markCustomerRead({
+      orderId: oid > 0 ? oid : undefined,
+      orderCode: cleanCode || undefined
+    });
+    if (res && res.success && res.data) {
+      customerNotificationsState.unreadCount = Number(res.data.unreadCount || 0);
+      if (res.data.unreadByOrderCode) {
+        customerNotificationsState.unreadByOrderCode = res.data.unreadByOrderCode;
+      }
+      syncCustomerUnreadCountsOntoOrdersCache();
+      updateUserHeaderUI();
+      if (typeof syncMyOrdersMarkAllReadButton === 'function') syncMyOrdersMarkAllReadButton();
+    }
+  } catch (_) {}
+}
+window.markCustomerOrderNotificationsRead = markCustomerOrderNotificationsRead;
+
+async function markAllCustomerNotificationsRead() {
+  if (!isCustomerAuthenticated() || !api || !api.notifications) return;
+  (customerNotificationsState.notifications || []).forEach(n => { n.isRead = true; });
+  customerNotificationsState.unreadCount = 0;
+  customerNotificationsState.unreadOrderIds = [];
+  customerNotificationsState.unreadByOrderCode = {};
+  (myOrdersCache || []).forEach(o => {
+    o.unreadNotificationCount = 0;
+    o.hasUnreadUpdate = false;
+  });
+  updateUserHeaderUI();
+  if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
+    const container = document.getElementById('myOrdersModalContent');
+    if (container) {
+      window._lastMyOrdersRenderSnapshot = typeof computeOrdersRenderSnapshot === 'function' ? computeOrdersRenderSnapshot(myOrdersCache) : '';
+      renderMyOrdersCenterUI(container);
+    }
+  }
+
+  try {
+    const res = await api.notifications.markCustomerRead({ all: true });
+    if (res && res.success && res.data) {
+      customerNotificationsState.unreadCount = Number(res.data.unreadCount || 0);
+      customerNotificationsState.unreadByOrderCode = res.data.unreadByOrderCode || {};
+      updateUserHeaderUI();
+    }
+    const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+    showToast(isEn ? 'All notifications marked as read' : 'Đã đánh dấu tất cả thông báo đã đọc', 'success');
+  } catch (_) {}
+}
+window.markAllCustomerNotificationsRead = markAllCustomerNotificationsRead;
+
+async function handleCustomerNotificationClick(notificationId, orderId, orderCode) {
+  const menu = document.getElementById('userDropdownMenu');
+  if (menu) menu.classList.remove('active');
+
+  const nid = Number(notificationId || 0);
+  const oid = Number(orderId || 0);
+  const cleanCode = String(orderCode || '').trim().toUpperCase();
+
+  if (isCustomerAuthenticated() && api && api.notifications) {
+    (customerNotificationsState.notifications || []).forEach(n => {
+      if ((nid > 0 && Number(n.id) === nid) || (cleanCode && String(n.orderCode || '').toUpperCase() === cleanCode)) {
+        n.isRead = true;
+      }
+    });
+    if (cleanCode && customerNotificationsState.unreadByOrderCode) {
+      delete customerNotificationsState.unreadByOrderCode[cleanCode];
+    }
+    customerNotificationsState.unreadCount = (customerNotificationsState.notifications || []).filter(n => !n.isRead).length;
+    syncCustomerUnreadCountsOntoOrdersCache();
+    updateUserHeaderUI();
+
+    api.notifications.markCustomerRead({
+      notificationIds: nid > 0 ? [nid] : undefined,
+      orderId: oid > 0 ? oid : undefined,
+      orderCode: cleanCode || undefined
+    }).then(res => {
+      if (res && res.success && res.data) {
+        customerNotificationsState.unreadCount = Number(res.data.unreadCount || 0);
+        customerNotificationsState.unreadByOrderCode = res.data.unreadByOrderCode || {};
+        syncCustomerUnreadCountsOntoOrdersCache();
+        updateUserHeaderUI();
+      }
+    }).catch(() => {});
+  }
+
+  if (typeof openMyOrdersModal === 'function') {
+    openMyOrdersModal();
+    if (cleanCode) {
+      setTimeout(() => {
+        const target = document.getElementById(`custOrderCard_${cleanCode}`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.style.outline = '2.5px solid #e10600';
+          target.style.boxShadow = '0 0 24px rgba(225, 6, 0, 0.28)';
+          setTimeout(() => {
+            target.style.outline = '';
+            target.style.boxShadow = '';
+          }, 2600);
+        }
+      }, 420);
+    }
+  }
+}
+window.handleCustomerNotificationClick = handleCustomerNotificationClick;
+
 function updateUserHeaderUI() {
   const container = document.getElementById('userProfileArea');
   const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
   const drawerUserArea = document.getElementById('mobileDrawerUserArea');
   const mobBottomUserLabel = document.getElementById('mobBottomUserLabel');
   const mobBottomUserIcon = document.getElementById('mobBottomUserIcon');
+  const wasDropdownOpen = Boolean(document.getElementById('userDropdownMenu')?.classList.contains('active'));
 
   if (currentUser) {
     if (!currentUser.avatarUrl || currentUser.avatarUrl.includes('DoQuocThinh_anhthe')) {
@@ -9009,18 +9704,52 @@ function updateUserHeaderUI() {
     const tierName = currentUser.role === 'admin' ? 'Founder / Admin' : `${vip.label} (${vip.tierName.split('(')[0].trim()})`;
     const pts = currentUser.points != null ? currentUser.points : (100 + Math.floor(deliveredSpent / 10000));
     const shortName = currentUser.fullName ? currentUser.fullName.split(' ').slice(-1)[0] : 'Hội viên';
+    const unreadCount = Number(customerNotificationsState?.unreadCount || 0);
+    const notifs = Array.isArray(customerNotificationsState?.notifications) ? customerNotificationsState.notifications : [];
+    const unreadNoticeText = isEn
+      ? `You have ${unreadCount} new notifications`
+      : `Bạn có ${unreadCount} thông báo mới`;
+
+    const notifItemsHtml = notifs.length > 0
+      ? notifs.slice(0, 10).map(n => {
+          const title = isEn && n.titleEn ? n.titleEn : (n.title || 'Cập nhật đơn hàng');
+          const msg = isEn && n.messageEn ? n.messageEn : (n.message || '');
+          const isUnread = !n.isRead;
+          const timeLbl = formatRelativeNotifTime(n.createdAt);
+          return `
+            <button type="button" class="user-notif-item ${isUnread ? 'is-unread' : ''}" onclick="event.stopPropagation(); handleCustomerNotificationClick(${Number(n.id || 0)}, ${Number(n.orderId || 0)}, '${escapeHtml(n.orderCode || '')}')">
+              <span class="user-notif-dot"></span>
+              <div class="user-notif-content">
+                <div class="user-notif-title">${escapeHtml(title)}</div>
+                ${msg ? `<div class="user-notif-msg">${escapeHtml(msg)}</div>` : ''}
+                ${timeLbl ? `<div class="user-notif-time">${escapeHtml(timeLbl)}</div>` : ''}
+              </div>
+            </button>
+          `;
+        }).join('')
+      : `<div class="user-notif-empty">${isEn ? 'No order notifications yet' : 'Chưa có thông báo đơn hàng nào'}</div>`;
 
     if (container) {
       container.innerHTML = `
         <div style="display: flex; align-items: center; gap: 8px;">
           <div class="user-profile-btn" onclick="toggleUserDropdown(event)">
             <img class="user-avatar" src="${avatarSrc}" alt="${escapeHtml(currentUser.fullName)}" onerror="this.src='image/anh-clone.jpg'">
+            ${unreadCount > 0 ? `<span class="user-notif-badge" id="userProfileNotifBadge" title="${escapeHtml(unreadNoticeText)}">${unreadCount > 99 ? '99+' : unreadCount}</span>` : ''}
             <div class="user-info-text" style="display:flex; flex-direction:column; align-items:flex-start; text-align:left; line-height:1.2;">
               <span style="font-size:12px; font-weight:700; color:var(--color-navy);">${escapeHtml(currentUser.fullName || currentUser.email)}</span>
-              <span class="user-dropdown-tier"><i class="fa-solid fa-crown" style="font-size:9px;"></i> ${escapeHtml(tierName)}</span>
+              ${unreadCount > 0
+                ? `<span class="user-notif-inline-notice"><i class="fa-solid fa-bell"></i> ${isEn ? `${unreadCount} new alerts` : `${unreadCount} thông báo mới`}</span>`
+                : `<span class="user-dropdown-tier"><i class="fa-solid fa-crown" style="font-size:9px;"></i> ${escapeHtml(tierName)}</span>`
+              }
             </div>
             <span class="user-caret" style="font-size:10px; color:#94a3b8; margin-left:4px;"><i class="fa-solid fa-chevron-down"></i></span>
-            <div class="user-dropdown" id="userDropdownMenu">
+            <div class="user-dropdown ${notifs.length > 0 || unreadCount > 0 ? 'has-notifications' : ''} ${wasDropdownOpen ? 'active' : ''}" id="userDropdownMenu" onclick="event.stopPropagation()">
+              ${unreadCount > 0 ? `
+                <div class="user-notif-banner">
+                  <i class="fa-solid fa-bell"></i>
+                  <span>${escapeHtml(unreadNoticeText)}</span>
+                </div>
+              ` : ''}
               <div class="user-dropdown-header">
                 <div class="user-dropdown-name">${escapeHtml(currentUser.fullName)}</div>
                 <div class="user-dropdown-email">${escapeHtml(currentUser.email)}</div>
@@ -9028,10 +9757,17 @@ function updateUserHeaderUI() {
                   <i class="fa-solid fa-coins"></i> ${isEn ? 'Collector Points:' : 'Điểm cọc:'} ${pts} pts
                 </div>
               </div>
-              <div class="user-dropdown-item" onclick="openUserProfileModal()"><i class="fa-solid fa-id-card" style="margin-right:6px; color:#e10600;"></i> ${isEn ? 'Collector Pass' : 'Hồ sơ hội viên & Địa chỉ'}</div>
-              <div class="user-dropdown-item" onclick="openMyOrdersModal()"><i class="fa-solid fa-box-archive" style="margin-right:6px;"></i> ${isEn ? 'My Orders (SPX)' : 'Đơn hàng của tôi (SPX)'}</div>
-              <div class="user-dropdown-item" onclick="openTrackingModal()"><i class="fa-solid fa-magnifying-glass" style="margin-right:6px;"></i> ${isEn ? 'Track Order' : 'Tra cứu đơn cọc'}</div>
-              <div class="user-dropdown-item" onclick="logout()"><i class="fa-solid fa-right-from-bracket" style="margin-right:6px; color:#dc2626;"></i> <strong style="color:#dc2626;">${isEn ? 'Sign Out' : 'Đăng xuất tài khoản'}</strong></div>
+              <div class="user-notif-section">
+                <div class="user-notif-section-head">
+                  <span><i class="fa-solid fa-bell" style="color:#e10600; margin-right:4px;"></i> ${isEn ? 'Order Notifications' : 'Thông báo đơn hàng'}</span>
+                  ${unreadCount > 0 ? `<button type="button" class="user-notif-mark-all" onclick="event.stopPropagation(); markAllCustomerNotificationsRead()">${isEn ? 'Mark all read' : 'Đánh dấu tất cả đã đọc'}</button>` : ''}
+                </div>
+                <div class="user-notif-list">${notifItemsHtml}</div>
+              </div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); openUserProfileModal()"><i class="fa-solid fa-id-card" style="margin-right:6px; color:#e10600;"></i> ${isEn ? 'Collector Pass' : 'Hồ sơ hội viên & Địa chỉ'}</div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); openMyOrdersModal()"><i class="fa-solid fa-box-archive" style="margin-right:6px;"></i> ${isEn ? 'My Orders (SPX)' : 'Đơn hàng của tôi (SPX)'} ${unreadCount > 0 ? `<span style="margin-left:auto; background:#e10600; color:#fff; font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px;">${unreadCount}</span>` : ''}</div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); openTrackingModal()"><i class="fa-solid fa-magnifying-glass" style="margin-right:6px;"></i> ${isEn ? 'Track Order' : 'Tra cứu đơn cọc'}</div>
+              <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); logout()"><i class="fa-solid fa-right-from-bracket" style="margin-right:6px; color:#dc2626;"></i> <strong style="color:#dc2626;">${isEn ? 'Sign Out' : 'Đăng xuất tài khoản'}</strong></div>
             </div>
           </div>
         </div>
@@ -9042,6 +9778,12 @@ function updateUserHeaderUI() {
     if (drawerUserArea) {
       drawerUserArea.innerHTML = `
         <div class="drawer-user-card">
+          ${unreadCount > 0 ? `
+            <div class="user-notif-banner" style="margin-bottom:10px; cursor:pointer;" onclick="closeMobileNav(); openMyOrdersModal();">
+              <i class="fa-solid fa-bell"></i>
+              <span>${escapeHtml(unreadNoticeText)}</span>
+            </div>
+          ` : ''}
           <div class="drawer-user-card-head">
             <img src="${avatarSrc}" alt="${escapeHtml(currentUser.fullName)}" onerror="this.src='image/anh-clone.jpg'" class="drawer-user-avatar">
             <div style="overflow:hidden; flex:1;">
@@ -9061,7 +9803,7 @@ function updateUserHeaderUI() {
               <i class="fa-solid fa-id-card" style="color:#dc2626;"></i> ${isEn ? 'Profile' : 'Hồ sơ'}
             </button>
             <button type="button" class="drawer-user-quick-btn" onclick="closeMobileNav(); openMyOrdersModal();">
-              <i class="fa-solid fa-box-archive" style="color:#3b82f6;"></i> ${isEn ? 'Orders' : 'Đơn SPX'}
+              <i class="fa-solid fa-box-archive" style="color:#3b82f6;"></i> ${isEn ? 'Orders' : 'Đơn SPX'} ${unreadCount > 0 ? `<span style="background:#e10600; color:#fff; font-size:10px; padding:1px 6px; border-radius:999px; font-weight:800;">${unreadCount}</span>` : ''}
             </button>
           </div>
           <button type="button" class="drawer-user-logout-btn" onclick="closeMobileNav(); logout();">
@@ -9071,7 +9813,9 @@ function updateUserHeaderUI() {
       `;
     }
 
-    if (mobBottomUserLabel) mobBottomUserLabel.textContent = shortName;
+    if (mobBottomUserLabel) {
+      mobBottomUserLabel.textContent = unreadCount > 0 ? `${shortName} (${unreadCount})` : shortName;
+    }
     if (mobBottomUserIcon) {
       mobBottomUserIcon.className = 'fa-solid fa-user-check';
       mobBottomUserIcon.style.color = '#dc2626';
@@ -9123,7 +9867,28 @@ function toggleUserDropdown(e) {
 }
 
 // User Profile Modal Logic (Giao diện lớn, to rõ, hiện đại & logic nhất)
-function openUserProfileModal() {
+function scrollToProfileAddressSection(focusProvince = true) {
+  const modalBody = document.querySelector('#userProfileModal .modal-body');
+  const section = document.getElementById('profileAddressSection');
+  if (section) {
+    section.classList.add('is-highlighted');
+    setTimeout(() => section.classList.remove('is-highlighted'), 2600);
+    if (modalBody) {
+      const top = Math.max(0, section.offsetTop - 14);
+      modalBody.scrollTo({ top, behavior: 'smooth' });
+    } else {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  if (focusProvince) {
+    setTimeout(() => {
+      document.getElementById('profileProvinceInput')?.focus();
+    }, 260);
+  }
+}
+window.scrollToProfileAddressSection = scrollToProfileAddressSection;
+
+function openUserProfileModal(options = {}) {
   if (!currentUser) {
     openAuthModal('login');
     return;
@@ -9148,9 +9913,9 @@ function openUserProfileModal() {
       return Boolean(!oUid && myEmail && oEmail && myEmail === oEmail);
     });
 
-    // 1. CHỈ CÁC ĐƠN ĐÃ GIAO THÀNH CÔNG VÀ KHÁCH ĐÃ NHẬN HÀNG (DELIVERED) MỚI TÍNH VÀO TÍCH LŨY VIP
+    // 1. CHỈ CÁC ĐƠN ĐÃ GIAO THÀNH CÔNG VÀ KHÁCH ĐÃ NHẬN HÀNG (DELIVERED) MỚI TÍNH VÀO TÍCH LŨY VIP (CHỈ TIỀN HÀNG, KHÔNG TÍNH SHIP)
     const deliveredOrders = strictlyOwnedCache.filter(o => String(o.Status || o.status || '').toUpperCase() === 'DELIVERED');
-    const deliveredSum = deliveredOrders.reduce((sum, o) => sum + Number(o.Total || o.total || 0), 0);
+    const deliveredSum = deliveredOrders.reduce((sum, o) => sum + getOrderGoodsSpent(o), 0);
     const depositSum = deliveredOrders.reduce((sum, o) => sum + Number(o.DepositAmount || o.depositAmount || 0), 0);
 
     // Đơn đang xử lý hoặc đang chờ giao
@@ -9158,7 +9923,7 @@ function openUserProfileModal() {
       const st = String(o.Status || o.status || '').toUpperCase();
       return st !== 'CANCELLED' && st !== 'DELIVERED';
     });
-    pendingSpent = pendingOrders.reduce((sum, o) => sum + Number(o.Total || o.total || 0), 0);
+    pendingSpent = pendingOrders.reduce((sum, o) => sum + getOrderGoodsSpent(o), 0);
 
     totalSpent = Math.max(totalSpent, deliveredSum);
     totalDeposit = Math.max(totalDeposit, depositSum);
@@ -9174,17 +9939,20 @@ function openUserProfileModal() {
   const pts = currentUser.points != null ? currentUser.points : (100 + Math.floor(totalSpent / 10000));
   const vip = getCustomerVipInfo(totalSpent);
 
+  if (profileVnAddressSelector && typeof profileVnAddressSelector.destroy === 'function') {
+    profileVnAddressSelector.destroy();
+    profileVnAddressSelector = null;
+  }
+
   body.innerHTML = `
     <!-- Modal Header -->
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid #e2e8f0;">
+    <div class="user-profile-modal-header">
       <div>
-        <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
-          <i class="fa-solid fa-id-card-clip" style="color:#dc2626;"></i>
-          HỒ SƠ HỘI VIÊN & ĐỊA CHỈ NHẬN HÀNG
+        <h3 class="user-profile-modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          Hồ sơ hội viên &amp; Địa chỉ nhận hàng
         </h3>
-        <p style="margin:4px 0 0; font-size:12px; color:#64748b;">
-          Đồng bộ tài khoản 24/7 với hệ thống bưu cục SPX Express giao hàng toàn quốc.
-        </p>
+        <p class="user-profile-modal-sub">Thông tin nhận hàng mặc định khi đặt đơn qua SPX Express</p>
       </div>
       <span class="user-pass-tier-badge" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; display:inline-flex; align-items:center; gap:5px; padding:4px 12px; border-radius:20px; font-weight:800; font-size:12px;">
         <i class="fa-solid ${vip.icon}"></i>
@@ -9192,221 +9960,157 @@ function openUserProfileModal() {
       </span>
     </div>
 
-    <!-- VIP Pass Card (Thẻ Hội Viên Cao Cấp) -->
-    <div class="user-pass-card" style="border:1px solid rgba(255,255,255,0.15); box-shadow:0 15px 35px -5px rgba(15,23,42,0.45); border-radius:16px; padding:20px;">
-      <div class="user-pass-header" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
-        <div class="user-pass-brand" style="display:flex; align-items:center; gap:8px;">
-          <img src="image/logo-minigt.webp" alt="MINI GT" style="height:18px; width:auto; filter:brightness(0) invert(1);">
-          <span style="letter-spacing:1px; font-weight:800; color:#ffffff; font-size:11.5px;">MINI GT BIÊN HÒA • OFFICIAL COLLECTOR PASS</span>
-        </div>
-        <div style="font-size:11px; color:#94a3b8; font-family:monospace; background:rgba(0,0,0,0.3); padding:2px 8px; border-radius:6px;">
-          ID: #${String(currentUser.userId || currentUser.id || '8888').padStart(5, '0')}
-        </div>
-      </div>
-
-      <div class="user-pass-body" style="display:flex; align-items:center; gap:16px; margin-bottom:16px;">
-        <div style="position:relative;">
-          <img class="user-pass-avatar" src="${currentUser.avatarUrl || DEFAULT_USER_AVATAR}" alt="${escapeHtml(currentUser.fullName)}" onerror="this.src='image/anh-clone.jpg'" style="width:72px; height:72px; border-radius:50%; border:3px solid #dc2626; box-shadow:0 0 15px rgba(220,38,38,0.4); object-fit:cover;">
-          <span style="position:absolute; bottom:0; right:0; background:#10b981; color:#fff; width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; border:2px solid #0f172a;"><i class="fa-solid fa-check"></i></span>
-        </div>
-        <div style="flex:1;">
-          <h3 class="user-pass-name" style="margin:0 0 4px; font-size:20px; font-weight:900; color:#ffffff; letter-spacing:0.3px;">
-            ${escapeHtml(currentUser.fullName || 'Hội viên MINI GT')}
-          </h3>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span style="font-size:13px; color:#cbd5e1;"><i class="fa-regular fa-envelope" style="margin-right:4px;"></i> ${escapeHtml(currentUser.email || '')}</span>
-            ${currentUser.authProvider === 'google' ? `
-              <span style="background:rgba(66,133,244,0.25); color:#93c5fd; border:1px solid rgba(66,133,244,0.4); padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">
-                <svg viewBox="0 0 24 24" width="12" height="12"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.24v3.15C3.26 21.36 7.33 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.24C.45 8.15 0 9.99 0 12s.45 3.85 1.24 5.42l4.04-3.15z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.24 6.58l4.04 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/></svg> Google Verified
-              </span>
-            ` : `
-              <span style="background:rgba(16,185,129,0.25); color:#6ee7b7; border:1px solid rgba(16,185,129,0.4); padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700;">
-                <i class="fa-solid fa-shield-check" style="margin-right:3px;"></i> Hội viên xác thực
-              </span>
-            `}
+    ${(!currentUser.phone || !currentUser.address || currentUser.isProfileIncomplete) ? `
+      <div class="profile-status-banner" id="profileMissingAddressBanner">
+        <div class="profile-status-banner-main">
+          <div class="profile-status-banner-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          </div>
+          <div class="profile-status-banner-copy">
+            <strong>${options && options.justRegistered ? 'Chào mừng hội viên mới! Vui lòng hoàn tất địa chỉ nhận hàng' : 'Cần bổ sung SĐT &amp; Địa chỉ nhận hàng SPX Express'}</strong>
+            <span>Tài khoản mới chưa có địa chỉ giao hàng. Hãy chọn địa chỉ chuẩn (Mới 2 cấp hoặc Cũ 3 cấp) để hệ thống tự động điền khi đặt cọc &amp; mua xe.</span>
           </div>
         </div>
+        <button type="button" class="profile-status-banner-btn" onclick="scrollToProfileAddressSection(true)">Điền địa chỉ ngay</button>
       </div>
+    ` : ''}
 
-      <div class="user-pass-stats" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; background:rgba(0,0,0,0.25); border-radius:12px; padding:12px; border:1px solid rgba(255,255,255,0.08);">
-        <div class="user-pass-stat-box" style="text-align:center;">
-          <div class="user-pass-stat-val" style="font-size:22px; font-weight:900; color:#fbbf24;">${pts}</div>
-          <div class="user-pass-stat-lbl" style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; margin-top:2px;">Điểm cọc tích lũy</div>
-        </div>
-        <div class="user-pass-stat-box" style="text-align:center; border-left:1px solid rgba(255,255,255,0.1); border-right:1px solid rgba(255,255,255,0.1);">
-          <div class="user-pass-stat-val" style="font-size:22px; font-weight:900; color:#38bdf8;">${totalOrders}</div>
-          <div class="user-pass-stat-lbl" style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; margin-top:2px;">Đơn xe đã đặt</div>
-        </div>
-        <div class="user-pass-stat-box" style="text-align:center;">
-          <div class="user-pass-stat-val" style="font-size:22px; font-weight:900; color:#4ade80;">${formatVND(totalSpent) || '0đ'}</div>
-          <div class="user-pass-stat-lbl" style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; margin-top:2px;">Tích lũy VIP (Đã nhận)</div>
-        </div>
+    <!-- KHỐI 1: THẺ HỘI VIÊN & TIẾN ĐỘ VIP -->
+    <section class="profile-block-card" aria-label="Thẻ hội viên và tiến độ VIP">
+      <div class="profile-block-header">
+        <h4 class="profile-block-title">
+          <i class="fa-solid fa-crown" style="color:#dc2626;"></i> 1. Thẻ hội viên &amp; Tiến độ VIP
+        </h4>
+        <span style="font-size:11.5px; font-weight:700; color:${vip.level >= 4 ? '#059669' : '#64748b'};">
+          ${vip.level >= 4 ? 'Đã mở khóa Ship COD 100%' : 'Ship COD mở từ VIP 4 (>1.000.000đ)'}
+        </span>
       </div>
-
-      <!-- Thanh tiến độ VIP -->
-      <div style="margin-top:12px; background:rgba(255,255,255,0.08); border-radius:10px; padding:8px 12px; border:1px solid rgba(255,255,255,0.08);">
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; margin-bottom:5px; color:#ffffff;">
-          <span>Phân hạng: <strong style="color:#fdba74;">${vip.label}</strong> (Chi tiêu đã nhận: ${formatVND(totalSpent)})</span>
-          <span style="font-size:11px; opacity:0.9;">${vip.nextTarget ? `Mục tiêu ${vip.nextLabel}: ${formatVND(vip.nextTarget)}` : '⭐ Cấp VIP tối đa'}</span>
-        </div>
-        <div style="background:rgba(255,255,255,0.2); height:6px; border-radius:3px; overflow:hidden;">
-          <div style="background:linear-gradient(90deg, #10b981, #059669); height:100%; width:${vip.progressPercent}%; border-radius:3px; transition:width 0.5s ease;"></div>
-        </div>
-        ${pendingSpent > 0 ? `
-          <div style="margin-top:8px; font-size:11.5px; color:#fde68a; background:rgba(217, 119, 6, 0.25); border:1px dashed #f59e0b; border-radius:8px; padding:6px 10px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-clock-rotate-left" style="color:#fbbf24;"></i>
-            <span>Đang có <strong>${formatVND(pendingSpent)}</strong> từ các đơn hàng chờ nhận. Điểm VIP sẽ tự động cộng ngay khi bạn hoặc Admin xác nhận đã nhận hàng!</span>
+      <div class="user-pass-card" style="margin-bottom:0; border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:18px;">
+        <div class="user-pass-header" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+          <div class="user-pass-brand" style="display:flex; align-items:center; gap:8px;">
+            <img src="image/logo-minigt.webp" alt="MINI GT" style="height:18px; width:auto; filter:brightness(0) invert(1);">
+            <span style="letter-spacing:0.8px; font-weight:800; color:#ffffff; font-size:11px;">MINI GT BIÊN HÒA • COLLECTOR PASS</span>
           </div>
-        ` : ''}
-      </div>
-    </div>
+          <div style="font-size:11px; color:#94a3b8; font-family:monospace; background:rgba(0,0,0,0.3); padding:2px 8px; border-radius:6px;">
+            ID: #${String(currentUser.userId || currentUser.id || '8888').padStart(5, '0')}
+          </div>
+        </div>
 
-    <!-- Trạng thái hoàn thiện hồ sơ & thông tin giao hàng -->
-    ${(!currentUser.phone || !currentUser.address) ? `
-      <div style="background:#fffbeb; border:1.5px solid #fde68a; color:#92400e; border-radius:12px; padding:12px 16px; margin-bottom:16px; font-size:13px; display:flex; align-items:center; gap:12px; box-shadow:0 4px 12px rgba(245,158,11,0.08);">
-        <i class="fa-solid fa-triangle-exclamation" style="color:#d97706; font-size:20px; flex-shrink:0;"></i>
-        <div>
-          <strong style="font-size:13.5px;">Cần bổ sung thông tin nhận hàng SPX Express!</strong><br>
-          <span style="font-size:12px; color:#b45309;">
-            Vui lòng điền <strong>Số điện thoại</strong> và <strong>Địa chỉ nhận hàng SPX</strong> bên dưới để hệ thống tự động lên đơn khi đặt cọc xe.
-          </span>
+        <div class="user-pass-body" style="display:flex; align-items:center; gap:14px; margin-bottom:14px;">
+          <img class="user-pass-avatar" src="${currentUser.avatarUrl || DEFAULT_USER_AVATAR}" alt="${escapeHtml(currentUser.fullName)}" onerror="this.src='image/anh-clone.jpg'" style="width:62px; height:62px; border-radius:50%; border:2.5px solid #dc2626; object-fit:cover;">
+          <div style="flex:1; min-width:0;">
+            <h3 class="user-pass-name" style="margin:0 0 3px; font-size:18px; font-weight:800; color:#ffffff;">${escapeHtml(currentUser.fullName || 'Hội viên MINI GT')}</h3>
+            <div style="font-size:12.5px; color:#cbd5e1; word-break:break-word;">${escapeHtml(currentUser.email || '')}</div>
+          </div>
+        </div>
+
+        <div class="user-pass-stats" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; background:rgba(0,0,0,0.24); border-radius:10px; padding:10px;">
+          <div class="user-pass-stat-box" style="text-align:center;">
+            <div class="user-pass-stat-val" style="font-size:19px; font-weight:900; color:#fbbf24;">${pts}</div>
+            <div class="user-pass-stat-lbl" style="font-size:10.5px; color:#94a3b8; text-transform:uppercase;">Điểm tích lũy</div>
+          </div>
+          <div class="user-pass-stat-box" style="text-align:center; border-left:1px solid rgba(255,255,255,0.1); border-right:1px solid rgba(255,255,255,0.1);">
+            <div class="user-pass-stat-val" style="font-size:19px; font-weight:900; color:#38bdf8;">${totalOrders}</div>
+            <div class="user-pass-stat-lbl" style="font-size:10.5px; color:#94a3b8; text-transform:uppercase;">Đơn đã nhận</div>
+          </div>
+          <div class="user-pass-stat-box" style="text-align:center;">
+            <div class="user-pass-stat-val" style="font-size:19px; font-weight:900; color:#4ade80;">${formatVND(totalSpent) || '0đ'}</div>
+            <div class="user-pass-stat-lbl" style="font-size:10.5px; color:#94a3b8; text-transform:uppercase;">Chi tiêu VIP (Tiền hàng)</div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px; background:rgba(255,255,255,0.08); border-radius:8px; padding:8px 12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; margin-bottom:5px; color:#ffffff; gap:8px; flex-wrap:wrap;">
+            <span>Hạng: <strong style="color:#fdba74;">${vip.label}</strong> (Đã nhận: ${formatVND(totalSpent)})</span>
+            <span style="font-size:11px; opacity:0.9;">${vip.nextTarget ? `Mục tiêu ${vip.nextLabel}: ${formatVND(vip.nextTarget)}` : 'Cấp VIP tối đa'}</span>
+          </div>
+          <div style="background:rgba(255,255,255,0.2); height:6px; border-radius:3px; overflow:hidden;">
+            <div style="background:linear-gradient(90deg, #10b981, #059669); height:100%; width:${vip.progressPercent}%; border-radius:3px; transition:width 0.5s ease;"></div>
+          </div>
+          ${pendingSpent > 0 ? `
+            <div style="margin-top:7px; font-size:11px; color:#fde68a;">
+              Đang có <strong>${formatVND(pendingSpent)}</strong> tiền hàng từ đơn chờ nhận (không tính phí ship).
+            </div>
+          ` : ''}
         </div>
       </div>
-    ` : (currentUser.hasPassword ? `
-      <div style="background:#f0fdf4; border:1.5px solid #bbf7d0; color:#166534; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12.5px; display:flex; align-items:center; gap:8px;">
-        <i class="fa-solid fa-circle-check" style="color:#16a34a; font-size:16px;"></i>
-        <span>Tài khoản đã hoàn thiện đầy đủ thông tin giao hàng SPX Express và đã liên kết mật khẩu riêng!</span>
-      </div>
-    ` : `
-      <div style="background:#eff6ff; border:1.5px solid #bfdbfe; color:#1e40af; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12.5px; display:flex; align-items:center; gap:8px;">
-        <i class="fa-solid fa-circle-check" style="color:#2563eb; font-size:16px;"></i>
-        <span>Tài khoản Google đã sẵn sàng nhận hàng! Bạn có thể tùy chọn tạo thêm mật khẩu riêng bên dưới để đăng nhập bằng Email/SĐT.</span>
-      </div>
-    `)}
+    </section>
 
     <form onsubmit="handleUpdateUserProfile(event)" class="profile-edit-form">
-      <div class="profile-form-grid" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:16px;">
-        <!-- Họ và tên -->
-        <div class="auth-input-group">
-          <label class="auth-label" for="profileFullName" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-user" style="color:#dc2626;"></i>
-            Họ và tên người nhận hàng <span class="required-star" style="color:#dc2626;">*</span>
-          </label>
-          <div class="auth-input-box" style="border:1.5px solid #cbd5e1; border-radius:10px; height:46px; display:flex; align-items:center; padding:0 12px; background:#fff;">
-            <i class="fa-solid fa-user" style="color:#94a3b8; font-size:14px; margin-right:8px;"></i>
-            <input type="text" id="profileFullName" style="border:none; outline:none; width:100%; font-size:13.5px; font-weight:700; color:#0f172a;" value="${escapeHtml(currentUser.fullName || '')}" required placeholder="Ví dụ: Đỗ Quốc Thịnh">
+      <!-- KHỐI 2: THÔNG TIN CÁ NHÂN & ĐỔI MẬT KHẨU -->
+      <section class="profile-block-card" aria-label="Thông tin cá nhân và mật khẩu">
+        <div class="profile-block-header">
+          <h4 class="profile-block-title">
+            <i class="fa-solid fa-user" style="color:#dc2626;"></i> 2. Thông tin cá nhân &amp; Đổi mật khẩu
+          </h4>
+        </div>
+
+        <div class="profile-form-grid" style="margin-top:0;">
+          <div class="auth-input-group">
+            <label class="auth-label" for="profileFullName">Họ và tên người nhận hàng <span class="required-star">*</span></label>
+            <div class="profile-clean-box">
+              <input type="text" id="profileFullName" class="profile-clean-input" value="${escapeHtml(currentUser.fullName || '')}" required placeholder="Ví dụ: Đỗ Quốc Thịnh">
+            </div>
+          </div>
+
+          <div class="auth-input-group">
+            <label class="auth-label" for="profilePhone">Số điện thoại nhận hàng SPX <span class="required-star">*</span></label>
+            <div class="profile-clean-box">
+              <input type="tel" id="profilePhone" class="profile-clean-input" value="${escapeHtml(currentUser.phone || '')}" placeholder="0981903400" required pattern="[0-9]{10,11}">
+            </div>
+          </div>
+
+          <div class="auth-input-group full-width">
+            <label class="auth-label" for="profileEmail">Email tài khoản</label>
+            <div class="profile-clean-box is-readonly">
+              <input type="email" id="profileEmail" class="profile-clean-input" value="${escapeHtml(currentUser.email || '')}" disabled>
+            </div>
           </div>
         </div>
 
-        <!-- Số điện thoại nhận hàng -->
-        <div class="auth-input-group">
-          <label class="auth-label" for="profilePhone" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-phone" style="color:#059669;"></i>
-            Số điện thoại nhận hàng SPX <span class="required-star" style="color:#dc2626;">*</span>
-          </label>
-          <div class="auth-input-box" style="border:1.5px solid #cbd5e1; border-radius:10px; height:46px; display:flex; align-items:center; padding:0 12px; background:#fff;">
-            <i class="fa-solid fa-phone" style="color:#059669; font-size:14px; margin-right:8px;"></i>
-            <input type="tel" id="profilePhone" style="border:none; outline:none; width:100%; font-size:13.5px; font-weight:700; color:#0f172a;" value="${escapeHtml(currentUser.phone || '')}" placeholder="0981 903 400" required pattern="[0-9]{10,11}">
-          </div>
-        </div>
-
-        <!-- Email tài khoản -->
-        <div class="auth-input-group">
-          <label class="auth-label" for="profileEmail" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-regular fa-envelope" style="color:#2563eb;"></i>
-            Email tài khoản
-            <span style="font-size:10.5px; background:#f1f5f9; color:#475569; padding:1px 6px; border-radius:4px; margin-left:auto;"><i class="fa-solid fa-lock" style="font-size:9px;"></i> Định danh</span>
-          </label>
-          <div class="auth-input-box" style="border:1.5px solid #e2e8f0; border-radius:10px; height:46px; display:flex; align-items:center; padding:0 12px; background:#f8fafc;">
-            <i class="fa-regular fa-envelope" style="color:#94a3b8; font-size:14px; margin-right:8px;"></i>
-            <input type="email" id="profileEmail" style="border:none; outline:none; width:100%; font-size:13.5px; font-weight:600; color:#64748b; background:transparent;" value="${escapeHtml(currentUser.email || '')}" disabled>
-          </div>
-        </div>
-
-        <!-- Khu vực Tỉnh / Thành phố -->
-        <div class="auth-input-group">
-          <label class="auth-label" for="profileCity" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-city" style="color:#6366f1;"></i>
-            Tỉnh / Thành phố nhận hàng
-          </label>
-          <div class="auth-input-box" style="border:1.5px solid #cbd5e1; border-radius:10px; height:46px; display:flex; align-items:center; padding:0 12px; background:#fff;">
-            <i class="fa-solid fa-city" style="color:#6366f1; font-size:14px; margin-right:8px;"></i>
-            <input type="text" id="profileCity" style="border:none; outline:none; width:100%; font-size:13.5px; font-weight:700; color:#0f172a;" value="${escapeHtml(currentUser.city || 'Đồng Nai')}" placeholder="Ví dụ: Đồng Nai, TP.HCM, Bình Dương...">
-          </div>
-        </div>
-
-        <!-- Mật khẩu đăng nhập (Liên kết để gộp tài khoản) -->
-        <div class="auth-input-group" style="grid-column: 1 / -1; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 14px 16px; margin: 4px 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-            <label class="auth-label" style="font-size: 13px; font-weight: 800; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 6px;">
-              <i class="fa-solid fa-key" style="color: #dc2626;"></i>
-              Mật khẩu đăng nhập hội viên
-            </label>
-            ${currentUser.hasPassword ? `
-              <span style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 3px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                <i class="fa-solid fa-circle-check"></i> Đã có mật khẩu riêng
-              </span>
-            ` : `
-              <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 3px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
-                <i class="fa-brands fa-google"></i> Đang đăng nhập qua Google
-              </span>
-            `}
+        <div class="profile-password-row">
+          <div class="profile-password-head">
+            <span class="auth-label" style="margin:0;">
+              <i class="fa-solid fa-key" style="color:#dc2626;"></i> Mật khẩu đăng nhập
+            </span>
+            <span style="font-size:11px; font-weight:700; color:${currentUser.hasPassword ? '#15803d' : '#1d4ed8'};">
+              ${currentUser.hasPassword ? 'Đã liên kết mật khẩu' : 'Đăng nhập qua Google'}
+            </span>
           </div>
 
           ${currentUser.hasPassword ? `
-            <!-- Thanh hiển thị mật khẩu đã lưu & Nút Đổi mật khẩu -->
-            <div style="display: flex; align-items: center; justify-content: space-between; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px;">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <i class="fa-solid fa-lock" style="color: #16a34a; font-size: 16px;"></i>
-                <div>
-                  <div style="font-size: 14px; font-weight: 800; color: #0f172a; letter-spacing: 3px;">••••••••••••</div>
-                  <div style="font-size: 11px; color: #64748b;">Mật khẩu đã được mã hóa an toàn (Dùng để đăng nhập bằng Email / SĐT)</div>
-                </div>
-              </div>
-              <button type="button" id="btnToggleChangePwd" onclick="toggleProfilePasswordEdit()" style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #1e293b; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: all 0.2s ease;">
+            <div class="profile-password-summary">
+              <div class="profile-pwd-masked">••••••••••••</div>
+              <button type="button" id="btnToggleChangePwd" onclick="toggleProfilePasswordEdit()" class="btn btn-sm btn-outline">
                 <i class="fa-solid fa-pen-to-square"></i> Đổi mật khẩu
               </button>
             </div>
 
-            <!-- Khung nhập đổi mật khẩu mới (Ẩn mặc định, hiện khi bấm Đổi mật khẩu) -->
-            <div id="profilePasswordChangeArea" style="display: none; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-top: 8px;">
-              <div style="font-size: 12px; font-weight: 700; color: #dc2626; margin-bottom: 8px;">
-                <i class="fa-solid fa-shield-halved"></i> Thay đổi mật khẩu đăng nhập (Yêu cầu xác thực mật khẩu cũ):
-              </div>
-
-              <!-- Mật khẩu cũ (hiện tại) -->
+            <div id="profilePasswordChangeArea" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
               <div style="margin-bottom: 10px;">
-                <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">
-                  Mật khẩu cũ (hiện tại) <span style="color: #dc2626;">*</span>
-                </label>
-                <div class="auth-input-box" style="border: 1.5px solid #cbd5e1; border-radius: 8px; height: 42px; display: flex; align-items: center; padding: 0 10px; background: #ffffff;">
-                  <input type="password" id="profileOldPassword" style="border: none; outline: none; width: 100%; font-size: 13px; font-weight: 600; color: #0f172a;" placeholder="Nhập mật khẩu hiện tại đang dùng..." autocomplete="current-password">
-                  <button type="button" onclick="togglePasswordInput('profileOldPassword', this)" style="background: transparent; border: none; cursor: pointer; color: #64748b; padding: 2px;" title="Xem/Ẩn">
+                <label class="auth-label" for="profileOldPassword" style="margin-bottom:4px;">Mật khẩu cũ (hiện tại) <span class="required-star">*</span></label>
+                <div class="profile-clean-box">
+                  <input type="password" id="profileOldPassword" class="profile-clean-input" placeholder="Nhập mật khẩu hiện tại..." autocomplete="current-password">
+                  <button type="button" onclick="togglePasswordInput('profileOldPassword', this)" class="profile-pwd-toggle-eye" title="Xem/Ẩn">
                     <i class="fa-regular fa-eye"></i>
                   </button>
                 </div>
               </div>
-
-              <!-- Mật khẩu mới & Xác nhận mật khẩu mới -->
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="profile-form-grid" style="margin-top:0;">
                 <div>
-                  <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">
-                    Mật khẩu mới (Tối thiểu 6 ký tự) <span style="color: #dc2626;">*</span>
-                  </label>
-                  <div class="auth-input-box" style="border: 1.5px solid #cbd5e1; border-radius: 8px; height: 42px; display: flex; align-items: center; padding: 0 10px; background: #ffffff;">
-                    <input type="password" id="profileNewPassword" style="border: none; outline: none; width: 100%; font-size: 13px; font-weight: 600; color: #0f172a;" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
-                    <button type="button" onclick="togglePasswordInput('profileNewPassword', this)" style="background: transparent; border: none; cursor: pointer; color: #64748b; padding: 2px;" title="Xem/Ẩn">
+                  <label class="auth-label" for="profileNewPassword" style="margin-bottom:4px;">Mật khẩu mới <span class="required-star">*</span></label>
+                  <div class="profile-clean-box">
+                    <input type="password" id="profileNewPassword" class="profile-clean-input" placeholder="Tối thiểu 6 ký tự" autocomplete="new-password">
+                    <button type="button" onclick="togglePasswordInput('profileNewPassword', this)" class="profile-pwd-toggle-eye" title="Xem/Ẩn">
                       <i class="fa-regular fa-eye"></i>
                     </button>
                   </div>
                 </div>
                 <div>
-                  <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">
-                    Xác nhận mật khẩu mới <span style="color: #dc2626;">*</span>
-                  </label>
-                  <div class="auth-input-box" style="border: 1.5px solid #cbd5e1; border-radius: 8px; height: 42px; display: flex; align-items: center; padding: 0 10px; background: #ffffff;">
-                    <input type="password" id="profileConfirmPassword" style="border: none; outline: none; width: 100%; font-size: 13px; font-weight: 600; color: #0f172a;" placeholder="Gõ lại mật khẩu mới..." autocomplete="new-password">
-                    <button type="button" onclick="togglePasswordInput('profileConfirmPassword', this)" style="background: transparent; border: none; cursor: pointer; color: #64748b; padding: 2px;" title="Xem/Ẩn">
+                  <label class="auth-label" for="profileConfirmPassword" style="margin-bottom:4px;">Xác nhận mật khẩu mới <span class="required-star">*</span></label>
+                  <div class="profile-clean-box">
+                    <input type="password" id="profileConfirmPassword" class="profile-clean-input" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password">
+                    <button type="button" onclick="togglePasswordInput('profileConfirmPassword', this)" class="profile-pwd-toggle-eye" title="Xem/Ẩn">
                       <i class="fa-regular fa-eye"></i>
                     </button>
                   </div>
@@ -9414,25 +10118,21 @@ function openUserProfileModal() {
               </div>
             </div>
           ` : `
-            <!-- Tài khoản Google tùy chọn tạo thêm mật khẩu riêng -->
-            <div style="font-size: 12px; color: #475569; line-height: 1.45; margin-bottom: 10px;">
-              Tài khoản của bạn hiện đang liên kết với Google. Bạn có thể tùy chọn tạo thêm mật khẩu riêng bên dưới nếu muốn đăng nhập thêm bằng <strong>Email/SĐT + Mật khẩu</strong> trên mọi thiết bị:
-            </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="profile-form-grid" style="margin-top:0;">
               <div>
-                <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Tạo mật khẩu riêng (Tối thiểu 6 ký tự)</label>
-                <div class="auth-input-box" style="border: 1.5px solid #cbd5e1; border-radius: 8px; height: 42px; display: flex; align-items: center; padding: 0 10px; background: #ffffff;">
-                  <input type="password" id="profileNewPassword" style="border: none; outline: none; width: 100%; font-size: 13px; font-weight: 600; color: #0f172a;" placeholder="Mật khẩu hội viên..." autocomplete="new-password">
-                  <button type="button" onclick="togglePasswordInput('profileNewPassword', this)" style="background: transparent; border: none; cursor: pointer; color: #64748b; padding: 2px;" title="Xem/Ẩn">
+                <label class="auth-label" for="profileNewPassword" style="margin-bottom:4px;">Tạo mật khẩu riêng (tùy chọn)</label>
+                <div class="profile-clean-box">
+                  <input type="password" id="profileNewPassword" class="profile-clean-input" placeholder="Tối thiểu 6 ký tự" autocomplete="new-password">
+                  <button type="button" onclick="togglePasswordInput('profileNewPassword', this)" class="profile-pwd-toggle-eye" title="Xem/Ẩn">
                     <i class="fa-regular fa-eye"></i>
                   </button>
                 </div>
               </div>
               <div>
-                <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Xác nhận lại mật khẩu</label>
-                <div class="auth-input-box" style="border: 1.5px solid #cbd5e1; border-radius: 8px; height: 42px; display: flex; align-items: center; padding: 0 10px; background: #ffffff;">
-                  <input type="password" id="profileConfirmPassword" style="border: none; outline: none; width: 100%; font-size: 13px; font-weight: 600; color: #0f172a;" placeholder="Gõ lại mật khẩu..." autocomplete="new-password">
-                  <button type="button" onclick="togglePasswordInput('profileConfirmPassword', this)" style="background: transparent; border: none; cursor: pointer; color: #64748b; padding: 2px;" title="Xem/Ẩn">
+                <label class="auth-label" for="profileConfirmPassword" style="margin-bottom:4px;">Xác nhận mật khẩu</label>
+                <div class="profile-clean-box">
+                  <input type="password" id="profileConfirmPassword" class="profile-clean-input" placeholder="Nhập lại mật khẩu" autocomplete="new-password">
+                  <button type="button" onclick="togglePasswordInput('profileConfirmPassword', this)" class="profile-pwd-toggle-eye" title="Xem/Ẩn">
                     <i class="fa-regular fa-eye"></i>
                   </button>
                 </div>
@@ -9440,106 +10140,76 @@ function openUserProfileModal() {
             </div>
           `}
         </div>
+      </section>
 
-        <!-- Chọn loại địa chỉ Mới hoặc Cũ -->
-        <div class="auth-input-group" style="grid-column: 1 / -1;">
-          <label class="auth-label" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-map-location-dot" style="color:#dc2626;"></i>
-            Loại địa chỉ nhận hàng SPX Express
-          </label>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
-            <label class="addr-type-pill-card ${(!currentUser.addressType || currentUser.addressType === 'NEW') ? 'active' : ''}" id="profileAddrCardNew" style="display:flex; align-items:flex-start; gap:8px; padding:8px 12px; border:1.5px solid ${(!currentUser.addressType || currentUser.addressType === 'NEW') ? '#dc2626' : '#cbd5e1'}; border-radius:10px; background:#fff; cursor:pointer;">
-              <input type="radio" name="profileAddressType" value="NEW" ${(!currentUser.addressType || currentUser.addressType === 'NEW') ? 'checked' : ''} onchange="handleProfileAddressTypeChange('NEW')" style="margin-top:2px;">
-              <div>
-                <div style="font-weight:700; font-size:12.5px; color:#0f172a;"><i class="fa-solid fa-circle-check" style="color:#16a34a; font-size:11px;"></i> Địa chỉ MỚI (Sau sáp nhập)</div>
-                <div style="font-size:11px; color:#64748b; line-height:1.3; margin-top:2px;">Tên Phường/Xã mới nhất theo hệ thống bưu cục SPX Express</div>
-              </div>
-            </label>
-            <label class="addr-type-pill-card ${currentUser.addressType === 'OLD' ? 'active' : ''}" id="profileAddrCardOld" style="display:flex; align-items:flex-start; gap:8px; padding:8px 12px; border:1.5px solid ${currentUser.addressType === 'OLD' ? '#dc2626' : '#cbd5e1'}; border-radius:10px; background:#fff; cursor:pointer;">
-              <input type="radio" name="profileAddressType" value="OLD" ${currentUser.addressType === 'OLD' ? 'checked' : ''} onchange="handleProfileAddressTypeChange('OLD')" style="margin-top:2px;">
-              <div>
-                <div style="font-weight:700; font-size:12.5px; color:#0f172a;"><i class="fa-solid fa-clock-rotate-left" style="color:#ea580c; font-size:11px;"></i> Địa chỉ CŨ (Trước sáp nhập)</div>
-                <div style="font-size:11px; color:#64748b; line-height:1.3; margin-top:2px;">Tên Phường/Xã cũ quen thuộc (Shop tự đối chiếu khi tạo vận đơn)</div>
-              </div>
-            </label>
+      <!-- KHỐI 3: ĐỊA CHỈ MẶC ĐỊNH SPX EXPRESS & GHI CHÚ -->
+      <section class="profile-block-card" id="profileAddressSection" aria-label="Địa chỉ mặc định SPX Express và ghi chú">
+        <div class="profile-block-header">
+          <h4 class="profile-block-title">
+            <i class="fa-solid fa-location-dot" style="color:#dc2626;"></i> 3. Địa chỉ mặc định SPX Express &amp; Ghi chú
+          </h4>
+        </div>
+
+        ${(!currentUser.address || currentUser.isProfileIncomplete) ? `
+          <div class="profile-address-onboarding-hint">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            <span><strong>Bước hoàn tất địa chỉ:</strong> Chọn Tỉnh/Thành phố, Phường/Xã (theo chuẩn Mới 2 cấp hoặc Cũ 3 cấp) và nhập số nhà để hệ thống tự động điền khi bạn mua hàng.</span>
           </div>
+        ` : ''}
 
-          <div id="profileOldAddrHelper" style="display:${currentUser.addressType === 'OLD' ? 'block' : 'none'}; background:#fffbeb; border:1px dashed #fde68a; border-radius:8px; padding:8px 12px; font-size:12px; color:#92400e; margin-bottom:8px;">
-            <div style="font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
-              <i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i>
-              <span>Lưu ý khi sử dụng địa chỉ cũ trước đợt sáp nhập ĐVHC:</span>
-            </div>
-            <div style="line-height:1.45; font-size:11.5px; margin-bottom:6px;">
-              Tại TP. Biên Hòa, các phường cũ (P. Hòa Bình ➔ P. Quang Vinh, P. Thanh Bình ➔ P. Quyết Thắng...). Shop sẽ căn cứ ghi chú cũ bên dưới để đối chiếu tạo vận đơn SPX.
-            </div>
-            <input type="text" id="profileOldWardNote" style="width:100%; padding:6px 10px; font-size:12px; border:1px solid #fcd34d; border-radius:6px; outline:none; background:#ffffff; color:#78350f; font-weight:600;" value="${escapeHtml(currentUser.oldAddressNote || '')}" placeholder="Ghi chú tên Phường/Xã cũ (Ví dụ: Trước sáp nhập là Phường Hòa Bình, Biên Hòa)">
+        <div id="profileVnAddressMount"></div>
+
+        <div class="auth-input-group" style="margin-top:12px;">
+          <label class="auth-label" for="profileDeliveryNote">Ghi chú giao hàng mặc định</label>
+          <div class="profile-clean-box">
+            <input type="text" id="profileDeliveryNote" class="profile-clean-input" value="${escapeHtml(currentUser.deliveryNote || '')}" placeholder="Ví dụ: Gọi trước khi giao 15 phút, giao giờ hành chính">
           </div>
         </div>
 
-        <!-- Địa chỉ nhận hàng chi tiết -->
-        <div class="auth-input-group" style="grid-column: 1 / -1;">
-          <label class="auth-label" for="profileAddress" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-location-dot" style="color:#dc2626;"></i>
-            Địa chỉ nhận hàng chi tiết (Số nhà, tên đường, Phường/Xã) <span class="required-star" style="color:#dc2626;">*</span>
-          </label>
-          <div class="auth-input-box" style="border:1.5px solid #cbd5e1; border-radius:10px; height:46px; display:flex; align-items:center; padding:0 12px; background:#fff;">
-            <i class="fa-solid fa-location-dot" style="color:#dc2626; font-size:14px; margin-right:8px;"></i>
-            <input type="text" id="profileAddress" style="border:none; outline:none; width:100%; font-size:13.5px; font-weight:700; color:#0f172a;" value="${escapeHtml(currentUser.address || '')}" placeholder="Ví dụ: 38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai" required oninput="handleAddressInputDebounced(this.value)">
-          </div>
-          <div style="font-size:11.5px; color:#64748b; margin-top:4px; display:flex; align-items:center; gap:5px;">
-            <i class="fa-solid fa-truck-fast" style="color:#dc2626;"></i> Hệ thống sẽ tự động điền địa chỉ này vào mỗi đơn đặt cọc mô hình mới của bạn qua SPX Express.
-          </div>
+        <div class="profile-actions-row">
+          <button type="submit" id="btnSaveProfile" class="profile-btn-save">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi
+          </button>
+          <button type="button" class="btn btn-outline profile-btn-orders" onclick="closeModal('userProfileModal'); openMyOrdersModal();">
+            <i class="fa-solid fa-box-archive"></i> Đơn hàng của tôi
+          </button>
         </div>
 
-        <!-- Ghi chú giao hàng mặc định cho Shipper -->
-        <div class="auth-input-group" style="grid-column: 1 / -1;">
-          <label class="auth-label" for="profileDeliveryNote" style="font-size:12.5px; font-weight:800; color:#1e293b; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-regular fa-comment-dots" style="color:#0284c7;"></i>
-            Ghi chú giao hàng mặc định cho Shipper SPX
-          </label>
-          <div class="auth-input-box" style="border:1.5px solid #cbd5e1; border-radius:10px; height:46px; display:flex; align-items:center; padding:0 12px; background:#fff;">
-            <i class="fa-regular fa-comment-dots" style="color:#0284c7; font-size:14px; margin-right:8px;"></i>
-            <input type="text" id="profileDeliveryNote" style="border:none; outline:none; width:100%; font-size:13px; font-weight:600; color:#0f172a;" value="${escapeHtml(currentUser.deliveryNote || '')}" placeholder="Ví dụ: Gọi trước khi giao 15 phút, giao giờ hành chính, kiện mô hình bọc xốp kỹ">
-          </div>
+        <div class="profile-logout-row">
+          <button type="button" class="profile-logout-btn" onclick="closeModal('userProfileModal'); logout();">
+            <i class="fa-solid fa-right-from-bracket"></i> Đăng xuất
+          </button>
         </div>
-      </div>
-
-      <!-- Khối Cam Kết Đặc Quyền -->
-      <div style="margin-top:16px; display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 12px;">
-        <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:#334155;">
-          <i class="fa-solid fa-box-open" style="color:#dc2626; font-size:15px;"></i>
-          <span>100% Nguyên Seal Nhà SX</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:#334155; border-left:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:0 8px;">
-          <i class="fa-solid fa-shield-halved" style="color:#2563eb; font-size:15px;"></i>
-          <span>Bọc xốp khí 4 lớp SPX</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:#334155;">
-          <i class="fa-solid fa-rotate-left" style="color:#059669; font-size:15px;"></i>
-          <span>Đổi trả 7 ngày nếu lỗi hộp</span>
-        </div>
-      </div>
-
-      <!-- Action Buttons -->
-      <div style="margin-top:18px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-        <button type="submit" id="btnSaveProfile" style="flex:1; min-width:200px; height:46px; background:linear-gradient(135deg, #dc2626, #b91c1c); color:#ffffff; font-size:13.5px; font-weight:800; border:none; border-radius:10px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px -4px rgba(220,38,38,0.4); text-transform:uppercase; letter-spacing:0.5px; transition:transform 0.15s ease;">
-          <i class="fa-solid fa-floppy-disk"></i> LƯU THAY ĐỔI HỒ SƠ
-        </button>
-        <button type="button" class="btn btn-outline" style="height:46px; padding:0 20px; font-size:13px; font-weight:700; border-radius:10px; display:flex; align-items:center; gap:6px;" onclick="closeModal('userProfileModal'); openMyOrdersModal();">
-          <i class="fa-solid fa-box-archive"></i> Đơn mua của tôi
-        </button>
-      </div>
-
-      <!-- Nút Đăng xuất tiện lợi trên thiết bị di động & máy tính -->
-      <div style="margin-top:14px; border-top:1px solid #e2e8f0; padding-top:12px;">
-        <button type="button" onclick="closeModal('userProfileModal'); logout();" style="width:100%; height:44px; background:#fff1f2; border:1.5px solid #fecdd3; color:#e11d48; font-weight:800; font-size:13px; border-radius:10px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; transition:background 0.2s ease;">
-          <i class="fa-solid fa-right-from-bracket"></i> ĐĂNG XUẤT KHỎI TÀI KHOẢN NÀY
-        </button>
-      </div>
+      </section>
     </form>
   `;
 
+  const mountEl = document.getElementById('profileVnAddressMount');
+  if (mountEl && typeof window.VNAddressSelector === 'function') {
+    profileVnAddressSelector = new window.VNAddressSelector({
+      containerEl: mountEl,
+      prefix: 'profile',
+      initialValue: {
+        address_type: currentUser.address_type ?? currentUser.addressType ?? 'new',
+        province_code: currentUser.province_code ?? currentUser.provinceCode ?? null,
+        province_name: currentUser.province_name ?? currentUser.provinceName ?? currentUser.city ?? null,
+        district_code: currentUser.district_code ?? currentUser.districtCode ?? null,
+        district_name: currentUser.district_name ?? currentUser.districtName ?? null,
+        ward_code: currentUser.ward_code ?? currentUser.wardCode ?? null,
+        ward_name: currentUser.ward_name ?? currentUser.wardName ?? null,
+        street_detail: currentUser.street_detail ?? currentUser.streetDetail ?? '',
+        address: currentUser.address || ''
+      }
+    });
+  }
+
   modal.classList.add('active');
+
+  if (options && (options.justRegistered || options.promptReason === 'missing_address')) {
+    setTimeout(() => {
+      scrollToProfileAddressSection(true);
+    }, 180);
+  }
 }
 
 function toggleProfilePasswordEdit() {
@@ -9583,17 +10253,48 @@ async function handleUpdateUserProfile(e) {
 
   const fullName = document.getElementById('profileFullName')?.value.trim();
   const phone = document.getElementById('profilePhone')?.value.trim();
-  const address = document.getElementById('profileAddress')?.value.trim();
-  const city = document.getElementById('profileCity')?.value.trim();
-  const deliveryNote = document.getElementById('profileDeliveryNote')?.value.trim();
+  const deliveryNote = document.getElementById('profileDeliveryNote')?.value.trim() || '';
   const oldPassword = document.getElementById('profileOldPassword')?.value.trim() || '';
   const newPassword = document.getElementById('profileNewPassword')?.value.trim() || '';
   const confirmPassword = document.getElementById('profileConfirmPassword')?.value.trim() || '';
 
-  if (!fullName || !phone || !address) {
-    showToast('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Địa chỉ nhận hàng!', 'error');
+  if (!fullName || !phone) {
+    showToast('Vui lòng điền đầy đủ Họ tên và Số điện thoại nhận hàng!', 'error');
     return;
   }
+  if (!isValidVNPhoneClient(phone)) {
+    showToast('Số điện thoại nhận hàng không đúng định dạng (10–11 chữ số)!', 'error');
+    document.getElementById('profilePhone')?.focus();
+    return;
+  }
+
+  let addrVal = {
+    address_type: normalizeAddrTypeValue(currentUser.address_type ?? currentUser.addressType),
+    province_code: currentUser.province_code ?? currentUser.provinceCode ?? null,
+    province_name: currentUser.province_name ?? currentUser.provinceName ?? null,
+    district_code: currentUser.district_code ?? currentUser.districtCode ?? null,
+    district_name: currentUser.district_name ?? currentUser.districtName ?? null,
+    ward_code: currentUser.ward_code ?? currentUser.wardCode ?? null,
+    ward_name: currentUser.ward_name ?? currentUser.wardName ?? null,
+    street_detail: currentUser.street_detail ?? currentUser.streetDetail ?? '',
+    address: currentUser.address || ''
+  };
+
+  if (profileVnAddressSelector) {
+    const addrCheck = profileVnAddressSelector.validate();
+    if (!addrCheck.valid) {
+      showToast(addrCheck.message || 'Vui lòng chọn đầy đủ địa chỉ nhận hàng!', 'error');
+      if (addrCheck.firstInvalidEl && typeof addrCheck.firstInvalidEl.focus === 'function') {
+        addrCheck.firstInvalidEl.focus();
+      }
+      return;
+    }
+    addrVal = profileVnAddressSelector.getValue();
+  }
+
+  const address = addrVal.address;
+  const addressType = addrVal.address_type;
+  const city = addrVal.province_name || '';
 
   // Xác thực khi người dùng đổi mật khẩu
   if (currentUser.hasPassword) {
@@ -9645,128 +10346,229 @@ async function handleUpdateUserProfile(e) {
     }
   }
 
-  const btnSave = document.getElementById('btnSaveProfile');
-  if (btnSave) {
-    btnSave.disabled = true;
-    btnSave.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ĐANG LƯU DỮ LIỆU...';
-  }
+  const curAddrType = normalizeAddrTypeValue(currentUser.address_type ?? currentUser.addressType);
+  const isFirstAddress = !String(currentUser.address || '').trim();
+  const infoChanged =
+    String(currentUser.fullName || '').trim() !== fullName ||
+    String(currentUser.phone || '').trim() !== phone ||
+    curAddrType !== addressType ||
+    String(currentUser.province_code ?? currentUser.provinceCode ?? '') !== String(addrVal.province_code || '') ||
+    String(currentUser.district_code ?? currentUser.districtCode ?? '') !== String(addrVal.district_code || '') ||
+    String(currentUser.ward_code ?? currentUser.wardCode ?? '') !== String(addrVal.ward_code || '') ||
+    String(currentUser.street_detail ?? currentUser.streetDetail ?? '').trim() !== String(addrVal.street_detail || '').trim() ||
+    String(currentUser.address || '').trim() !== String(address || '').trim() ||
+    String(currentUser.deliveryNote || '').trim() !== deliveryNote;
+  const pwdChanged = Boolean(newPassword);
 
-  const addressTypeRadio = document.querySelector('input[name="profileAddressType"]:checked');
-  const addressType = addressTypeRadio ? addressTypeRadio.value : 'NEW';
-  const oldWardNote = document.getElementById('profileOldWardNote')?.value.trim() || '';
-
-  try {
-    const headers = { 'Content-Type': 'application/json' };
-    if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
-
-    const updateRes = await safeFetch('/api/auth/profile', {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({
-        userId: currentUser.userId || currentUser.id,
-        email: currentUser.email,
-        fullName,
-        phone,
-        address,
-        addressType,
-        oldAddressNote: oldWardNote,
-        city,
-        deliveryNote,
-        oldPassword: oldPassword || undefined,
-        password: newPassword || undefined,
-        newPassword: newPassword || undefined
-      })
-    });
-
-    if (!updateRes || updateRes.success === false) {
-      if (btnSave) {
-        btnSave.disabled = false;
-        btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> LƯU THAY ĐỔI HỒ SƠ';
-      }
-      showToast(updateRes?.message || 'Không thể lưu thông tin hồ sơ lên máy chủ. Vui lòng kiểm tra lại!', 'error');
-      if (updateRes?.message && (updateRes.message.includes('Mật khẩu cũ') || updateRes.message.includes('mật khẩu cũ'))) {
-        document.getElementById('profileOldPassword')?.focus();
-      }
-      return;
-    }
-
-    currentUser.fullName = fullName;
-    currentUser.phone = phone;
-    currentUser.address = address;
-    currentUser.addressType = addressType;
-    currentUser.oldAddressNote = oldWardNote;
-    if (city) currentUser.city = city;
-    if (deliveryNote) currentUser.deliveryNote = deliveryNote;
-    if (newPassword) currentUser.hasPassword = true;
-
-    if (updateRes.user || updateRes.data) {
-      const updatedData = updateRes.user || updateRes.data;
-      currentUser = Object.assign({}, currentUser, updatedData);
-      delete currentUser.password;
-      delete currentUser.PasswordHash;
-      delete currentUser.passwordhash;
-      if (newPassword) {
-        currentUser.hasPassword = true;
-        if (currentUser.authProvider === 'google') currentUser.authProvider = 'google+local';
-      }
-      if (updateRes.token) {
-        currentToken = updateRes.token;
-        if (api && api.setAuthSession) api.setAuthSession(updateRes.token, currentUser);
-      }
-    }
-  } catch (err) {
-    console.warn('Lỗi kết nối khi lưu profile:', err);
-    if (btnSave) {
-      btnSave.disabled = false;
-      btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> LƯU THAY ĐỔI HỒ SƠ';
-    }
-    showToast(err?.message || 'Mất kết nối máy chủ: Thay đổi hồ sơ/mật khẩu chưa được đồng bộ. Vui lòng thử lại khi có mạng!', 'error');
+  if (!isFirstAddress && !infoChanged && !pwdChanged && !currentUser.isProfileIncomplete) {
+    showToast('Thông tin hồ sơ chưa có thay đổi mới nào.', 'info');
     return;
   }
 
-  // Đồng bộ thông tin hồ sơ vào Shared Users & LocalStorage sau khi máy chủ đã xác nhận lưu thành công
-  try {
-    if (api && typeof api.getSharedUsers === 'function' && typeof api.saveSharedUsers === 'function') {
-      const uList = api.getSharedUsers();
-      const uItem = uList.find(u => (u.userId == currentUser.userId || u.id == currentUser.id || (u.email && u.email.toLowerCase() === currentUser.email?.toLowerCase())));
-      if (uItem) {
-        uItem.fullName = fullName;
-        uItem.phone = phone;
-        uItem.address = address;
-        uItem.addressType = addressType;
-        uItem.oldAddressNote = oldWardNote;
-        uItem.city = city;
-        uItem.deliveryNote = deliveryNote;
-        delete uItem.password;
-        if (newPassword) {
-          uItem.hasPassword = true;
-          if (uItem.authProvider === 'google') uItem.authProvider = 'google+local';
-        }
-        api.saveSharedUsers(uList);
+  const mapPinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
+  const summaryHtml = buildShippingConfirmSummaryHtml({
+    fullName,
+    phone,
+    address,
+    addressType,
+    note: deliveryNote,
+    passwordChanged: pwdChanged,
+    hintText: 'Thông tin này sẽ được lưu vào Hồ sơ hội viên và tự động điền khi đặt hàng qua SPX Express.'
+  });
+
+  await showStoreConfirm({
+    title: isFirstAddress
+      ? 'Xác nhận lưu địa chỉ nhận hàng mặc định?'
+      : (infoChanged ? 'Xác nhận cập nhật thông tin nhận hàng?' : 'Xác nhận đổi mật khẩu tài khoản?'),
+    message: isFirstAddress
+      ? 'Vui lòng kiểm tra kỹ thông tin giao nhận trước khi lưu vào tài khoản:'
+      : 'Vui lòng xác nhận thông tin mới sẽ được đồng bộ lên hệ thống:',
+    type: 'primary',
+    iconHtml: mapPinSvg,
+    extraHtml: summaryHtml,
+    confirmText: 'Xác nhận lưu',
+    cancelText: 'Quay lại chỉnh sửa',
+    onConfirm: async () => {
+      const btnSave = document.getElementById('btnSaveProfile');
+      if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
       }
+
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
+
+        const updateRes = await safeFetch('/api/auth/profile', {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            userId: currentUser.userId || currentUser.id,
+            email: currentUser.email,
+            fullName,
+            phone,
+            address,
+            address_type: addressType,
+            addressType,
+            province_code: addrVal.province_code,
+            province_name: addrVal.province_name,
+            district_code: addrVal.district_code,
+            district_name: addrVal.district_name,
+            ward_code: addrVal.ward_code,
+            ward_name: addrVal.ward_name,
+            street_detail: addrVal.street_detail,
+            city,
+            deliveryNote,
+            oldPassword: oldPassword || undefined,
+            password: newPassword || undefined,
+            newPassword: newPassword || undefined
+          })
+        });
+
+        if (!updateRes || updateRes.success === false) {
+          if (btnSave) {
+            btnSave.disabled = false;
+            btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+          }
+          const errMsg = updateRes?.message || 'Không thể lưu thông tin hồ sơ lên máy chủ. Vui lòng kiểm tra lại!';
+          showToast(errMsg, 'error');
+          if (updateRes?.message && (updateRes.message.includes('Mật khẩu cũ') || updateRes.message.includes('mật khẩu cũ'))) {
+            document.getElementById('profileOldPassword')?.focus();
+          }
+          throw new Error(errMsg);
+        }
+
+        currentUser.fullName = fullName;
+        currentUser.phone = phone;
+        currentUser.address = address;
+        currentUser.addressType = addressType;
+        currentUser.address_type = addressType;
+        currentUser.isOldAddress = addressType === 'old';
+        currentUser.isProfileIncomplete = false;
+        currentUser.provinceCode = addrVal.province_code;
+        currentUser.province_code = addrVal.province_code;
+        currentUser.provinceName = addrVal.province_name;
+        currentUser.province_name = addrVal.province_name;
+        currentUser.districtCode = addrVal.district_code;
+        currentUser.district_code = addrVal.district_code;
+        currentUser.districtName = addrVal.district_name;
+        currentUser.district_name = addrVal.district_name;
+        currentUser.wardCode = addrVal.ward_code;
+        currentUser.ward_code = addrVal.ward_code;
+        currentUser.wardName = addrVal.ward_name;
+        currentUser.ward_name = addrVal.ward_name;
+        currentUser.streetDetail = addrVal.street_detail;
+        currentUser.street_detail = addrVal.street_detail;
+        currentUser.city = city;
+        currentUser.deliveryNote = deliveryNote;
+        if (newPassword) currentUser.hasPassword = true;
+
+        if (updateRes.user || updateRes.data) {
+          const updatedData = updateRes.user || updateRes.data;
+          currentUser = Object.assign({}, currentUser, updatedData, { isProfileIncomplete: false });
+          delete currentUser.password;
+          delete currentUser.PasswordHash;
+          delete currentUser.passwordhash;
+          if (newPassword) {
+            currentUser.hasPassword = true;
+            if (currentUser.authProvider === 'google') currentUser.authProvider = 'google+local';
+          }
+          if (updateRes.token) {
+            currentToken = updateRes.token;
+            if (api && api.setAuthSession) api.setAuthSession(updateRes.token, currentUser);
+          }
+        }
+      } catch (err) {
+        if (btnSave) {
+          btnSave.disabled = false;
+          btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+        }
+        if (!err || !err.message || err.message.includes('Failed to fetch') || err.message.includes('Network')) {
+          showToast(err?.message || 'Mất kết nối máy chủ: Thay đổi hồ sơ/mật khẩu chưa được đồng bộ. Vui lòng thử lại khi có mạng!', 'error');
+        }
+        throw err;
+      }
+
+      // Đồng bộ thông tin hồ sơ vào Shared Users & LocalStorage sau khi máy chủ đã xác nhận lưu thành công
+      try {
+        if (api && typeof api.getSharedUsers === 'function' && typeof api.saveSharedUsers === 'function') {
+          const uList = api.getSharedUsers();
+          const uItem = uList.find(u => (u.userId == currentUser.userId || u.id == currentUser.id || (u.email && u.email.toLowerCase() === currentUser.email?.toLowerCase())));
+          if (uItem) {
+            uItem.fullName = fullName;
+            uItem.phone = phone;
+            uItem.address = address;
+            uItem.addressType = addressType;
+            uItem.address_type = addressType;
+            uItem.provinceCode = addrVal.province_code;
+            uItem.provinceName = addrVal.province_name;
+            uItem.districtCode = addrVal.district_code;
+            uItem.districtName = addrVal.district_name;
+            uItem.wardCode = addrVal.ward_code;
+            uItem.wardName = addrVal.ward_name;
+            uItem.streetDetail = addrVal.street_detail;
+            uItem.city = city;
+            uItem.deliveryNote = deliveryNote;
+            delete uItem.password;
+            if (newPassword) {
+              uItem.hasPassword = true;
+              if (uItem.authProvider === 'google') uItem.authProvider = 'google+local';
+            }
+            api.saveSharedUsers(uList);
+          }
+        }
+      } catch (_) {}
+
+      try {
+        localStorage.setItem('minigt_user', JSON.stringify(currentUser));
+      } catch (_) {}
+
+      // Đồng bộ sang Checkout form, VNAddressSelector, và sessionStorage.minigt_checkout_info
+      const checkoutName = document.getElementById('checkoutName');
+      const checkoutPhone = document.getElementById('checkoutPhone');
+      const checkoutEmail = document.getElementById('checkoutEmail');
+      const checkoutNote = document.getElementById('checkoutNote');
+      const checkoutAddress = document.getElementById('checkoutAddress');
+      if (checkoutName) checkoutName.value = fullName;
+      if (checkoutPhone) checkoutPhone.value = phone;
+      if (checkoutEmail && currentUser.email) checkoutEmail.value = currentUser.email;
+      if (checkoutNote) checkoutNote.value = deliveryNote;
+      if (checkoutAddress) checkoutAddress.value = address;
+      currentCheckoutAddressType = addressType;
+      checkoutStep2ConfirmedSnapshot = null;
+
+      try {
+        sessionStorage.setItem('minigt_checkout_info', JSON.stringify({
+          name: fullName,
+          phone,
+          email: currentUser.email || '',
+          address,
+          address_type: addressType,
+          addressType,
+          province_code: addrVal.province_code,
+          province_name: addrVal.province_name,
+          district_code: addrVal.district_code,
+          district_name: addrVal.district_name,
+          ward_code: addrVal.ward_code,
+          ward_name: addrVal.ward_name,
+          street_detail: addrVal.street_detail,
+          note: deliveryNote
+        }));
+      } catch (_) {}
+
+      if (checkoutVnAddressSelector) {
+        checkoutVnAddressSelector.setValue(currentUser);
+      }
+
+      if (btnSave) {
+        btnSave.disabled = false;
+        btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+      }
+      updateUserHeaderUI();
+      closeModal('userProfileModal');
+      showToast('Đã cập nhật thông tin nhận hàng mới thành công', 'success');
     }
-  } catch (_) {}
-
-  try {
-    localStorage.setItem('minigt_user', JSON.stringify(currentUser));
-  } catch (_) {}
-
-  // Tự động đồng bộ sang các trường thông tin thanh toán nếu có
-  const checkoutName = document.getElementById('checkoutName');
-  const checkoutPhone = document.getElementById('checkoutPhone');
-  const checkoutAddress = document.getElementById('checkoutAddress');
-  if (checkoutName) checkoutName.value = fullName;
-  if (checkoutPhone) checkoutPhone.value = phone;
-  if (checkoutAddress) checkoutAddress.value = address;
-
-  updateUserHeaderUI();
-  closeModal('userProfileModal');
-  showToast(
-    newPassword
-      ? '✅ Đã lưu hồ sơ và đổi mật khẩu mới thành công! Giờ đây bạn có thể đăng nhập bằng mật khẩu mới.'
-      : '✅ Cập nhật hồ sơ hội viên & địa chỉ nhận hàng thành công!',
-    'success'
-  );
+  });
 }
 
 document.addEventListener('click', () => {
@@ -9847,11 +10649,41 @@ function openTrackingModal() {
   if (modal) modal.classList.add('active');
 }
 
+function computeOrdersRenderSnapshot(orders) {
+  if (!Array.isArray(orders)) return '';
+  return orders.map(o => {
+    const code = o.OrderCode || o.orderCode || o.code || '';
+    const st = o.Status || o.status || '';
+    const pst = o.PaymentStatus || o.paymentStatus || '';
+    const tk = o.TrackingCode || o.trackingCode || '';
+    const tot = Number(o.Total ?? o.total ?? o.TotalAmount ?? o.totalAmount ?? 0);
+    const addr = String(o.Address || o.address || '');
+    const unread = Number(o.unreadNotificationCount || 0);
+    const itemsSig = Array.isArray(o.items)
+      ? o.items.map(it => `${it.orderItemId || it.OrderItemId || it.id || it.productId || ''}:${it.quantity ?? it.Quantity ?? 1}`).join(',')
+      : '';
+    return `${code}:${st}:${pst}:${tk}:${tot}:${addr}:${unread}:[${itemsSig}]`;
+  }).join('|');
+}
+
+function syncMyOrdersMarkAllReadButton() {
+  const btn = document.getElementById('btnMarkAllMyOrdersRead');
+  if (!btn) return;
+  const cacheUnread = Array.isArray(myOrdersCache)
+    ? myOrdersCache.reduce((s, o) => s + Number(o.unreadNotificationCount || 0), 0)
+    : 0;
+  const totalUnread = Math.max(Number(customerNotificationsState?.unreadCount || 0), cacheUnread);
+  btn.style.display = (isCustomerAuthenticated() && totalUnread > 0) ? 'inline-flex' : 'none';
+}
+
 function openMyOrdersModal() {
   const modal = document.getElementById('myOrdersModal');
   if (!modal) return;
   modal.classList.add('active');
-  loadMyOrdersList();
+  if (isCustomerAuthenticated() && typeof fetchCustomerNotificationsFromDb === 'function') {
+    fetchCustomerNotificationsFromDb().catch(() => {});
+  }
+  loadMyOrdersList(false);
 }
 
 async function fetchCustomerOrdersUnified(options = {}) {
@@ -9863,7 +10695,7 @@ async function fetchCustomerOrdersUnified(options = {}) {
   // Phân lập tuyệt đối: Nếu đã đăng nhập tài khoản, chỉ gửi mã đơn của chính tài khoản đó (không bao giờ fallback sang SĐT cũ trong localStorage)
   const savedCodes = getSavedCustomerOrderCodes();
   const queryParams = new URLSearchParams();
-  if (savedCodes.length > 0) queryParams.set('codes', savedCodes.join(','));
+  if (savedCodes.length > 0 && !currentUser) queryParams.set('codes', savedCodes.join(','));
   const clientPhone = currentUser
     ? (currentUser.phone || '')
     : (localStorage.getItem('minigt_customer_phone') || localStorage.getItem('minigt_last_phone') || '');
@@ -9873,8 +10705,9 @@ async function fetchCustomerOrdersUnified(options = {}) {
   if (queryParams.toString()) url += '?' + queryParams.toString();
 
   const json = await safeFetch(url, { headers });
-  const hasLiveServerResponse = Boolean(json && json.success && Array.isArray(json.data));
-  let apiOrders = hasLiveServerResponse ? json.data : [];
+  const isOfflineMock = Boolean(api && typeof api.isLocalServerOffline === 'function' && api.isLocalServerOffline() && api.isLocalEnvironment && api.isLocalEnvironment());
+  const hasLiveServerResponse = Boolean(json && json.success && Array.isArray(json.data) && (!currentUser || !isOfflineMock));
+  let apiOrders = (json && json.success && Array.isArray(json.data)) ? json.data : [];
 
   if (options.requireLiveApi && !hasLiveServerResponse) {
     return null;
@@ -9891,7 +10724,15 @@ async function fetchCustomerOrdersUnified(options = {}) {
     });
   }
 
-  // Đồng bộ hàng loạt vào kho chia sẻ local siêu tốc không lag
+  if (json && json.success && typeof json.totalUnreadNotifications === 'number' && isCustomerAuthenticated()) {
+    const serverUnread = Number(json.totalUnreadNotifications || 0);
+    if (customerNotificationsState.unreadCount !== serverUnread) {
+      customerNotificationsState.unreadCount = serverUnread;
+      updateUserHeaderUI();
+    }
+  }
+
+  // Đồng bộ hàng loạt vào kho chia sẻ local khi ở chế độ offline hoặc guest
   if (hasLiveServerResponse) {
     if (typeof upsertSharedOrdersBatch === 'function') {
       upsertSharedOrdersBatch(apiOrders);
@@ -9906,8 +10747,9 @@ async function fetchCustomerOrdersUnified(options = {}) {
     if (c) byCode.set(c, o);
   });
 
-  // Chỉ fallback sang sharedOrders khi máy chủ tạm thời không phản hồi (tránh trộn trạng thái cũ gây lặp thông báo)
-  if (!hasLiveServerResponse) {
+  // Khi online & đã đăng nhập: danh sách đơn hàng từ server (orders.userid) là chuẩn duy nhất, không trộn sharedOrders cũ!
+  // Chỉ fallback sang sharedOrders khi máy chủ không phản hồi (mạng lỗi / offline).
+  if (!hasLiveServerResponse && !(json && json.success && Array.isArray(json.data) && currentUser)) {
     const sharedOrders = typeof getSharedOrdersList === 'function' ? getSharedOrdersList() : [];
     sharedOrders.forEach(o => {
       const c = o.OrderCode || o.orderCode || o.code;
@@ -9942,6 +10784,16 @@ async function fetchCustomerOrdersUnified(options = {}) {
   });
 
   myOrdersCache = merged;
+  if (typeof syncCustomerUnreadCountsOntoOrdersCache === 'function' && (customerNotificationsState.notifications || []).length > 0) {
+    // Only fill missing unreadNotificationCount if server didn't already attach it
+    myOrdersCache.forEach(o => {
+      if (o.unreadNotificationCount === undefined) {
+        const c = String(o.OrderCode || o.orderCode || o.code || '').toUpperCase();
+        o.unreadNotificationCount = Number(customerNotificationsState.unreadByOrderCode?.[c] || 0);
+        o.hasUnreadUpdate = o.unreadNotificationCount > 0;
+      }
+    });
+  }
 
   // Với các đơn hàng lần đầu được nạp (hydration khi mở web hoặc khi đăng nhập):
   // Lưu đầy đủ trạng thái (kể cả isStockArrived) và đánh dấu đã ghi nhận để KHÔNG BAO GIỜ phát lại thông báo cũ!
@@ -9962,7 +10814,7 @@ async function loadMyOrdersList(silent = false) {
 
   const hasInstantCache = Array.isArray(myOrdersCache) && myOrdersCache.length > 0;
   if (hasInstantCache && !container.querySelector('#myOrdersCardsList')) {
-    window._lastMyOrdersRenderSnapshot = myOrdersCache.map(o => `${o.OrderCode || o.orderCode || o.code}:${o.Status || o.status}:${o.PaymentStatus || o.paymentStatus}:${o.TrackingCode || o.trackingCode || ''}`).join('|');
+    window._lastMyOrdersRenderSnapshot = computeOrdersRenderSnapshot(myOrdersCache);
     renderMyOrdersCenterUI(container);
   } else if (!silent && !hasInstantCache) {
     container.innerHTML = `
@@ -9976,12 +10828,15 @@ async function loadMyOrdersList(silent = false) {
   try {
     const orders = await fetchCustomerOrdersUnified();
     myOrdersCache = orders;
-    const newSnapshot = (orders || []).map(o => `${o.OrderCode || o.orderCode || o.code}:${o.Status || o.status}:${o.PaymentStatus || o.paymentStatus}:${o.TrackingCode || o.trackingCode || ''}`).join('|');
+    const newSnapshot = computeOrdersRenderSnapshot(orders);
     if (!hasInstantCache || !container.querySelector('#myOrdersCardsList') || newSnapshot !== window._lastMyOrdersRenderSnapshot) {
       window._lastMyOrdersRenderSnapshot = newSnapshot;
       renderMyOrdersCenterUI(container);
-    } else if (typeof restoreOpenCustomerQrPanels === 'function') {
-      restoreOpenCustomerQrPanels();
+    } else {
+      syncMyOrdersMarkAllReadButton();
+      if (typeof restoreOpenCustomerQrPanels === 'function') {
+        restoreOpenCustomerQrPanels();
+      }
     }
   } catch (err) {
     if (!hasInstantCache) {
@@ -10041,6 +10896,7 @@ function getFilteredMyOrders() {
 }
 
 function renderMyOrdersCenterUI(container) {
+  syncMyOrdersMarkAllReadButton();
   if (!myOrdersCache || myOrdersCache.length === 0) {
     container.innerHTML = `
       <div style="text-align:center; padding:2.5rem 1.5rem; background:#f8fafc; border-radius:14px; border:1px dashed #cbd5e1;">
@@ -10079,7 +10935,7 @@ function renderMyOrdersCenterUI(container) {
   }).length;
   const totalSpent = myOrdersCache
     .filter(o => String(o.Status || o.status || '').toUpperCase() !== 'CANCELLED')
-    .reduce((sum, o) => sum + Number(o.Total || o.total || 0), 0);
+    .reduce((sum, o) => sum + getOrderGoodsSpent(o), 0);
 
   // Tìm đơn hàng mới nhất đã được Admin duyệt hoặc dán mã SPX để hiện thông báo nổi bật trên đầu
   const latestApprovedOrSpx = myOrdersCache.find(o => {
@@ -10089,6 +10945,9 @@ function renderMyOrdersCenterUI(container) {
   });
 
   const filteredOrders = getFilteredMyOrders();
+  const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+  const cacheUnreadCount = myOrdersCache.reduce((s, o) => s + Number(o.unreadNotificationCount || 0), 0);
+  const totalUnreadNotifs = Math.max(Number(customerNotificationsState?.unreadCount || 0), cacheUnreadCount);
 
   const tabs = [
     { key: 'ALL', label: `Tất cả (${totalOrders})`, icon: 'fa-layer-group' },
@@ -10100,6 +10959,17 @@ function renderMyOrdersCenterUI(container) {
   ];
 
   container.innerHTML = `
+    ${totalUnreadNotifs > 0 && isCustomerAuthenticated() ? `
+      <div class="my-orders-unread-banner">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <i class="fa-solid fa-bell" style="color:#e10600;"></i>
+          <span>${isEn ? `You have ${totalUnreadNotifs} unread order updates` : `Bạn có ${totalUnreadNotifs} cập nhật đơn hàng chưa đọc`}</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" style="color:#e10600; border-color:#fecaca; background:#fff; font-weight:700;" onclick="markAllCustomerNotificationsRead()">
+          <i class="fa-solid fa-check-double"></i> ${isEn ? 'Mark all as read' : 'Đánh dấu tất cả đã đọc'}
+        </button>
+      </div>
+    ` : ''}
     <!-- 3 Thẻ thống kê tinh gọn, hiện đại -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:14px;">
       <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px; display:flex; align-items:center; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
@@ -10335,16 +11205,44 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
   // ĐƠN SHIP COD TUYỆT ĐỐI KHÔNG HIỆN MÃ QR VÀ NÚT QUÉT MÃ (VÌ THU TIỀN MẶT KHI NHẬN XE)
   const needsQrTransfer = !isPaid && !isPartiallyPaid && !isCOD && ordStatus !== 'CANCELLED';
 
+  const orderIdNum = Number(ord.OrderId || ord.orderId || ord.id || 0);
+  const currentUid = Number(currentUser?.userId || currentUser?.id || 0);
+  const orderUid = Number(ord.userId || ord.UserId || (ord.customer && (ord.customer.userId || ord.customer.id)) || 0);
+  const canEditQty = Boolean(
+    isCustomerAuthenticated() &&
+    !ord.piiMasked &&
+    ordStatus === 'PENDING' &&
+    payStatus === 'UNPAID' &&
+    !ord.preOrderNotified &&
+    currentUid > 0 &&
+    orderUid === currentUid
+  );
+  const unreadNotifCount = Number(
+    ord.unreadNotificationCount ??
+    customerNotificationsState?.unreadByOrderCode?.[String(orderCode).toUpperCase()] ??
+    0
+  );
+  const hasUnread = unreadNotifCount > 0 && isCustomerAuthenticated();
+  const isEnCard = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+
   return `
-    <div class="customer-order-card" style="background:#ffffff; border:1.5px solid ${trackingCode ? '#fed7aa' : (isApproved ? '#bbf7d0' : '#e2e8f0')}; border-radius:14px; padding:16px; margin-bottom:16px; box-shadow:0 4px 14px rgba(15,23,42,0.04);">
+    <div id="custOrderCard_${escapeHtml(orderCode)}" class="customer-order-card ${hasUnread ? 'has-unread-notif' : ''}" data-order-code="${escapeHtml(orderCode)}" style="background:#ffffff; border:1.5px solid ${hasUnread ? '#e10600' : (trackingCode ? '#fed7aa' : (isApproved ? '#bbf7d0' : '#e2e8f0'))}; border-radius:14px; padding:16px; margin-bottom:16px; box-shadow:0 4px 14px rgba(15,23,42,0.04);">
       <!-- Header đơn hàng -->
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:10px; border-bottom:1px solid #f1f5f9;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-bottom:10px; border-bottom:1px solid #f1f5f9;" ${hasUnread ? `onclick="if(!event.target.closest('button')) markCustomerOrderNotificationsRead(${orderIdNum}, '${escapeHtml(orderCode)}')"` : ''}>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <span style="font-size:11px; font-weight:800; background:#0f172a; color:#fff; padding:3px 8px; border-radius:6px;">MÃ ĐƠN</span>
           <strong style="color:var(--color-navy); font-size:15px; font-family:monospace;">#${escapeHtml(orderCode)}</strong>
           <button type="button" class="btn-copy-mini" onclick="copyToClipboard('${escapeHtml(orderCode)}', 'Đã sao chép mã đơn #${escapeHtml(orderCode)}')" title="Sao chép mã đơn">
             <i class="fa-regular fa-copy"></i>
           </button>
+          ${hasUnread ? `
+            <span class="order-unread-pill" onclick="markCustomerOrderNotificationsRead(${orderIdNum}, '${escapeHtml(orderCode)}')" title="${isEnCard ? 'Click to mark as read' : 'Bấm để đánh dấu đã đọc'}">
+              <span class="unread-dot"></span> ${isEnCard ? `Updated (${unreadNotifCount})` : `Mới cập nhật (${unreadNotifCount})`}
+            </span>
+            <button type="button" class="order-mark-read-mini-btn" onclick="markCustomerOrderNotificationsRead(${orderIdNum}, '${escapeHtml(orderCode)}')">
+              <i class="fa-solid fa-check"></i> ${isEnCard ? 'Mark read' : 'Đã xem'}
+            </button>
+          ` : ''}
           <span style="font-size:11.5px; color:#64748b;">
             • ${ord.CreatedAt || ord.createdAt ? new Date(ord.CreatedAt || ord.createdAt).toLocaleString('vi-VN') : 'Vừa đặt'}
           </span>
@@ -10533,13 +11431,22 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
             if (!pImg) pImg = 'image/hero-banner.jpg';
             const unitPrice = Number(it.UnitPrice ?? it.unitPrice ?? it.price ?? 0);
             const qty = Number(it.Quantity ?? it.quantity ?? 1);
+            const orderItemId = Number(it.OrderItemId || it.orderItemId || it.id || 0);
             const itemStatus = String(it.PackagingOption || it.packagingOption || it.status || it.Status || '').toLowerCase();
-            const isItemPre = itemStatus.includes('pre') || wasPreOrder;
+            const isItemPre = itemStatus.includes('pre') || String(it.OrderType || it.orderType || '').toUpperCase() === 'PRE_ORDER' || wasPreOrder;
             const itemPreStatusBadge = isItemPre
               ? (isStockArrived
                   ? `<span style="font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; background:#dcfce7; color:#166534;"><i class="fa-solid fa-circle-check"></i> Đã về kho</span>`
                   : `<span style="font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; background:#ede9fe; color:#6d28d9;"><i class="fa-solid fa-clock"></i> Pre-Order</span>`)
               : '';
+            const qtyControlsHtml = (canEditQty && orderItemId > 0) ? `
+              <div class="order-item-qty-ctrl" data-order-code="${escapeHtml(orderCode)}" data-item-id="${orderItemId}">
+                <button type="button" class="order-qty-btn" ${qty <= 1 ? 'disabled' : ''} onclick="event.stopPropagation(); updateCustomerOrderItemQty('${escapeHtml(orderCode)}', ${orderItemId}, ${qty - 1}, this)" title="Giảm số lượng">−</button>
+                <span class="order-qty-val">x${qty}</span>
+                <button type="button" class="order-qty-btn" ${(isItemPre && qty >= 5) || qty >= 99 ? 'disabled' : ''} onclick="event.stopPropagation(); updateCustomerOrderItemQty('${escapeHtml(orderCode)}', ${orderItemId}, ${qty + 1}, this)" title="Tăng số lượng">+</button>
+              </div>
+              <span style="font-size:11px; color:#64748b;">• Đơn giá: ${formatVND(unitPrice)}</span>
+            ` : `<span style="font-size:11px; color:#64748b;">SL: <strong>x${qty}</strong> • Đơn giá: ${formatVND(unitPrice)}</span>`;
             return `
             <div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed #e2e8f0; font-size:12px;">
               <img src="${escapeHtml(resolveStorefrontImageUrl(pImg))}" onerror="this.onerror=null; this.src='image/hero-banner.jpg';" style="width:38px; height:38px; object-fit:contain; border-radius:6px; border:1px solid #cbd5e1; background:#fff; padding:2px; flex-shrink:0;">
@@ -10548,7 +11455,7 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
                 <div style="display:flex; align-items:center; gap:6px; margin-top:2px; flex-wrap:wrap;">
                   <span class="pack-badge ${pack === 'card' ? 'pack-card' : 'pack-box'}">${pack === 'card' ? '<i class="fa-solid fa-shield-halved"></i> Card' : '<i class="fa-solid fa-box"></i> Box'}</span>
                   ${itemPreStatusBadge}
-                  <span style="font-size:11px; color:#64748b;">SL: <strong>x${qty}</strong> • Đơn giá: ${formatVND(unitPrice)}</span>
+                  ${qtyControlsHtml}
                 </div>
               </div>
               <strong style="color:#0f172a; font-size:12.5px;">${formatVND(unitPrice * qty)}</strong>
@@ -10632,7 +11539,7 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
       <!-- THANH CHỨC NĂNG DÀNH CHO KHÁCH HÀNG -->
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:10px; border-top:1px solid #f1f5f9;">
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" style="font-size:11.5px; padding:5px 10px;" onclick="printCustomerOrderInvoice('${escapeHtml(orderCode)}')">
+          <button type="button" class="btn btn-outline btn-sm" style="font-size:11.5px; padding:5px 10px;" onclick="${hasUnread ? `markCustomerOrderNotificationsRead(${orderIdNum}, '${escapeHtml(orderCode)}'); ` : ''}printCustomerOrderInvoice('${escapeHtml(orderCode)}')">
             <i class="fa-solid fa-print" style="margin-right:4px;"></i> In phiếu đặt cọc / Hóa đơn
           </button>
           <button type="button" class="btn btn-outline btn-sm" style="font-size:11.5px; padding:5px 10px;" onclick="reorderCustomerOrder('${escapeHtml(orderCode)}')">
@@ -10640,11 +11547,11 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
           </button>
           ${canEditShipping ? `
             <button type="button" class="btn btn-outline btn-sm" style="font-size:11.5px; padding:5px 10px; color:#1d4ed8; border-color:#bfdbfe;" onclick="openEditOrderShippingModal('${escapeHtml(orderCode)}')">
-              <i class="fa-solid fa-location-pen" style="margin-right:4px;"></i> Đổi địa chỉ nhận
+              <i class="fa-solid fa-pen-to-square" style="margin-right:4px;"></i> Đổi địa chỉ nhận
             </button>
           ` : ''}
           ${needsQrTransfer ? `
-            <button type="button" class="btn btn-outline btn-sm" style="font-size:11.5px; padding:5px 10px; color:#0284c7; border-color:#bae6fd; background:#f0f9ff; font-weight:700;" onclick="toggleOrderQrPanel('${escapeHtml(orderCode)}')">
+            <button type="button" class="btn btn-outline btn-sm" style="font-size:11.5px; padding:5px 10px; color:#0284c7; border-color:#bae6fd; background:#f0f9ff; font-weight:700;" onclick="${hasUnread ? `markCustomerOrderNotificationsRead(${orderIdNum}, '${escapeHtml(orderCode)}'); ` : ''}toggleOrderQrPanel('${escapeHtml(orderCode)}')">
               <i class="fa-solid fa-qrcode" style="margin-right:4px;"></i> ${isDeposit ? `Hiện mã QR Cọc 30% (${formatVND(depositAmount)})` : `Hiện mã QR Tiền Hàng (${formatVND(fin.productPayable)})`}
             </button>
           ` : ''}
@@ -10656,7 +11563,7 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           ${canConfirmReceived ? `
             <button type="button" class="btn btn-primary btn-sm" style="background:#16a34a; border-color:#16a34a; font-size:11.5px; padding:6px 12px;" onclick="customerConfirmOrderReceived('${escapeHtml(orderCode)}')">
-              <i class="fa-solid fa-box-check" style="margin-right:4px;"></i> Đã nhận được hàng
+              <i class="fa-solid fa-circle-check" style="margin-right:4px;"></i> Đã nhận được hàng
             </button>
           ` : ''}
           ${canCancel ? `
@@ -10865,6 +11772,118 @@ function restoreOpenCustomerQrPanels() {
   });
 }
 
+function purgePayosQrCacheForOrder(orderCode) {
+  const code = String(orderCode || '').trim().toUpperCase();
+  if (!code) return;
+  if (window._customerPayosQrCache) {
+    delete window._customerPayosQrCache[code];
+    delete window._customerPayosQrCache[orderCode];
+  }
+  if (window._customerPayosInFlight) {
+    delete window._customerPayosInFlight[code];
+    delete window._customerPayosInFlight[orderCode];
+  }
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(PAYOS_CLIENT_CACHE_KEY) || '{}');
+    if (stored && typeof stored === 'object') {
+      delete stored[code];
+      delete stored[orderCode];
+      sessionStorage.setItem(PAYOS_CLIENT_CACHE_KEY, JSON.stringify(stored));
+    }
+  } catch (_) {}
+}
+
+async function updateCustomerOrderItemQty(orderCode, orderItemId, nextQuantity, btnEl) {
+  const cleanCode = String(orderCode || '').trim().toUpperCase();
+  const oiId = Number(orderItemId || 0);
+  const qty = parseInt(nextQuantity, 10);
+  if (!cleanCode || oiId <= 0 || !Number.isFinite(qty) || qty < 1) return;
+
+  const ctrl = btnEl ? btnEl.closest('.order-item-qty-ctrl') : null;
+  const card = btnEl ? btnEl.closest('.customer-order-card') : document.getElementById(`custOrderCard_${cleanCode}`);
+  const allBtns = card ? Array.from(card.querySelectorAll('.order-qty-btn')) : (ctrl ? Array.from(ctrl.querySelectorAll('.order-qty-btn')) : []);
+  const prevBtnHtml = btnEl ? btnEl.innerHTML : '';
+
+  allBtns.forEach(b => { b.disabled = true; });
+  if (btnEl) {
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:10px;"></i>';
+  }
+
+  try {
+    let res = null;
+    if (api && api.orders && typeof api.orders.updateItems === 'function') {
+      res = await api.orders.updateItems(cleanCode, [{ orderItemId: oiId, quantity: qty }]);
+    } else {
+      res = await safeFetch(`/api/orders/${encodeURIComponent(cleanCode)}/items`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ orderItemId: oiId, quantity: qty }] })
+      });
+    }
+
+    if (res && res.success && res.data) {
+      const updatedOrd = api && api.normalizeOrderObject ? api.normalizeOrderObject(res.data) : res.data;
+      if (typeof upsertSharedOrder === 'function') upsertSharedOrder(updatedOrd);
+
+      if (Array.isArray(myOrdersCache)) {
+        const idx = myOrdersCache.findIndex(o => String(o.OrderCode || o.orderCode || o.code || '').toUpperCase() === cleanCode);
+        if (idx >= 0) {
+          updatedOrd.unreadNotificationCount = myOrdersCache[idx].unreadNotificationCount || 0;
+          updatedOrd.hasUnreadUpdate = Boolean(updatedOrd.unreadNotificationCount > 0);
+          myOrdersCache[idx] = updatedOrd;
+        }
+      }
+
+      // Purge both in-memory & sessionStorage PayOS QR caches for this orderCode so QR regenerates with new total
+      purgePayosQrCacheForOrder(cleanCode);
+
+      const myOrdersContainer = document.getElementById('myOrdersModalContent');
+      if (myOrdersContainer && document.getElementById('myOrdersModal')?.classList.contains('active')) {
+        window._lastMyOrdersRenderSnapshot = computeOrdersRenderSnapshot(myOrdersCache);
+        renderMyOrdersCenterUI(myOrdersContainer);
+      }
+
+      const trackingModal = document.getElementById('trackingModal');
+      if (trackingModal && trackingModal.classList.contains('active')) {
+        const trackingResults = document.getElementById('trackingResults');
+        if (trackingResults && typeof renderTrackingResults === 'function') {
+          renderTrackingResults([updatedOrd]);
+        }
+      }
+
+      const box = document.getElementById(`payosQrBox_${cleanCode}`);
+      if (box) {
+        box.dataset.loaded = 'false';
+        box.dataset.loading = 'false';
+      }
+
+      if (typeof restoreOpenCustomerQrPanels === 'function') {
+        restoreOpenCustomerQrPanels();
+      }
+
+      const qrPanel = document.getElementById(`qrPanel_${cleanCode}`);
+      const isQrOpen = Boolean((window._openCustomerQrPanels && window._openCustomerQrPanels.has(cleanCode)) || (qrPanel && qrPanel.style.display !== 'none' && qrPanel.style.display !== ''));
+      if (isQrOpen && typeof loadPayosQrForOrderPanel === 'function') {
+        loadPayosQrForOrderPanel(cleanCode, { forceRefresh: true });
+      }
+
+      if (typeof loadProducts === 'function') {
+        loadProducts().catch(() => {});
+      }
+
+      const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+      showToast(isEn ? `Updated #${cleanCode} quantity & total price!` : `Đã cập nhật số lượng & tính lại tổng đơn #${cleanCode}!`, 'success');
+    } else {
+      throw new Error(res?.message || 'Không thể cập nhật số lượng sản phẩm');
+    }
+  } catch (err) {
+    showToast(err?.message || 'Không thể cập nhật số lượng sản phẩm', 'error');
+    if (btnEl) btnEl.innerHTML = prevBtnHtml;
+    if (typeof loadMyOrdersList === 'function') loadMyOrdersList(true);
+  }
+}
+window.updateCustomerOrderItemQty = updateCustomerOrderItemQty;
+
 function toggleOrderQrPanel(orderCode) {
   const el = document.getElementById(`qrPanel_${orderCode}`);
   if (!el) return;
@@ -10876,6 +11895,10 @@ function toggleOrderQrPanel(orderCode) {
   } else {
     el.style.display = 'block';
     window._openCustomerQrPanels.add(orderCode);
+    const ord = typeof findOrderInCustomerMemory === 'function' ? findOrderInCustomerMemory(orderCode) : null;
+    if (ord && Number(ord.unreadNotificationCount || 0) > 0) {
+      markCustomerOrderNotificationsRead(ord.orderId || ord.id || 0, orderCode);
+    }
     loadPayosQrForOrderPanel(orderCode);
     startCustomerOrderQrPolling(orderCode);
   }
@@ -11010,24 +12033,43 @@ function openEditOrderShippingModal(orderCode) {
   const modal = document.getElementById('editOrderShippingModal');
   if (!modal) return;
 
+  const codeLabelEl = document.getElementById('editShippingOrderCodeLabel');
+  if (codeLabelEl) {
+    codeLabelEl.textContent = `Đơn hàng #${orderCode} • Áp dụng khi chưa bàn giao cho bưu tá SPX Express.`;
+  }
+
   document.getElementById('editShippingOrderCode').value = orderCode;
   document.getElementById('editShippingFullName').value = ord?.FullName || ord?.customer?.fullName || '';
   document.getElementById('editShippingPhone').value = ord?.Phone || ord?.customer?.phone || '';
   document.getElementById('editShippingAddress').value = ord?.Address || ord?.customer?.address || '';
   document.getElementById('editShippingNote').value = ord?.Note || ord?.note || '';
 
-  const addrType = String(ord?.addressType || ord?.AddressType || 'NEW').toUpperCase();
-  const oldRadio = document.querySelector('input[name="editShippingAddressType"][value="OLD"]');
-  const newRadio = document.querySelector('input[name="editShippingAddressType"][value="NEW"]');
-  if (addrType === 'OLD' && oldRadio) {
-    oldRadio.checked = true;
-    handleEditShippingAddressTypeChange('OLD');
-  } else if (newRadio) {
-    newRadio.checked = true;
-    handleEditShippingAddressTypeChange('NEW');
+  const mountEl = document.getElementById('editShippingVnAddressMount');
+  if (mountEl && typeof window.VNAddressSelector === 'function') {
+    if (editShippingVnAddressSelector && typeof editShippingVnAddressSelector.destroy === 'function') {
+      editShippingVnAddressSelector.destroy();
+      editShippingVnAddressSelector = null;
+    }
+    editShippingVnAddressSelector = new window.VNAddressSelector({
+      containerEl: mountEl,
+      prefix: 'editShipping',
+      onChange: (val) => {
+        const hiddenEl = document.getElementById('editShippingAddress');
+        if (hiddenEl) hiddenEl.value = val.address || '';
+      }
+    });
+    editShippingVnAddressSelector.setValue({
+      address_type: ord?.address_type ?? ord?.addressType ?? ord?.AddressType ?? 'new',
+      province_code: ord?.province_code ?? ord?.provinceCode ?? null,
+      province_name: ord?.province_name ?? ord?.provinceName ?? ord?.city ?? null,
+      district_code: ord?.district_code ?? ord?.districtCode ?? null,
+      district_name: ord?.district_name ?? ord?.districtName ?? ord?.district ?? null,
+      ward_code: ord?.ward_code ?? ord?.wardCode ?? null,
+      ward_name: ord?.ward_name ?? ord?.wardName ?? null,
+      street_detail: ord?.street_detail ?? ord?.streetDetail ?? '',
+      address: ord?.Address || ord?.address || ord?.customer?.address || ''
+    });
   }
-  const oldWardInput = document.getElementById('editShippingOldWardNote');
-  if (oldWardInput) oldWardInput.value = ord?.oldAddressNote || ord?.OldAddressNote || '';
 
   modal.classList.add('active');
 }
@@ -11037,42 +12079,113 @@ async function submitCustomerEditShipping(event) {
   const orderCode = document.getElementById('editShippingOrderCode')?.value.trim();
   const fullName = document.getElementById('editShippingFullName')?.value.trim();
   const phone = document.getElementById('editShippingPhone')?.value.trim();
-  const address = document.getElementById('editShippingAddress')?.value.trim();
   const note = document.getElementById('editShippingNote')?.value.trim();
-  const addressTypeRadio = document.querySelector('input[name="editShippingAddressType"]:checked');
-  const addressType = addressTypeRadio ? addressTypeRadio.value : 'NEW';
-  const oldAddressNote = document.getElementById('editShippingOldWardNote')?.value.trim() || '';
 
-  if (!orderCode || !fullName || !phone || !address) {
-    showToast('Vui lòng điền đầy đủ Họ tên, Số điện thoại và Địa chỉ nhận hàng!', 'error');
+  if (!orderCode || !fullName || !phone) {
+    showToast('Vui lòng điền đầy đủ Họ tên và Số điện thoại nhận hàng!', 'error');
+    return;
+  }
+  if (!isValidVNPhoneClient(phone)) {
+    showToast('Số điện thoại nhận hàng không đúng định dạng (10–11 chữ số)!', 'error');
+    document.getElementById('editShippingPhone')?.focus();
     return;
   }
 
-  try {
-    const verifyPhone = getOrderVerificationPhone(orderCode) || phone;
-    const headers = { 'Content-Type': 'application/json' };
-    if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
-
-    const json = await safeFetch(`/api/orders/${encodeURIComponent(orderCode)}/shipping-info`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ fullName, phone, address, note, addressType, oldAddressNote, verifyPhone })
-    });
-
-    if (json.success) {
-      if (json.data && typeof upsertSharedOrder === 'function') upsertSharedOrder(json.data);
-      if (typeof emitRealtimeSync === 'function') {
-        emitRealtimeSync('ORDER_UPDATED', { orderCode, order: json.data });
+  let addrVal = {
+    address_type: 'new',
+    province_code: null,
+    province_name: null,
+    district_code: null,
+    district_name: null,
+    ward_code: null,
+    ward_name: null,
+    street_detail: '',
+    address: document.getElementById('editShippingAddress')?.value.trim() || ''
+  };
+  if (editShippingVnAddressSelector) {
+    const check = editShippingVnAddressSelector.validate();
+    if (!check.valid) {
+      showToast(check.message || 'Vui lòng chọn đầy đủ địa chỉ nhận hàng!', 'error');
+      if (check.firstInvalidEl && typeof check.firstInvalidEl.focus === 'function') {
+        check.firstInvalidEl.focus();
       }
-      closeModal('editOrderShippingModal');
-      showToast(`Đã cập nhật địa chỉ nhận hàng cho đơn #${orderCode}!`, 'success');
-      loadMyOrdersList(true);
-    } else {
-      showToast(json.message || 'Không thể cập nhật thông tin giao hàng', 'error');
+      return;
     }
-  } catch (err) {
-    showToast('Lỗi cập nhật địa chỉ: ' + err.message, 'error');
+    addrVal = editShippingVnAddressSelector.getValue();
   }
+
+  const address = addrVal.address;
+  if (!address) {
+    showToast('Vui lòng điền đầy đủ địa chỉ nhận hàng!', 'error');
+    return;
+  }
+
+  const mapPinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
+  const summaryHtml = buildShippingConfirmSummaryHtml({
+    fullName,
+    phone,
+    address,
+    addressType: addrVal.address_type,
+    note,
+    hintText: `Áp dụng trực tiếp cho đơn hàng #${orderCode} nếu chưa bàn giao cho bưu tá SPX Express.`
+  });
+
+  await showStoreConfirm({
+    title: `Xác nhận đổi thông tin nhận hàng đơn #${orderCode}?`,
+    message: 'Vui lòng kiểm tra kỹ thông tin giao nhận mới của đơn hàng:',
+    type: 'primary',
+    iconHtml: mapPinSvg,
+    extraHtml: summaryHtml,
+    confirmText: 'Xác nhận cập nhật',
+    cancelText: 'Quay lại chỉnh sửa',
+    onConfirm: async () => {
+      try {
+        const verifyPhone = getOrderVerificationPhone(orderCode) || phone;
+        const headers = { 'Content-Type': 'application/json' };
+        if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
+
+        const json = await safeFetch(`/api/orders/${encodeURIComponent(orderCode)}/shipping-info`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            fullName,
+            phone,
+            address,
+            note,
+            address_type: addrVal.address_type,
+            addressType: addrVal.address_type,
+            province_code: addrVal.province_code,
+            province_name: addrVal.province_name,
+            district_code: addrVal.district_code,
+            district_name: addrVal.district_name,
+            ward_code: addrVal.ward_code,
+            ward_name: addrVal.ward_name,
+            street_detail: addrVal.street_detail,
+            verifyPhone
+          })
+        });
+
+        if (json.success) {
+          if (json.data && typeof upsertSharedOrder === 'function') upsertSharedOrder(json.data);
+          if (typeof emitRealtimeSync === 'function') {
+            emitRealtimeSync('ORDER_UPDATED', { orderCode, order: json.data });
+          }
+          closeModal('editOrderShippingModal');
+          showToast(`Đã cập nhật thông tin nhận hàng mới thành công cho đơn #${orderCode}`, 'success');
+          loadMyOrdersList(true);
+        } else {
+          const msg = json.message || 'Không thể cập nhật thông tin giao hàng';
+          showToast(msg, 'error');
+          throw new Error(msg);
+        }
+      } catch (err) {
+        if (!err || !err.message || err.message.includes('Failed to fetch') || err.message.includes('Network')) {
+          showToast('Lỗi cập nhật địa chỉ: ' + err.message, 'error');
+        }
+        throw err;
+      }
+    }
+  });
 }
 
 // Chức năng 2: Khách hàng xác nhận đã nhận được kiện xe mô hình nguyên vẹn (Có hộp thoại xác nhận)
@@ -11114,7 +12227,7 @@ async function customerConfirmOrderReceived(orderCode) {
             updateUserHeaderUI();
           }
 
-          showToast(`🎉 Cảm ơn bạn đã xác nhận nhận hàng đơn #${orderCode}! Điểm tích lũy VIP đã được cộng ngay vào tài khoản!`, 'success', 6000);
+          showToast(`Cảm ơn bạn đã xác nhận nhận hàng đơn #${orderCode}! Điểm tích lũy VIP đã được cộng ngay vào tài khoản!`, 'success', 6000);
           loadMyOrdersList(true);
         } else {
           showToast(json.message || 'Không thể xác nhận đã nhận hàng', 'error');
@@ -11405,6 +12518,9 @@ function renderTrackingResults(orders) {
   const resultsContainer = document.getElementById('trackingResults');
   if (!resultsContainer) return;
   resultsContainer.innerHTML = orders.map(ord => buildUnifiedCustomerOrderCardHTML(ord)).join('');
+  if (typeof restoreOpenCustomerQrPanels === 'function') {
+    restoreOpenCustomerQrPanels();
+  }
 }
 
 // =====================================================================
@@ -11613,13 +12729,16 @@ function showCustomerOrderRealtimeBanner(orderCode, status, trackingCode, cancel
 }
 
 function initCustomerRealtimeOrderWatcher() {
-  // Hydrate ngay danh sách đơn hiện có khi vừa mở trang để ghi nhận trạng thái cũ, chống phát lại thông báo cũ
+  // Hydrate ngay danh sách đơn & thông báo hiện có khi vừa mở trang để ghi nhận trạng thái cũ, chống phát lại thông báo cũ
   const initialCodes = getSavedCustomerOrderCodes();
   if (initialCodes.length > 0 || currentToken) {
     fetchCustomerOrdersUnified({ isInitialHydration: true }).catch(() => {});
   }
+  if (isCustomerAuthenticated() && typeof fetchCustomerNotificationsFromDb === 'function') {
+    fetchCustomerNotificationsFromDb().catch(() => {});
+  }
 
-  // 1. Lắng nghe sự kiện tức thì từ BroadcastChannel / localStorage khi Admin bấm Duyệt hoặc Lưu mã SPX
+  // 1. Lắng nghe sự kiện tức thì từ BroadcastChannel / localStorage khi Admin bấm Duyệt, Lưu mã SPX, hoặc Thiết bị khác đồng bộ
   let _custLoadProdsTimer = null;
   function scheduleCustomerProductsReload() {
     if (_custLoadProdsTimer) clearTimeout(_custLoadProdsTimer);
@@ -11630,9 +12749,126 @@ function initCustomerRealtimeOrderWatcher() {
     }, 300);
   }
 
+  let _isCustomerPollInFlight = false;
+  let _lastTrackedNotifSig = '';
+
+  async function runCustomerRealtimeSyncCycle(reason = 'poll') {
+    if (_isCustomerPollInFlight) return;
+    if (document.getElementById('storeConfirmModal')?.classList.contains('active')) return;
+    const codes = getSavedCustomerOrderCodes();
+    const isAuth = isCustomerAuthenticated();
+    if (codes.length === 0 && !isAuth) return;
+
+    _isCustomerPollInFlight = true;
+    try {
+      // A. Đồng bộ thông báo từ DB cho tài khoản đã đăng nhập
+      let notifChanged = false;
+      if (isAuth && typeof fetchCustomerNotificationsFromDb === 'function') {
+        const notifData = await fetchCustomerNotificationsFromDb();
+        if (notifData) {
+          const sig = `${notifData.unreadCount || 0}:${(notifData.notifications || []).slice(0, 3).map(n => `${n.id}:${n.isRead}`).join(',')}`;
+          if (_lastTrackedNotifSig && sig !== _lastTrackedNotifSig) {
+            notifChanged = true;
+          }
+          _lastTrackedNotifSig = sig;
+        }
+      }
+
+      // B. Đồng bộ giỏ hàng / wishlist đa thiết bị khi tab mở hoặc quay lại focus
+      if (isAuth && typeof pullAccountStateFromCloud === 'function' && (reason === 'visibility' || reason === 'focus' || reason === 'online' || reason === 'broadcast' || !document.hidden)) {
+        pullAccountStateFromCloud(reason === 'broadcast').catch(() => {});
+      }
+
+      // C. Làm mới đơn hàng nếu đang mở modal My Orders / Tracking, có thay đổi thông báo, hoặc đang hiển thị trên màn hình
+      const myOrdersOpen = Boolean(document.getElementById('myOrdersModal')?.classList.contains('active'));
+      const trackingOpen = Boolean(document.getElementById('trackingModal')?.classList.contains('active'));
+      if (myOrdersOpen || trackingOpen || notifChanged || !document.hidden || reason !== 'poll') {
+        const prevSnap = { ...customerOrderStateSnapshot };
+        const isFirstRun = Object.keys(prevSnap).length === 0;
+        const orders = await fetchCustomerOrdersUnified({ requireLiveApi: true });
+        if (Array.isArray(orders)) {
+          myOrdersCache = orders;
+
+          orders.forEach(o => {
+            const c = o.OrderCode || o.orderCode || o.code;
+            if (!c) return;
+            const st = String(o.Status || o.status || 'PENDING').toUpperCase();
+            const tk = String(o.TrackingCode || o.trackingCode || '').trim();
+            const old = prevSnap[c];
+            const isCustCancel = String(o.CancelReason || o.cancelReason || '').toLowerCase().includes('khách');
+            const isNotified = Boolean(o.PreOrderNotified || o.preOrderNotified || o.isStockArrived) || ['PREPARING', 'SHIPPING', 'DELIVERED'].includes(st);
+            const wasPre = Boolean(o.wasPreOrder || o.hasPreOrder || o.HasPreOrder);
+
+            if (!old || isFirstRun) {
+              acknowledgeExistingOrderStateSilently(o);
+              return;
+            }
+
+            const newlyDelivered = st === 'DELIVERED' && old.status !== 'DELIVERED';
+            const newlyApproved = ['CONFIRMED', 'PREPARING', 'SHIPPING'].includes(st) && old.status === 'PENDING';
+            const newlyTracked = Boolean(tk) && tk !== old.tracking && st !== 'DELIVERED' && st !== 'CANCELLED';
+            const newlyCancelled = st === 'CANCELLED' && old.status !== 'CANCELLED' && !old.cancelledByCustomer && !isCustCancel;
+            const newlyArrived = wasPre && isNotified && !old.isStockArrived && !['SHIPPING', 'DELIVERED', 'CANCELLED'].includes(st);
+
+            if (newlyDelivered && currentUser) {
+              const recalculatedSpent = typeof getCustomerDeliveredSpent === 'function' ? getCustomerDeliveredSpent() : 0;
+              if (recalculatedSpent > 0) {
+                currentUser.deliveredSpent = recalculatedSpent;
+                currentUser.totalSpent = recalculatedSpent;
+                currentUser.points = 100 + Math.floor(recalculatedSpent / 10000);
+                try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+              }
+              if (typeof updateUserHeaderUI === 'function') updateUserHeaderUI();
+            }
+
+            if (newlyDelivered || newlyApproved || newlyTracked || newlyCancelled || newlyArrived) {
+              showCustomerOrderRealtimeBanner(c, st, tk, o.CancelReason || o.cancelReason, { isStockArrived: newlyArrived });
+            }
+
+            customerOrderStateSnapshot[c] = {
+              status: st,
+              tracking: tk,
+              isStockArrived: isNotified || Boolean(old.isStockArrived),
+              cancelledByCustomer: old.cancelledByCustomer || isCustCancel,
+              hydrated: true
+            };
+          });
+
+          if (myOrdersOpen) {
+            const container = document.getElementById('myOrdersModalContent');
+            if (container && document.activeElement?.id !== 'myOrdersSearchInput') {
+              const newSnapshot = computeOrdersRenderSnapshot(orders);
+              if (newSnapshot !== window._lastMyOrdersRenderSnapshot) {
+                window._lastMyOrdersRenderSnapshot = newSnapshot;
+                renderMyOrdersCenterUI(container);
+              } else if (typeof restoreOpenCustomerQrPanels === 'function') {
+                restoreOpenCustomerQrPanels();
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {
+    } finally {
+      _isCustomerPollInFlight = false;
+    }
+  }
+
   window.addEventListener('minigt:realtime', (ev) => {
     const detail = ev.detail || {};
     const isSelfOrigin = Boolean(detail.sourceTabId && typeof api !== 'undefined' && api.TAB_INSTANCE_ID && detail.sourceTabId === api.TAB_INSTANCE_ID);
+    if (detail.type === 'ACCOUNT_STATE_SYNCED' && !isSelfOrigin) {
+      if (isCustomerAuthenticated() && typeof pullAccountStateFromCloud === 'function') {
+        pullAccountStateFromCloud(true).catch(() => {});
+      }
+      return;
+    }
+    if (detail.type === 'CUSTOMER_NOTIFICATIONS_UPDATED' && !isSelfOrigin) {
+      if (isCustomerAuthenticated() && typeof fetchCustomerNotificationsFromDb === 'function') {
+        fetchCustomerNotificationsFromDb().catch(() => {});
+      }
+      return;
+    }
     if (detail.type === 'ORDER_UPDATED' || detail.type === 'ORDER_CREATED') {
       const payload = detail.payload || {};
       const orderObj = payload.order || payload;
@@ -11653,8 +12889,6 @@ function initCustomerRealtimeOrderWatcher() {
           const isCustCancel = String(cancelReason || '').toLowerCase().includes('khách');
           const nowArrived = Boolean(payload.isStockArrived || payload.action === 'preorder-arrived' || orderObj?.isStockArrived || orderObj?.preOrderNotified || orderObj?.PreOrderNotified);
 
-          // NẾU ĐƠN NÀY CHƯA CÓ TRONG SNAPSHOT: Đây là lần đầu nạp (hydration)
-          // TUYỆT ĐỐI không kích hoạt banner coi như thay đổi trạng thái!
           if (!prev || !prev.status) {
             acknowledgeExistingOrderStateSilently(Object.assign({}, orderObj || {}, {
               OrderCode: code,
@@ -11682,7 +12916,6 @@ function initCustomerRealtimeOrderWatcher() {
             cancelledByCustomer: prev.cancelledByCustomer || isCustCancel
           };
 
-          // Cập nhật tích lũy đã giao (deliveredSpent) của khách nếu giao thành công (tính lại idempotent)
           if (newlyDelivered && currentUser) {
             if (orderObj && typeof upsertSharedOrder === 'function') upsertSharedOrder(orderObj);
             const recalculatedSpent = typeof getCustomerDeliveredSpent === 'function' ? getCustomerDeliveredSpent() : 0;
@@ -11695,7 +12928,6 @@ function initCustomerRealtimeOrderWatcher() {
             updateUserHeaderUI();
           }
 
-          // Chỉ kích hoạt banner khi có chuyển trạng thái thực sự
           if (newlyDelivered || newlyApproved || newlyTracked || newlyCancelled || isPreOrderArrived) {
             showCustomerOrderRealtimeBanner(code, newStatus, newTracking, cancelReason, {
               isStockArrived: isPreOrderArrived,
@@ -11705,9 +12937,11 @@ function initCustomerRealtimeOrderWatcher() {
         }
       }
 
-      // Cập nhật ngay lập tức các modal đang mở (tránh nạp trùng lặp nếu chính tab này vừa thao tác)
       if (!isSelfOrigin && document.getElementById('myOrdersModal')?.classList.contains('active')) {
         loadMyOrdersList(true);
+      }
+      if (!isSelfOrigin && isCustomerAuthenticated() && typeof fetchCustomerNotificationsFromDb === 'function') {
+        fetchCustomerNotificationsFromDb().catch(() => {});
       }
       if (!isSelfOrigin && document.getElementById('checkoutModal')?.classList.contains('active') && activeStep4OrderCode) {
         if (!code || activeStep4OrderCode === code) {
@@ -11720,19 +12954,12 @@ function initCustomerRealtimeOrderWatcher() {
       }
     }
 
-    // 1.1 Đồng bộ cấu hình Store khi Admin bấm Lưu thiết lập Store
     if (detail.type === 'SETTINGS_UPDATED') {
-      if (typeof loadStoreSettings === 'function') {
-        loadStoreSettings();
-      }
+      if (typeof loadStoreSettings === 'function') loadStoreSettings();
     }
-
-    // 1.2 Đồng bộ danh mục xe khi Admin đổi trạng thái xe hoặc chuyển từ Pre-Order sang có sẵn
     if (detail.type === 'PRODUCTS_UPDATED') {
       if (!isSelfOrigin) scheduleCustomerProductsReload();
     }
-
-    // 1.3 Cập nhật danh sách đơn hàng khi Admin thao tác hàng loạt
     if (detail.type === 'ORDERS_UPDATED') {
       if (!isSelfOrigin && document.getElementById('myOrdersModal')?.classList.contains('active')) {
         loadMyOrdersList(true);
@@ -11744,81 +12971,30 @@ function initCustomerRealtimeOrderWatcher() {
     }
   });
 
-  // 2. Polling nhẹ mỗi 8 giây tới Backend SQL để phát hiện thay đổi từ máy Admin khác
-  if (customerOrderRealtimeTimer) clearInterval(customerOrderRealtimeTimer);
-  customerOrderRealtimeTimer = setInterval(async () => {
-    if (typeof document !== 'undefined' && document.hidden) return;
-    if (document.getElementById('storeConfirmModal')?.classList.contains('active')) return;
-    const codes = getSavedCustomerOrderCodes();
-    if (codes.length === 0 && !currentToken) return;
-    try {
-      const prevSnap = { ...customerOrderStateSnapshot };
-      const isFirstRun = Object.keys(prevSnap).length === 0;
-      const orders = await fetchCustomerOrdersUnified({ requireLiveApi: true });
-      if (!Array.isArray(orders)) return;
-      myOrdersCache = orders;
+  // 2. Adaptive Polling Loop (10s visible, 30s background) + visibilitychange + focus + online
+  if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
+  function scheduleNextCustomerWatcherTick() {
+    if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
+    const delay = (typeof document !== 'undefined' && document.hidden) ? 30000 : 10000;
+    customerOrderRealtimeTimer = setTimeout(async () => {
+      await runCustomerRealtimeSyncCycle('poll');
+      scheduleNextCustomerWatcherTick();
+    }, delay);
+  }
+  scheduleNextCustomerWatcherTick();
 
-      orders.forEach(o => {
-        const c = o.OrderCode || o.orderCode || o.code;
-        if (!c) return;
-        const st = String(o.Status || o.status || 'PENDING').toUpperCase();
-        const tk = String(o.TrackingCode || o.trackingCode || '').trim();
-        const old = prevSnap[c];
-        const isCustCancel = String(o.CancelReason || o.cancelReason || '').toLowerCase().includes('khách');
-        const isNotified = Boolean(o.PreOrderNotified || o.preOrderNotified || o.isStockArrived) || ['PREPARING', 'SHIPPING', 'DELIVERED'].includes(st);
-        const wasPre = Boolean(o.wasPreOrder || o.hasPreOrder || o.HasPreOrder);
-
-        // Nếu đơn này chưa từng có trong prevSnap (vừa nạp thêm sau khi đăng nhập hoặc đồng bộ) -> chỉ ghi nhận trạng thái gốc, không bắn thông báo cũ!
-        if (!old || isFirstRun) {
-          acknowledgeExistingOrderStateSilently(o);
-          return;
-        }
-
-        const newlyDelivered = st === 'DELIVERED' && old.status !== 'DELIVERED';
-        const newlyApproved = ['CONFIRMED', 'PREPARING', 'SHIPPING'].includes(st) && old.status === 'PENDING';
-        const newlyTracked = Boolean(tk) && tk !== old.tracking && st !== 'DELIVERED' && st !== 'CANCELLED';
-        const newlyCancelled = st === 'CANCELLED' && old.status !== 'CANCELLED' && !old.cancelledByCustomer && !isCustCancel;
-        const newlyArrived = wasPre && isNotified && !old.isStockArrived && !['SHIPPING', 'DELIVERED', 'CANCELLED'].includes(st);
-
-        if (newlyDelivered && currentUser) {
-          const recalculatedSpent = typeof getCustomerDeliveredSpent === 'function' ? getCustomerDeliveredSpent() : 0;
-          if (recalculatedSpent > 0) {
-            currentUser.deliveredSpent = recalculatedSpent;
-            currentUser.totalSpent = recalculatedSpent;
-            currentUser.points = 100 + Math.floor(recalculatedSpent / 10000);
-            try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
-          }
-          if (typeof updateUserHeaderUI === 'function') updateUserHeaderUI();
-        }
-
-        if (newlyDelivered || newlyApproved || newlyTracked || newlyCancelled || newlyArrived) {
-          showCustomerOrderRealtimeBanner(c, st, tk, o.CancelReason || o.cancelReason, { isStockArrived: newlyArrived });
-        }
-
-        customerOrderStateSnapshot[c] = {
-          status: st,
-          tracking: tk,
-          isStockArrived: isNotified || Boolean(old.isStockArrived),
-          cancelledByCustomer: old.cancelledByCustomer || isCustCancel,
-          hydrated: true
-        };
-      });
-
-      if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
-        const container = document.getElementById('myOrdersModalContent');
-        if (container && document.activeElement?.id !== 'myOrdersSearchInput') {
-          // Chỉ re-render khi dữ liệu trạng thái đơn thực sự có thay đổi (tránh giật lag và không bị đóng khung QR sau 3-4s)
-          const newSnapshot = orders.map(o => `${o.OrderCode || o.orderCode || o.code}:${o.Status || o.status}:${o.PaymentStatus || o.paymentStatus}:${o.TrackingCode || o.trackingCode}`).join('|');
-          if (newSnapshot !== window._lastMyOrdersRenderSnapshot) {
-            window._lastMyOrdersRenderSnapshot = newSnapshot;
-            renderMyOrdersCenterUI(container);
-          } else if (typeof restoreOpenCustomerQrPanels === 'function') {
-            restoreOpenCustomerQrPanels();
-          }
-        }
-      }
-    } catch (_) {}
-  }, 8000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      runCustomerRealtimeSyncCycle('visibility');
+    }
+    scheduleNextCustomerWatcherTick();
+  });
+  window.addEventListener('focus', () => {
+    runCustomerRealtimeSyncCycle('focus');
+  });
+  window.addEventListener('online', () => {
+    runCustomerRealtimeSyncCycle('online');
+  });
 }
 
 
@@ -13137,6 +14313,7 @@ const I18N_TRANSLATIONS = {
     ft_link_warranty: 'Mint Box Warranty Policy',
     ft_link_chase: '1/24 Secret Chase Guide',
     ft_link_account: 'Member Account &amp; Orders',
+    mark_all_read: 'Mark all as read',
     ft_col4_title: 'Payment &amp; System',
     ft_col4_desc: 'Automated SQL Server inventory &amp; order management. Supports 24/7 VietQR MB Bank instant order confirmation within 30 seconds.'
   },
@@ -13392,6 +14569,7 @@ const I18N_TRANSLATIONS = {
     ft_link_warranty: 'Chính sách bảo hành hộp xe',
     ft_link_chase: 'Cơ chế săn Secret Chase',
     ft_link_account: 'Tài khoản &amp; Đơn mua',
+    mark_all_read: 'Đánh dấu tất cả đã đọc',
     ft_col4_title: 'Thanh Toán &amp; Hệ Thống',
     ft_col4_desc: 'Hệ thống quản lý dữ liệu tự động đồng bộ máy chủ CSDL SQL Server. Hỗ trợ quét mã VietQR MB Bank tự động xác nhận đơn cọc sau 30 giây.'
   }
@@ -13503,6 +14681,11 @@ function applySiteLanguage(lang, showFeedback = false) {
   applyThemeMode(currentThemeMode, false);
   applyStoreSettingsUI();
   updateUserHeaderUI();
+  if (typeof syncChatRetentionBar === 'function') syncChatRetentionBar();
+  if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
+    const myOrdContainer = document.getElementById('myOrdersModalContent');
+    if (myOrdContainer) renderMyOrdersCenterUI(myOrdContainer);
+  }
   renderDynamicBrandFilter();
   if (typeof allProducts !== 'undefined' && allProducts && allProducts.length > 0) {
     renderProductsGrid();
@@ -13564,9 +14747,25 @@ window.checkUrlHashProduct = checkUrlHashProduct;
 // =====================================================================
 // 18. KHỞI CHẠY TẤT CẢ KHI TẢI XONG DOM
 // =====================================================================
+function syncChatRetentionBar() {
+  const bar = document.getElementById('aiChatRetentionBar');
+  const txt = document.getElementById('aiChatRetentionText');
+  if (!bar) return;
+  const isAuth = typeof isCustomerAuthenticated === 'function' && isCustomerAuthenticated();
+  bar.classList.toggle('is-hidden', isAuth);
+  if (txt) {
+    const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+    txt.textContent = isEn
+      ? 'Guest chat history is kept for 7 days • Sign in to save permanently'
+      : 'Lịch sử chat khách vãng lai được lưu 7 ngày • Đăng nhập để lưu vĩnh viễn';
+  }
+}
+window.syncChatRetentionBar = syncChatRetentionBar;
+
 document.addEventListener('DOMContentLoaded', () => {
   applyThemeMode(currentThemeMode, false);
   applySiteLanguage(currentSiteLang, false);
+  syncChatRetentionBar();
   loadStoreSettings();
   setupScrollEffects();
   setupScrollReveal();
@@ -13608,15 +14807,18 @@ document.addEventListener('DOMContentLoaded', () => {
           });
           try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
           updateUserHeaderUI();
+          syncChatRetentionBar();
 
-          const cloudCartLen = Array.isArray(res.data.cartData) ? res.data.cartData.length : 0;
-          const cloudWishLen = Array.isArray(res.data.wishlistData) ? res.data.wishlistData.length : 0;
-          if (cloudCartLen > 0 || cloudWishLen > 0 || (cart.length === 0 && wishlist.length === 0)) {
+          const hasCloudArrays = Array.isArray(res.data.cartData) || Array.isArray(res.data.wishlistData);
+          if (hasCloudArrays) {
             applyCloudAccountState(res.data);
           } else if (cart.length > 0 || wishlist.length > 0) {
             pushAccountStateToCloudNow({ merge: true });
           }
           lastCloudStatePullAt = Date.now();
+          if (typeof fetchCustomerNotificationsFromDb === 'function') {
+            fetchCustomerNotificationsFromDb().catch(() => {});
+          }
 
           const nextUserId = currentUser.userId || currentUser.id;
           if (prevUserId !== nextUserId && typeof syncChatSessionOnAuthChange === 'function') {
@@ -13704,11 +14906,12 @@ function getChatSessionId() {
 
   let guestSid = null;
   try {
-    guestSid = sessionStorage.getItem('minigt_chat_session_guest');
+    guestSid = localStorage.getItem('minigt_chat_guest_sid') || sessionStorage.getItem('minigt_chat_session_guest');
     if (!guestSid) {
-      guestSid = 'mgt_chat_guest_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-      sessionStorage.setItem('minigt_chat_session_guest', guestSid);
+      guestSid = 'mgt_guest_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     }
+    localStorage.setItem('minigt_chat_guest_sid', guestSid);
+    sessionStorage.setItem('minigt_chat_session_guest', guestSid);
   } catch (_) {
     guestSid = 'mgt_chat_guest_fallback';
   }
@@ -13719,7 +14922,7 @@ function renderDefaultChatWelcomeHTML() {
   return `
     <div class="chat-bubble-row bot-msg" data-welcome="1">
       <span class="chat-sender-tag bot"><i class="fa-solid fa-wand-magic-sparkles"></i> Bé Bot AI Săn Xe</span>
-      <div class="chat-bubble">Dạ <strong>MINI GT STORE BIÊN HÒA</strong> xin chào anh/chị! ✨<br>Em là <strong>Bé Bot AI</strong> chuyên gia mô hình 1:64. Em đọc hiểu và giải đáp tức thì:<br>• Tra cứu tồn kho &amp; giá <strong>Box / Card</strong>, <strong>Mã giảm giá</strong>, <strong>Đơn hàng</strong><br>• Tư vấn xe theo tầm giá, combo quà tặng, F1, LBWK, Pop Race...<br>• Câu hỏi đặc biệt em sẽ báo ngay lên <strong>Admin Thịnh &amp; Nam</strong> (trong lúc chờ anh/chị vẫn hỏi em tiếp thoải mái ạ!). 💕</div>
+      <div class="chat-bubble">Dạ <strong>MINI GT STORE BIÊN HÒA</strong> xin chào anh/chị!<br>Em là <strong>Bé Bot AI</strong> chuyên gia mô hình 1:64. Em đọc hiểu và giải đáp tức thì:<br>• Tra cứu tồn kho &amp; giá <strong>Box / Card</strong>, <strong>Mã giảm giá</strong>, <strong>Đơn hàng</strong><br>• Tư vấn xe theo tầm giá, combo quà tặng, F1, LBWK, Pop Race...<br>• Câu hỏi đặc biệt em sẽ báo ngay lên <strong>Admin Thịnh &amp; Nam</strong> (trong lúc chờ anh/chị vẫn hỏi em tiếp thoải mái ạ!).</div>
       <span class="chat-bubble-time">Vừa xong</span>
     </div>
   `;
@@ -13731,6 +14934,7 @@ function syncChatSessionOnAuthChange() {
   lastSyncedChatMsgId = 0;
   renderedChatMsgIds.clear();
   activeRenderedSessionId = getChatSessionId();
+  if (typeof syncChatRetentionBar === 'function') syncChatRetentionBar();
 
   const box = document.getElementById('aiChatMessages');
   if (box) {
@@ -13843,11 +15047,11 @@ function initCuteBotGreetings() {
   if (!greetEl) return;
   if (window.innerWidth <= 768) return; // Bong bóng chào ẩn trên mobile, tắt interval để tiết kiệm pin & chống giật
   const greetings = [
-    'Hỏi Bé Bot 1:64 nè! ✨',
-    'Tra cứu giá Box / Card 📦',
-    'Tư vấn xe F1 & LBWK 🏎️',
-    'Săn mã giảm giá hot 🎟️',
-    'Hỗ trợ Săn Xe 24/7 💕'
+    'Hỏi Bé Bot 1:64 nè!',
+    'Tra cứu giá Box / Card',
+    'Tư vấn xe F1 & LBWK',
+    'Săn mã giảm giá hot',
+    'Hỗ trợ Săn Xe 24/7'
   ];
   let gIdx = 0;
   setInterval(() => {
@@ -14040,16 +15244,16 @@ function formatChatText(str) {
   // (Tuyệt đối không để regex SKU phía sau nuốt nhầm MGT-202611... thành mã xe không tồn tại!)
   escaped = escaped.replace(/#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10}|(?:ORD|DH)[\-_][A-Z0-9\-]{4,20})\b/gi, (full, ordCode) => {
     const cleanOrd = ordCode.toUpperCase().replace(/\s+/g, '-');
-    return `<button type="button" class="ai-chat-order-link" onclick="openOrderFromChat('${cleanOrd}')" title="Bấm để mở xem đơn hàng #${cleanOrd}">📦 #${cleanOrd}</button>`;
+    return `<button type="button" class="ai-chat-order-link" onclick="openOrderFromChat('${cleanOrd}')" title="Bấm để mở xem đơn hàng #${cleanOrd}"><i class="fa-solid fa-box"></i> #${cleanOrd}</button>`;
   });
 
   // ƯU TIÊN 2: Biến mọi mã SKU dạng [MGT00550], [PR640325], [POP001]... thành nút bấm mở xem nhanh xe
   escaped = escaped.replace(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/g, (full, sku) => {
     const up = String(sku).toUpperCase();
     if (up === 'SKU' || up === 'ESCALATE') return full;
-    return `<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}">🔍 #${up}</button>`;
+    return `<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}"><i class="fa-solid fa-magnifying-glass"></i> #${up}</button>`;
   });
-  escaped = escaped.replace(/#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]+)/g, '<button type="button" class="chat-sku-link" onclick="openQuickViewBySku(\'$1\')" title="Bấm để xem chi tiết mẫu xe $1">🔍 #$1</button>');
+  escaped = escaped.replace(/#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]+)/g, '<button type="button" class="chat-sku-link" onclick="openQuickViewBySku(\'$1\')" title="Bấm để xem chi tiết mẫu xe $1"><i class="fa-solid fa-magnifying-glass"></i> #$1</button>');
   // Định dạng xuống dòng
   escaped = escaped.replace(/\n/g, '<br>');
   return escaped;
@@ -14101,18 +15305,23 @@ function renderChatMessageBubble(senderType, senderName, text, timeStr, msgMeta 
 
   // Nhúng trực tiếp Thẻ sản phẩm Mini-Card vào bên trong .chat-bubble-row.bot-msg để KHÔNG BAO GIỜ bị mất thẻ!
   if (isBot && !(msgMeta && msgMeta.is_escalation)) {
-    if (msgMeta && Array.isArray(msgMeta.matchedProductCards) && msgMeta.matchedProductCards.length > 0) {
-      mergeServerProductCardsIntoCatalog(msgMeta.matchedProductCards);
+    const liveCards = (msgMeta && Array.isArray(msgMeta.recommended_products) && msgMeta.recommended_products.length > 0)
+      ? msgMeta.recommended_products.slice(0, 4)
+      : ((msgMeta && Array.isArray(msgMeta.matchedProductCards) && msgMeta.matchedProductCards.length > 0)
+          ? msgMeta.matchedProductCards.slice(0, 4)
+          : []);
+    if (liveCards.length > 0) {
+      mergeServerProductCardsIntoCatalog(liveCards);
     }
-    const candidateSkus = (msgMeta && Array.isArray(msgMeta.matchedProductCards) && msgMeta.matchedProductCards.length > 0)
-      ? msgMeta.matchedProductCards.map(c => c.sku)
+    const candidateSkus = liveCards.length > 0
+      ? liveCards.map(c => c.sku || c.Sku).filter(Boolean)
       : ((msgMeta && Array.isArray(msgMeta.matchedProducts) && msgMeta.matchedProducts.length > 0)
-          ? msgMeta.matchedProducts
-          : extractSkusFromChatText(text));
+          ? msgMeta.matchedProducts.slice(0, 4)
+          : extractSkusFromChatText(text).slice(0, 4));
 
     if (candidateSkus.length > 0) {
       div.dataset.cardSkus = candidateSkus.map(s => String(s).toUpperCase()).join(',');
-      const cardsEl = renderChatProductCards(candidateSkus, msgMeta && msgMeta.matchedProductCards);
+      const cardsEl = renderChatProductCards(candidateSkus, liveCards);
       if (cardsEl) {
         div.classList.add('has-product-cards');
         const timeNode = div.querySelector('.chat-bubble-time');
@@ -14252,6 +15461,13 @@ async function loadChatHistory(forceReload = false) {
           box.appendChild(renderChatMessageBubble(m.sender_type, m.sender_name, m.message, time, m));
         });
 
+        const latestMsg = messages[messages.length - 1];
+        const latestReplies = latestMsg && (latestMsg.suggested_replies || latestMsg.suggestions);
+        if (latestMsg && latestMsg.sender_type === 'bot' && Array.isArray(latestReplies) && latestReplies.length > 0) {
+          const suggEl = renderChatSuggestions(latestReplies);
+          if (suggEl) box.appendChild(suggEl);
+        }
+
         recentActionNotifs.forEach(n => box.appendChild(n));
         syncResolvedEscalationIdsInDom(resolvedIds);
         scrollChatToBottom();
@@ -14292,6 +15508,7 @@ async function pollChatMessages() {
         if (!box) return;
 
         let lastAppendedRow = null;
+        let latestBotMeta = null;
         messages.forEach(m => {
           const mid = Number(m.id || 0);
           if (!mid) return;
@@ -14306,7 +15523,17 @@ async function pollChatMessages() {
           const bubbleEl = renderChatMessageBubble(m.sender_type, m.sender_name, m.message, time, m);
           insertChatBubbleOrdered(box, mid, bubbleEl);
           lastAppendedRow = bubbleEl;
+          latestBotMeta = m;
         });
+
+        if (lastAppendedRow && latestBotMeta && latestBotMeta.sender_type === 'bot') {
+          const pollReplies = latestBotMeta.suggested_replies || latestBotMeta.suggestions;
+          if (Array.isArray(pollReplies) && pollReplies.length > 0) {
+            box.querySelectorAll('.ai-chat-inline-suggestions').forEach(el => el.remove());
+            const suggEl = renderChatSuggestions(pollReplies);
+            if (suggEl) box.appendChild(suggEl);
+          }
+        }
 
         if (lastAppendedRow) {
           scrollChatSmartForRow(lastAppendedRow);
@@ -14440,16 +15667,25 @@ async function handleSendChatMessage(e) {
         const bid = Number(savedBot.id);
         if (!renderedChatMsgIds.has(bid) && !box.querySelector(`.chat-bubble-row[data-msg-id="${bid}"]`)) {
           renderedChatMsgIds.add(bid);
+          const recCards = (Array.isArray(res.data.recommended_products) && res.data.recommended_products.length > 0)
+            ? res.data.recommended_products.slice(0, 4)
+            : (Array.isArray(savedBot.recommended_products) && savedBot.recommended_products.length > 0
+                ? savedBot.recommended_products.slice(0, 4)
+                : (res.data.matchedProductCards || savedBot.matchedProductCards || []).slice(0, 4));
           const botMeta = Object.assign({}, savedBot, {
-            matchedProducts: res.data.matchedProducts || [],
-            matchedProductCards: res.data.matchedProductCards || []
+            matchedProducts: res.data.matchedProducts || savedBot.matchedProducts || [],
+            matchedProductCards: recCards,
+            recommended_products: recCards
           });
           botRowEl = renderChatMessageBubble('bot', 'Bé Bot AI Săn Xe', savedBot.message, 'Vừa xong', botMeta);
           box.appendChild(botRowEl);
 
-          // Gợi ý câu hỏi tiếp theo gọn đẹp dưới tin nhắn (thanh #aiChatQuickChips phía trên giữ cố định các chủ đề chính để không bị lặp 2 nơi)
-          if (Array.isArray(res.data.suggestions) && res.data.suggestions.length > 0) {
-            const suggEl = renderChatSuggestions(res.data.suggestions);
+          // Gợi ý câu hỏi tiếp theo gọn đẹp dưới tin nhắn (2–3 chips)
+          const suggestedReplies = (Array.isArray(res.data.suggested_replies) && res.data.suggested_replies.length > 0)
+            ? res.data.suggested_replies
+            : (Array.isArray(res.data.suggestions) ? res.data.suggestions : (savedBot.suggested_replies || savedBot.suggestions || []));
+          if (Array.isArray(suggestedReplies) && suggestedReplies.length > 0) {
+            const suggEl = renderChatSuggestions(suggestedReplies);
             if (suggEl) box.appendChild(suggEl);
           }
         }
@@ -14556,12 +15792,25 @@ function renderChatProductCards(skuList, liveCardsOverride = null) {
       ? formatVND
       : (n => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ');
 
+    const defaultPack = pricing.isBoxAvailable ? 'box' : (pricing.isCardAvailable ? 'card' : 'box');
+    const origPrice = defaultPack === 'card' ? pricing.priceCard : pricing.priceBox;
+    const finalPrice = defaultPack === 'card' ? pricing.finalPriceCard : pricing.finalPriceBox;
+
     const priceHtml = [];
     if (pricing.packagingType !== 'card_only') {
-      priceHtml.push(`<span>Box: <strong>${fmt(pricing.finalPriceBox)}</strong></span>`);
+      const boxDisc = pricing.hasDiscount && pricing.priceBox > pricing.finalPriceBox
+        ? `<del class="ai-mini-price-old">${fmt(pricing.priceBox)}</del>`
+        : '';
+      priceHtml.push(`<span>Box: <strong>${fmt(pricing.finalPriceBox)}</strong>${boxDisc}</span>`);
     }
     if (pricing.packagingType !== 'box_only' && pricing.finalPriceCard > 0) {
-      priceHtml.push(`<span>Card: <strong>${fmt(pricing.finalPriceCard)}</strong></span>`);
+      const cardDisc = pricing.hasDiscount && pricing.priceCard > pricing.finalPriceCard && pricing.packagingType === 'card_only'
+        ? `<del class="ai-mini-price-old">${fmt(pricing.priceCard)}</del>`
+        : '';
+      priceHtml.push(`<span>Card: <strong>${fmt(pricing.finalPriceCard)}</strong>${cardDisc}</span>`);
+    }
+    if (priceHtml.length === 0 && finalPrice > 0) {
+      priceHtml.push(`<span>Giá: <strong>${fmt(finalPrice)}</strong>${origPrice > finalPrice ? `<del class="ai-mini-price-old">${fmt(origPrice)}</del>` : ''}</span>`);
     }
 
     card.innerHTML = `
@@ -14576,20 +15825,13 @@ function renderChatProductCards(skuList, liveCardsOverride = null) {
           ${priceHtml.join('')}
         </div>
         <div class="ai-mini-card-actions">
-          <button type="button" class="btn-card-quickview" onclick="openQuickView(${pId})" title="Xem chi tiết & ảnh sắc nét">
+          <button type="button" class="btn-card-quickview" onclick="openQuickView(${pId})" title="Xem chi tiết &amp; ảnh sắc nét">
             <i class="fa-solid fa-eye"></i> Xem xe
           </button>
           ${!isSoldOut ? `
-            ${pricing.isBoxAvailable ? `
-              <button type="button" class="btn-card-addcart" onclick="aiChatQuickAddToCart(${pId}, 'box')" title="Thêm bản Box vào giỏ hàng">
-                <i class="fa-solid fa-cart-plus"></i> +Box
-              </button>
-            ` : ''}
-            ${pricing.isCardAvailable ? `
-              <button type="button" class="btn-card-addcart card-style" onclick="aiChatQuickAddToCart(${pId}, 'card')" title="Thêm bản Card vào giỏ hàng">
-                <i class="fa-solid fa-layer-group"></i> +Card
-              </button>
-            ` : ''}
+            <button type="button" class="btn-card-addcart" onclick="aiChatQuickAddToCart(${pId}, '${defaultPack}')" title="Thêm vào giỏ hàng (${defaultPack === 'card' ? 'Bản Card' : 'Bản Box'})">
+              <i class="fa-solid fa-cart-plus"></i> + Giỏ hàng
+            </button>
           ` : '<span class="ai-mini-soldout-label">Tạm hết</span>'}
         </div>
       </div>
@@ -14637,15 +15879,17 @@ function renderChatSuggestions(suggestions) {
   if (!Array.isArray(suggestions) || suggestions.length === 0) return null;
   const container = document.createElement('div');
   container.className = 'ai-chat-inline-suggestions';
-  suggestions.slice(0, 4).forEach(s => {
+  suggestions.slice(0, 3).forEach(s => {
+    const cleanText = String(s || '').replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\s]+/u, '').trim();
+    if (!cleanText) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ai-inline-sugg-pill';
-    btn.textContent = s;
-    btn.onclick = () => sendQuickChatMessage(s);
+    btn.textContent = cleanText;
+    btn.onclick = () => sendQuickChatMessage(cleanText);
     container.appendChild(btn);
   });
-  return container;
+  return container.children.length > 0 ? container : null;
 }
 
 function aiChatQuickAddToCart(productId, packType = 'box') {
@@ -14683,7 +15927,7 @@ function aiChatQuickAddToCart(productId, packType = 'box') {
       box.querySelectorAll('.ai-chat-auth-hint').forEach(el => el.remove());
       const notif = document.createElement('div');
       notif.className = 'ai-chat-action-confirmed';
-      notif.innerHTML = `<i class="fa-solid fa-circle-check"></i> Đã thêm bản <strong>${packType === 'card' ? 'Vỉ (Card)' : 'Hộp (Box)'}</strong> vào giỏ hàng! Anh/chị có thể bấm <strong>Giỏ hàng</strong> trên thanh menu để thanh toán bất cứ lúc nào ạ. 💕`;
+      notif.innerHTML = `<i class="fa-solid fa-circle-check"></i> Đã thêm bản <strong>${packType === 'card' ? 'Vỉ (Card)' : 'Hộp (Box)'}</strong> vào giỏ hàng! Anh/chị có thể bấm <strong>Giỏ hàng</strong> trên thanh menu để thanh toán bất cứ lúc nào ạ.`;
       box.appendChild(notif);
       scrollChatToBottom();
     }

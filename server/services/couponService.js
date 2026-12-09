@@ -389,33 +389,60 @@ async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, contex
       };
     }
 
-    // Tính cấp VIP hiện tại của người dùng dựa trên tổng tích lũy các đơn hàng ĐÃ NHẬN (DELIVERED)
+    // Tính cấp VIP hiện tại của người dùng dựa trên tổng tích lũy tiền hàng các đơn đã nhận (DELIVERED, trừ phí ship)
     let spent = Math.max(0, Number(user.deliveredSpent || user.totalSpent || 0));
-    const uid = user.userId || user.id || user.UserId;
-    const uEmail = user.email ? String(user.email).trim().toLowerCase() : (context.email ? String(context.email).trim().toLowerCase() : null);
-    const rawPhone = user.phone || user.Phone || context.phone || '';
-    const cleanPhone = rawPhone ? String(rawPhone).replace(/[\s.\-()]/g, '') : null;
+    const uid = Number(user.userId || user.id || user.UserId || 0) || 0;
+    let uEmail = user.email ? String(user.email).trim().toLowerCase() : (context.email ? String(context.email).trim().toLowerCase() : '');
+    let rawPhone = user.phone || user.Phone || context.phone || '';
+    let cleanPhone = rawPhone ? String(rawPhone).replace(/[\s.\-()]/g, '') : '';
 
-    if (uid || uEmail || cleanPhone) {
+    if (uid > 0 && (!uEmail || !cleanPhone)) {
+      try {
+        const uRes = await db.query('SELECT Email, Phone FROM Users WHERE UserId = @uid LIMIT 1', { uid });
+        if (uRes.recordset && uRes.recordset[0]) {
+          if (!uEmail && (uRes.recordset[0].Email || uRes.recordset[0].email)) {
+            uEmail = String(uRes.recordset[0].Email || uRes.recordset[0].email).trim().toLowerCase();
+          }
+          if (!cleanPhone && (uRes.recordset[0].Phone || uRes.recordset[0].phone)) {
+            cleanPhone = String(uRes.recordset[0].Phone || uRes.recordset[0].phone).replace(/[\s.\-()]/g, '');
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (uid > 0 || uEmail || cleanPhone) {
       try {
         const dbSpentRes = await db.query(`
-          SELECT COALESCE(SUM(Total), 0) AS total_spent
+          SELECT COALESCE(SUM(
+            CASE WHEN UPPER(Status) = 'DELIVERED'
+                 THEN GREATEST(0, COALESCE(Total, 0) - COALESCE(ShippingFee, 0))
+                 ELSE 0
+            END
+          ), 0) AS total_spent
           FROM Orders
-          WHERE ((UserId = @uid AND @uid > 0)
-             OR (Email IS NOT NULL AND LOWER(Email) = @uEmail AND @uEmail <> '')
-             OR (Phone IS NOT NULL AND REPLACE(REPLACE(REPLACE(Phone, ' ', ''), '-', ''), '.', '') = @cleanPhone AND @cleanPhone <> ''))
-            AND UPPER(Status) = 'DELIVERED'
-        `, { uid: uid ? parseInt(uid, 10) : 0, uEmail: uEmail || '', cleanPhone: cleanPhone || '' });
-        const dbSpent = Number(dbSpentRes.recordset[0]?.total_spent || 0);
-        spent = Math.max(spent, dbSpent);
+          WHERE UPPER(Status) = 'DELIVERED'
+            AND (
+              (UserId = @uid AND @uid > 0)
+              OR (
+                (UserId IS NULL OR UserId = 0)
+                AND (
+                  (@uEmail <> '' AND Email IS NOT NULL AND LOWER(TRIM(Email)) = @uEmail)
+                  OR (@cleanPhone <> '' AND Phone IS NOT NULL AND REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') = @cleanPhone)
+                )
+              )
+            )
+        `, { uid, uEmail: uEmail || '', cleanPhone: cleanPhone || '' });
+        if (dbSpentRes.recordset && dbSpentRes.recordset.length > 0) {
+          spent = Math.max(0, Number(dbSpentRes.recordset[0].total_spent || 0));
+        }
       } catch (_) {}
     }
 
     let userLevel = 1;
-    if (spent >= 5000000) userLevel = 5;
-    else if (spent >= 1000000) userLevel = 4;
-    else if (spent >= 500000) userLevel = 3;
-    else if (spent >= 200000) userLevel = 2;
+    if (spent > 5000000) userLevel = 5;
+    else if (spent > 1000000) userLevel = 4;
+    else if (spent > 500000) userLevel = 3;
+    else if (spent > 200000) userLevel = 2;
 
     let appliedCode = code;
     let downgradeNote = '';

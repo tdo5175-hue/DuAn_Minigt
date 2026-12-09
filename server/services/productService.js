@@ -174,6 +174,10 @@ function mapProduct(row) {
   const isNew = Boolean(row.IsNew ?? row.isnew ?? false);
   const rawActive = row.IsActive ?? row.isactive;
   const isActive = rawActive === undefined ? true : Boolean(rawActive);
+  const rawDisplayOrder = row.display_order ?? row.DisplayOrder ?? null;
+  const displayOrder = rawDisplayOrder != null && Number.isFinite(Number(rawDisplayOrder))
+    ? Number(rawDisplayOrder)
+    : null;
 
   const categoryId = row.CategoryId ?? row.categoryid;
   const categoryName = row.CategoryName ?? row.categoryname ?? '';
@@ -224,6 +228,7 @@ function mapProduct(row) {
     isFeatured,
     isNew,
     isActive,
+    displayOrder,
     categoryId,
     categoryIds,
     categoryName,
@@ -275,6 +280,7 @@ function mapProduct(row) {
     IsFeatured: isFeatured,
     IsNew: isNew,
     IsActive: isActive,
+    DisplayOrder: displayOrder,
     CategoryId: categoryId,
     CategoryIds: categoryIds,
     ExtraCategoryIds: JSON.stringify(categoryIds),
@@ -292,7 +298,7 @@ const SELECT_PRODUCT = `
     p.Price, p.OldPrice, p.DepositAmount, p.DepositPercent, p.EditionNote,
     p.PreOrderDeadline, p.StockBox, p.StockCard, p.Stock, p.ImageUrl, p.CardImageUrl, p.ExtraCategoryIds, p.Description, p.Status,
     p.ReleaseDate, p.ExpectedDelivery,
-    p.IsFeatured, p.IsNew, p.IsActive, p.CreatedAt, p.UpdatedAt,
+    p.IsFeatured, p.IsNew, p.IsActive, p.display_order, p.CreatedAt, p.UpdatedAt,
     c.CategoryId, c.Name AS CategoryName, c.Slug AS CategorySlug,
     COALESCE(sold_stats.SoldCount, 0) AS SoldCount,
     COALESCE(sold_stats.SoldBox, 0) AS SoldBox,
@@ -374,6 +380,8 @@ async function listProducts(filters = {}, { includeInactive = false } = {}) {
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   const sortMap = {
+    default: 'p.display_order ASC NULLS LAST, p.ProductId ASC',
+    display_order: 'p.display_order ASC NULLS LAST, p.ProductId ASC',
     price_asc: 'p.Price ASC, p.ProductId ASC',
     price_desc: 'p.Price DESC, p.ProductId ASC',
     newest: 'p.IsNew DESC, p.ProductId ASC',
@@ -383,9 +391,10 @@ async function listProducts(filters = {}, { includeInactive = false } = {}) {
     name_desc: 'p.Name DESC',
     stock_asc: 'p.Stock ASC'
   };
-  const orderBy = sortMap[filters.sort] || 'p.ProductId ASC';
+  const orderBy = sortMap[filters.sort] || 'p.display_order ASC NULLS LAST, p.ProductId ASC';
 
-  const hasPaging = filters.page !== undefined || filters.pageSize !== undefined;
+  const fetchAll = filters.adminAll === true || filters.adminAll === 'true' || filters.adminAll === '1' || filters.pageSize === 'all';
+  const hasPaging = !fetchAll && (filters.page !== undefined || filters.pageSize !== undefined);
   if (!hasPaging) {
     const res = await db.query(`${SELECT_PRODUCT} ${whereClause} ORDER BY ${orderBy}`, params);
     const items = (res.recordset || []).map(mapProduct);

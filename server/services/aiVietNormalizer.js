@@ -22,21 +22,26 @@ const STATIC_ABBR = {
   // không
   ko: 'khong', kh: 'khong', khg: 'khong', kg: 'khong', k0: 'khong', hok: 'khong', hk: 'khong',
   khum: 'khong', khom: 'khong', hongg: 'khong', kp: 'khong phai', kphai: 'khong phai',
-  // được
-  dc: 'duoc', dk: 'duoc', dx: 'duoc', duoc: 'duoc', dzc: 'duoc', duok: 'duoc', dcj: 'duoc', dck: 'duoc',
+  // được / đúng không
+  dc: 'duoc', dx: 'duoc', duoc: 'duoc', dzc: 'duoc', duok: 'duoc', dcj: 'duoc', dck: 'duoc',
+  dk: 'dung khong', dko: 'dung khong',
   // bao nhiêu / nhiêu
   bn: 'bao nhieu', bnh: 'bao nhieu', bnhiu: 'bao nhieu', bnhieu: 'bao nhieu', bnieu: 'bao nhieu',
   baonhieu: 'bao nhieu', baonhiu: 'bao nhieu', nhiu: 'nhieu', nhju: 'nhieu',
-  // mua sắm
+  // mua sắm & vận chuyển
   sp: 'san pham', spham: 'san pham', mh: 'mo hinh', sl: 'so luong', slg: 'so luong',
   ck: 'chuyen khoan', ckhoan: 'chuyen khoan', tk: 'tai khoan', tkhoan: 'tai khoan', stk: 'so tai khoan',
   sdt: 'so dien thoai', sdth: 'so dien thoai', sodt: 'so dien thoai', dt: 'dien thoai', dthoai: 'dien thoai',
   fship: 'freeship', fs: 'freeship', frs: 'freeship', freship: 'freeship', frship: 'freeship', frees: 'freeship',
-  sip: 'ship', shjp: 'ship', shiper: 'shipper',
+  ship: 'giao hang', sip: 'giao hang', shjp: 'giao hang', shiper: 'shipper',
   mgg: 'ma giam gia', ctkm: 'chuong trinh khuyen mai', vouncher: 'voucher', voucer: 'voucher', vocher: 'voucher',
   ord: 'order', od: 'order', oder: 'order', pre: 'preorder', po: 'preorder', preoder: 'preorder', preodrer: 'preorder',
-  sz: 'kich thuoc', size: 'kich thuoc', pk: 'phu kien', pb: 'phien ban', sx: 'san xuat',
+  sz: 'kich thuoc', size: 'kich thuoc', pk: 'phu kien', pb: 'phien ban', ver: 'phien ban', sx: 'san xuat',
   ib: 'nhan tin', inb: 'nhan tin', inbox: 'nhan tin', nt: 'nhan tin', ns: 'noi', nc: 'noi chuyen', nch: 'noi chuyen',
+  // từ lóng collector / hãng xe 1:64
+  lambo: 'lamborghini', lambogini: 'lamborghini', lamborgini: 'lamborghini',
+  s15: 'nissan silvia s15',
+  spx: 'spx express',
   // người / xưng hô
   ad: 'admin', adm: 'admin', qtv: 'admin', nv: 'nhan vien', ng: 'nguoi', ngta: 'nguoi ta',
   mn: 'moi nguoi', mng: 'moi nguoi', mik: 'minh', mjk: 'minh', mih: 'minh', mjh: 'minh',
@@ -59,12 +64,63 @@ const STATIC_ABBR = {
   ss: 'so sanh', sosanh: 'so sanh'
 };
 
+// Từ điển thuật ngữ die-cast 1:64 cho bộ sửa lỗi & chỉ mục từ vựng
+const COLLECTOR_SLANG = {
+  ver: 'phien ban',
+  bo: 'lamborghini',
+  s15: 'nissan silvia s15',
+  chase: 'secret chase car',
+  box: 'hop giay box',
+  card: 'vi treo blister card',
+  vi: 'vi treo blister card',
+  po: 'preorder',
+  coc: 'dat coc',
+  spx: 'spx express',
+  voucher: 'ma giam gia coupon',
+  lbwk: 'liberty walk lbwk',
+  f1: 'formula 1 f1',
+  alonso: 'fernando alonso',
+  rexy: 'porsche rexy',
+  roxy: 'porsche roxy',
+  skeleton: 'porsche skeleton',
+  porsche: 'porsche',
+  kaido: 'kaido house',
+  r34: 'nissan skyline r34',
+  r35: 'nissan gt r r35',
+  gt3: 'gt3',
+  nissan: 'nissan',
+  lambo: 'lamborghini'
+};
+
+const DEFAULT_COLLECTOR_VOCAB = [
+  'version', 'phien', 'ban', 'lamborghini', 'silvia', 's15', 'chase', 'secret',
+  'box', 'card', 'blister', 'preorder', 'coc', 'spx', 'express', 'voucher', 'coupon',
+  'lbwk', 'liberty', 'walk', 'formula', 'alonso', 'rexy', 'roxy', 'skeleton',
+  'porsche', 'kaido', 'house', 'r34', 'r35', 'gt3', 'nissan', 'skyline', 'gtr',
+  'huracan', 'countach', 'temerario', 'sterrato', 'verstappen', 'supra'
+];
+
 // ---------------------------------------------------------------------
 // 2. VIẾT TẮT PHỤ THUỘC NGỮ CẢNH (prev, next, isLast) → cụm chuẩn
 // ---------------------------------------------------------------------
 const CONTEXT_ABBR = {
   k: (p) => (isNum(p) ? 'k' : 'khong'),
   km: (p) => (isNum(p) ? 'km' : 'khuyen mai'),
+  dk: (p, n) => (/^(tai|nhan|email)$/.test(n) ? 'dang ky' : 'dung khong'),
+  bo: (p, n) => {
+    if (/^(suu|doi|vao|body|khung|mam|lop|banh|qua|tay|ra|di|het)$/.test(n) || isNum(p)) return 'bo';
+    if (/^(con|em|xe|sieu|mau|hang|chiec|lambo)$/.test(p) || /^(vang|cam|tim|hong|do|den|trang|xanh|svj|huracan|countach|temerario|sterrato|revuelto|aventador|mini|gt|lbwk)$/.test(n)) {
+      return 'lamborghini';
+    }
+    return 'bo';
+  },
+  vi: (p, n) => {
+    if (/^(sao|the|tri|du|vung|khuan|mat|pham)$/.test(n) || /^(boi)$/.test(p)) return 'vi';
+    if (/^(ban|hop|loai|hang|mau|lay|mua|chon|xem|gia|con|hay|hoac|voi|va)$/.test(p) || /^(card|nhua|treo|nhi|nha|khong|ko|k|bao|gia|nhieu|hay|hoac|thi)$/.test(n)) {
+      return 'card';
+    }
+    return 'vi';
+  },
   mk: (p, n) => (/^(quen|doi|lay|nhap|sai|reset|dat|cap|mat)$/.test(p) || /^(moi|cu|cua|bi)$/.test(n) ? 'mat khau' : 'minh'),
   hong: (p) => (/^(mau|long|son|xe|ban|vo|hoa|phan|tim|do|pink|roxy|bi|da|lam|hu|loi|de)$/.test(p) ? 'hong' : 'khong'),
   hem: (p, n) => (/^(nay|qua)$/.test(n) ? 'hom' : 'khong'),
@@ -80,7 +136,7 @@ const CONTEXT_ABBR = {
   b: (p, n) => (n === 'oi' || /^(chao|on|giup|nho)$/.test(p) ? 'ban' : 'b'),
   r: (p) => (p && p !== 'gt' ? 'roi' : 'r'), // giữ "GT-R" (gt r) cho tên xe Nissan
   m: (p, n) => (n === 'oi' ? 'minh' : 'm'),
-  dn: (p) => (/^(o|tai|ve|ship)$/.test(p) ? 'dong nai' : 'dn')
+  dn: (p) => (/^(o|tai|ve|ship|giao|hang)$/.test(p) ? 'dong nai' : 'dn')
 };
 
 // ---------------------------------------------------------------------
@@ -88,7 +144,8 @@ const CONTEXT_ABBR = {
 // ---------------------------------------------------------------------
 const PHRASE_MAP = [
   ['how much', 'bao nhieu'], ['what price', 'gia bao nhieu'], ['price', 'gia'],
-  ['shipping fee', 'phi ship'], ['delivery fee', 'phi ship'], ['shipping', 'ship'], ['delivery', 'giao hang'],
+  ['shipping fee', 'phi giao hang'], ['delivery fee', 'phi giao hang'], ['phi ship', 'phi giao hang'],
+  ['free ship', 'freeship'], ['shipping', 'giao hang'], ['delivery', 'giao hang'],
   ['in stock', 'con hang'], ['out of stock', 'het hang'], ['available', 'co san'], ['sold out', 'het hang'],
   ['who made', 'ai lam'], ['who created', 'ai tao'], ['who built', 'ai xay dung'], ['developer', 'nha phat trien'],
   ['discount code', 'ma giam gia'], ['promo code', 'ma giam gia'], ['coupon code', 'ma giam gia'], ['discount', 'giam gia'],
@@ -103,7 +160,8 @@ const PHRASE_MAP = [
   ['language', 'ngon ngu'], ['wishlist', 'yeu thich'], ['add to cart', 'them vao gio'], ['cart', 'gio hang'],
   ['compare', 'so sanh'], ['recommend', 'goi y'], ['gift', 'qua tang'], ['what is', 'la gi'],
   // Cụm tiếng Việt hay gõ tắt / thiếu chữ
-  ['co hong', 'co khong'], ['con hong', 'con khong'], ['gia sao', 'gia bao nhieu'], ['het nhieu', 'het bao nhieu']
+  ['co hong', 'co khong'], ['con hong', 'con khong'], ['gia sao', 'gia bao nhieu'], ['het nhieu', 'het bao nhieu'],
+  ['dung k', 'dung khong'], ['dung ko', 'dung khong']
 ];
 
 // ---------------------------------------------------------------------
@@ -137,13 +195,14 @@ let liveVocab = new Set();
 let vocabByFirstChar = new Map();
 
 function setVocabulary(words) {
-  const next = new Set();
+  const next = new Set(DEFAULT_COLLECTOR_VOCAB);
   for (const w of words || []) {
     for (const part of String(w || '').split(/\s+/)) {
       if (part && part.length >= 2 && /^[a-z0-9]+$/.test(part)) next.add(part);
     }
   }
   for (const v of Object.values(STATIC_ABBR)) for (const part of v.split(' ')) next.add(part);
+  for (const v of Object.values(COLLECTOR_SLANG)) for (const part of v.split(' ')) next.add(part);
   liveVocab = next;
   vocabByFirstChar = new Map();
   for (const w of next) {
@@ -153,6 +212,8 @@ function setVocabulary(words) {
     vocabByFirstChar.get(c).push(w);
   }
 }
+
+setVocabulary([]);
 
 function damerau(a, b, maxDist) {
   const al = a.length;
@@ -217,7 +278,11 @@ function stripAccents(str) {
 
 function normalizeVietnamese(cleaned) {
   if (!cleaned) return '';
-  const rawNorm = stripAccents(cleaned);
+  const nfc = String(cleaned)
+    .normalize('NFC')
+    .replace(/(?<![\p{L}\p{N}])bò(?![\p{L}\p{N}])/giu, 'lamborghini')
+    .replace(/(?<![\p{L}\p{N}])vỉ(?![\p{L}\p{N}])/giu, 'card');
+  const rawNorm = stripAccents(nfc);
   // B1: gộp ký tự kéo dài (chỉ chữ cái, ≥3 lần) — "dep qua troiii" → "dep qua troi"
   const collapsed = rawNorm.replace(/([a-z])\1{2,}/g, '$1');
   // B2: cụm tiếng Anh / cụm phổ biến
@@ -260,11 +325,81 @@ function normalizeVietnamese(cleaned) {
   return applyPhraseMap(out.join(' ').replace(/\s+/g, ' ').trim());
 }
 
+/**
+ * Tách nhiều mã SKU / mã số xe ngắn từ câu hỏi tiếng Việt tự nhiên:
+ * VD: "so sánh 491 vs 523", "491, 523, 658", "mgt00491 và 00523",
+ *     "#112 vs #118", "mgt 678", "1215", "1412", "MGT01412"
+ */
+function extractSkuCandidates(text) {
+  if (!text) return [];
+  let s = String(text)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toUpperCase();
+
+  // Loại bỏ các chuỗi KHÔNG phải mã SKU (mã đơn hàng, SĐT, giá tiền, tỷ lệ, ngày tháng, số lượng)
+  s = s
+    .replace(/(?:^|[\s#(\["'«])(?:MGT)[\s\-_]?20\d{6}[\s\-_]?[A-Z0-9]{2,10}(?=$|[\s)\]"'».,!?;:])/g, ' ')
+    .replace(/(?:^|[\s#(\["'«])(?:ORD|DH)[-_]?[A-Z0-9\-_]{4,24}(?=$|[\s)\]"'».,!?;:])/g, ' ')
+    .replace(/(?:\+?84|0)(?:3|5|7|8|9)[\d\s.\-]{7,11}\d/g, ' ')
+    .replace(/\b1\s*[:/]\s*64\b/g, ' ')
+    .replace(/\b\d{1,2}\s*\/\s*20\d{2}\b/g, ' ')
+    .replace(/\b\d+(?:[.,]\d+)*\s*(?:TRIEU|TR|CU|K|NGHIN|NGAN|VND|DONG|D)\b/g, ' ')
+    .replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, ' ')
+    .replace(/\b\d{1,2}\s*(?:XE|CHIEC|CON|HOP|VI|BO|MAU|CAI|SUAT|SLOT|NGAY|THANG|NAM|PHAN TRAM|%)\b/g, ' ');
+
+  // Gom khoảng trắng giữa tiền tố SKU và số: "MGT 678" -> "MGT678", "MGTS 0026" -> "MGTS0026"
+  s = s.replace(/\b(MGTS|MGT|PR64|KHMG|TH64|POP|INNO|TW)\s+(\d{2,6}[A-Z0-9]*)\b/g, '$1$2');
+
+  const rawHits = [];
+  const collectMatches = (re, transform = (m) => m[1], skipOverlapping = false) => {
+    for (const m of s.matchAll(re)) {
+      const val = String(transform(m) || '').trim();
+      const idx = m.index ?? 0;
+      const end = idx + m[0].length;
+      if (!val) continue;
+      if (skipOverlapping && rawHits.some(h => idx >= h.idx && idx < h.end)) continue;
+      rawHits.push({ idx, end, val });
+    }
+  };
+
+  // 1. Mã trong ngoặc vuông [MGT00491] hoặc dấu # (#112, #MGT00491)
+  collectMatches(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/g);
+  collectMatches(/(?:^|[\s,;(/])#([A-Z0-9][A-Z0-9\-_]{1,22})(?=$|[\s,;.)/!?])/g);
+
+  // 2. Mã có gạch nối (F1-TEST-99, PR64-0102, MGT-00491) hoặc tiền tố hãng + số
+  collectMatches(/\b([A-Z]{1,6}\d{0,3}-[A-Z0-9]+(?:-[A-Z0-9]+)*)\b/g, (m) => m[1], true);
+  collectMatches(/\b((?:MGTS|MGT|MG|PR|KHMG|KH|TH|POP|INNO|TW)\d{2,6}[A-Z0-9]*)\b/g, (m) => m[1], true);
+
+  // 3. Mã số đứng độc lập 3-5 chữ số (VD: 491, 523, 658, 00523, 1215, 1412)
+  collectMatches(/(?:^|[\s,.;:(&/+-])(\d{3,5})(?=$|[\s,.;:)&/+-])/g, (m) => m[1], true);
+
+  rawHits.sort((a, b) => a.idx - b.idx);
+
+  const out = [];
+  const seen = new Set();
+  for (const hit of rawHits) {
+    const token = hit.val.replace(/^#+/, '').trim();
+    if (!token || token === 'ESCALATE' || token === 'SKU') continue;
+    // Bỏ qua các mã khung gầm/tên dòng xe thuần túy không phải mã sản phẩm khi đứng đơn lẻ nếu không hợp lệ
+    if (/^(R32|R34|R35|S15|GT3|GT3R|F1|A80|911|787B)$/.test(token)) {
+      // Giữ nguyên ngoại trừ R32/R34/R35/S15/GT3 (chữ+số ngắn 3 ký tự, đã bị regex 2-6 chữ số loại trừ rồi; 911 để DB quyết định nếu có)
+    }
+    if (!seen.has(token)) {
+      seen.add(token);
+      out.push(token);
+    }
+  }
+  return out;
+}
+
 module.exports = {
   normalizeVietnamese,
+  extractSkuCandidates,
   setVocabulary,
   isVietSyllable,
   telexFix,
   fuzzyCorrect,
-  STATIC_ABBR
+  STATIC_ABBR,
+  COLLECTOR_SLANG
 };

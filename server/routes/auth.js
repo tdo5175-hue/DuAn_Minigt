@@ -206,27 +206,44 @@ function normalizeUserRow(u) {
     WishlistData: u.WishlistData ?? u.wishlistdata ?? [],
     ProfileMeta: u.ProfileMeta ?? u.profilemeta ?? {},
     StateUpdatedAt: u.StateUpdatedAt ?? u.stateupdatedat ?? null,
+    address_type: u.address_type ?? u.AddressType ?? u.addresstype ?? null,
+    province_code: u.province_code ?? u.ProvinceCode ?? u.provincecode ?? null,
+    province_name: u.province_name ?? u.ProvinceName ?? u.provincename ?? null,
+    district_code: u.district_code ?? u.DistrictCode ?? u.districtcode ?? null,
+    district_name: u.district_name ?? u.DistrictName ?? u.districtname ?? null,
+    ward_code: u.ward_code ?? u.WardCode ?? u.wardcode ?? null,
+    ward_name: u.ward_name ?? u.WardName ?? u.wardname ?? null,
+    street_detail: u.street_detail ?? u.StreetDetail ?? u.streetdetail ?? null,
+    vip_level: u.vip_level ?? u.VipLevel ?? u.viplevel ?? null,
+    total_spent: u.total_spent ?? u.TotalSpent ?? u.totalspent ?? null,
     CreatedAt: u.CreatedAt ?? u.createdat,
     LastLoginAt: u.LastLoginAt ?? u.lastloginat
   };
 }
 
-async function getUserOrderStats(userId, email) {
+async function getUserOrderStats(userId, email, phone = '') {
   try {
     const uid = Number(userId) || 0;
     const cleanEmail = String(email || '').trim().toLowerCase();
-    if (uid <= 0 && !cleanEmail) {
+    const cleanPhone = String(phone || '').replace(/[\s.\-()]/g, '');
+    if (uid <= 0 && !cleanEmail && !cleanPhone) {
       return { TotalSpent: 0, TotalDeposit: 0, TotalOrders: 0 };
     }
     const res = await db.query(`
       SELECT 
-        COALESCE(SUM(CASE WHEN UPPER(Status) = 'DELIVERED' THEN Total ELSE 0 END), 0) AS "TotalSpent",
+        COALESCE(SUM(CASE WHEN UPPER(Status) = 'DELIVERED' THEN GREATEST(0, COALESCE(Total, 0) - COALESCE(ShippingFee, 0)) ELSE 0 END), 0) AS "TotalSpent",
         COALESCE(SUM(CASE WHEN UPPER(Status) = 'DELIVERED' AND DepositAmount > 0 THEN DepositAmount ELSE 0 END), 0) AS "TotalDeposit",
         COUNT(CASE WHEN UPPER(Status) = 'DELIVERED' THEN 1 ELSE NULL END) AS "TotalOrders"
       FROM Orders
       WHERE (UserId = @uid AND @uid > 0)
-         OR ((UserId IS NULL OR UserId = 0) AND Email IS NOT NULL AND LOWER(Email) = @email AND @email <> '')
-    `, { uid, email: cleanEmail });
+         OR (
+           (UserId IS NULL OR UserId = 0)
+           AND (
+             (@email <> '' AND Email IS NOT NULL AND LOWER(TRIM(Email)) = @email)
+             OR (@cleanPhone <> '' AND Phone IS NOT NULL AND REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') = @cleanPhone)
+           )
+         )
+    `, { uid, email: cleanEmail, cleanPhone });
     if (res.recordset && res.recordset.length > 0) {
       return res.recordset[0];
     }
@@ -237,16 +254,37 @@ async function getUserOrderStats(userId, email) {
 function publicUser(raw, stats = {}) {
   const u = normalizeUserRow(raw);
   const hasPassword = Boolean(u.PasswordHash && u.PasswordHash !== 'google_oauth_pass');
-  const spent = Number(stats.TotalSpent ?? stats.totalSpent ?? u.TotalSpent ?? u.totalspent ?? 0);
+  const spent = Math.max(0, Number(stats.TotalSpent ?? stats.totalSpent ?? u.total_spent ?? 0));
   const dep = Number(stats.TotalDeposit ?? stats.totalDeposit ?? u.TotalDeposit ?? u.totaldeposit ?? 0);
   const ordCount = Number(stats.TotalOrders ?? stats.totalOrders ?? u.TotalOrders ?? u.totalorders ?? 0);
   const pts = 100 + Math.floor(spent / 10000);
 
+  let vipLevel = 1;
+  if (spent > 5000000) vipLevel = 5;
+  else if (spent > 1000000) vipLevel = 4;
+  else if (spent > 500000) vipLevel = 3;
+  else if (spent > 200000) vipLevel = 2;
+
   const isGoogle = String(u.AuthProvider || '').toLowerCase() === 'google';
-  const isProfileIncomplete = Boolean(!u.Phone || !u.Address || (!isGoogle && !hasPassword));
   const cartData = sanitizeCompactCart(parseJsonColumn(u.CartData, []));
   const wishlistData = sanitizeWishlistIds(parseJsonColumn(u.WishlistData, []));
   const profileMeta = parseJsonColumn(u.ProfileMeta, {});
+
+  const rawAddrType = u.address_type ?? profileMeta.addressType ?? 'new';
+  const isOldAddress = String(rawAddrType).trim().toLowerCase() === 'old';
+  const addressType = isOldAddress ? 'old' : 'new';
+  const provinceCode = u.province_code || null;
+  const provinceName = u.province_name || profileMeta.city || '';
+  const districtCode = isOldAddress ? (u.district_code || null) : null;
+  const districtName = isOldAddress ? (u.district_name || null) : null;
+  const wardCode = u.ward_code || null;
+  const wardName = u.ward_name || null;
+  const streetDetail = u.street_detail || '';
+  const composedAddress = (streetDetail && wardName && provinceName)
+    ? [streetDetail, wardName, isOldAddress ? districtName : null, provinceName].filter(Boolean).join(', ')
+    : '';
+  const fullAddress = u.Address || composedAddress || '';
+  const isProfileIncomplete = Boolean(!u.Phone || !fullAddress || (!isGoogle && !hasPassword));
 
   return {
     id: u.UserId,
@@ -260,10 +298,18 @@ function publicUser(raw, stats = {}) {
     AvatarUrl: u.AvatarUrl || 'image/anh-clone.jpg',
     phone: u.Phone || '',
     Phone: u.Phone || '',
-    address: u.Address || '',
-    Address: u.Address || '',
-    city: profileMeta.city || '',
-    addressType: profileMeta.addressType || 'NEW',
+    address: fullAddress,
+    Address: fullAddress,
+    city: provinceName || profileMeta.city || '',
+    addressType,
+    isOldAddress,
+    provinceCode,
+    provinceName: provinceName || null,
+    districtCode,
+    districtName,
+    wardCode,
+    wardName,
+    streetDetail,
     oldAddressNote: profileMeta.oldAddressNote || '',
     deliveryNote: profileMeta.deliveryNote || '',
     cartData,
@@ -272,6 +318,7 @@ function publicUser(raw, stats = {}) {
     role: u.Role || 'customer',
     Role: u.Role || 'customer',
     tier: u.Role === 'admin' ? 'Founder / Admin' : 'Collector VIP',
+    vipLevel,
     totalSpent: spent,
     deliveredSpent: spent,
     totalDeposit: dep,
@@ -289,6 +336,7 @@ function publicUser(raw, stats = {}) {
 // POST /api/auth/register
 router.post('/register', async (req, res, next) => {
   try {
+    await ensureUserSyncColumns();
     const fullName = v.cleanStr(req.body.fullName, 100);
     const email = v.cleanStr(req.body.email, 150).toLowerCase();
     const password = String(req.body.password || '');
@@ -942,8 +990,27 @@ router.put('/profile', authenticate, requireActiveUser, async (req, res, next) =
     const requestedId = Number(req.body.userId || req.body.id || 0);
     const fullName = v.cleanStr(req.body.fullName, 100);
     const phone = v.cleanStr(req.body.phone, 20);
-    const address = v.cleanStr(req.body.address, 255);
-    const hasMetaFields = ['city', 'addressType', 'oldAddressNote', 'oldWardNote', 'deliveryNote'].some(k => req.body[k] !== undefined);
+    if (phone && !v.isVNPhone(phone)) {
+      throw badRequest('Số điện thoại không đúng định dạng Việt Nam');
+    }
+
+    const rawAddrTypeInput = req.body.addressType ?? req.body.address_type;
+    if (rawAddrTypeInput !== undefined && rawAddrTypeInput !== null && String(rawAddrTypeInput).trim() !== '') {
+      const low = String(rawAddrTypeInput).trim().toLowerCase();
+      if (low !== 'old' && low !== 'new') {
+        throw badRequest('Loại địa chỉ không hợp lệ (chỉ chấp nhận old hoặc new)');
+      }
+    }
+
+    const hasStructuredFields = [
+      'addressType', 'address_type',
+      'provinceCode', 'province_code', 'provinceName', 'province_name',
+      'districtCode', 'district_code', 'districtName', 'district_name',
+      'wardCode', 'ward_code', 'wardName', 'ward_name',
+      'streetDetail', 'street_detail'
+    ].some(k => req.body[k] !== undefined);
+
+    const hasMetaFields = hasStructuredFields || ['city', 'oldAddressNote', 'oldWardNote', 'deliveryNote'].some(k => req.body[k] !== undefined);
     const oldPassword = req.body.oldPassword ? String(req.body.oldPassword).trim() : '';
     const newPassword = (req.body.newPassword || req.body.password) ? String(req.body.newPassword || req.body.password).trim() : '';
 
@@ -979,7 +1046,7 @@ router.put('/profile', authenticate, requireActiveUser, async (req, res, next) =
       passwordHash = await bcrypt.hash(newPassword, 10);
     }
 
-    // 3. Cập nhật tường minh vào Postgres (gồm cả ProfileMeta mở rộng cho đồng bộ đa thiết bị)
+    // 3. Cập nhật tường minh vào Postgres (gồm địa chỉ cấu trúc & ProfileMeta đồng bộ đa thiết bị)
     const targetUserId = user.UserId;
     const updates = [];
     const params = { targetUserId };
@@ -992,16 +1059,65 @@ router.put('/profile', authenticate, requireActiveUser, async (req, res, next) =
       updates.push('Phone = @phone');
       params.phone = phone;
     }
-    if (address) {
+
+    const prevMeta = parseJsonColumn(user.ProfileMeta, {});
+    const resolvedAddrType = rawAddrTypeInput !== undefined
+      ? (String(rawAddrTypeInput).trim().toLowerCase() === 'old' ? 'old' : 'new')
+      : (String(user.address_type ?? prevMeta.addressType ?? 'new').trim().toLowerCase() === 'old' ? 'old' : 'new');
+    const isOld = resolvedAddrType === 'old';
+
+    const rawProvinceCode = req.body.provinceCode ?? req.body.province_code;
+    const rawProvinceName = req.body.provinceName ?? req.body.province_name;
+    const rawDistrictCode = req.body.districtCode ?? req.body.district_code;
+    const rawDistrictName = req.body.districtName ?? req.body.district_name;
+    const rawWardCode = req.body.wardCode ?? req.body.ward_code;
+    const rawWardName = req.body.wardName ?? req.body.ward_name;
+    const rawStreetDetail = req.body.streetDetail ?? req.body.street_detail;
+
+    const provinceCode = rawProvinceCode !== undefined ? (v.cleanStr(rawProvinceCode, 32) || null) : (user.province_code || null);
+    const provinceName = rawProvinceName !== undefined ? (v.cleanStr(rawProvinceName, 150) || null) : (user.province_name || null);
+    const districtCode = !isOld ? null : (rawDistrictCode !== undefined ? (v.cleanStr(rawDistrictCode, 32) || null) : (user.district_code || null));
+    const districtName = !isOld ? null : (rawDistrictName !== undefined ? (v.cleanStr(rawDistrictName, 150) || null) : (user.district_name || null));
+    const wardCode = rawWardCode !== undefined ? (v.cleanStr(rawWardCode, 32) || null) : (user.ward_code || null);
+    const wardName = rawWardName !== undefined ? (v.cleanStr(rawWardName, 150) || null) : (user.ward_name || null);
+    const streetDetail = rawStreetDetail !== undefined
+      ? (rawStreetDetail !== null ? (String(rawStreetDetail).trim().slice(0, 500) || null) : null)
+      : (user.street_detail || null);
+
+    if (hasStructuredFields) {
+      updates.push('address_type = @addressType');
+      updates.push('province_code = @provinceCode');
+      updates.push('province_name = @provinceName');
+      updates.push('district_code = @districtCode');
+      updates.push('district_name = @districtName');
+      updates.push('ward_code = @wardCode');
+      updates.push('ward_name = @wardName');
+      updates.push('street_detail = @streetDetail');
+      params.addressType = resolvedAddrType;
+      params.provinceCode = provinceCode;
+      params.provinceName = provinceName;
+      params.districtCode = districtCode;
+      params.districtName = districtName;
+      params.wardCode = wardCode;
+      params.wardName = wardName;
+      params.streetDetail = streetDetail;
+    }
+
+    const composedAddress = (streetDetail && wardName && provinceName)
+      ? [streetDetail, wardName, isOld ? districtName : null, provinceName].filter(Boolean).join(', ').slice(0, 255)
+      : '';
+    const explicitAddress = v.cleanStr(req.body.address, 255);
+    const finalAddress = (hasStructuredFields && composedAddress) ? composedAddress : explicitAddress;
+
+    if (finalAddress) {
       updates.push('Address = @address');
-      params.address = address;
+      params.address = finalAddress;
     }
     if (hasMetaFields) {
-      const prevMeta = parseJsonColumn(user.ProfileMeta, {});
       const nextMeta = {
         ...prevMeta,
-        ...(req.body.city !== undefined ? { city: v.cleanStr(req.body.city, 100) } : {}),
-        ...(req.body.addressType !== undefined ? { addressType: String(req.body.addressType).toUpperCase() === 'OLD' ? 'OLD' : 'NEW' } : {}),
+        ...(provinceName ? { city: provinceName } : (req.body.city !== undefined ? { city: v.cleanStr(req.body.city, 100) } : {})),
+        ...(hasStructuredFields || rawAddrTypeInput !== undefined ? { addressType: resolvedAddrType } : {}),
         ...((req.body.oldAddressNote !== undefined || req.body.oldWardNote !== undefined)
           ? { oldAddressNote: v.cleanStr(req.body.oldAddressNote ?? req.body.oldWardNote, 180) }
           : {}),
@@ -1086,7 +1202,7 @@ router.get('/sync-state', authenticate, requireActiveUser, async (req, res, next
       wishlistData,
       profileMeta,
       city: profileMeta && typeof profileMeta === 'object' ? (profileMeta.city || '') : '',
-      addressType: profileMeta && typeof profileMeta === 'object' ? (profileMeta.addressType || 'NEW') : 'NEW',
+      addressType: String(profileMeta && typeof profileMeta === 'object' ? (profileMeta.addressType || 'new') : 'new').trim().toLowerCase() === 'old' ? 'old' : 'new',
       oldAddressNote: profileMeta && typeof profileMeta === 'object' ? (profileMeta.oldAddressNote || '') : '',
       deliveryNote: profileMeta && typeof profileMeta === 'object' ? (profileMeta.deliveryNote || '') : '',
       stateUpdatedAt
@@ -1125,7 +1241,7 @@ router.put('/sync-state', authenticate, requireActiveUser, async (req, res, next
     const nextMeta = Object.assign({}, curMeta);
     if (incomingMeta) {
       if (incomingMeta.city !== undefined && (!isMerge || incomingMeta.city)) nextMeta.city = v.cleanStr(incomingMeta.city, 100);
-      if (incomingMeta.addressType !== undefined && (!isMerge || incomingMeta.addressType)) nextMeta.addressType = String(incomingMeta.addressType).toUpperCase() === 'OLD' ? 'OLD' : 'NEW';
+      if (incomingMeta.addressType !== undefined && (!isMerge || incomingMeta.addressType)) nextMeta.addressType = String(incomingMeta.addressType).trim().toLowerCase() === 'old' ? 'old' : 'new';
       if (incomingMeta.oldAddressNote !== undefined && (!isMerge || incomingMeta.oldAddressNote)) nextMeta.oldAddressNote = v.cleanStr(incomingMeta.oldAddressNote, 300);
       if (incomingMeta.deliveryNote !== undefined && (!isMerge || incomingMeta.deliveryNote)) nextMeta.deliveryNote = v.cleanStr(incomingMeta.deliveryNote, 400);
     }
@@ -1153,7 +1269,7 @@ router.put('/sync-state', authenticate, requireActiveUser, async (req, res, next
       wishlistData: sanitizeWishlistIds(parseJsonColumn(saved.WishlistData ?? saved.wishlistdata, nextWishlist)),
       profileMeta: savedMeta,
       city: savedMeta.city || '',
-      addressType: savedMeta.addressType || 'NEW',
+      addressType: String(savedMeta.addressType || 'new').trim().toLowerCase() === 'old' ? 'old' : 'new',
       oldAddressNote: savedMeta.oldAddressNote || '',
       deliveryNote: savedMeta.deliveryNote || '',
       stateUpdatedAt: saved.StateUpdatedAt ?? saved.stateupdatedat ?? new Date().toISOString()

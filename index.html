@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261127_02">
-  <link rel="stylesheet" href="css/chat.css?v=20261127_02">
+  <link rel="stylesheet" href="css/style.css?v=20261209_04">
+  <link rel="stylesheet" href="css/chat.css?v=20261209_04">
 </head>
 <body>
 
@@ -381,10 +381,10 @@
                 </div>
                 <div class="theme-segmented-ctrl" id="headerLangSegmented" role="group" aria-label="Lựa chọn ngôn ngữ">
                   <button type="button" class="theme-seg-btn active" id="segLangVi" onclick="setSiteLanguage('vi')" title="Tiếng Việt (VN)">
-                    <span>🇻🇳</span> <span>VN</span>
+                    <span>VN</span>
                   </button>
                   <button type="button" class="theme-seg-btn" id="segLangEn" onclick="setSiteLanguage('en')" title="English (EN)">
-                    <span>🇺🇸</span> <span>EN</span>
+                    <span>EN</span>
                   </button>
                 </div>
               </div>
@@ -791,9 +791,9 @@
         <header class="section-header">
           <span class="section-eyebrow" data-i18n="catalog_eyebrow">CATALOGUE CHÍNH HÃNG 1:64 DIE-CAST (BOX &amp; BLISTER CARD)</span>
           <h2 class="section-title" data-i18n="catalog_title">BỘ SƯU TẬP XE MÔ HÌNH CHÍNH HÃNG 2026</h2>
-          <p class="section-desc" data-i18n="catalog_desc">
+          <!-- <p class="section-desc" data-i18n="catalog_desc">
             Tùy chọn linh hoạt giữa <strong>Bản Box (Hộp giấy tiết kiệm 40k–100k)</strong> và <strong>Bản Card (Vỉ nhựa Blister sưu tầm)</strong>. Giá ưu đãi giảm trực tiếp theo % niêm yết.
-          </p>
+          </p> -->
         </header>
 
         <!-- Category Filter Pills (Including Bán Chạy & Còn Hàng) -->
@@ -887,7 +887,7 @@
         <div class="lbwk-header-flex">
           <div>
             <div class="lbwk-badge-top">
-              <span class="lbwk-flag-jp">🇯🇵</span> NAGOYA JAPAN • LIBERTY WALK OFFICIAL LICENSED
+              <i class="fa-solid fa-flag"></i> NAGOYA JAPAN • LIBERTY WALK OFFICIAL LICENSED
             </div>
             <h2 class="lbwk-main-title" data-i18n="lbwk_title">BỘ SƯU TẬP BẢN ĐỘ <span>LIBERTY WALK (LB★WORKS)</span> 1:64</h2>
             <p class="lbwk-sub-desc" data-i18n="lbwk_desc">
@@ -1742,8 +1742,8 @@
           <!-- 2. FORM ĐĂNG KÝ HỘI VIÊN -->
           <form id="authFormRegister" class="auth-form-clean" style="display: none;" onsubmit="handleLocalRegister(event)">
             <div class="reg-welcome-callout">
-              <i class="fa-solid fa-shield-heart"></i>
-              <span>Tài khoản hội viên giúp tự động lưu địa chỉ nhận hàng SPX và tra cứu biên lai đặt cọc xe.</span>
+              <i class="fa-solid fa-shield-halved"></i>
+              <span>Đăng ký nhanh thông tin cơ bản — ngay sau khi tạo tài khoản, bạn sẽ được hướng dẫn bổ sung địa chỉ nhận hàng SPX Express chuẩn xác.</span>
             </div>
 
             <div class="form-field">
@@ -1771,52 +1771,12 @@
               </div>
             </div>
 
-            <div class="form-field">
-              <label class="form-field-label">Loại địa chỉ giao hàng nhận xe SPX</label>
-              <div class="address-type-selector-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-                <label class="addr-type-pill-card active" id="regAddrCardNew" style="display:flex; align-items:flex-start; gap:8px; padding:7px 10px; border:1.5px solid var(--color-primary); border-radius:8px; background:#fff; cursor:pointer; transition:all 0.15s ease;">
-                  <input type="radio" name="regAddressType" value="NEW" checked onchange="handleRegAddressTypeChange('NEW')" style="margin-top:2px;">
-                  <div>
-                    <div style="font-weight:700; font-size:12px; color:#0f172a;"><i class="fa-solid fa-circle-check" style="color:#16a34a; font-size:11px;"></i> Địa chỉ MỚI</div>
-                    <div style="font-size:10.5px; color:#64748b; line-height:1.25; margin-top:1px;">Tên Phường/Xã mới nhất sau sáp nhập</div>
-                  </div>
-                </label>
-                <label class="addr-type-pill-card" id="regAddrCardOld" style="display:flex; align-items:flex-start; gap:8px; padding:7px 10px; border:1.5px solid #cbd5e1; border-radius:8px; background:#fff; cursor:pointer; transition:all 0.15s ease;">
-                  <input type="radio" name="regAddressType" value="OLD" onchange="handleRegAddressTypeChange('OLD')" style="margin-top:2px;">
-                  <div>
-                    <div style="font-weight:700; font-size:12px; color:#0f172a;"><i class="fa-solid fa-clock-rotate-left" style="color:#ea580c; font-size:11px;"></i> Địa chỉ CŨ</div>
-                    <div style="font-size:10.5px; color:#64748b; line-height:1.25; margin-top:1px;">Tên Phường/Xã cũ (Shop tự đối chiếu SPX)</div>
-                  </div>
-                </label>
-              </div>
-
-              <div id="regOldAddrHelper" style="display:none; background:#fffbeb; border:1px dashed #fde68a; border-radius:6px; padding:8px 10px; font-size:11.5px; color:#92400e; margin-bottom:8px;">
-                <div style="font-weight:700; margin-bottom:2px; display:flex; align-items:center; gap:5px;">
-                  <i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i>
-                  <span>Lưu ý địa chỉ trước sáp nhập ĐVHC:</span>
-                </div>
-                <div style="line-height:1.4; font-size:11px;">
-                  Nhiều phường tại Biên Hòa & toàn quốc đã sáp nhập (ví dụ: P. Hòa Bình ➔ P. Quang Vinh, P. Thanh Bình ➔ P. Quyết Thắng). Vui lòng ghi rõ tên phường cũ bên dưới.
-                </div>
-                <div style="margin-top:6px;">
-                  <input type="text" id="regOldWardNote" class="form-field-input" style="font-size:11.5px; padding:5px 8px; background:#ffffff;" placeholder="Tên Phường/Xã cũ (Ví dụ: Trước đây là Phường Hòa Bình, Biên Hòa)">
-                </div>
-              </div>
-
-              <label class="form-field-label" for="regAddress">Địa chỉ giao hàng (Tự động điền khi mua hàng)</label>
-              <div class="form-input-wrap">
-                <i class="fa-solid fa-location-dot field-icon"></i>
-                <input type="text" id="regAddress" class="form-field-input" placeholder="Số nhà, tên đường, P/Xã, TP. Biên Hòa..." autocomplete="street-address" oninput="handleRegAddressInput(this.value)">
-              </div>
-              <div id="regAddrMatchTip" style="display:none; margin-top:5px; font-size:11.5px; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:5px 8px; border-radius:6px; line-height:1.35;"></div>
-            </div>
-
             <div class="form-row-grid">
               <div class="form-field">
                 <label class="form-field-label" for="regPassword">Mật khẩu <span class="req">*</span></label>
                 <div class="form-input-wrap">
                   <i class="fa-solid fa-lock field-icon"></i>
-                  <input type="password" id="regPassword" class="form-field-input" placeholder="Tối thiểu 6 ký tự" minlength="6" oninput="updatePasswordStrength(this.value)">
+                  <input type="password" id="regPassword" class="form-field-input" placeholder="Tối thiểu 6 ký tự" required minlength="6" oninput="updatePasswordStrength(this.value)">
                   <button type="button" class="pwd-toggle-btn" onclick="toggleAuthPasswordVisibility('regPassword', this)" aria-label="Xem mật khẩu">
                     <i class="fa-regular fa-eye"></i>
                   </button>
@@ -2025,8 +1985,7 @@
         <!-- Step 2: Shipping -->
         <div class="checkout-step-pane" id="checkoutStepPane2" style="display: none;">
           <div class="step-pane-header">
-            <h3 class="step-pane-title"><i class="fa-solid fa-map-location-dot" style="color:var(--color-primary); margin-right:6px;"></i> 2. Thông Tin Người Nhận &amp; Địa Chỉ</h3>
-            <p class="step-pane-desc">Thông tin để đơn vị vận chuyển SPX Express liên hệ phát kiện hàng tận nơi.</p>
+            <h3 class="step-pane-title"><i class="fa-solid fa-location-dot" style="color:var(--color-primary); margin-right:6px;"></i> 2. Thông Tin Người Nhận &amp; Địa Chỉ SPX Express</h3>
           </div>
           <form id="checkoutStep2Form" onsubmit="event.preventDefault(); validateStep2AndProceed();">
             <div class="form-group">
@@ -2036,69 +1995,26 @@
             <div class="form-row-grid">
               <div class="form-group">
                 <label class="form-label" for="checkoutPhone">Số điện thoại liên hệ <span class="required-star">*</span></label>
-                <input type="tel" id="checkoutPhone" class="form-input" placeholder="Ví dụ: 0981.xxx.xxx" required oninput="saveCheckoutFormState()">
+                <input type="tel" id="checkoutPhone" class="form-input" placeholder="Ví dụ: 0981903400" required oninput="saveCheckoutFormState()">
               </div>
               <div class="form-group">
                 <label class="form-label" for="checkoutEmail">Email nhận đơn (Gmail)</label>
                 <input type="email" id="checkoutEmail" class="form-input" placeholder="vidu@gmail.com" oninput="saveCheckoutFormState()">
               </div>
             </div>
-            <!-- Cấu trúc Loại Địa Chỉ: MỚI hay CŨ (Hỗ trợ chuẩn ĐVHC sau sáp nhập) -->
-            <div class="form-group address-structure-box" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <label class="form-label" style="font-weight:800; font-size:12.5px; color:#0f172a; margin-bottom:0;">
-                  <i class="fa-solid fa-map-location-dot" style="color:var(--color-primary); margin-right:4px;"></i> Chuẩn Địa Chỉ Hành Chính:
-                </label>
-                <span id="checkoutAddrTypeBadge" style="font-size:11px; font-weight:800; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:2px 8px; border-radius:12px;">
-                  ✓ Địa chỉ MỚI (Sau sáp nhập)
-                </span>
-              </div>
-
-              <div class="address-type-selector-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-                <label class="addr-type-pill-card active" id="addrCardNew" style="display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1.5px solid var(--color-primary); border-radius:8px; background:#fff; cursor:pointer; transition:all 0.15s ease;">
-                  <input type="radio" name="checkoutAddressType" value="NEW" checked onchange="handleCheckoutAddressTypeChange('NEW')" style="margin-top:2px;">
-                  <div>
-                    <div style="font-weight:700; font-size:12px; color:#0f172a;">Địa chỉ MỚI (Khuyên dùng)</div>
-                    <div style="font-size:10.5px; color:#64748b; line-height:1.25; margin-top:1px;">Tên Phường/Xã mới nhất theo đợt sáp nhập ĐVHC để SPX Express giao nhanh nhất</div>
-                  </div>
-                </label>
-
-                <label class="addr-type-pill-card" id="addrCardOld" style="display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:8px; background:#fff; cursor:pointer; transition:all 0.15s ease;">
-                  <input type="radio" name="checkoutAddressType" value="OLD" onchange="handleCheckoutAddressTypeChange('OLD')" style="margin-top:2px;">
-                  <div>
-                    <div style="font-weight:700; font-size:12px; color:#0f172a;">Địa chỉ CŨ (Trước sáp nhập)</div>
-                    <div style="font-size:10.5px; color:#64748b; line-height:1.25; margin-top:1px;">Tên Phường/Xã cũ quen thuộc — Shop sẽ tự đối chiếu khi tạo vận đơn SPX Express</div>
-                  </div>
-                </label>
-              </div>
-
-              <!-- Hộp đối chiếu và lưu ý khi chọn địa chỉ cũ -->
-              <div id="checkoutOldAddrHelper" style="display:none; background:#fffbeb; border:1px dashed #fde68a; border-radius:6px; padding:8px 10px; font-size:11.5px; color:#92400e; margin-top:6px;">
-                <div style="font-weight:700; margin-bottom:2px; display:flex; align-items:center; gap:5px;">
-                  <i class="fa-solid fa-circle-info" style="color:#d97706;"></i> Bảng đối chiếu sáp nhập ĐVHC Biên Hòa &amp; TP.HCM:
-                </div>
-                <div style="line-height:1.4; color:#78350f;">
-                  • <strong>Biên Hòa</strong>: P. Hòa Bình (cũ) ➔ P. Quang Vinh; P. Thanh Bình (cũ) ➔ P. Quyết Thắng; P. Tam Hòa (cũ) ➔ P. Bình Đa.<br>
-                  • <strong>TP.HCM</strong>: Q.2, Q.9, Q.Thủ Đức ➔ TP. Thủ Đức; P.6, P.7, P.8 Q.3 ➔ P. Võ Thị Sáu.
-                </div>
-                <div style="margin-top:6px;">
-                  <input type="text" id="checkoutOldWardNote" class="form-input" style="font-size:11.5px; padding:5px 8px; background:#fff;" placeholder="Ghi chú thêm tên phường/xã cũ (Ví dụ: P. Hòa Bình cũ, nay thuộc Quang Vinh)..." oninput="saveCheckoutFormState()">
-                </div>
-              </div>
-            </div>
 
             <div class="form-group">
-              <label class="form-label" for="checkoutAddress">Địa chỉ nhận hàng chi tiết (Số nhà, đường, P/Xã, Q/Huyện, Tỉnh/TP) <span class="required-star">*</span></label>
-              <input type="text" id="checkoutAddress" class="form-input" placeholder="Ví dụ: 38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai" required oninput="handleAddressInputDebounced(this.value)">
-              <div id="checkoutAddrMatchTip" style="display:none; margin-top:5px; font-size:11.5px; color:#0284c7; background:#f0f9ff; border:1px solid #bae6fd; padding:5px 8px; border-radius:6px; line-height:1.35;"></div>
+              <div id="checkoutVnAddressMount"></div>
+              <input type="hidden" id="checkoutAddress">
             </div>
+
             <div class="form-group">
               <label class="form-label" for="checkoutNote">Ghi chú đóng gói / giao hàng (Tùy chọn)</label>
-              <input type="text" id="checkoutNote" class="form-input" placeholder="Ví dụ: Bọc xốp dày 4 lớp bảo vệ góc hộp seal giúp em..." oninput="saveCheckoutFormState()">
+              <input type="text" id="checkoutNote" class="form-input" placeholder="Ví dụ: Bọc xốp dày 4 lớp bảo vệ góc hộp..." oninput="saveCheckoutFormState()">
             </div>
             <div class="stepper-actions">
-              <button type="button" class="btn btn-outline" onclick="goToCheckoutStep(1)">⬅ Quay lại Giỏ hàng</button>
-              <button type="submit" class="btn btn-primary">Tiếp tục: Phương thức thanh toán ➔</button>
+              <button type="button" class="btn btn-outline" onclick="goToCheckoutStep(1)">Quay lại Giỏ hàng</button>
+              <button type="submit" class="btn btn-primary" id="btnStep2Continue">Tiếp tục: Phương thức thanh toán</button>
             </div>
           </form>
         </div>
@@ -2252,6 +2168,53 @@
     </div>
   </div>
 
+  <!-- CHECKOUT STEP 2 CONFIRMATION MODAL -->
+  <div class="modal-overlay" id="checkoutConfirmInfoModal" style="z-index: 12100;" role="dialog" aria-modal="true" aria-labelledby="checkoutConfirmInfoTitle" onclick="if(event.target===this) cancelCheckoutConfirmModal()">
+    <div class="modal-container checkout-confirm-container">
+      <button type="button" class="modal-close-btn" onclick="cancelCheckoutConfirmModal()" aria-label="Đóng">✕</button>
+      <div class="modal-body checkout-confirm-body">
+        <div class="checkout-confirm-header">
+          <span class="checkout-confirm-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          </span>
+          <div>
+            <h3 id="checkoutConfirmInfoTitle">Xác nhận thông tin nhận hàng</h3>
+            <p>Vui lòng kiểm tra chính xác thông tin trước khi chuyển sang bước thanh toán.</p>
+          </div>
+        </div>
+        <div class="checkout-confirm-summary">
+          <div class="checkout-confirm-row">
+            <span class="checkout-confirm-label">Người nhận</span>
+            <strong class="checkout-confirm-val" id="confirmRecipientName">--</strong>
+          </div>
+          <div class="checkout-confirm-row">
+            <span class="checkout-confirm-label">Số điện thoại</span>
+            <strong class="checkout-confirm-val" id="confirmRecipientPhone">--</strong>
+          </div>
+          <div class="checkout-confirm-row is-address">
+            <span class="checkout-confirm-label">Địa chỉ nhận hàng</span>
+            <div class="checkout-confirm-addr-wrap">
+              <span class="checkout-confirm-val" id="confirmRecipientAddress">--</span>
+              <span class="checkout-addr-badge is-new" id="confirmAddressTypeBadge">(Địa chỉ MỚI)</span>
+            </div>
+          </div>
+          <div class="checkout-confirm-row" id="confirmRecipientNoteRow" style="display:none;">
+            <span class="checkout-confirm-label">Ghi chú giao hàng</span>
+            <span class="checkout-confirm-val" id="confirmRecipientNote">--</span>
+          </div>
+        </div>
+        <div class="checkout-confirm-sync-note" id="confirmProfileSyncNote" style="display:none;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>
+          <span>Thông tin nhận hàng mới này sẽ tự động đồng bộ vào Hồ sơ hội viên của bạn.</span>
+        </div>
+        <div class="checkout-confirm-actions">
+          <button type="button" id="btnCancelConfirmCheckoutInfo" class="btn btn-outline" onclick="cancelCheckoutConfirmModal()">Hủy / Đổi thông tin</button>
+          <button type="button" id="btnProceedConfirmCheckoutInfo" class="btn btn-primary" onclick="confirmCheckoutStep2AndProceed()">Xác nhận &amp; Thanh toán</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ORDER SUCCESS MODAL -->
   <div class="modal-overlay" id="orderSuccessModal" role="dialog" aria-modal="true" aria-label="Hoàn tất đơn hàng">
     <div class="modal-container">
@@ -2299,7 +2262,10 @@
               Theo dõi tiến độ duyệt đơn, nhận mã vận đơn SPX Express &amp; in phiếu xác nhận cọc
             </p>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="btnMarkAllMyOrdersRead" class="btn btn-sm btn-outline" style="display:none; color:#e10600; border-color:#fecaca; background:#fff1f2; font-weight:700;" onclick="markAllCustomerNotificationsRead()">
+              <i class="fa-solid fa-check-double" style="margin-right:4px;"></i> <span data-i18n="mark_all_read">Đánh dấu tất cả đã đọc</span>
+            </button>
             <button class="btn btn-sm btn-primary" onclick="loadMyOrdersList(true)" title="Làm mới trạng thái từ Admin">
               <i class="fa-solid fa-rotate-right" style="margin-right:4px;"></i> Cập nhật ngay
             </button>
@@ -2312,15 +2278,18 @@
 
   <!-- EDIT ORDER SHIPPING MODAL (FOR CUSTOMER) -->
   <div class="modal-overlay" id="editOrderShippingModal" role="dialog" aria-modal="true" aria-label="Sửa địa chỉ nhận hàng">
-    <div class="modal-container" style="max-width: 520px;">
-      <button class="modal-close-btn" onclick="closeModal('editOrderShippingModal')">✕</button>
+    <div class="modal-container edit-shipping-modal-container" style="max-width: 540px;">
+      <button type="button" class="modal-close-btn" onclick="closeModal('editOrderShippingModal')" aria-label="Đóng">✕</button>
       <div class="modal-body">
-        <h3 style="font-size: 18px; font-weight: 800; color: var(--color-navy); margin-bottom: 4px;">
-          <i class="fa-solid fa-pen-to-square" style="color:#2563eb; margin-right:6px;"></i> Cập Nhật Thông Tin Nhận Hàng
-        </h3>
-        <p style="font-size: 12.5px; color: #64748b; margin-bottom: 14px;" id="editShippingOrderCodeLabel">
-          Áp dụng khi đơn hàng chưa bàn giao cho bưu tá SPX Express.
-        </p>
+        <div class="edit-shipping-modal-header">
+          <span class="edit-shipping-modal-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          </span>
+          <div>
+            <h3 class="edit-shipping-modal-title">Cập nhật thông tin nhận hàng</h3>
+            <p class="edit-shipping-modal-sub" id="editShippingOrderCodeLabel">Áp dụng khi đơn hàng chưa bàn giao cho bưu tá SPX Express.</p>
+          </div>
+        </div>
         <form id="editOrderShippingForm" onsubmit="submitCustomerEditShipping(event)">
           <input type="hidden" id="editShippingOrderCode">
           <div class="form-group">
@@ -2332,24 +2301,8 @@
             <input type="tel" id="editShippingPhone" class="form-input" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Loại địa chỉ nhận hàng SPX</label>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px;">
-              <label class="addr-type-pill-card active" id="editShippingCardNew" style="display:flex; align-items:center; gap:6px; padding:6px 10px; border:1.5px solid var(--color-primary); border-radius:8px; background:#fff; cursor:pointer;">
-                <input type="radio" name="editShippingAddressType" value="NEW" checked onchange="handleEditShippingAddressTypeChange('NEW')">
-                <span style="font-size:11.5px; font-weight:700;"><i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> Địa chỉ MỚI</span>
-              </label>
-              <label class="addr-type-pill-card" id="editShippingCardOld" style="display:flex; align-items:center; gap:6px; padding:6px 10px; border:1.5px solid #cbd5e1; border-radius:8px; background:#fff; cursor:pointer;">
-                <input type="radio" name="editShippingAddressType" value="OLD" onchange="handleEditShippingAddressTypeChange('OLD')">
-                <span style="font-size:11.5px; font-weight:700;"><i class="fa-solid fa-clock-rotate-left" style="color:#ea580c;"></i> Địa chỉ CŨ</span>
-              </label>
-            </div>
-            <div id="editShippingOldAddrHelper" style="display:none; background:#fffbeb; border:1px dashed #fde68a; border-radius:6px; padding:6px 8px; font-size:11px; color:#92400e; margin-bottom:6px;">
-              <input type="text" id="editShippingOldWardNote" class="form-input" style="font-size:11px; padding:4px 8px;" placeholder="Ghi chú Phường/Xã cũ (Ví dụ: P. Hòa Bình cũ)">
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Địa chỉ chi tiết (Số nhà, Phường/Xã, Quận/Huyện, Tỉnh/TP) *</label>
-            <input type="text" id="editShippingAddress" class="form-input" required>
+            <div id="editShippingVnAddressMount"></div>
+            <input type="hidden" id="editShippingAddress">
           </div>
           <div class="form-group">
             <label class="form-label">Ghi chú đóng gói / giao hàng</label>
@@ -2461,10 +2414,10 @@
         </span>
         <div class="theme-segmented-ctrl" id="drawerLangSegmented" style="flex:1; max-width:175px;">
           <button type="button" class="theme-seg-btn active" id="drawerLangVi" onclick="setSiteLanguage('vi')">
-            <span>🇻🇳</span> <span>VN</span>
+            <span>VN</span>
           </button>
           <button type="button" class="theme-seg-btn" id="drawerLangEn" onclick="setSiteLanguage('en')">
-            <span>🇺🇸</span> <span>EN</span>
+            <span>EN</span>
           </button>
         </div>
       </div>
@@ -2612,8 +2565,8 @@
       </svg>
     </div>
 
-    <!-- Nhãn chào dễ thương bên cạnh icon -->
-    <span class="ai-launcher-greeting" id="aiLauncherGreeting">Hỏi Bé Bot 1:64 nè! ✨</span>
+    <!-- Nhãn chào gọn bên cạnh icon -->
+    <span class="ai-launcher-greeting" id="aiLauncherGreeting">Hỏi Bé Bot 1:64 nè!</span>
     <span class="ai-chat-badge-pulse" id="aiChatPulseDot"></span>
   </button>
 
@@ -2672,25 +2625,31 @@
 
     <!-- Quick action chips -->
     <div class="ai-chat-quick-chips" id="aiChatQuickChips">
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tư vấn cho mình mẫu xe đang sẵn hàng hot nhất')">🔥 Xe sẵn hot nhất</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Kiểm tra đơn hàng của tôi và thời gian giao SPX')">📦 Đơn hàng của tôi</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tính tiền giỏ hàng của tôi và gợi ý mã giảm giá')">🛒 Tính tiền giỏ hàng</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Hướng dẫn cách đặt hàng và đặt cọc tại shop')">📝 Cách đặt hàng</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Shop có xe đua F1 nào sẵn không?')">🏎️ Xe đua F1</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Shop đang có mã giảm giá nào?')">🎟️ Mã giảm giá</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tìm xe ngân sách dưới 400k')">💰 Xe dưới 400k</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Bản Hộp Box và Bản Vỉ Card khác nhau thế nào?')">📦 Phân biệt Box/Card</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Ai là người tạo web này?')">👨‍💻 Ai tạo web này?</button>
-      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Showroom ở đâu và phí ship thế nào?')">📍 Địa chỉ &amp; Ship</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tư vấn cho mình mẫu xe đang sẵn hàng hot nhất')"><i class="fa-solid fa-fire"></i> Xe sẵn hot nhất</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Kiểm tra đơn hàng của tôi và thời gian giao SPX')"><i class="fa-solid fa-box"></i> Đơn hàng của tôi</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tính tiền giỏ hàng của tôi và gợi ý mã giảm giá')"><i class="fa-solid fa-bag-shopping"></i> Tính tiền giỏ hàng</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Hướng dẫn cách đặt hàng và đặt cọc tại shop')"><i class="fa-solid fa-clipboard-list"></i> Cách đặt hàng</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Shop có xe đua F1 nào sẵn không?')"><i class="fa-solid fa-flag-checkered"></i> Xe đua F1</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Shop đang có mã giảm giá nào?')"><i class="fa-solid fa-ticket"></i> Mã giảm giá</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tìm xe ngân sách dưới 400k')"><i class="fa-solid fa-tag"></i> Xe dưới 400k</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Bản Hộp Box và Bản Vỉ Card khác nhau thế nào?')"><i class="fa-solid fa-cubes"></i> Phân biệt Box/Card</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Ai là người tạo web này?')"><i class="fa-solid fa-code"></i> Ai tạo web này?</button>
+      <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Showroom ở đâu và phí ship thế nào?')"><i class="fa-solid fa-location-dot"></i> Địa chỉ &amp; Ship</button>
     </div>
 
     <!-- Messages area -->
     <div class="ai-chat-messages" id="aiChatMessages">
       <div class="chat-bubble-row bot-msg" data-welcome="1">
         <span class="chat-sender-tag bot"><i class="fa-solid fa-wand-magic-sparkles"></i> Bé Bot AI Săn Xe</span>
-        <div class="chat-bubble">Dạ <strong>MINI GT STORE BIÊN HÒA</strong> xin chào anh/chị! ✨<br>Em là <strong>Bé Bot AI</strong> chuyên gia mô hình 1:64. Em đọc hiểu và giải đáp tức thì:<br>• Tra cứu tồn kho &amp; giá <strong>Box / Card</strong>, <strong>Mã giảm giá</strong>, <strong>Đơn hàng</strong><br>• Tư vấn xe theo tầm giá, combo quà tặng, F1, LBWK, Pop Race...<br>• Câu hỏi đặc biệt em sẽ báo ngay lên <strong>Admin Thịnh &amp; Nam</strong> (trong lúc chờ anh/chị vẫn hỏi em tiếp thoải mái ạ!). 💕</div>
+        <div class="chat-bubble">Dạ <strong>MINI GT STORE BIÊN HÒA</strong> xin chào anh/chị!<br>Em là <strong>Bé Bot AI</strong> chuyên gia mô hình 1:64. Em đọc hiểu và giải đáp tức thì:<br>• Tra cứu tồn kho &amp; giá <strong>Box / Card</strong>, <strong>Mã giảm giá</strong>, <strong>Đơn hàng</strong><br>• Tư vấn xe theo tầm giá, combo quà tặng, F1, LBWK, Pop Race...<br>• Câu hỏi đặc biệt em sẽ báo ngay lên <strong>Admin Thịnh &amp; Nam</strong> (trong lúc chờ anh/chị vẫn hỏi em tiếp thoải mái ạ!).</div>
         <span class="chat-bubble-time">Vừa xong</span>
       </div>
+    </div>
+
+    <!-- Guest retention notice (auto-hidden when logged in) -->
+    <div class="ai-chat-retention-bar" id="aiChatRetentionBar">
+      <i class="fa-regular fa-clock"></i>
+      <span id="aiChatRetentionText">Lịch sử chat khách vãng lai được lưu 7 ngày • Đăng nhập để lưu vĩnh viễn</span>
     </div>
 
     <!-- Input footer -->
@@ -2731,6 +2690,8 @@
         </div>
       </div>
 
+      <div id="storeConfirmBodyExtra" class="store-confirm-extra" style="display:none;"></div>
+
       <div id="storeConfirmInputWrap" class="store-confirm-input-wrap" style="display:none;">
         <label id="storeConfirmInputLabel" class="store-confirm-label" for="storeConfirmInputField">Lý do</label>
         <div id="storeConfirmReasonChips" class="store-confirm-chips" style="display:none;"></div>
@@ -2748,7 +2709,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261127_04"></script>
-  <script src="js/app.js?v=20261127_04"></script>
+  <script src="js/api.js?v=20261209_05"></script>
+  <script src="js/vnAddressSelector.js?v=20261209_05"></script>
+  <script src="js/app.js?v=20261209_05"></script>
 </body>
 </html>

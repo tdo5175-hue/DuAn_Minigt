@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261127_02">
+  <link rel="stylesheet" href="css/admin.css?v=20261209_04">
   <script>
     (function() {
       try {
@@ -34,41 +34,50 @@
     <div class="sidebar-header">
       <img src="../image/logo-minigt.webp" alt="MINI GT" class="sidebar-logo">
       <span class="sidebar-badge">ADMIN</span>
-      <button type="button" class="sidebar-close-btn" onclick="toggleSidebar()" aria-label="Đóng menu">
+      <button type="button" class="sidebar-close-btn" onclick="toggleSidebar()" aria-label="Đóng menu" data-i18n-title="btn_close_menu">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
 
     <nav class="sidebar-nav">
       <button class="nav-item active" id="nav-dashboard" onclick="switchTab('dashboard')">
-        <i class="fa-solid fa-chart-pie"></i> Tổng quan
+        <i class="fa-solid fa-chart-pie"></i>
+        <span class="nav-label" data-i18n="nav_dashboard">Tổng quan hệ thống</span>
       </button>
       <button class="nav-item" id="nav-products" onclick="switchTab('products')">
-        <i class="fa-solid fa-car-side"></i> Quản lý Mô hình
+        <i class="fa-solid fa-car-side"></i>
+        <span class="nav-label" data-i18n="nav_products">Quản lý Mô hình</span>
       </button>
       <button class="nav-item" id="nav-orders" onclick="switchTab('orders')">
-        <i class="fa-solid fa-box-archive"></i> Quản lý Đơn cọc
+        <i class="fa-solid fa-box-archive"></i>
+        <span class="nav-label" data-i18n="nav_orders">Quản lý Đơn cọc</span>
         <span class="badge-count" id="sidebarPendingCount" style="display:none; margin-left:auto; background:#ef4444; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; font-weight:700;">0</span>
       </button>
       <button class="nav-item" id="nav-users" onclick="switchTab('users')">
-        <i class="fa-solid fa-users"></i> Khách hàng
+        <i class="fa-solid fa-users"></i>
+        <span class="nav-label" data-i18n="nav_users">Khách hàng</span>
       </button>
       <button class="nav-item" id="nav-coupons" onclick="switchTab('coupons')">
-        <i class="fa-solid fa-ticket"></i> Mã giảm giá &amp; Voucher
+        <i class="fa-solid fa-ticket"></i>
+        <span class="nav-label" data-i18n="nav_coupons">Mã giảm giá &amp; Voucher</span>
         <span class="badge-count" id="sidebarCouponsCount" style="margin-left:auto; background:#10b981; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; font-weight:700;">VIP</span>
       </button>
       <button class="nav-item" id="nav-chat" onclick="switchTab('chat')">
-        <i class="fa-solid fa-headset"></i> Hỗ trợ &amp; AI Chat
+        <i class="fa-solid fa-headset"></i>
+        <span class="nav-label" data-i18n="nav_chat">Hỗ trợ &amp; AI Chat</span>
         <span class="badge-count" id="sidebarChatCount" style="display:none; margin-left:auto; background:#ef4444; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; font-weight:700;">0</span>
       </button>
       <button class="nav-item" id="nav-subscribers" onclick="switchTab('subscribers')">
-        <i class="fa-solid fa-envelope-open-text"></i> Đăng ký bản tin
+        <i class="fa-solid fa-envelope-open-text"></i>
+        <span class="nav-label" data-i18n="nav_subscribers">Đăng ký bản tin</span>
       </button>
       <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
-        <i class="fa-solid fa-sliders"></i> Thiết lập Store
+        <i class="fa-solid fa-sliders"></i>
+        <span class="nav-label" data-i18n="nav_settings">Thiết lập Store</span>
       </button>
       <button class="nav-item" id="nav-about" onclick="switchTab('about')" style="border:1px dashed rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:#fde68a; margin-top:6px;">
-        <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i> Đề tài &amp; Tác giả
+        <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i>
+        <span class="nav-label" data-i18n="nav_about">Đề tài &amp; Tác giả</span>
       </button>
     </nav>
 
@@ -82,9 +91,9 @@
       </div>
       <div style="display: flex; gap: 6px;">
         <a href="../index.html" class="btn-admin btn-admin-outline" style="flex: 1; font-size: 11px; justify-content: center; text-decoration:none;">
-          <i class="fa-solid fa-eye"></i> Xem Store
+          <i class="fa-solid fa-eye"></i> <span data-i18n="sidebar_view_store">Xem Store</span>
         </a>
-        <button class="btn-admin btn-admin-outline" style="color: #dc2626; padding: 4px 10px;" onclick="adminLogout()" title="Đăng xuất">
+        <button class="btn-admin btn-admin-outline" style="color: #dc2626; padding: 4px 10px;" onclick="adminLogout()" title="Đăng xuất" data-i18n-title="btn_logout">
           <i class="fa-solid fa-arrow-right-from-bracket"></i>
         </button>
       </div>
@@ -108,12 +117,12 @@
       <div class="topbar-actions">
         <!-- Unified Display Settings (Theme & Language in 1 Dropdown) -->
         <div class="admin-settings-wrap" id="adminSettingsWrap">
-          <button type="button" class="btn-admin btn-admin-outline" id="adminDisplaySettingsBtn" onclick="toggleAdminSettingsMenu(event)" title="Cài đặt giao diện & ngôn ngữ" aria-label="Cài đặt hiển thị">
+          <button type="button" class="btn-admin btn-admin-outline" id="adminDisplaySettingsBtn" onclick="toggleAdminSettingsMenu(event)" title="Cài đặt giao diện & ngôn ngữ" data-i18n-title="topbar_display_settings_tip" aria-label="Cài đặt hiển thị">
             <i class="fa-solid fa-sliders"></i> <span data-i18n="topbar_display_settings">Cài Đặt Hiển Thị</span> <i class="fa-solid fa-chevron-down" style="font-size:10px; margin-left:3px;"></i>
           </button>
           <div class="admin-settings-dropdown" id="adminSettingsDropdown">
-            <div class="settings-dropdown-header" data-i18n="topbar_display_settings">
-              <i class="fa-solid fa-sliders"></i> Cài Đặt Hiển Thị
+            <div class="settings-dropdown-header">
+              <i class="fa-solid fa-sliders"></i> <span data-i18n="topbar_display_settings">Cài Đặt Hiển Thị</span>
             </div>
             <div class="settings-dropdown-item" onclick="toggleAdminTheme()">
               <div class="settings-item-label">
@@ -131,7 +140,7 @@
                 <span data-i18n="topbar_lang">Ngôn ngữ</span>
               </div>
               <button type="button" class="admin-pill-toggle" id="adminLangPill">
-                <span id="adminLangFlag">🇻🇳</span>
+                <span id="adminLangFlag"><i class="fa-solid fa-language"></i></span>
                 <span id="adminLangLabel">VN</span>
               </button>
             </div>
@@ -143,14 +152,14 @@
         <a href="../index.html" class="btn-admin btn-admin-outline" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
           <i class="fa-solid fa-store"></i> <span data-i18n="topbar_view_store">Xem Cửa Hàng</span>
         </a>
-        <div class="server-status-pill" id="serverStatusPill" title="Trạng thái máy chủ">
+        <div class="server-status-pill" id="serverStatusPill" title="Trạng thái máy chủ" data-i18n-title="topbar_server_pill_tip">
           <span class="dot"></span>
-          <span id="serverStatusText">Đang kết nối...</span>
+          <span id="serverStatusText" data-i18n="topbar_connecting">Đang kết nối...</span>
         </div>
 
         <!-- Order Notification Center with Bell & Audio Sound -->
         <div class="admin-notif-wrap" id="adminNotifWrap">
-          <button type="button" class="btn-admin-icon-notif" id="adminNotifBtn" onclick="toggleAdminNotifDropdown(event)" title="Thông báo đơn hàng mới" aria-label="Thông báo đơn hàng">
+          <button type="button" class="btn-admin-icon-notif" id="adminNotifBtn" onclick="toggleAdminNotifDropdown(event)" title="Thông báo đơn hàng mới" data-i18n-title="topbar_notif_btn_tip" aria-label="Thông báo đơn hàng">
             <i class="fa-solid fa-bell"></i>
             <span class="notif-badge" id="adminNotifBadge" style="display:none;">0</span>
           </button>
@@ -161,10 +170,10 @@
                 <strong style="font-size:13px; color:var(--admin-text-main);" data-i18n="topbar_notifications">Thông Báo Đơn Hàng</strong>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
-                <button type="button" class="btn-sound-toggle" id="btnAdminSoundToggle" onclick="toggleAdminOrderSound(event)" title="Bật/Tắt âm thanh chuông báo">
+                <button type="button" class="btn-sound-toggle" id="btnAdminSoundToggle" onclick="toggleAdminOrderSound(event)" title="Bật/Tắt âm thanh chuông báo" data-i18n-title="topbar_notif_sound_tip">
                   <i class="fa-solid fa-volume-high" id="soundToggleIcon"></i>
                 </button>
-                <button type="button" class="btn-clear-notif" onclick="clearAllAdminNotifs(event)" title="Xóa toàn bộ thông báo cũ" data-i18n="topbar_notif_clear_all">Xóa hết</button>
+                <button type="button" class="btn-clear-notif" onclick="clearAllAdminNotifs(event)" title="Xóa toàn bộ thông báo cũ" data-i18n-title="topbar_notif_clear_tip" data-i18n="topbar_notif_clear_all">Xóa hết</button>
                 <button type="button" class="btn-clear-notif" onclick="markAllAdminNotifsRead(event)" data-i18n="topbar_notif_mark_read">Đã xem</button>
               </div>
             </div>
@@ -192,57 +201,112 @@
 
       <!-- PANE 1: TỔNG QUAN (DASHBOARD) -->
       <section class="tab-pane active" id="pane-dashboard">
-        <!-- 6 KPI CARDS -->
-        <div class="stats-grid">
-          <div class="stat-card">
+        <!-- 4 PRIMARY KPI CARDS -->
+        <div class="kpi-grid-4">
+          <div class="stat-card kpi-card-primary">
             <div class="stat-info">
               <div class="stat-label" data-i18n="dash_kpi_net_revenue">Tổng Doanh Thu Thực Tế</div>
               <div class="stat-val" id="statRevenue">0đ</div>
+              <div class="stat-sub-meta" id="statRevenueSub" data-i18n="kpi_revenue_desc">Đơn hoàn tất &amp; cọc đã thu</div>
             </div>
             <div class="stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-sack-dollar"></i></div>
           </div>
-          <div class="stat-card">
+
+          <div class="stat-card kpi-card-primary kpi-clickable" onclick="setOrderTab('PENDING'); switchTab('orders');" title="Nhấn để xem các đơn chờ duyệt" data-i18n-title="dash_kpi_pending_title">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_deposit">Tiền Cọc Đã Thu (Pre-Order)</div>
-              <div class="stat-val" id="statDeposits">0đ</div>
+              <div class="stat-label" data-i18n="dash_kpi_pending_orders">Đơn Hàng Mới (Chờ Duyệt)</div>
+              <div class="stat-val" id="statPendingOrders" style="color:#d97706;">0</div>
+              <div class="stat-sub-meta" data-i18n="dash_kpi_pending_hint">Nhấn để lọc đơn PENDING ➔</div>
             </div>
-            <div class="stat-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-money-bill-transfer"></i></div>
+            <div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-bell-concierge"></i></div>
           </div>
-          <div class="stat-card">
+
+          <div class="stat-card kpi-card-primary kpi-clickable" onclick="switchTab('users');">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_total_orders">Tổng Số Đơn Hàng</div>
-              <div class="stat-val" id="statOrders">0</div>
-            </div>
-            <div class="stat-icon" style="background:#fef2f2; color:#dc2626;"><i class="fa-solid fa-boxes-packing"></i></div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_models_in_stock">Tổng Mô Hình Đang Bán</div>
-              <div class="stat-val" id="statProducts">0</div>
-              <div style="font-size:11px; color:#d97706; margin-top:2px;" id="statLowStockNotice">0 mẫu sắp hết hàng</div>
-            </div>
-            <div class="stat-icon" style="background:#fffbeb; color:#d97706;"><i class="fa-solid fa-car"></i></div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_customers">Khách Hàng Đăng Ký</div>
+              <div class="stat-label" data-i18n="dash_kpi_customers">Tổng Khách Hàng</div>
               <div class="stat-val" id="statCustomers">0</div>
+              <div class="stat-sub-meta" data-i18n="kpi_customers_desc">Thành viên &amp; Khách mua</div>
             </div>
             <div class="stat-icon" style="background:#f3e8ff; color:#7e22ce;"><i class="fa-solid fa-users"></i></div>
           </div>
-          <div class="stat-card">
+
+          <div class="stat-card kpi-card-primary">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_subscribers">Đăng Ký Nhận Bản Tin</div>
-              <div class="stat-val" id="statSubscribers">0</div>
+              <div class="stat-label" data-i18n="dash_kpi_completion_rate">Tỉ Lệ Hoàn Thành</div>
+              <div class="stat-val" id="statCompletionRate" style="color:#0284c7;">0%</div>
+              <div class="stat-sub-meta" id="statCompletionSub" data-i18n="dash_completed_init">0 / 0 đơn giao thành công</div>
             </div>
-            <div class="stat-icon" style="background:#e0e7ff; color:#4338ca;"><i class="fa-solid fa-envelope-open-text"></i></div>
+            <div class="stat-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fa-solid fa-chart-line"></i></div>
+          </div>
+        </div>
+
+        <!-- COMPACT SECONDARY METRICS STRIP (Preserves all existing KPIs cleanly) -->
+        <div class="kpi-secondary-strip">
+          <div class="kpi-mini-pill">
+            <i class="fa-solid fa-money-bill-transfer" style="color:#2563eb;"></i>
+            <div>
+              <span class="kpi-mini-lbl" data-i18n="dash_kpi_deposit">Tiền Cọc Pre-Order</span>
+              <strong class="kpi-mini-val" id="statDeposits">0đ</strong>
+            </div>
+          </div>
+          <div class="kpi-mini-pill">
+            <i class="fa-solid fa-boxes-packing" style="color:#dc2626;"></i>
+            <div>
+              <span class="kpi-mini-lbl" data-i18n="dash_kpi_total_orders">Tổng Số Đơn Hàng</span>
+              <strong class="kpi-mini-val" id="statOrders">0</strong>
+            </div>
+          </div>
+          <div class="kpi-mini-pill">
+            <i class="fa-solid fa-car" style="color:#d97706;"></i>
+            <div>
+              <span class="kpi-mini-lbl" data-i18n="dash_kpi_models_in_stock">Mô Hình Đang Bán</span>
+              <strong class="kpi-mini-val"><span id="statProducts">0</span> <small id="statLowStockNotice" data-i18n="dash_low_stock_init" style="font-size:11px; color:#d97706; font-weight:600; margin-left:4px;">0 mẫu sắp hết</small></strong>
+            </div>
+          </div>
+          <div class="kpi-mini-pill">
+            <i class="fa-solid fa-envelope-open-text" style="color:#4338ca;"></i>
+            <div>
+              <span class="kpi-mini-lbl" data-i18n="dash_kpi_subscribers">Đăng Ký Bản Tin</span>
+              <strong class="kpi-mini-val" id="statSubscribers">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- REVENUE & ORDERS STATISTICS CHART CARD -->
+        <div class="admin-card dashboard-chart-card">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:12px;">
+            <div>
+              <h2 class="admin-card-title">
+                <i class="fa-solid fa-chart-column" style="color:var(--admin-primary);"></i>
+                <span data-i18n="dash_chart_title">Thống Kê Doanh Thu &amp; Đơn Hàng Theo Thời Gian</span>
+              </h2>
+              <p class="dashboard-chart-subtitle" data-i18n="dash_chart_subtitle">Doanh thu thực thu (cột đỏ) &amp; tổng số đơn hàng (đường xanh)</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div class="chart-legend-inline">
+                <span class="legend-dot revenue"><i class="dot-swatch"></i> <span data-i18n="dash_chart_legend_rev">Doanh thu (VNĐ)</span></span>
+                <span class="legend-dot orders"><i class="dot-swatch"></i> <span data-i18n="dash_chart_legend_ord">Số đơn hàng</span></span>
+              </div>
+              <div class="chart-period-switcher" id="dashboardChartPeriodSwitcher">
+                <button type="button" class="chart-period-btn active" data-period="7d" onclick="setDashboardChartPeriod('7d')" data-i18n="chart_period_7d">7 ngày</button>
+                <button type="button" class="chart-period-btn" data-period="30d" onclick="setDashboardChartPeriod('30d')" data-i18n="chart_period_30d">30 ngày</button>
+                <button type="button" class="chart-period-btn" data-period="12m" onclick="setDashboardChartPeriod('12m')" data-i18n="chart_period_12m">12 tháng</button>
+              </div>
+            </div>
+          </div>
+          <div class="dashboard-chart-canvas-wrap">
+            <canvas id="dashboardRevenueChart" height="270"></canvas>
+            <div id="dashboardChartTooltip" class="dashboard-chart-tooltip" style="display:none;"></div>
           </div>
         </div>
 
         <!-- ORDER STATUS COUNTERS ROW -->
         <div class="admin-card" style="margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
-          <div style="font-size:13px; font-weight:700; color:#475569; margin-bottom:10px; text-transform:uppercase; letter-spacing:0.5px;">
-            <i class="fa-solid fa-filter" style="margin-right:4px;"></i> <span data-i18n="dash_flow_status">Trạng thái luồng đơn hàng hiện tại</span>
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="font-size:13px; font-weight:700; color:var(--admin-text-muted); text-transform:uppercase; letter-spacing:0.5px;">
+              <i class="fa-solid fa-filter" style="margin-right:4px;"></i> <span data-i18n="dash_flow_status">Trạng thái luồng đơn hàng hiện tại</span>
+            </div>
+            <span class="live-sync-pill"><span class="pulse-dot"></span> <span data-i18n="dash_live_sync">Live • Tự động đồng bộ</span></span>
           </div>
           <div class="order-status-pills-row" id="dashboardStatusPills">
             <!-- Rendered by JS -->
@@ -250,11 +314,20 @@
         </div>
 
         <div style="display:grid; grid-template-columns: 2fr 1fr; gap: 1.5rem;" class="dashboard-split-grid">
-          <!-- Recent Orders -->
+          <!-- Recent Orders with Quick Status Filters -->
           <div class="admin-card">
-            <div class="admin-card-header">
+            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
               <h2 class="admin-card-title"><i class="fa-solid fa-clock-rotate-left"></i> <span data-i18n="dash_recent_orders">Đơn Hàng Mới Nhất</span></h2>
               <button class="btn-admin btn-admin-outline" onclick="switchTab('orders')" data-i18n="dash_view_all_orders">Xem tất cả đơn ➔</button>
+            </div>
+            <div class="dashboard-quick-filters" id="dashboardQuickOrderFilters">
+              <button type="button" class="dash-filter-chip active" data-dash-status="ALL" onclick="setDashboardOrderStatusFilter('ALL')" data-i18n="order_tab_all">Tất cả</button>
+              <button type="button" class="dash-filter-chip" data-dash-status="PENDING" onclick="setDashboardOrderStatusFilter('PENDING')" data-i18n="order_tab_pending">Chờ duyệt</button>
+              <button type="button" class="dash-filter-chip" data-dash-status="CONFIRMED" onclick="setDashboardOrderStatusFilter('CONFIRMED')" data-i18n="order_tab_confirmed">Đã duyệt</button>
+              <button type="button" class="dash-filter-chip" data-dash-status="PREPARING" onclick="setDashboardOrderStatusFilter('PREPARING')" data-i18n="order_tab_preparing">Đang đóng gói</button>
+              <button type="button" class="dash-filter-chip" data-dash-status="SHIPPING" onclick="setDashboardOrderStatusFilter('SHIPPING')" data-i18n="order_tab_shipping">Đang giao SPX</button>
+              <button type="button" class="dash-filter-chip" data-dash-status="DELIVERED" onclick="setDashboardOrderStatusFilter('DELIVERED')" data-i18n="order_tab_delivered">Đã giao</button>
+              <button type="button" class="dash-filter-chip" data-dash-status="CANCELLED" onclick="setDashboardOrderStatusFilter('CANCELLED')" data-i18n="order_tab_cancelled">Đã hủy</button>
             </div>
             <div class="table-responsive">
               <table class="admin-table">
@@ -291,7 +364,10 @@
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:12px;">
             <h2 class="admin-card-title"><i class="fa-solid fa-car-side"></i> <span data-i18n="prod_title">Danh Sách Mô Hình Xe Die-Cast</span></h2>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btnOpenDisplayOrderModal" class="btn-admin btn-admin-outline" onclick="openDisplayOrderModal()">
+                <i class="fa-solid fa-arrow-down-1-9"></i> <span data-i18n="prod_btn_display_order">Sắp xếp Trang chủ</span>
+              </button>
               <button class="btn-admin btn-admin-outline" onclick="loadProducts()">
                 <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
               </button>
@@ -330,7 +406,8 @@
               <option value="low_stock" data-i18n="filter_stock_low">Sắp hết (≤5)</option>
               <option value="out_of_stock" data-i18n="filter_stock_out">Hết hàng (0)</option>
             </select>
-            <select id="prodSortFilter" class="form-control" style="max-width:160px;" onchange="handleProductFilterChange()">
+            <select id="prodSortFilter" class="form-control" style="max-width:185px;" onchange="handleProductFilterChange()">
+              <option value="display_order" data-i18n="sort_display_order">Mặc định (Trang chủ)</option>
               <option value="newest" data-i18n="sort_newest">Mới nhất</option>
               <option value="best_selling" data-i18n="sort_best_selling">Bán chạy nhất</option>
               <option value="price_asc" data-i18n="sort_price_asc">Giá tăng dần</option>
@@ -405,14 +482,14 @@
               <span data-i18n="order_tab_cancelled">Đã hủy</span> <span class="tab-pill-count" id="tabCountCancelled">0</span>
             </button>
             <button class="order-tab-btn pre-order-tab-highlight" data-status="PRE_ORDER" onclick="setOrderTab('PRE_ORDER')">
-              ⚡ <span data-i18n="order_tab_pre_order">Đơn Pre-Order</span> <span class="tab-pill-count" id="tabCountPreOrder">0</span>
+              <i class="fa-solid fa-bolt"></i> <span data-i18n="order_tab_pre_order">Đơn Pre-Order</span> <span class="tab-pill-count" id="tabCountPreOrder">0</span>
             </button>
           </div>
 
           <!-- Sub-stage Filter for Pre-Orders (Auto-toggled when Pre-Order tab is active) -->
           <div id="preorderSubFilterBar" class="preorder-sub-filter-bar" style="display:none;">
             <div class="preorder-sub-filter-header">
-              <span class="preorder-stage-icon">⚡</span>
+              <span class="preorder-stage-icon"><i class="fa-solid fa-bolt"></i></span>
               <span class="preorder-stage-title" data-i18n="preorder_filter_title">Quy trình xử lý đơn Pre-Order:</span>
               <span class="preorder-stage-hint" data-i18n="preorder_filter_hint">Theo dõi & cập nhật từng bước đặt cọc, chờ hàng, về kho để không bao giờ bị trôi đơn</span>
             </div>
@@ -443,21 +520,21 @@
                 <input type="text" id="orderSearchInput" class="form-control" placeholder="Tìm theo mã đơn (MGT-...), Tên, SĐT, mã SPX..." data-i18n-placeholder="orders_search_placeholder" oninput="handleOrderSearchDebounced(this.value)">
               </div>
               <select id="orderDateRangeFilter" class="form-control" style="max-width:175px; font-weight:600; color:#1e293b;" onchange="handleOrderFilterChange()">
-                <option value="ALL">📅 Tất cả thời gian</option>
-                <option value="today">📅 Hôm nay</option>
-                <option value="yesterday">📅 Hôm qua</option>
-                <option value="last_7_days">📅 7 ngày gần đây</option>
-                <option value="last_30_days">📅 30 ngày gần đây</option>
+                <option value="ALL" data-i18n="filter_date_all">Tất cả thời gian</option>
+                <option value="today" data-i18n="filter_date_today">Hôm nay</option>
+                <option value="yesterday" data-i18n="filter_date_yesterday">Hôm qua</option>
+                <option value="last_7_days" data-i18n="filter_date_7d">7 ngày gần đây</option>
+                <option value="last_30_days" data-i18n="filter_date_30d">30 ngày gần đây</option>
               </select>
               <select id="orderSortFilter" class="form-control" style="max-width:205px; font-weight:700; color:#0f172a; border-color:#93c5fd; background:#f0f9ff;" onchange="handleOrderFilterChange()">
-                <option value="newest">⚡ Mới nhất (Mặc định)</option>
-                <option value="oldest">⚠️ Cũ nhất trước (Chống trôi đơn)</option>
-                <option value="pending_longest">⏳ Chờ duyệt lâu nhất (>24h)</option>
-                <option value="total_desc">💰 Giá trị: Cao ➔ Thấp</option>
-                <option value="total_asc">📉 Giá trị: Thấp ➔ Cao</option>
+                <option value="newest" data-i18n="sort_orders_newest">Mới nhất (Mặc định)</option>
+                <option value="oldest" data-i18n="sort_orders_oldest">Cũ nhất trước (Chống trôi đơn)</option>
+                <option value="pending_longest" data-i18n="sort_orders_pending_longest">Chờ duyệt lâu nhất (&gt;24h)</option>
+                <option value="total_desc" data-i18n="sort_orders_total_desc">Giá trị: Cao đến Thấp</option>
+                <option value="total_asc" data-i18n="sort_orders_total_asc">Giá trị: Thấp đến Cao</option>
               </select>
-              <button type="button" class="btn-admin btn-admin-outline" style="padding:6px 12px; font-size:12px;" onclick="loadOrders()" title="Tải lại danh sách đơn hàng">
-                <i class="fa-solid fa-rotate-right"></i> Làm mới
+              <button type="button" id="btnRefreshOrders" class="btn-admin btn-admin-outline" style="padding:6px 12px; font-size:12px;" onclick="loadOrders()" title="Tải lại danh sách đơn hàng" data-i18n-title="orders_refresh_tooltip">
+                <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
               </button>
             </div>
 
@@ -473,7 +550,7 @@
               </select>
               <select id="orderPayMethodFilter" class="form-control" style="max-width:175px; font-size:12px;" onchange="handleOrderFilterChange()">
                 <option value="ALL" data-i18n="filter_method_all">-- Tất cả phương thức --</option>
-                <option value="VIETQR_PAYOS" data-i18n="filter_method_payos">⚡ PayOS VietQR tự động</option>
+                <option value="VIETQR_PAYOS" data-i18n="filter_method_payos">PayOS VietQR tự động</option>
                 <option value="COD" data-i18n="filter_method_cod">Ship COD (Khi nhận hàng)</option>
                 <option value="DEPOSIT" data-i18n="filter_method_deposit">Đặt cọc MB Bank</option>
                 <option value="BANK_TRANSFER" data-i18n="filter_method_bank">Chuyển khoản Full</option>
@@ -481,10 +558,10 @@
               <button type="button" class="btn-admin" style="background:#eff6ff; color:#0284c7; border:1px solid #bae6fd; font-weight:700; font-size:12px; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;" onclick="filterPayosOrders()" title="Lọc nhanh các đơn thanh toán PayOS tự động" data-i18n-title="filter_payos_tooltip">
                 <i class="fa-solid fa-bolt"></i> <span data-i18n="btn_payos_orders">Đơn PayOS</span>
               </button>
-              <select id="orderAddressTypeFilter" class="form-control" style="max-width:160px; font-size:12px;" onchange="handleOrderFilterChange()">
+              <select id="orderAddressTypeFilter" class="form-control" style="max-width:210px; font-size:12px;" onchange="handleOrderFilterChange()">
                 <option value="ALL" data-i18n="filter_addr_all">-- Tất cả địa chỉ --</option>
-                <option value="NEW" data-i18n="filter_addr_new">Địa chỉ MỚI (Chuẩn)</option>
-                <option value="OLD" data-i18n="filter_addr_old">Địa chỉ CŨ (Cần đối soát)</option>
+                <option value="new" data-i18n="filter_addr_new">Địa chỉ MỚI (Sau sáp nhập)</option>
+                <option value="old" data-i18n="filter_addr_old">Địa chỉ CŨ (Trước sáp nhập)</option>
               </select>
               <select id="orderSpxFilter" class="form-control" style="max-width:150px; font-size:12px;" onchange="handleOrderFilterChange()">
                 <option value="ALL" data-i18n="filter_spx_all">-- Trạng thái SPX --</option>
@@ -503,7 +580,7 @@
                   <th style="width:22%; min-width:190px;" data-i18n="col_model_pack">Mô Hình Xe Đặt</th>
                   <th style="width:16%; min-width:145px;" data-i18n="col_total_deposit">Tài Chính &amp; Thanh Toán</th>
                   <th style="width:13%; min-width:125px;" data-i18n="col_status_spx">Tiến Trình &amp; SPX</th>
-                  <th style="width:13%; min-width:120px; text-align:right; position:sticky; right:0; background:#f8fafc; z-index:2; box-shadow:-3px 0 6px rgba(0,0,0,0.04);" data-i18n="col_action_processing">Thao Tác</th>
+                  <th style="width:13%; min-width:120px; text-align:right;" data-i18n="col_action_processing">Thao Tác</th>
                 </tr>
               </thead>
               <tbody id="ordersTbody"></tbody>
@@ -561,46 +638,46 @@
             <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#f1f5f9; color:#475569; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-shield"></i> VIP 1</span>
-                <span style="font-size:12px; font-weight:800; color:#94a3b8;">Giảm 0%</span>
+                <span style="font-size:12px; font-weight:800; color:#94a3b8;" data-i18n="vip1_disc">Giảm 0%</span>
               </div>
-              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;">Chi tiêu: <strong>0 - 200.000đ</strong></div>
-              <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Mã: <code style="color:#38bdf8;">VIP1</code> • Khóa Ship COD</div>
+              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>0 - 200.000đ</strong></div>
+              <div style="font-size:11px; color:#94a3b8; margin-top:2px;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP1</code> • <span data-i18n="vip_cod_locked">Khóa Ship COD</span></div>
             </div>
 
             <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#e0f2fe; color:#0284c7; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-medal"></i> VIP 2</span>
-                <span style="font-size:12px; font-weight:800; color:#38bdf8;">Giảm 2%</span>
+                <span style="font-size:12px; font-weight:800; color:#38bdf8;" data-i18n="vip2_disc">Giảm 2%</span>
               </div>
-              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;">Chi tiêu: <strong>201K - 500K</strong></div>
-              <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Mã: <code style="color:#38bdf8;">VIP2</code> • Tối đa 50K • Khóa COD</div>
+              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>201K - 500K</strong></div>
+              <div style="font-size:11px; color:#94a3b8; margin-top:2px;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP2</code> • <span data-i18n="vip2_cap">Tối đa 50K</span> • <span data-i18n="vip_cod_locked">Khóa COD</span></div>
             </div>
 
             <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#fef3c7; color:#d97706; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-award"></i> VIP 3</span>
-                <span style="font-size:12px; font-weight:800; color:#fbbf24;">Giảm 4%</span>
+                <span style="font-size:12px; font-weight:800; color:#fbbf24;" data-i18n="vip3_disc">Giảm 4%</span>
               </div>
-              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;">Chi tiêu: <strong>501K - 1.000.000đ</strong></div>
-              <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Mã: <code style="color:#38bdf8;">VIP3</code> • Tối đa 100K • Khóa COD</div>
+              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>501K - 1.000.000đ</strong></div>
+              <div style="font-size:11px; color:#94a3b8; margin-top:2px;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP3</code> • <span data-i18n="vip3_cap">Tối đa 100K</span> • <span data-i18n="vip_cod_locked">Khóa COD</span></div>
             </div>
 
             <div style="background:rgba(255,255,255,0.06); border:1.5px solid #a855f7; border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#f3e8ff; color:#7c3aed; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-gem"></i> VIP 4</span>
-                <span style="font-size:12px; font-weight:800; color:#c084fc;">Giảm 7%</span>
+                <span style="font-size:12px; font-weight:800; color:#c084fc;" data-i18n="vip4_disc">Giảm 7%</span>
               </div>
-              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;">Chi tiêu: <strong>1.001.000đ - 5TR</strong></div>
-              <div style="font-size:11px; color:#a7f3d0; margin-top:2px; font-weight:700;">Mã: <code style="color:#38bdf8;">VIP4</code> • <i class="fa-solid fa-unlock"></i> MỞ KHÓA SHIP COD</div>
+              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>1.001.000đ - 5TR</strong></div>
+              <div style="font-size:11px; color:#a7f3d0; margin-top:2px; font-weight:700;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP4</code> • <i class="fa-solid fa-unlock"></i> <span data-i18n="vip_cod_unlocked">MỞ KHÓA SHIP COD</span></div>
             </div>
 
             <div style="background:rgba(255,255,255,0.06); border:1.5px solid #ef4444; border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#fee2e2; color:#dc2626; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-crown"></i> VIP 5</span>
-                <span style="font-size:12px; font-weight:800; color:#f87171;">Giảm 10% (MAX)</span>
+                <span style="font-size:12px; font-weight:800; color:#f87171;" data-i18n="vip5_disc">Giảm 10% (MAX)</span>
               </div>
-              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;">Chi tiêu: <strong>Từ 5.001.000đ trở lên</strong></div>
-              <div style="font-size:11px; color:#a7f3d0; margin-top:2px; font-weight:700;">Mã: <code style="color:#38bdf8;">VIP5</code> • <i class="fa-solid fa-unlock"></i> MỞ KHÓA SHIP COD</div>
+              <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong data-i18n="vip5_spend">Từ 5.001.000đ trở lên</strong></div>
+              <div style="font-size:11px; color:#a7f3d0; margin-top:2px; font-weight:700;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP5</code> • <i class="fa-solid fa-unlock"></i> <span data-i18n="vip_cod_unlocked">MỞ KHÓA SHIP COD</span></div>
             </div>
           </div>
         </div>
@@ -646,31 +723,31 @@
       <section class="tab-pane" id="pane-chat" style="display: none;">
         <!-- Thanh KPI Tổng Quan Hỗ Trợ Chat -->
         <div class="admin-chat-kpi-grid">
-          <div class="admin-chat-kpi-card urgent" onclick="setAdminChatFilter('waiting_admin')" title="Bấm để lọc các cuộc hội thoại có câu hỏi chờ Admin">
+          <div class="admin-chat-kpi-card urgent" onclick="setAdminChatFilter('waiting_admin')" title="Bấm để lọc các cuộc hội thoại có câu hỏi chờ Admin" data-i18n-title="chat_kpi_pending_tip">
             <div class="chat-kpi-icon"><i class="fa-solid fa-bell-concierge"></i></div>
             <div class="chat-kpi-info">
-              <span class="chat-kpi-label">Câu hỏi chờ Admin giải đáp</span>
+              <span class="chat-kpi-label" data-i18n="chat_kpi_pending">Câu hỏi chờ Admin giải đáp</span>
               <strong class="chat-kpi-value" id="chatKpiPendingQuestions">0</strong>
             </div>
           </div>
-          <div class="admin-chat-kpi-card active-chat" onclick="setAdminChatFilter('admin_joined')" title="Bấm để lọc các cuộc hội thoại Admin đang trực tiếp hỗ trợ">
+          <div class="admin-chat-kpi-card active-chat" onclick="setAdminChatFilter('admin_joined')" title="Bấm để lọc các cuộc hội thoại Admin đang trực tiếp hỗ trợ" data-i18n-title="chat_kpi_active_tip">
             <div class="chat-kpi-icon"><i class="fa-solid fa-headset"></i></div>
             <div class="chat-kpi-info">
-              <span class="chat-kpi-label">Admin đang hỗ trợ</span>
+              <span class="chat-kpi-label" data-i18n="chat_kpi_active">Admin đang hỗ trợ</span>
               <strong class="chat-kpi-value" id="chatKpiAdminActive">0</strong>
             </div>
           </div>
-          <div class="admin-chat-kpi-card bot-auto" onclick="setAdminChatFilter('bot_active')" title="Bấm để xem các hội thoại Bé Bot AI đã tự giải đáp">
+          <div class="admin-chat-kpi-card bot-auto" onclick="setAdminChatFilter('bot_active')" title="Bấm để xem các hội thoại Bé Bot AI đã tự giải đáp" data-i18n-title="chat_kpi_bot_tip">
             <div class="chat-kpi-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
             <div class="chat-kpi-info">
-              <span class="chat-kpi-label">Bé Bot AI tự giải đáp</span>
+              <span class="chat-kpi-label" data-i18n="chat_kpi_bot">Bé Bot AI tự giải đáp</span>
               <strong class="chat-kpi-value" id="chatKpiBotActive">0</strong>
             </div>
           </div>
-          <div class="admin-chat-kpi-card resolved" onclick="setAdminChatFilter('all')" title="Tổng số cuộc hội thoại thực tế của khách hàng">
+          <div class="admin-chat-kpi-card resolved" onclick="setAdminChatFilter('all')" title="Tổng số cuộc hội thoại thực tế của khách hàng" data-i18n-title="chat_kpi_total_tip">
             <div class="chat-kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
             <div class="chat-kpi-info">
-              <span class="chat-kpi-label">Tổng hội thoại thực tế</span>
+              <span class="chat-kpi-label" data-i18n="chat_kpi_total">Tổng hội thoại thực tế</span>
               <strong class="chat-kpi-value" id="chatKpiTotalConvs">0</strong>
             </div>
           </div>
@@ -682,38 +759,38 @@
             <div class="admin-chat-sidebar">
               <div class="admin-chat-sidebar-top">
                 <div class="admin-chat-sidebar-title-row">
-                  <h3><i class="fa-solid fa-comments"></i> Hộp Thư Khách Hàng</h3>
-                  <button type="button" class="btn-chat-refresh" onclick="loadAdminChats(true)" title="Làm mới danh sách hội thoại">
-                    <i class="fa-solid fa-rotate"></i> Làm mới
+                  <h3><i class="fa-solid fa-comments"></i> <span data-i18n="chat_inbox_title">Hộp Thư Khách Hàng</span></h3>
+                  <button type="button" class="btn-chat-refresh" onclick="loadAdminChats(true)" title="Làm mới danh sách hội thoại" data-i18n-title="btn_refresh">
+                    <i class="fa-solid fa-rotate"></i> <span data-i18n="btn_refresh">Làm mới</span>
                   </button>
                 </div>
 
                 <!-- Ô tìm kiếm hội thoại / câu hỏi -->
                 <div class="admin-chat-search-box">
                   <i class="fa-solid fa-magnifying-glass"></i>
-                  <input type="text" id="adminChatSearchInput" placeholder="Tìm tên khách, SĐT, nội dung câu hỏi..." oninput="handleAdminChatSearchInput(this.value)" autocomplete="off">
+                  <input type="text" id="adminChatSearchInput" placeholder="Tìm tên khách, SĐT, nội dung câu hỏi..." data-i18n-placeholder="chat_search_placeholder" oninput="handleAdminChatSearchInput(this.value)" autocomplete="off">
                 </div>
 
                 <!-- Bộ lọc trạng thái trực quan -->
                 <div class="admin-chat-filter-tabs">
                   <button type="button" class="chat-filter-tab active" id="chatFilterAll" onclick="setAdminChatFilter('all')">
-                    Tất cả <span class="tab-cnt" id="chatTabCntAll">0</span>
+                    <span data-i18n="chat_filter_all">Tất cả</span> <span class="tab-cnt" id="chatTabCntAll">0</span>
                   </button>
                   <button type="button" class="chat-filter-tab waiting" id="chatFilterWaiting" onclick="setAdminChatFilter('waiting_admin')">
-                    Cần trả lời <span class="tab-cnt urgent" id="chatTabCntWaiting">0</span>
+                    <span data-i18n="chat_filter_waiting">Cần trả lời</span> <span class="tab-cnt urgent" id="chatTabCntWaiting">0</span>
                   </button>
                   <button type="button" class="chat-filter-tab" id="chatFilterActive" onclick="setAdminChatFilter('admin_joined')">
-                    Đang chat <span class="tab-cnt" id="chatTabCntActive">0</span>
+                    <span data-i18n="chat_filter_active">Đang chat</span> <span class="tab-cnt" id="chatTabCntActive">0</span>
                   </button>
                   <button type="button" class="chat-filter-tab" id="chatFilterBot" onclick="setAdminChatFilter('bot_active')">
-                    AI tự động <span class="tab-cnt" id="chatTabCntBot">0</span>
+                    <span data-i18n="chat_filter_bot">AI tự động</span> <span class="tab-cnt" id="chatTabCntBot">0</span>
                   </button>
                 </div>
               </div>
 
               <!-- Danh sách hội thoại -->
               <div id="adminConversationsList" class="admin-conversations-list">
-                <div class="admin-chat-empty-list">Đang tải danh sách hội thoại thực tế...</div>
+                <div class="admin-chat-empty-list" data-i18n="chat_loading_list">Đang tải danh sách hội thoại thực tế...</div>
               </div>
             </div>
 
@@ -727,24 +804,28 @@
                   </div>
                   <div class="admin-chat-cust-meta">
                     <div class="admin-chat-cust-name-row">
-                      <h4 id="adminChatCustomerTitle">Chọn một cuộc hội thoại bên trái</h4>
+                      <h4 id="adminChatCustomerTitle" data-i18n="chat_select_prompt">Chọn một cuộc hội thoại bên trái</h4>
                       <span id="adminChatStatusBadge" class="admin-chat-status-pill" style="display:none;"></span>
+                      <span id="adminChatRetentionBadge" class="conv-retention-badge" style="display:none;"></span>
                     </div>
-                    <div id="adminChatCustomerSub" class="admin-chat-cust-sub">
+                    <div id="adminChatCustomerSub" class="admin-chat-cust-sub" data-i18n="chat_select_sub">
                       Hệ thống tự động ghim rõ các câu hỏi khó Bé Bot chưa hiểu kèm ngữ cảnh tin nhắn trước đó để Admin giải đáp nhanh nhất.
                     </div>
                   </div>
                 </div>
 
                 <div id="adminChatActions" class="admin-chat-header-btns" style="display:none;">
-                  <button type="button" class="btn-chat-act resolve" onclick="setAdminConversationStatus('resolved')" title="Đánh dấu đã giải quyết xong toàn bộ câu hỏi">
-                    <i class="fa-solid fa-check-double"></i> Hoàn tất
+                  <button type="button" id="btnAdminTogglePinChat" class="btn-chat-act pin" onclick="togglePinAdminConversation()" title="Ghim / Lưu cuộc trò chuyện (Miễn tự xóa sau 7 ngày)" data-i18n-title="chat_btn_pin_tip">
+                    <i class="fa-solid fa-thumbtack"></i> <span id="btnAdminTogglePinChatLabel" data-i18n="chat_btn_pin">Ghim / Lưu cuộc trò chuyện</span>
                   </button>
-                  <button type="button" class="btn-chat-act bot" onclick="setAdminConversationStatus('bot_active')" title="Chuyển trạng thái về cho Bé Bot AI tự động">
-                    <i class="fa-solid fa-robot"></i> Giao Bé Bot
+                  <button type="button" class="btn-chat-act resolve" onclick="setAdminConversationStatus('resolved')" title="Đánh dấu đã giải quyết xong toàn bộ câu hỏi" data-i18n-title="chat_btn_resolve_tip">
+                    <i class="fa-solid fa-check-double"></i> <span data-i18n="chat_btn_resolve">Hoàn tất</span>
                   </button>
-                  <button type="button" class="btn-chat-act delete" onclick="deleteAdminConversationAction()" title="Xóa cuộc hội thoại này">
-                    <i class="fa-solid fa-trash-can"></i>
+                  <button type="button" class="btn-chat-act bot" onclick="setAdminConversationStatus('bot_active')" title="Chuyển trạng thái về cho Bé Bot AI tự động" data-i18n-title="chat_btn_bot_tip">
+                    <i class="fa-solid fa-robot"></i> <span data-i18n="chat_btn_bot">Giao Bé Bot</span>
+                  </button>
+                  <button type="button" class="btn-chat-act delete" onclick="deleteAdminConversationAction()" title="Xóa cuộc hội thoại này" data-i18n-title="chat_btn_delete_tip">
+                    <i class="fa-solid fa-trash-can"></i> <span data-i18n="chat_btn_delete">Xóa</span>
                   </button>
                 </div>
               </div>
@@ -756,8 +837,8 @@
               <div id="adminChatMessagesThread" class="admin-chat-thread">
                 <div class="admin-chat-placeholder">
                   <div class="placeholder-icon"><i class="fa-solid fa-headset"></i></div>
-                  <h4>Trung Tâm Giải Đáp Khách Hàng &amp; Bé Bot AI 1:64</h4>
-                  <p>Bấm chọn một khách hàng ở cột bên trái để xem toàn bộ ngữ cảnh hội thoại, câu hỏi Bé Bot chuyển lên và phản hồi trực tiếp cho khách.</p>
+                  <h4 data-i18n="chat_placeholder_title">Trung Tâm Giải Đáp Khách Hàng &amp; Bé Bot AI 1:64</h4>
+                  <p data-i18n="chat_placeholder_desc">Bấm chọn một khách hàng ở cột bên trái để xem toàn bộ ngữ cảnh hội thoại, câu hỏi Bé Bot chuyển lên và phản hồi trực tiếp cho khách.</p>
                 </div>
               </div>
 
@@ -767,24 +848,24 @@
                 <div id="adminReplyQuoteBar" class="admin-reply-quote-bar" style="display:none;">
                   <div class="quote-bar-left">
                     <i class="fa-solid fa-reply"></i>
-                    <span>Đang trả lời câu hỏi của khách: <strong id="adminReplyQuoteText"></strong></span>
+                    <span><span data-i18n="chat_replying_to">Đang trả lời câu hỏi của khách:</span> <strong id="adminReplyQuoteText"></strong></span>
                   </div>
-                  <button type="button" class="btn-clear-quote" onclick="clearAdminReplyQuote()" title="Bỏ trích dẫn câu hỏi này">✕</button>
+                  <button type="button" class="btn-clear-quote" onclick="clearAdminReplyQuote()" title="Bỏ trích dẫn câu hỏi này" data-i18n-title="chat_clear_quote">✕</button>
                 </div>
 
                 <!-- Phím tắt mẫu câu trả lời nhanh cho Admin -->
                 <div class="admin-quick-replies-bar">
-                  <span class="qr-label"><i class="fa-solid fa-bolt"></i> Mẫu nhanh:</span>
-                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ chào anh/chị, Admin Showroom xin giải đáp câu hỏi của mình ạ: ')">👋 Chào &amp; Giải đáp</button>
-                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ mẫu xe này bên Showroom đang có sẵn hàng chuẩn seal mới 100%, anh/chị đặt trên web để shop đóng gói chống sốc gửi SPX ngay hôm nay nhé ạ!')">📦 Báo sẵn hàng</button>
-                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ anh/chị vui lòng cho Admin xin Mã đơn hàng (MGT-...) hoặc Số điện thoại đặt hàng để em kiểm tra và xử lý ngay lập tức cho mình ạ!')">🔍 Xin mã đơn / SĐT</button>
-                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ Admin đã kiểm tra và xử lý xong yêu cầu của anh/chị rồi ạ. Cần hỗ trợ gấp anh/chị có thể nhắn Zalo 0981.903.400 nhé!')">✅ Báo đã xử lý</button>
+                  <span class="qr-label"><i class="fa-solid fa-bolt"></i> <span data-i18n="chat_quick_templates">Mẫu nhanh:</span></span>
+                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ chào anh/chị, Admin Showroom xin giải đáp câu hỏi của mình ạ: ')"><i class="fa-solid fa-hand"></i> <span data-i18n="chat_qr_greet">Chào &amp; Giải đáp</span></button>
+                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ mẫu xe này bên Showroom đang có sẵn hàng chuẩn seal mới 100%, anh/chị đặt trên web để shop đóng gói chống sốc gửi SPX ngay hôm nay nhé ạ!')"><i class="fa-solid fa-box"></i> <span data-i18n="chat_qr_instock">Báo sẵn hàng</span></button>
+                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ anh/chị vui lòng cho Admin xin Mã đơn hàng (MGT-...) hoặc Số điện thoại đặt hàng để em kiểm tra và xử lý ngay lập tức cho mình ạ!')"><i class="fa-solid fa-magnifying-glass"></i> <span data-i18n="chat_qr_ask_order">Xin mã đơn / SĐT</span></button>
+                  <button type="button" class="admin-qr-chip" onclick="insertAdminQuickReply('Dạ Admin đã kiểm tra và xử lý xong yêu cầu của anh/chị rồi ạ. Cần hỗ trợ gấp anh/chị có thể nhắn Zalo 0981.903.400 nhé!')"><i class="fa-solid fa-circle-check"></i> <span data-i18n="chat_qr_done">Báo đã xử lý</span></button>
                 </div>
 
                 <form id="adminReplyForm" class="admin-reply-form" onsubmit="handleAdminSendReply(event)">
-                  <input type="text" id="adminReplyInput" class="admin-reply-input" placeholder="Nhập câu trả lời trực tiếp gửi tới khách hàng (Enter để gửi)..." autocomplete="off">
+                  <input type="text" id="adminReplyInput" class="admin-reply-input" placeholder="Nhập câu trả lời trực tiếp gửi tới khách hàng (Enter để gửi)..." data-i18n-placeholder="chat_reply_placeholder" autocomplete="off">
                   <button type="submit" class="admin-reply-send-btn" id="adminReplySendBtn">
-                    <i class="fa-solid fa-paper-plane"></i> <span>Gửi Phản Hồi</span>
+                    <i class="fa-solid fa-paper-plane"></i> <span data-i18n="chat_btn_send_reply">Gửi Phản Hồi</span>
                   </button>
                 </form>
               </div>
@@ -835,7 +916,7 @@
               <!-- Cột 1: Thông tin liên hệ & Vận chuyển -->
               <div>
                 <h3 style="font-size:14px; font-weight:800; color:#1e293b; margin-bottom:12px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
-                  <span data-i18n="settings_sec_store">🏢 Thông Tin Cửa Hàng & Giao Hàng</span>
+                  <i class="fa-solid fa-building"></i> <span data-i18n="settings_sec_store">Thông Tin Cửa Hàng &amp; Giao Hàng</span>
                 </h3>
                 <div class="form-group">
                   <label class="form-label" data-i18n="settings_lbl_store_name">Tên cửa hàng</label>
@@ -866,7 +947,7 @@
               <!-- Cột 2: Cấu hình VietQR & Pre-order -->
               <div>
                 <h3 style="font-size:14px; font-weight:800; color:#1e293b; margin-bottom:12px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
-                  <span data-i18n="settings_sec_bank">💳 Tài Khoản Ngân Hàng Nhận Tiền VietQR MB Bank</span>
+                  <i class="fa-solid fa-credit-card"></i> <span data-i18n="settings_sec_bank">Tài Khoản Ngân Hàng Nhận Tiền VietQR MB Bank</span>
                 </h3>
                 <div class="form-group">
                   <label class="form-label" data-i18n="settings_lbl_bank_id">Ngân hàng (Mã VietQR)</label>
@@ -886,11 +967,11 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label" data-i18n="settings_lbl_preorder_deadline">Hạn chốt cọc đợt này (Pre-order Deadline)</label>
-                  <input type="text" id="set_preorder_deadline" class="form-control" placeholder="Ví dụ: Tháng 11/2026 hoặc 2026-11-30">
+                  <input type="text" id="set_preorder_deadline" class="form-control" placeholder="Ví dụ: Tháng 11/2026 hoặc 2026-11-30" data-i18n-placeholder="settings_ph_preorder_deadline">
                 </div>
                 <div class="form-group">
                   <label class="form-label" data-i18n="settings_lbl_announcement">Thông báo chạy trên đầu trang (Announcement)</label>
-                  <textarea id="set_announcement" class="form-control" rows="2" placeholder="Đợt mở đặt trước: Liberty Walk LBWK, F1 Las Vegas..."></textarea>
+                  <textarea id="set_announcement" class="form-control" rows="2" placeholder="Đợt mở đặt trước: Liberty Walk LBWK, F1 Las Vegas..." data-i18n-placeholder="settings_ph_announcement"></textarea>
                 </div>
               </div>
 
@@ -910,20 +991,20 @@
         <!-- Hero Overview -->
         <div class="about-project-hero">
           <div class="about-project-badge">
-            <i class="fa-solid fa-award"></i> ĐỒ ÁN MÔN HỌC THIẾT KẾ WEB • TRƯỜNG ĐẠI HỌC LẠC HỒNG (LHU)
+            <i class="fa-solid fa-award"></i> <span data-i18n="about_badge">ĐỒ ÁN MÔN HỌC THIẾT KẾ WEB • TRƯỜNG ĐẠI HỌC LẠC HỒNG (LHU)</span>
           </div>
-          <h2 class="about-project-title">
+          <h2 class="about-project-title" data-i18n="about_hero_title">
             XÂY DỰNG HỆ THỐNG THƯƠNG MẠI ĐIỆN TỬ &amp; QUẢN LÝ ĐẶT CỌC XE MÔ HÌNH TỈ LỆ 1:64 — MINI GT STORE BIÊN HÒA
           </h2>
-          <p class="about-project-subtitle">
+          <p class="about-project-subtitle" data-i18n="about_hero_subtitle">
             Giải pháp thương mại điện tử Full-stack chuyên biệt cho cộng đồng sưu tầm xe mô hình tĩnh tỉ lệ 1:64 (Mini GT, Pop Race, Kaido House, Tarmac Works), kết hợp quy trình đặt cọc Pre-order theo đợt phát hành toàn cầu, tự động tạo mã VietQR MB Bank và đồng bộ lộ trình giao vận SPX Express thời gian thực.
           </p>
           <div class="about-tech-pills">
             <span><i class="fa-brands fa-html5"></i> HTML5 / CSS3 Modern UI</span>
             <span><i class="fa-brands fa-js"></i> JavaScript ES6+ &amp; BroadcastChannel</span>
             <span><i class="fa-brands fa-node-js"></i> Node.js &amp; Express API</span>
-            <span><i class="fa-solid fa-database"></i> Microsoft SQL Server</span>
-            <span><i class="fa-solid fa-qrcode"></i> VietQR MB Bank API</span>
+            <span><i class="fa-solid fa-database"></i> Supabase PostgreSQL</span>
+            <span><i class="fa-solid fa-qrcode"></i> VietQR MB Bank / PayOS API</span>
             <span><i class="fa-solid fa-truck-fast"></i> SPX Express Tracking</span>
           </div>
         </div>
@@ -932,45 +1013,45 @@
         <div class="authors-showcase-grid">
           <!-- Thành viên 1: Đỗ Quốc Thịnh -->
           <div class="author-profile-card">
-            <div class="author-card-header-ribbon">THÀNH VIÊN 01 • PROJECT LEADER</div>
+            <div class="author-card-header-ribbon" data-i18n="about_member1_ribbon">THÀNH VIÊN 01 • PROJECT LEADER</div>
             <div class="author-card-top">
               <div class="author-photo-frame">
                 <img src="../image/DoQuocThinh_anhthe.jpg" alt="Đỗ Quốc Thịnh" class="author-photo" onerror="this.src='../image/logo-minigt.webp'">
                 <span class="author-verified-badge" title="Xác thực Tác giả Đề tài"><i class="fa-solid fa-check"></i></span>
               </div>
               <div class="author-identity">
-                <span class="author-role-tag"><i class="fa-solid fa-crown"></i> Trưởng Nhóm • Full-Stack &amp; Database Architect</span>
+                <span class="author-role-tag"><i class="fa-solid fa-crown"></i> <span data-i18n="about_member1_role">Trưởng Nhóm • Full-Stack &amp; Database Architect</span></span>
                 <h3 class="author-full-name">Đỗ Quốc Thịnh</h3>
-                <div class="author-org"><i class="fa-solid fa-building-columns"></i> Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng</div>
+                <div class="author-org"><i class="fa-solid fa-building-columns"></i> <span data-i18n="about_org">Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng</span></div>
                 <div class="author-contact-pills">
-                  <span><i class="fa-solid fa-server"></i> SQL: QUOCTHINH\DOQUOCTHINH</span>
-                  <span><i class="fa-solid fa-credit-card"></i> VietQR MB Bank Integration</span>
+                  <span><i class="fa-solid fa-server"></i> Supabase PostgreSQL Cloud</span>
+                  <span><i class="fa-solid fa-credit-card"></i> VietQR / PayOS Integration</span>
                 </div>
               </div>
             </div>
             <div class="author-card-body">
-              <h4><i class="fa-solid fa-list-check"></i> Hạng mục phụ trách chính trong dự án:</h4>
+              <h4><i class="fa-solid fa-list-check"></i> <span data-i18n="about_tasks_heading">Hạng mục phụ trách chính trong dự án:</span></h4>
               <ul class="author-task-list">
-                <li><strong>Kiến trúc CSDL &amp; Backend API:</strong> Thiết kế lược đồ cơ sở dữ liệu quan hệ trên Microsoft SQL Server (<code>minigt_store.sql</code>) và xây dựng hệ thống RESTful API Node.js + Express.</li>
-                <li><strong>Nghiệp vụ Đặt cọc &amp; Thanh toán VietQR:</strong> Xây dựng thuật toán tính cọc giữ slot 30%–35%, áp dụng mã giảm giá/voucher, phí bảo vệ hộp PVC và tự động sinh mã QR chuyển khoản MB Bank chính xác từng đơn.</li>
-                <li><strong>Đồng bộ Thời gian thực (Real-time Sync):</strong> Phát triển cơ chế đồng bộ 2 chiều giữa Cổng Quản Trị Admin và Giao diện Khách hàng giúp cập nhật trạng thái duyệt đơn &amp; mã vận đơn SPX Express ngay lập tức.</li>
-                <li><strong>Bảo mật &amp; Phân quyền:</strong> Xây dựng cơ chế xác thực JWT, phân tách phiên đăng nhập Admin và Khách hàng, đảm bảo ảnh đại diện mặc định khách hàng (<code>anh-clone.jpg</code>) tách biệt hoàn toàn với hồ sơ Quản trị viên.</li>
+                <li data-i18n="about_m1_t1">Kiến trúc CSDL &amp; Backend API: Thiết kế lược đồ cơ sở dữ liệu quan hệ trên PostgreSQL và xây dựng hệ thống RESTful API Node.js + Express.</li>
+                <li data-i18n="about_m1_t2">Nghiệp vụ Đặt cọc &amp; Thanh toán VietQR: Xây dựng thuật toán tính cọc giữ slot 30%–35%, áp dụng mã giảm giá/voucher, phí bảo vệ hộp PVC và tự động sinh mã QR PayOS chính xác từng đơn.</li>
+                <li data-i18n="about_m1_t3">Đồng bộ Thời gian thực (Real-time Sync): Phát triển cơ chế đồng bộ đa thiết bị giữa Cổng Quản Trị Admin và Storefront giúp cập nhật đơn hàng &amp; mã vận đơn SPX Express ngay lập tức.</li>
+                <li data-i18n="about_m1_t4">Bảo mật &amp; Phân quyền: Xây dựng cơ chế xác thực JWT, phân tách phiên đăng nhập Admin và Khách hàng an toàn.</li>
               </ul>
             </div>
           </div>
 
           <!-- Thành viên 2: Nguyễn Đình Nam -->
           <div class="author-profile-card">
-            <div class="author-card-header-ribbon ribbon-blue">THÀNH VIÊN 02 • CO-FOUNDER &amp; UI/UX LEAD</div>
+            <div class="author-card-header-ribbon ribbon-blue" data-i18n="about_member2_ribbon">THÀNH VIÊN 02 • CO-FOUNDER &amp; UI/UX LEAD</div>
             <div class="author-card-top">
               <div class="author-photo-frame">
                 <img src="../image/Anh_The_Dinh_Nam.jpg" alt="Nguyễn Đình Nam" class="author-photo" onerror="this.src='../image/logo-minigt.webp'">
                 <span class="author-verified-badge badge-blue" title="Xác thực Tác giả Đề tài"><i class="fa-solid fa-check"></i></span>
               </div>
               <div class="author-identity">
-                <span class="author-role-tag tag-blue"><i class="fa-solid fa-wand-magic-sparkles"></i> Đồng Sáng Lập • UI/UX &amp; Frontend Architect</span>
+                <span class="author-role-tag tag-blue"><i class="fa-solid fa-wand-magic-sparkles"></i> <span data-i18n="about_member2_role">Đồng Sáng Lập • UI/UX &amp; Frontend Architect</span></span>
                 <h3 class="author-full-name">Nguyễn Đình Nam</h3>
-                <div class="author-org"><i class="fa-solid fa-building-columns"></i> Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng</div>
+                <div class="author-org"><i class="fa-solid fa-building-columns"></i> <span data-i18n="about_org">Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng</span></div>
                 <div class="author-contact-pills">
                   <span><i class="fa-solid fa-palette"></i> Design System &amp; Dark/Light Mode</span>
                   <span><i class="fa-solid fa-mobile-screen-button"></i> Mobile-First Responsive</span>
@@ -978,12 +1059,12 @@
               </div>
             </div>
             <div class="author-card-body">
-              <h4><i class="fa-solid fa-list-check"></i> Hạng mục phụ trách chính trong dự án:</h4>
+              <h4><i class="fa-solid fa-list-check"></i> <span data-i18n="about_tasks_heading">Hạng mục phụ trách chính trong dự án:</span></h4>
               <ul class="author-task-list">
-                <li><strong>Thiết kế Giao diện Chuẩn Collector 1:64:</strong> Xây dựng bố cục chuyên sâu gồm <em>Liberty Walk (LB★WORKS) Widebody Zone</em>, <em>IMSA GT3 &amp; Formula 1 Motorsport Paddock</em>, và <em>Cẩm nang Sưu tầm 1:64 Collector Hub</em>.</li>
-                <li><strong>Tối ưu Box Card Xe &amp; Hiệu ứng Tương tác:</strong> Thiết kế lại toàn bộ thẻ sản phẩm (Box Card Xe) kích thước lớn, hiển thị đầy đủ SKU, Hãng, Quy cách đóng gói (Hộp giấy / Vỉ Blister), Giá niêm yết vs Khuyến mãi, cùng hiệu ứng Radar Hotspot trên Banner.</li>
-                <li><strong>Cài đặt Hệ thống Đa ngôn ngữ &amp; Giao diện Sáng/Tối:</strong> Triển khai bộ chuyển đổi <em>Dark Mode / Light Mode</em> và chuyển ngữ trực tiếp <em>Tiếng Việt (VN) / Tiếng Anh (EN)</em> đồng bộ trên cả Storefront và Admin.</li>
-                <li><strong>Trải nghiệm Di động (Mobile UX):</strong> Tối ưu hóa bố cục đa thiết bị, tích hợp thanh điều hướng đáy (Sticky Mobile Bottom App Bar) và khắc phục triệt để lỗi thông báo đè lên nút xác nhận ở bước Thanh toán.</li>
+                <li data-i18n="about_m2_t1">Thiết kế Giao diện Chuẩn Collector 1:64: Xây dựng bố cục chuyên sâu gồm Liberty Walk (LB★WORKS) Widebody Zone, IMSA GT3 &amp; Formula 1 Motorsport Paddock và Collector Hub.</li>
+                <li data-i18n="about_m2_t2">Tối ưu Box Card Xe &amp; Hiệu ứng Tương tác: Thiết kế thẻ sản phẩm hiển thị đầy đủ SKU, Hãng, Quy cách đóng gói (Hộp giấy / Vỉ Blister), Giá niêm yết vs Khuyến mãi cùng hiệu ứng Radar Hotspot.</li>
+                <li data-i18n="about_m2_t3">Hệ thống Đa ngôn ngữ &amp; Giao diện Sáng/Tối: Triển khai bộ chuyển đổi Dark Mode / Light Mode và chuyển ngữ trực tiếp Tiếng Việt (VN) / Tiếng Anh (EN) đồng bộ trên Storefront &amp; Admin.</li>
+                <li data-i18n="about_m2_t4">Trải nghiệm Di động (Mobile UX): Tối ưu bố cục đa thiết bị, thanh điều hướng đáy (Sticky Mobile Bottom Bar) và quy trình thanh toán mượt mà.</li>
               </ul>
             </div>
           </div>
@@ -992,35 +1073,35 @@
         <!-- CHI TIẾT ĐỀ TÀI & ĐIỂM NỔI BẬT -->
         <div class="admin-card" style="margin-top: 1.5rem;">
           <div class="admin-card-header">
-            <h3 class="admin-card-title"><i class="fa-solid fa-layer-group" style="color:var(--admin-primary);"></i> Tổng Quan Đề Tài &amp; Các Chức Năng Trọng Tâm Của Hệ Thống</h3>
+            <h3 class="admin-card-title"><i class="fa-solid fa-layer-group" style="color:var(--admin-primary);"></i> <span data-i18n="about_features_heading">Tổng Quan Đề Tài &amp; Các Chức Năng Trọng Tâm Của Hệ Thống</span></h3>
           </div>
           <div class="project-features-grid">
             <div class="project-feature-item">
               <div class="pf-icon"><i class="fa-solid fa-car-tunnel"></i></div>
               <div>
-                <h4>1. Chuẩn Hóa Thông Tin Mô Hình 1:64</h4>
-                <p>Mỗi mẫu xe đều quản lý chi tiết Mã SKU quốc tế (MGT/PR/KH), số thứ tự phát hành, quy cách hộp (Box / Blister / Acrylic), tay lái (LHD/RHD) và thanh tiến độ suất cọc Quota %.</p>
+                <h4 data-i18n="about_f1_title">1. Chuẩn Hóa Thông Tin Mô Hình 1:64</h4>
+                <p data-i18n="about_f1_desc">Mỗi mẫu xe đều quản lý chi tiết Mã SKU quốc tế (MGT/PR/KH), số thứ tự phát hành, quy cách hộp (Box / Blister / Acrylic), tay lái (LHD/RHD) và thanh tiến độ suất cọc Quota %.</p>
               </div>
             </div>
             <div class="project-feature-item">
               <div class="pf-icon"><i class="fa-solid fa-tags"></i></div>
               <div>
-                <h4>2. Linh Hoạt Chế Độ Giá Niêm Yết &amp; Giảm Giá</h4>
-                <p>Admin dễ dàng chọn chế độ <strong>"Không giảm giá (Giá niêm yết chính hãng)"</strong> hoặc bật khuyến mãi theo % (-5%, -10%, -15%, -20%) và tự động tính tiền cọc 30% chỉ với 1 cú nhấp chuột.</p>
+                <h4 data-i18n="about_f2_title">2. Linh Hoạt Chế Độ Giá Niêm Yết &amp; Giảm Giá</h4>
+                <p data-i18n="about_f2_desc">Admin dễ dàng chọn chế độ "Không giảm giá (Giá niêm yết chính hãng)" hoặc bật khuyến mãi theo % (-5%, -10%, -15%, -20%) và tự động tính tiền cọc 30% chỉ với 1 cú nhấp chuột.</p>
               </div>
             </div>
             <div class="project-feature-item">
               <div class="pf-icon"><i class="fa-solid fa-box-open"></i></div>
               <div>
-                <h4>3. Tiện Ích Gom Đơn Box Saver &amp; Protector</h4>
-                <p>Đáp ứng đúng thói quen của người chơi Mini GT: hỗ trợ gom nhiều đợt xe lưu kho chờ ship chung 1 kiện, tùy chọn mua kèm hộp nhựa PVC chống cấn góc và áp mã Voucher trực tiếp.</p>
+                <h4 data-i18n="about_f3_title">3. Tiện Ích Gom Đơn Box Saver &amp; Protector</h4>
+                <p data-i18n="about_f3_desc">Đáp ứng đúng thói quen của người chơi Mini GT: hỗ trợ gom nhiều đợt xe lưu kho chờ ship chung 1 kiện, tùy chọn mua kèm hộp nhựa PVC chống cấn góc và áp mã Voucher trực tiếp.</p>
               </div>
             </div>
             <div class="project-feature-item">
               <div class="pf-icon"><i class="fa-solid fa-bolt"></i></div>
               <div>
-                <h4>4. Vận Hành Đơn Hàng &amp; SPX Real-time</h4>
-                <p>Quy trình khép kín 4 bước không bị che khuất nút bấm: Đặt đơn ➔ Quét mã VietQR MB Bank ➔ Admin duyệt &amp; cấp mã vận đơn SPX Express ➔ Khách hàng nhận thông báo tức thì.</p>
+                <h4 data-i18n="about_f4_title">4. Vận Hành Đơn Hàng &amp; SPX Real-time</h4>
+                <p data-i18n="about_f4_desc">Quy trình khép kín 4 bước: Đặt đơn ➔ Quét mã VietQR MB Bank / PayOS ➔ Admin duyệt &amp; cấp mã vận đơn SPX Express ➔ Khách hàng nhận thông báo tức thì.</p>
               </div>
             </div>
           </div>
@@ -1123,7 +1204,7 @@
                 <label class="form-label" style="margin:0; font-size:13px; font-weight:800; color:#0f172a;">
                   <i class="fa-solid fa-boxes-stacked" style="color:#e10600; margin-right:5px;"></i> <span data-i18n="prod_modal_pkg_config_title">Cấu hình Giá Bản Box &amp; Bản Card (Blister) + Khuyến mãi %</span>
                 </label>
-                <div style="font-size:11px; color:#64748b; margin-top:2px;" data-i18n="prod_modal_pkg_config_desc">
+                <div style="font-size:11px; color:#64748b; margin-top:2px;" data-i18n-html="prod_modal_pkg_config_desc_html">
                   Linh hoạt: Bản <strong>Box</strong> và Bản <strong>Card</strong> có thể để giá bằng nhau hoặc Card cộng thêm chênh lệch tùy theo bạn cấu hình.
                 </div>
               </div>
@@ -1150,7 +1231,7 @@
               <div class="form-group" id="prodDiscountGroup" style="margin-bottom:0; opacity:0.55;">
                 <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
                   <span data-i18n="prod_modal_discount_percent_lbl">Phần trăm giảm giá trực tiếp (%)</span>
-                  <span id="prodDiscountPreviewBadge" style="font-size:10.5px; font-weight:800; color:#059669;">Đang để: 0%</span>
+                  <span id="prodDiscountPreviewBadge" data-i18n="prod_modal_discount_zero" style="font-size:10.5px; font-weight:800; color:#059669;">Đang để: 0%</span>
                 </label>
                 <input type="number" id="prodDiscountPercent" class="form-control" placeholder="0" min="0" max="80" value="0" oninput="handleProductPriceInput()" disabled>
                 <div id="discountQuickPresets" style="display:none; gap:5px; flex-wrap:wrap; margin-top:6px;">
@@ -1223,17 +1304,17 @@
           <div class="form-grid">
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" data-i18n="prod_modal_edition">Ghi chú phiên bản (Edition Note)</label>
-              <input type="text" id="prodEdition" class="form-control" placeholder="VD: LB★WORKS (LBWK), Chase 1/24...">
+              <input type="text" id="prodEdition" class="form-control" placeholder="VD: LB★WORKS (LBWK), Chase 1/24..." data-i18n-placeholder="prod_modal_edition_placeholder">
               <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; align-items:center;">
                 <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LHD Edition'">LHD</button>
                 <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='RHD Edition'">RHD</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Box & Card'" title="Bản Box & Card">Box & Card</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LB★WORKS (LBWK)'" title="Gán nhãn LBWK Edition">LBWK</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Chase 1/24 (Bản hiếm)'" title="Bản Chase siêu hiếm">Chase 1/24</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Special Edition'" title="Bản đặc biệt">Special</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Die-Cast Metal'" title="Thân kim loại nguyên khối">Diecast</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Nguyên Seal Nhà Máy'" title="Chưa bóc tem">Nguyên Seal</button>
-                <button type="button" class="mini-preset-chip" onclick="openCustomEditionNotePrompt()" style="background:#eff6ff; color:#2563eb; font-weight:700; border-color:#bfdbfe;" title="Thêm ghi chú tùy chỉnh mới">+ Thêm nhãn...</button>
+                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Box & Card'">Box &amp; Card</button>
+                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LB★WORKS (LBWK)'">LBWK</button>
+                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Chase 1/24 (Bản hiếm)'">Chase 1/24</button>
+                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Special Edition'">Special</button>
+                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Die-Cast Metal'">Diecast</button>
+                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Nguyên Seal Nhà Máy'" data-i18n="prod_modal_tag_sealed">Nguyên Seal</button>
+                <button type="button" class="mini-preset-chip" onclick="openCustomEditionNotePrompt()" style="background:#eff6ff; color:#2563eb; font-weight:700; border-color:#bfdbfe;" data-i18n="prod_modal_btn_add_tag">+ Thêm nhãn...</button>
               </div>
             </div>
 
@@ -1259,23 +1340,23 @@
                 </label>
                 <div style="display:flex; gap:6px;">
                   <select id="prodExpectedMonth" class="form-control" style="flex:1;" onchange="updateExpectedDeliveryString()">
-                    <option value="1">Tháng 01</option>
-                    <option value="2">Tháng 02</option>
-                    <option value="3">Tháng 03</option>
-                    <option value="4">Tháng 04</option>
-                    <option value="5">Tháng 05</option>
-                    <option value="6">Tháng 06</option>
-                    <option value="7">Tháng 07</option>
-                    <option value="8">Tháng 08</option>
-                    <option value="9">Tháng 09</option>
-                    <option value="10">Tháng 10</option>
-                    <option value="11" selected>Tháng 11</option>
-                    <option value="12">Tháng 12</option>
+                    <option value="1" data-i18n="month_01">Tháng 01</option>
+                    <option value="2" data-i18n="month_02">Tháng 02</option>
+                    <option value="3" data-i18n="month_03">Tháng 03</option>
+                    <option value="4" data-i18n="month_04">Tháng 04</option>
+                    <option value="5" data-i18n="month_05">Tháng 05</option>
+                    <option value="6" data-i18n="month_06">Tháng 06</option>
+                    <option value="7" data-i18n="month_07">Tháng 07</option>
+                    <option value="8" data-i18n="month_08">Tháng 08</option>
+                    <option value="9" data-i18n="month_09">Tháng 09</option>
+                    <option value="10" data-i18n="month_10">Tháng 10</option>
+                    <option value="11" selected data-i18n="month_11">Tháng 11</option>
+                    <option value="12" data-i18n="month_12">Tháng 12</option>
                   </select>
                   <select id="prodExpectedYear" class="form-control" style="width:110px;" onchange="updateExpectedDeliveryString()">
-                    <option value="2026" selected>Năm 2026</option>
-                    <option value="2027">Năm 2027</option>
-                    <option value="2028">Năm 2028</option>
+                    <option value="2026" selected data-i18n="year_2026">Năm 2026</option>
+                    <option value="2027" data-i18n="year_2027">Năm 2027</option>
+                    <option value="2028" data-i18n="year_2028">Năm 2028</option>
                   </select>
                 </div>
                 <div style="margin-top:4px; font-size:11px; color:#6d28d9; font-weight:600;">
@@ -1318,23 +1399,23 @@
               <span style="font-weight:750; font-size:13px; color:#0f172a;">
                 <i class="fa-solid fa-boxes-stacked" style="color:#2563eb; margin-right:4px;"></i> <span data-i18n="prod_modal_stock_title">Kiểm Kho Thực Tế (Số Lượng Box &amp; Card Còn Lại) *</span>
               </span>
-              <span id="prodTotalStockBadge" style="font-size:11.5px; font-weight:800; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 8px; border-radius:99px;">
+              <span id="prodTotalStockBadge" data-i18n="prod_modal_total_stock_init" style="font-size:11.5px; font-weight:800; color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:2px 8px; border-radius:99px;">
                 Tổng tồn: 0 chiếc
               </span>
             </div>
             <div class="form-grid" style="margin-bottom:0;">
               <div class="form-group" id="stockBoxGroup" style="margin-bottom:0;">
                 <label class="form-label" id="lblStockBox" style="font-size:12px;"><i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> <span data-i18n="prod_modal_stock_box">Tồn kho thực tế Bản BOX (Hộp giấy)</span></label>
-                <input type="number" id="prodStockBox" class="form-control" value="" min="0" oninput="handleStockInputs()" placeholder="VD: 10" required>
+                <input type="number" id="prodStockBox" class="form-control" value="" min="0" oninput="handleStockInputs()" placeholder="VD: 10" data-i18n-placeholder="prod_modal_stock_box_ph" required>
                 <div id="stockBoxDisabledNotice" style="display:none; font-size:10.5px; color:#dc2626; margin-top:3px; text-decoration:line-through;">
-                  <s>Bản Box: Không áp dụng (0)</s>
+                  <s data-i18n="prod_modal_stock_box_na">Bản Box: Không áp dụng (0)</s>
                 </div>
               </div>
               <div class="form-group" id="stockCardGroup" style="margin-bottom:0;">
                 <label class="form-label" id="lblStockCard" style="font-size:12px;"><i class="fa-solid fa-shield-halved" style="margin-right:4px; color:#ec4899;"></i> <span data-i18n="prod_modal_stock_card">Tồn kho thực tế Bản CARD (Vỉ Blister)</span></label>
-                <input type="number" id="prodStockCard" class="form-control" value="" min="0" oninput="handleStockInputs()" placeholder="VD: 5" required>
+                <input type="number" id="prodStockCard" class="form-control" value="" min="0" oninput="handleStockInputs()" placeholder="VD: 5" data-i18n-placeholder="prod_modal_stock_card_ph" required>
                 <div id="stockCardDisabledNotice" style="display:none; font-size:10.5px; color:#dc2626; margin-top:3px; text-decoration:line-through;">
-                  <s>Bản Card: Không áp dụng (0)</s>
+                  <s data-i18n="prod_modal_stock_card_na">Bản Card: Không áp dụng (0)</s>
                 </div>
               </div>
             </div>
@@ -1346,13 +1427,13 @@
               <div>
                 <label class="form-label" style="margin:0; font-size:13px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:6px;">
                   <i class="fa-solid fa-images" style="color:#2563eb;"></i> <span data-i18n="prod_modal_images_title">Bộ sưu tập hình ảnh sản phẩm (Thêm nhiều ảnh)</span>
-                  <span id="prodImagesCountBadge" class="admin-img-count-pill">0 ảnh</span>
+                  <span id="prodImagesCountBadge" class="admin-img-count-pill" data-i18n="prod_modal_images_zero">0 ảnh</span>
                 </label>
-                <div style="font-size:11.5px; color:#64748b; margin-top:2px;" data-i18n="prod_modal_images_desc">
+                <div style="font-size:11.5px; color:#64748b; margin-top:2px;" data-i18n-html="prod_modal_images_desc_html">
                   <strong>Ảnh 1</strong> hiển thị chính ở trên &bull; <strong>Ảnh 2, 3, 4, 5...</strong> nằm hàng bên dưới &bull; Bấm ô <strong>[+]</strong> để thêm ảnh tiếp theo hoặc chọn nhiều ảnh cùng lúc.
                 </div>
               </div>
-              <button type="button" id="btnRemoveProdImage" class="btn-admin btn-admin-outline" style="font-size:11.5px; padding:5px 10px; color:#dc2626; border-color:#fca5a5; display:none;" onclick="clearProductImage()" title="Xóa toàn bộ danh sách ảnh">
+              <button type="button" id="btnRemoveProdImage" class="btn-admin btn-admin-outline" style="font-size:11.5px; padding:5px 10px; color:#dc2626; border-color:#fca5a5; display:none;" onclick="clearProductImage()" title="Xóa toàn bộ danh sách ảnh" data-i18n-title="prod_modal_clear_images_tip">
                 <i class="fa-solid fa-trash-can"></i> <span data-i18n="prod_modal_btn_clear_images">Xóa tất cả ảnh</span>
               </button>
             </div>
@@ -1363,7 +1444,7 @@
 
             <!-- Thanh công cụ thêm ảnh đa nguồn -->
             <div class="admin-multi-image-toolbar">
-              <button type="button" id="btnPickProductImage" class="btn-admin btn-admin-outline admin-pick-files-btn" onclick="openProductImagePicker(event)" title="Mở thư mục máy tính chọn một hoặc nhiều ảnh cùng lúc">
+              <button type="button" id="btnPickProductImage" class="btn-admin btn-admin-outline admin-pick-files-btn" onclick="openProductImagePicker(event)" title="Mở thư mục máy tính chọn một hoặc nhiều ảnh cùng lúc" data-i18n-title="prod_modal_pick_images_tip">
                 <i class="fa-solid fa-folder-open"></i> <span data-i18n="prod_modal_pick_images">Chọn nhiều ảnh từ máy...</span>
               </button>
 
@@ -1461,7 +1542,7 @@
         </div>
       </div>
       
-      <div id="cancelOrderNotice" style="background:#fee2e2; border-left:4px solid #ef4444; padding:10px 12px; border-radius:6px; font-size:12px; color:#991b1b; margin-bottom:14px; display:none;" data-i18n="cancel_modal_notice">
+      <div id="cancelOrderNotice" style="background:#fee2e2; border-left:4px solid #ef4444; padding:10px 12px; border-radius:6px; font-size:12px; color:#991b1b; margin-bottom:14px; display:none;" data-i18n-html="cancel_modal_notice_html">
         <strong>Lưu ý:</strong> Đơn hàng này đã thu tiền trước đó. Sau khi xác nhận hủy, hệ thống sẽ tự động chuyển trạng thái thanh toán sang <strong>CHỜ HOÀN TIỀN (REFUND_PENDING)</strong> để kế toán hoàn trả cho khách.
       </div>
 
@@ -1476,7 +1557,7 @@
         </div>
         <textarea id="cancelOrderReasonInput" class="form-control" rows="3" placeholder="Nhập hoặc chọn nhanh lý do hủy bên trên..." data-i18n-placeholder="cancel_modal_placeholder" required></textarea>
         <div style="font-size:11.5px; color:#64748b; margin-top:6px; line-height:1.45;">
-          <i class="fa-solid fa-circle-info" style="color:#2563eb;"></i> <em data-i18n="cancel_modal_hint">Lý do này sẽ hiển thị trực tiếp và rõ ràng cho khách hàng kèm Hotline/Zalo hỗ trợ <strong>0981.903.400</strong>.</em>
+          <i class="fa-solid fa-circle-info" style="color:#2563eb;"></i> <em data-i18n-html="cancel_modal_hint_html">Lý do này sẽ hiển thị trực tiếp và rõ ràng cho khách hàng kèm Hotline/Zalo hỗ trợ <strong>0981.903.400</strong>.</em>
         </div>
       </div>
 
@@ -1497,7 +1578,7 @@
           <h3 style="font-size:17px; font-weight:800; color:#ea580c; display:flex; align-items:center; gap:6px; margin:0;">
             <span class="spx-badge">SPX</span> <span data-i18n="ship_modal_title">Quản Lý Vận Đơn SPX Express</span>
           </h3>
-          <div style="font-size:12px; color:#64748b;" id="shipSpxOrderCodeText">Đang tải thông tin đơn...</div>
+          <div style="font-size:12px; color:#64748b;" id="shipSpxOrderCodeText" data-i18n="ship_modal_loading_order">Đang tải thông tin đơn...</div>
         </div>
       </div>
 
@@ -1505,7 +1586,7 @@
       <div style="background:#fff7ed; border:1px solid #fdba74; padding:10px 12px; border-radius:8px; font-size:12px; color:#9a3412; margin-bottom:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
           <strong style="color:#c2410c;"><i class="fa-solid fa-box" style="margin-right:4px;"></i> <span data-i18n="ship_modal_dispatch_title">Thông tin gửi kiện cho Shipper SPX:</span></strong>
-          <button type="button" class="btn-admin btn-admin-outline" style="background:#fff; color:#ea580c; border-color:#fdba74; padding:2px 8px; font-size:11px;" onclick="copyShipSpxDispatchInfo()" title="Sao chép toàn bộ tên, SĐT, địa chỉ, COD">
+          <button type="button" class="btn-admin btn-admin-outline" style="background:#fff; color:#ea580c; border-color:#fdba74; padding:2px 8px; font-size:11px;" onclick="copyShipSpxDispatchInfo()" title="Sao chép toàn bộ tên, SĐT, địa chỉ, COD" data-i18n-title="ship_modal_btn_copy_tip">
             <i class="fa-regular fa-copy"></i> <span data-i18n="ship_modal_btn_copy">Sao chép thông tin</span>
           </button>
         </div>
@@ -1516,9 +1597,9 @@
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:12px;">
         <div style="font-weight:700; color:#334155; margin-bottom:6px;" data-i18n="ship_modal_steps_title">Các bước tạo đơn nhanh trên SPX Express:</div>
         <div style="display:flex; flex-direction:column; gap:5px; color:#475569;">
-          <div data-i18n="ship_modal_step1"><strong style="color:#ea580c;">Bước 1:</strong> Bấm <strong style="color:#c2410c;">"Sao chép thông tin"</strong> ở trên để lấy tên, SĐT, địa chỉ & tiền COD.</div>
-          <div data-i18n="ship_modal_step2"><strong style="color:#ea580c;">Bước 2:</strong> Bấm <a href="https://spx.vn/vi" target="_blank" style="color:#ea580c; font-weight:700; text-decoration:underline;">Mở trang SPX Express (spx.vn/vi) ↗</a> hoặc mở App SPX trên điện thoại để dán thông tin tạo vận đơn.</div>
-          <div data-i18n="ship_modal_step3"><strong style="color:#ea580c;">Bước 3:</strong> Sao chép mã vận đơn từ SPX (VD: SPXVN...), dán vào ô bên dưới và bấm <strong style="color:#ea580c;">"Bắt Đầu Giao Hàng"</strong>.</div>
+          <div data-i18n-html="ship_modal_step1_html"><strong style="color:#ea580c;">Bước 1:</strong> Bấm <strong style="color:#c2410c;">"Sao chép thông tin"</strong> ở trên để lấy tên, SĐT, địa chỉ &amp; tiền COD.</div>
+          <div data-i18n-html="ship_modal_step2_html"><strong style="color:#ea580c;">Bước 2:</strong> Bấm <a href="https://spx.vn/vi" target="_blank" style="color:#ea580c; font-weight:700; text-decoration:underline;">Mở trang SPX Express (spx.vn/vi) ↗</a> hoặc mở App SPX trên điện thoại để dán thông tin tạo vận đơn.</div>
+          <div data-i18n-html="ship_modal_step3_html"><strong style="color:#ea580c;">Bước 3:</strong> Sao chép mã vận đơn từ SPX (VD: SPXVN...), dán vào ô bên dưới và bấm <strong style="color:#ea580c;">"Bắt Đầu Giao Hàng"</strong>.</div>
         </div>
       </div>
 
@@ -1538,7 +1619,7 @@
       <!-- Điều khoản chuyển giao trách nhiệm -->
       <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px; font-size:11.5px; color:#92400e; display:flex; gap:8px; align-items:flex-start;">
         <i class="fa-solid fa-shield-halved" style="color:#d97706; margin-top:2px;"></i>
-        <div style="line-height:1.45;" data-i18n="ship_modal_liability_notice">
+        <div style="line-height:1.45;" data-i18n-html="ship_modal_liability_notice_html">
           <strong>Lưu ý chuyển giao trách nhiệm:</strong> Khi bưu tá (shipper) SPX tới lấy kiện hàng từ shop, mã vận đơn đã gửi tới khách, trách nhiệm bảo quản đơn hàng và tiến độ giao phát thuộc về đơn vị SPX Express.
         </div>
       </div>
@@ -1595,11 +1676,11 @@
           <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
             <div class="form-group">
               <label class="form-label" data-i18n="coupon_modal_min_order">Đơn hàng tối thiểu (VNĐ)</label>
-              <input type="number" id="couponMinOrder" class="form-control" placeholder="0 (Không yêu cầu)" min="0" value="0">
+              <input type="number" id="couponMinOrder" class="form-control" placeholder="0 (Không yêu cầu)" data-i18n-placeholder="coupon_modal_min_order_ph" min="0" value="0">
             </div>
             <div class="form-group" id="couponMaxDiscountGroup" style="display:none;">
               <label class="form-label" data-i18n="coupon_modal_max_discount">Giảm tối đa (VNĐ)</label>
-              <input type="number" id="couponMaxDiscount" class="form-control" placeholder="Để trống nếu không giới hạn">
+              <input type="number" id="couponMaxDiscount" class="form-control" placeholder="Để trống nếu không giới hạn" data-i18n-placeholder="coupon_modal_max_discount_ph">
             </div>
             <div class="form-group" id="couponUsageLimitGroup">
               <label class="form-label" data-i18n="coupon_modal_usage_limit">Giới hạn lượt dùng</label>
@@ -1648,8 +1729,8 @@
     <div class="modal-card admin-auth-card">
       <!-- Branded Security Header -->
       <div class="auth-header">
-        <div class="auth-security-tag" data-i18n="auth_security_tag">
-          <i class="fa-solid fa-shield-halved"></i> CỔNG BẢO MẬT NỘI BỘ • SSL 256-BIT
+        <div class="auth-security-tag">
+          <i class="fa-solid fa-shield-halved"></i> <span data-i18n="auth_security_tag">CỔNG BẢO MẬT NỘI BỘ • SSL 256-BIT</span>
         </div>
         <img src="../image/logo-minigt.webp" alt="MINI GT Logo" class="auth-brand-logo">
         <h3 class="auth-title" data-i18n="auth_title">Xác Thực Quyền Quản Trị</h3>
@@ -1660,11 +1741,11 @@
       <div class="auth-body">
         <div id="authRoleWarning" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:12px 14px; font-size:12px; color:#991b1b; margin-bottom:14px;">
           <div style="font-weight:750; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-triangle-exclamation"></i> TỪ CHỐI TRUY CẬP: Không có quyền Quản trị!
+            <i class="fa-solid fa-triangle-exclamation"></i> <span data-i18n="auth_denied_title">TỪ CHỐI TRUY CẬP: Không có quyền Quản trị!</span>
           </div>
-          <div id="authRoleWarningText">Tài khoản này không có quyền Quản trị viên.</div>
+          <div id="authRoleWarningText" data-i18n="auth_denied_default">Tài khoản này không có quyền Quản trị viên.</div>
           <div style="margin-top:10px;">
-            <a href="../index.html" class="btn-admin btn-admin-primary" style="padding:6px 14px; font-size:12px; text-decoration:none; display:inline-block;">
+            <a href="../index.html" class="btn-admin btn-admin-primary" style="padding:6px 14px; font-size:12px; text-decoration:none; display:inline-block;" data-i18n="auth_denied_back_btn">
               Quay Về Trang Mua Sắm
             </a>
           </div>
@@ -1674,11 +1755,11 @@
           <div class="form-group" style="text-align: left; margin-bottom: 1.15rem;">
             <label class="form-label" style="font-weight: 700; color: var(--admin-text-main); display: flex; justify-content: space-between; align-items: center;" for="adminLoginEmail">
               <span><i class="fa-solid fa-user-shield" style="color: #e10600; margin-right: 5px;"></i> <span data-i18n="auth_email_lbl">Email Quản Trị Viên</span></span>
-              <span style="font-size: 11px; font-weight: 600; color: #64748b;">(Cổng bảo mật SSL)</span>
+              <span style="font-size: 11px; font-weight: 600; color: #64748b;" data-i18n="auth_ssl_badge">(Cổng bảo mật SSL)</span>
             </label>
             <div class="auth-input-wrapper">
               <i class="fa-solid fa-envelope auth-field-icon"></i>
-              <input type="email" id="adminLoginEmail" class="form-control auth-input-styled" placeholder="Nhập email tài khoản quản trị..." required autocomplete="username email">
+              <input type="email" id="adminLoginEmail" class="form-control auth-input-styled" placeholder="Nhập email tài khoản quản trị..." data-i18n-placeholder="auth_email_placeholder" required autocomplete="username email">
             </div>
           </div>
 
@@ -1688,12 +1769,12 @@
                 <i class="fa-solid fa-lock" style="color: #e10600; margin-right: 5px;"></i> <span data-i18n="auth_password_lbl">Mật Khẩu Bảo Mật</span>
               </label>
               <button type="button" class="auth-pw-toggle-btn" onclick="togglePasswordVisibility('adminLoginPassword', this)">
-                <i class="fa-solid fa-eye"></i> <span>Hiện</span>
+                <i class="fa-solid fa-eye"></i> <span data-i18n="auth_pw_show">Hiện</span>
               </button>
             </div>
             <div class="auth-input-wrapper">
               <i class="fa-solid fa-key auth-field-icon"></i>
-              <input type="password" id="adminLoginPassword" class="form-control auth-input-styled" placeholder="Nhập mật khẩu quản trị viên..." required autocomplete="current-password">
+              <input type="password" id="adminLoginPassword" class="form-control auth-input-styled" placeholder="Nhập mật khẩu quản trị viên..." data-i18n-placeholder="auth_password_placeholder" required autocomplete="current-password">
             </div>
           </div>
 
@@ -1702,7 +1783,7 @@
               <input type="checkbox" id="adminRememberMe" checked style="width: 15px; height: 15px; accent-color: #e10600; cursor: pointer;">
               <span data-i18n="auth_remember_me">Duy trì phiên đăng nhập</span>
             </label>
-            <a href="javascript:void(0)" onclick="(window.adminToast ? window.adminToast('Quên mật khẩu? Vui lòng liên hệ Trưởng nhóm Đỗ Quốc Thịnh (0988 164 164) để cấp lại.', 'info') : alert('Quên mật khẩu? Vui lòng liên hệ Trưởng nhóm Đỗ Quốc Thịnh (0988 164 164) để cấp lại.'))" style="color: #2563eb; text-decoration: none; font-weight: 600;">
+            <a href="javascript:void(0)" onclick="(window.adminToast ? window.adminToast(window.tAdmin ? window.tAdmin('auth_forgot_toast', 'Quên mật khẩu? Vui lòng liên hệ Trưởng nhóm Đỗ Quốc Thịnh (0988 164 164) để cấp lại.') : 'Quên mật khẩu? Vui lòng liên hệ Trưởng nhóm Đỗ Quốc Thịnh (0988 164 164) để cấp lại.', 'info') : alert('Quên mật khẩu?'))" style="color: #2563eb; text-decoration: none; font-weight: 600;">
               <i class="fa-solid fa-circle-question"></i> <span data-i18n="auth_forgot_password">Quên mật khẩu?</span>
             </a>
           </div>
@@ -1716,7 +1797,7 @@
         <div class="auth-card-footer">
           <div class="auth-cloud-badge">
             <span class="pulse-dot"></span>
-            <span>Cơ sở dữ liệu Supabase PostgreSQL Cloud • Bảo mật</span>
+            <span data-i18n="auth_cloud_badge">Cơ sở dữ liệu Supabase PostgreSQL Cloud • Bảo mật</span>
           </div>
           <div style="margin-top: 12px;">
             <a href="../index.html" class="auth-back-link">
@@ -1731,25 +1812,65 @@
   <!-- ADMIN UNIFIED CONFIRMATION & INPUT MODAL (MƯỢT MÀ, THAY THẾ CONFIRM/PROMPT MẶC ĐỊNH) -->
   <div class="modal-overlay" id="adminConfirmModal" style="z-index: 1250;">
     <div class="modal-card admin-confirm-card" style="max-width: 460px; padding: 1.5rem 1.75rem;">
-      <button type="button" class="modal-close" id="adminConfirmCloseBtn" title="Đóng">✕</button>
+      <button type="button" class="modal-close" id="adminConfirmCloseBtn" title="Đóng" data-i18n-title="btn_close">✕</button>
       <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:12px;">
         <div id="adminConfirmIconWrap" class="confirm-icon-wrap is-warning">
           <i id="adminConfirmIcon" class="fa-solid fa-triangle-exclamation"></i>
         </div>
         <div style="flex:1; min-width:0;">
-          <h3 id="adminConfirmTitle" style="font-size:16.5px; font-weight:800; color:#0f172a; margin:0 0 6px; line-height:1.35;">Xác nhận thao tác</h3>
-          <div id="adminConfirmMessage" style="font-size:13px; color:#475569; line-height:1.55;">Bạn có chắc chắn muốn thực hiện thao tác này không?</div>
+          <h3 id="adminConfirmTitle" style="font-size:16.5px; font-weight:800; color:#0f172a; margin:0 0 6px; line-height:1.35;" data-i18n="confirm_default_title">Xác nhận thao tác</h3>
+          <div id="adminConfirmMessage" style="font-size:13px; color:#475569; line-height:1.55;" data-i18n="confirm_default_msg">Bạn có chắc chắn muốn thực hiện thao tác này không?</div>
         </div>
       </div>
 
       <div id="adminConfirmInputWrap" class="form-group" style="display:none; margin-top:12px; margin-bottom:0;">
-        <label id="adminConfirmInputLabel" class="form-label" style="font-size:12px; font-weight:700; color:#334155;">Ghi chú</label>
-        <input type="text" id="adminConfirmInputField" class="form-control" placeholder="Nhập thông tin...">
+        <label id="adminConfirmInputLabel" class="form-label" style="font-size:12px; font-weight:700; color:#334155;" data-i18n="confirm_input_default_lbl">Ghi chú</label>
+        <input type="text" id="adminConfirmInputField" class="form-control" placeholder="Nhập thông tin..." data-i18n-placeholder="confirm_input_default_ph">
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1.35rem;">
-        <button type="button" id="adminConfirmCancelBtn" class="btn-admin btn-admin-outline" style="padding:0.55rem 1rem; font-size:13px;">Hủy bỏ</button>
-        <button type="button" id="adminConfirmOkBtn" class="btn-admin btn-admin-primary" style="padding:0.55rem 1.2rem; font-size:13px;">Xác nhận</button>
+        <button type="button" id="adminConfirmCancelBtn" class="btn-admin btn-admin-outline" style="padding:0.55rem 1rem; font-size:13px;" data-i18n="confirm_btn_cancel">Hủy bỏ</button>
+        <button type="button" id="adminConfirmOkBtn" class="btn-admin btn-admin-primary" style="padding:0.55rem 1.2rem; font-size:13px;" data-i18n="confirm_btn_ok">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOMEPAGE DISPLAY ORDER MANAGER MODAL (8 ITEMS / PAGE) -->
+  <div class="modal-overlay" id="displayOrderModal">
+    <div class="modal-card display-order-modal-card" style="max-width: 960px; width: 96%;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('displayOrderModal')" aria-label="Đóng" data-i18n-title="btn_close">✕</button>
+      <div class="display-order-header">
+        <div>
+          <h3 style="font-size: 18px; font-weight: 800; margin: 0 0 4px; display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-arrow-down-1-9" style="color:var(--admin-primary);"></i>
+            <span data-i18n="display_order_modal_title">Sắp Xếp Hiển Thị Trang Chủ (8 xe / trang)</span>
+          </h3>
+          <p style="font-size:12.5px; color:#64748b; margin:0;" data-i18n="display_order_modal_desc">
+            Kéo thả hoặc dùng nút thao tác để sắp xếp vị trí hiển thị mặc định ngoài Storefront. Trang 1 (1–8) hiển thị đầu tiên.
+          </p>
+        </div>
+        <div class="display-order-summary-badge" id="displayOrderTotalBadge">0 SP</div>
+      </div>
+
+      <div class="display-order-page-tabs" id="displayOrderPageTabs"></div>
+
+      <div class="display-order-list" id="displayOrderList">
+        <div style="text-align:center; padding:2.5rem; color:#64748b;">
+          <i class="fa-solid fa-spinner fa-spin"></i> <span data-i18n="display_order_loading">Đang tải danh sách sản phẩm...</span>
+        </div>
+      </div>
+
+      <div class="display-order-footer">
+        <div style="font-size:12px; color:#64748b;" id="displayOrderPageRangeHint"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="openDisplayOrderModal()">
+            <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
+          </button>
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('displayOrderModal')" data-i18n="btn_cancel">Hủy</button>
+          <button type="button" id="btnSaveDisplayOrder" class="btn-admin btn-admin-primary" onclick="saveDisplayOrder()">
+            <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="display_order_btn_save">Lưu thứ tự hiển thị</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1758,7 +1879,7 @@
   <div id="adminGalleryLightbox" class="admin-lightbox-overlay" onclick="if(event.target===this) closeAdminGalleryLightbox()">
     <div class="admin-lightbox-box">
       <div class="admin-lightbox-top">
-        <span id="adminLightboxCounter" class="admin-lightbox-counter">Ảnh 1 / 1</span>
+        <span id="adminLightboxCounter" class="admin-lightbox-counter" data-i18n="lightbox_counter_init">Ảnh 1 / 1</span>
         <button type="button" class="admin-lightbox-close" onclick="closeAdminGalleryLightbox()">✕</button>
       </div>
       <div class="admin-lightbox-stage">
@@ -1770,8 +1891,11 @@
     </div>
   </div>
 
+  <!-- ADMIN ORDER FLOATING CORNER ALERT CONTAINER (PROMINENT REAL-TIME POPUP) -->
+  <div id="adminOrderAlertContainer" class="admin-order-alert-container" aria-live="assertive"></div>
+
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261127_01"></script>
-  <script src="js/admin.js?v=20261127_02"></script>
+  <script src="../js/api.js?v=20261209_03"></script>
+  <script src="js/admin.js?v=20261209_04"></script>
 </body>
 </html>
