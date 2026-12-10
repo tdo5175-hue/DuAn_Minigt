@@ -50,7 +50,12 @@ const COLUMN_MAP = {
   ward_name: 'WardName',
   street_detail: 'StreetDetail',
   vip_level: 'VipLevel',
-  total_spent: 'TotalSpent'
+  total_spent: 'TotalSpent',
+  is_super_admin: 'IsSuperAdmin',
+  admin_pin_hash: 'AdminPinHash',
+  pin_failed_attempts: 'PinFailedAttempts',
+  pin_locked_until: 'PinLockedUntil',
+  admin_notes: 'AdminNotes'
 };
 
 function normalizeRows(rows) {

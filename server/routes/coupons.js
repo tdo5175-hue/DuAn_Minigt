@@ -5,6 +5,8 @@ const express = require('express');
 const router = express.Router();
 const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
+const auditService = require('../services/auditService');
+const { authenticate, requireAdmin, requirePinVerified } = require('../middleware/auth');
 
 // GET /api/coupons — Danh sách mã công khai & ưu đãi VIP
 router.get('/', async (req, res, next) => {
@@ -44,7 +46,7 @@ router.post('/validate', async (req, res, next) => {
 });
 
 // GET /api/admin/coupons — Danh sách mã đầy đủ cho Admin Dashboard
-router.get('/admin', async (req, res, next) => {
+router.get('/admin', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     const list = await couponService.listAdminCoupons();
     return res.status(200).json({
@@ -56,10 +58,18 @@ router.get('/admin', async (req, res, next) => {
 });
 
 // POST /api/admin/coupons — Admin tạo mã giảm giá mới
-router.post('/admin', async (req, res, next) => {
+router.post('/admin', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     const coupon = await couponService.createCoupon(req.body);
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_VOUCHER',
+      targetType: 'coupon',
+      targetId: String(coupon.couponId || coupon.id || coupon.code),
+      summary: `Tạo voucher "${coupon.code}" (${coupon.discountType === 'percent' ? `${coupon.discountValue}%` : `${coupon.discountValue}đ`})`
+    });
     return res.status(201).json({
       success: true,
       message: `Tạo mã giảm giá "${coupon.code}" thành công!`,
@@ -69,13 +79,21 @@ router.post('/admin', async (req, res, next) => {
 });
 
 // PUT /api/admin/coupons/:id — Admin chỉnh sửa mã giảm giá
-router.put('/admin/:id', async (req, res, next) => {
+router.put('/admin/:id', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     const coupon = await couponService.updateCoupon(req.params.id, req.body);
     if (!coupon) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy mã giảm giá để cập nhật' });
     }
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_VOUCHER',
+      targetType: 'coupon',
+      targetId: String(coupon.couponId || coupon.id || req.params.id),
+      summary: `Cập nhật voucher "${coupon.code}" (${coupon.isActive ? 'kích hoạt' : 'tạm tắt'})`
+    });
     return res.status(200).json({
       success: true,
       message: `Cập nhật mã giảm giá "${coupon.code}" thành công!`,
@@ -85,10 +103,21 @@ router.put('/admin/:id', async (req, res, next) => {
 });
 
 // DELETE /api/admin/coupons/:id — Admin xóa mã giảm giá
-router.delete('/admin/:id', async (req, res, next) => {
+router.delete('/admin/:id', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
+    const existing = await couponService.listAdminCoupons().then(
+      list => list.find(c => Number(c.couponId || c.id) === Number(req.params.id))
+    ).catch(() => null);
     await couponService.deleteCoupon(req.params.id);
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_VOUCHER',
+      targetType: 'coupon',
+      targetId: String(req.params.id),
+      summary: `Xóa voucher ${existing ? `"${existing.code}"` : `#${req.params.id}`}`
+    });
     return res.status(200).json({
       success: true,
       message: 'Đã xóa mã giảm giá thành công!'

@@ -12,7 +12,7 @@ class HttpError extends Error {
 
 const badRequest = (msg, details) => new HttpError(400, msg, 'BAD_REQUEST', details);
 const unauthorized = (msg = 'Vui lòng đăng nhập', code = 'UNAUTHORIZED') => new HttpError(401, msg, code);
-const forbidden = (msg = 'Bạn không có quyền thực hiện thao tác này') => new HttpError(403, msg, 'FORBIDDEN');
+const forbidden = (msg = 'Bạn không có quyền thực hiện thao tác này', code = 'FORBIDDEN') => new HttpError(403, msg, code);
 const notFound = (msg = 'Không tìm thấy dữ liệu') => new HttpError(404, msg, 'NOT_FOUND');
 const conflict = (msg) => new HttpError(409, msg, 'CONFLICT');
 
@@ -47,11 +47,13 @@ function errorHandler(err, req, res, next) {
   }
   const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
   if (status >= 500) console.error('[API ERROR]', req.method, req.originalUrl, err);
+  const message = status >= 500 && !(e instanceof HttpError) && status !== 503
+    ? 'Lỗi xử lý máy chủ, vui lòng thử lại sau'
+    : e.message;
   res.status(status).json({
     success: false,
-    message: status >= 500 && !(e instanceof HttpError) && status !== 503
-      ? 'Lỗi xử lý máy chủ, vui lòng thử lại sau'
-      : e.message,
+    error: message,
+    message,
     code: e.code || (status >= 500 ? 'SERVER_ERROR' : 'ERROR'),
     details: e.details,
     data: null

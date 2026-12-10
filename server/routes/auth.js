@@ -6,7 +6,14 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const db = require('../config/db');
-const { signToken, authenticate, requireActiveUser } = require('../middleware/auth');
+const {
+  isSuperAdmin,
+  isFixedSuperAdminEmail,
+  signToken,
+  authenticate,
+  requireActiveUser
+} = require('../middleware/auth');
+const auditService = require('../services/auditService');
 const { ok, badRequest, unauthorized, forbidden, conflict } = require('../utils/http');
 
 // Bộ nhớ lưu tạm OTP trong bộ nhớ (kèm backup Supabase PostgreSQL)
@@ -200,8 +207,13 @@ function normalizeUserRow(u) {
     Phone: u.Phone ?? u.phone,
     Address: u.Address ?? u.address,
     AuthProvider: u.AuthProvider ?? u.authprovider,
-    Role: u.Role ?? u.role,
+    Role: String(u.Role ?? u.role ?? 'customer').trim().toLowerCase(),
     IsActive: u.IsActive ?? u.isactive ?? true,
+    is_super_admin: Boolean(u.is_super_admin ?? u.IsSuperAdmin ?? false),
+    admin_pin_hash: u.admin_pin_hash ?? u.AdminPinHash ?? null,
+    pin_failed_attempts: Number(u.pin_failed_attempts ?? u.PinFailedAttempts ?? 0),
+    pin_locked_until: u.pin_locked_until ?? u.PinLockedUntil ?? null,
+    admin_notes: u.admin_notes ?? u.AdminNotes ?? '',
     CartData: u.CartData ?? u.cartdata ?? [],
     WishlistData: u.WishlistData ?? u.wishlistdata ?? [],
     ProfileMeta: u.ProfileMeta ?? u.profilemeta ?? {},
@@ -251,9 +263,15 @@ async function getUserOrderStats(userId, email, phone = '') {
   return { TotalSpent: 0, TotalDeposit: 0, TotalOrders: 0 };
 }
 
-function publicUser(raw, stats = {}) {
+function publicUser(raw, stats = {}, options = {}) {
   const u = normalizeUserRow(raw);
   const hasPassword = Boolean(u.PasswordHash && u.PasswordHash !== 'google_oauth_pass');
+  const isAdmin = String(u.Role || 'customer').toLowerCase() === 'admin';
+  const superAdmin = isSuperAdmin(u);
+  const fixedSuperAdmin = isFixedSuperAdminEmail(u.Email);
+  const pinVerified = isAdmin ? Boolean(options.pinVerified) : false;
+  const hasPin = Boolean(u.admin_pin_hash);
+  const notes = u.admin_notes ?? '';
   const spent = Math.max(0, Number(stats.TotalSpent ?? stats.totalSpent ?? u.total_spent ?? 0));
   const dep = Number(stats.TotalDeposit ?? stats.totalDeposit ?? u.TotalDeposit ?? u.totaldeposit ?? 0);
   const ordCount = Number(stats.TotalOrders ?? stats.totalOrders ?? u.TotalOrders ?? u.totalorders ?? 0);
@@ -317,6 +335,13 @@ function publicUser(raw, stats = {}) {
     stateUpdatedAt: u.StateUpdatedAt || null,
     role: u.Role || 'customer',
     Role: u.Role || 'customer',
+    is_super_admin: superAdmin,
+    isSuperAdmin: superAdmin,
+    isFixedSuperAdmin: fixedSuperAdmin,
+    pin_verified: pinVerified,
+    pinVerified,
+    hasPin,
+    notes,
     tier: u.Role === 'admin' ? 'Founder / Admin' : 'Collector VIP',
     vipLevel,
     totalSpent: spent,
@@ -453,9 +478,21 @@ router.post('/login', async (req, res, next) => {
       }
 
       await db.query('UPDATE Users SET LastLoginAt = NOW() WHERE UserId = @id', { id: user.UserId });
-      const token = signToken(user);
+      const isAdmin = String(user.Role || '').toLowerCase() === 'admin';
+      const token = signToken(user, { pinVerified: false });
       const stats = await getUserOrderStats(user.UserId, user.Email, user.Phone);
-      const clean = publicUser(user, stats);
+      const clean = publicUser(user, stats, { pinVerified: false });
+
+      if (isAdmin) {
+        await auditService.logAdminAction({
+          req,
+          adminUser: user,
+          action: 'LOGIN_ADMIN',
+          targetType: 'auth',
+          targetId: String(user.UserId),
+          summary: `Đăng nhập tài khoản quản trị bằng Email (${user.Email}) — chờ xác thực PIN 6 số`
+        });
+      }
 
       return res.status(200).json({
         success: true,
@@ -513,9 +550,21 @@ router.post('/login', async (req, res, next) => {
 
     await db.query('UPDATE Users SET LastLoginAt = NOW() WHERE UserId = @id', { id: matchedUser.UserId });
 
-    const token = signToken(matchedUser);
+    const isAdmin = String(matchedUser.Role || '').toLowerCase() === 'admin';
+    const token = signToken(matchedUser, { pinVerified: false });
     const stats = await getUserOrderStats(matchedUser.UserId, matchedUser.Email, matchedUser.Phone);
-    const clean = publicUser(matchedUser, stats);
+    const clean = publicUser(matchedUser, stats, { pinVerified: false });
+
+    if (isAdmin) {
+      await auditService.logAdminAction({
+        req,
+        adminUser: matchedUser,
+        action: 'LOGIN_ADMIN',
+        targetType: 'auth',
+        targetId: String(matchedUser.UserId),
+        summary: `Đăng nhập tài khoản quản trị bằng SĐT (${matchedUser.Email}) — chờ xác thực PIN 6 số`
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -606,9 +655,22 @@ router.post('/google', async (req, res, next) => {
       }
     }
 
-    const token = signToken(user);
+    const isAdmin = String(user.Role || '').toLowerCase() === 'admin';
+    const token = signToken(user, { pinVerified: false });
     const stats = await getUserOrderStats(user.UserId, user.Email, user.Phone);
-    const clean = publicUser(user, stats);
+    const clean = publicUser(user, stats, { pinVerified: false });
+
+    if (isAdmin) {
+      await auditService.logAdminAction({
+        req,
+        adminUser: user,
+        action: 'LOGIN_ADMIN',
+        targetType: 'auth',
+        targetId: String(user.UserId),
+        summary: `Đăng nhập tài khoản quản trị qua Google (${user.Email}) — chờ xác thực PIN 6 số`
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: `Đăng nhập Google thành công! Chào mừng ${clean.fullName}.`,
@@ -759,9 +821,21 @@ router.post('/login-otp', async (req, res, next) => {
     await db.query('UPDATE Users SET LastLoginAt = NOW() WHERE UserId = @id', { id: user.UserId });
     await deleteDbOtp(`login_${email}`);
 
-    const token = signToken(user);
+    const isAdmin = String(user.Role || '').toLowerCase() === 'admin';
+    const token = signToken(user, { pinVerified: false });
     const stats = await getUserOrderStats(user.UserId, user.Email, user.Phone);
-    const clean = publicUser(user, stats);
+    const clean = publicUser(user, stats, { pinVerified: false });
+
+    if (isAdmin) {
+      await auditService.logAdminAction({
+        req,
+        adminUser: user,
+        action: 'LOGIN_ADMIN',
+        targetType: 'auth',
+        targetId: String(user.UserId),
+        summary: `Đăng nhập tài khoản quản trị qua Email OTP (${user.Email}) — chờ xác thực PIN 6 số`
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -968,8 +1042,8 @@ router.post('/reset-password', async (req, res, next) => {
 
     const updatedRow = (updatedUserRes.recordset.length > 0) ? normalizeUserRow(updatedUserRes.recordset[0]) : u;
     const stats = await getUserOrderStats(updatedRow.UserId, updatedRow.Email, updatedRow.Phone);
-    const clean = publicUser(updatedRow, stats);
-    const token = signToken(updatedRow);
+    const clean = publicUser(updatedRow, stats, { pinVerified: false });
+    const token = signToken(updatedRow, { pinVerified: false });
 
     return res.status(200).json({
       success: true,
@@ -1014,11 +1088,11 @@ router.put('/profile', authenticate, requireActiveUser, async (req, res, next) =
     const oldPassword = req.body.oldPassword ? String(req.body.oldPassword).trim() : '';
     const newPassword = (req.body.newPassword || req.body.password) ? String(req.body.newPassword || req.body.password).trim() : '';
 
-    // 1. Chỉ cho phép người dùng cập nhật hồ sơ của chính mình (trừ khi là Admin)
-    if (requestedId > 0 && requestedId !== Number(req.user.userId) && req.user.role !== 'admin') {
+    // 1. Chỉ cho phép người dùng cập nhật hồ sơ của chính mình (chặn chỉnh sửa chéo tài khoản qua /api/auth/profile)
+    if (requestedId > 0 && requestedId !== Number(req.user.userId)) {
       throw forbidden('Bạn không có quyền chỉnh sửa thông tin của tài khoản khác');
     }
-    const effectiveUserId = (req.user.role === 'admin' && requestedId > 0) ? requestedId : Number(req.user.userId);
+    const effectiveUserId = Number(req.user.userId);
     const r = await db.query('SELECT * FROM Users WHERE UserId = @userId', { userId: effectiveUserId });
     const user = (r.recordset && r.recordset.length > 0) ? normalizeUserRow(r.recordset[0]) : null;
 
@@ -1148,9 +1222,12 @@ router.put('/profile', authenticate, requireActiveUser, async (req, res, next) =
       }
     }
 
-    const token = signToken(updatedRow);
+    const preservedPinVerified = String(updatedRow.Role || '').toLowerCase() === 'admin'
+      ? Boolean(req.user && req.user.pinVerified)
+      : false;
+    const token = signToken(updatedRow, { pinVerified: preservedPinVerified });
     const stats = await getUserOrderStats(updatedRow.UserId, updatedRow.Email, updatedRow.Phone);
-    const clean = publicUser(updatedRow, stats);
+    const clean = publicUser(updatedRow, stats, { pinVerified: preservedPinVerified });
     return res.status(200).json({
       success: true,
       message: newPassword
@@ -1173,7 +1250,10 @@ router.get('/me', authenticate, requireActiveUser, async (req, res, next) => {
       fullRow = normalizeUserRow(fresh.recordset[0]);
     }
     const stats = await getUserOrderStats(fullRow.UserId, fullRow.Email, fullRow.Phone);
-    const clean = publicUser(fullRow, stats);
+    const pinVerified = String(fullRow.Role || '').toLowerCase() === 'admin'
+      ? Boolean(req.user && req.user.pinVerified)
+      : false;
+    const clean = publicUser(fullRow, stats, { pinVerified });
     return res.status(200).json({
       success: true,
       user: clean,

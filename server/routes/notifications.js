@@ -2,7 +2,7 @@
  * NOTIFICATION ROUTES — ĐỒNG BỘ THÔNG BÁO ĐA THIẾT BỊ (CUSTOMER & ADMIN)
  */
 const express = require('express');
-const { authenticate, requireActiveUser, requireAdmin } = require('../middleware/auth');
+const { authenticate, requireActiveUser, requireAdmin, requirePinVerified } = require('../middleware/auth');
 const notificationService = require('../services/notificationService');
 const { ok } = require('../utils/http');
 
@@ -39,7 +39,7 @@ customerRouter.post('/customer/read', async (req, res, next) => {
 });
 
 const adminRouter = express.Router();
-adminRouter.use(authenticate, requireAdmin);
+adminRouter.use(authenticate, requireAdmin, requirePinVerified);
 
 // GET /api/admin/notifications?limit=40&sinceId=0
 adminRouter.get('/', async (req, res, next) => {

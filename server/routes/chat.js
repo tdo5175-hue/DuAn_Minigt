@@ -8,9 +8,10 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
-const { optionalAuth, authenticate, requireAdmin } = require('../middleware/auth');
+const { optionalAuth, authenticate, requireAdmin, requirePinVerified } = require('../middleware/auth');
 const { ok, badRequest, notFound } = require('../utils/http');
 const aiChatService = require('../services/aiChatService');
+const auditService = require('../services/auditService');
 
 // =====================================================================
 // KHỞI TẠO / ĐỒNG BỘ LƯỢC ĐỒ BẢNG CHAT TỰ ĐỘNG (IDEMPOTENT SCHEMA)
@@ -895,7 +896,7 @@ router.post('/escalate', optionalAuth, async (req, res, next) => {
 /**
  * 4. GET /api/chat/admin/conversations — Danh sách hội thoại thực tế + KPI Summary
  */
-router.get('/admin/conversations', authenticate, requireAdmin, async (req, res, next) => {
+router.get('/admin/conversations', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
     const clientHash = String(req.query.clientHash || '').trim();
@@ -1050,7 +1051,7 @@ router.get('/admin/conversations', authenticate, requireAdmin, async (req, res, 
 /**
  * 5. GET /api/chat/admin/conversations/:id/messages — Chi tiết hội thoại + Danh sách câu hỏi chờ kèm ngữ cảnh (tương thích cả ID nén v5 & Object cũ)
  */
-router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, async (req, res, next) => {
+router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
 
@@ -1198,7 +1199,7 @@ router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, asyn
 /**
  * 6. POST /api/chat/admin/conversations/:id/reply — Admin phản hồi trực tiếp (hỗ trợ trích dẫn câu hỏi trước đó của khách)
  */
-router.post('/admin/conversations/:id/reply', authenticate, requireAdmin, async (req, res, next) => {
+router.post('/admin/conversations/:id/reply', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
 
@@ -1297,6 +1298,15 @@ router.post('/admin/conversations/:id/reply', authenticate, requireAdmin, async 
       id
     });
 
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'REPLY_CHAT',
+      targetType: 'chat_conversation',
+      targetId: String(id),
+      summary: `Trả lời hội thoại #${id}${replyToId ? ` (trích dẫn câu hỏi #${replyToId})` : ''}: "${replyText.slice(0, 100)}"`
+    });
+
     return ok(res, insMsg.recordset[0], 'Đã gửi phản hồi tới khách hàng', {
       remainingPending,
       status: nextStatus
@@ -1309,7 +1319,7 @@ router.post('/admin/conversations/:id/reply', authenticate, requireAdmin, async 
 /**
  * 7. PUT /api/chat/admin/conversations/:id/questions/:msgId/resolve — Đánh dấu đã xử lý 1 câu hỏi chờ
  */
-router.put('/admin/conversations/:id/questions/:msgId/resolve', authenticate, requireAdmin, async (req, res, next) => {
+router.put('/admin/conversations/:id/questions/:msgId/resolve', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
 
@@ -1334,6 +1344,15 @@ router.put('/admin/conversations/:id/questions/:msgId/resolve', authenticate, re
       WHERE id = @id
     `, { pcnt: remainingPending, id });
 
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'RESOLVE_CHAT_QUESTION',
+      targetType: 'chat_message',
+      targetId: `${id}:${msgId}`,
+      summary: `Đánh dấu đã xử lý câu hỏi #${msgId} trong hội thoại #${id}`
+    });
+
     return ok(res, { id, msgId, remainingPending, status: nextStatus }, 'Đã đánh dấu xử lý câu hỏi');
   } catch (err) {
     next(err);
@@ -1343,7 +1362,7 @@ router.put('/admin/conversations/:id/questions/:msgId/resolve', authenticate, re
 /**
  * 8. PUT /api/chat/admin/conversations/:id/status — Admin đổi trạng thái hội thoại (hoàn tất / chuyển lại AI Bot)
  */
-router.put('/admin/conversations/:id/status', authenticate, requireAdmin, async (req, res, next) => {
+router.put('/admin/conversations/:id/status', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
 
@@ -1370,6 +1389,15 @@ router.put('/admin/conversations/:id/status', authenticate, requireAdmin, async 
       WHERE id = @id
     `, { st: newStatus, pcnt: remainingPending, id });
 
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_CHAT_STATUS',
+      targetType: 'chat_conversation',
+      targetId: String(id),
+      summary: `Đổi trạng thái hội thoại #${id} sang "${newStatus}"`
+    });
+
     return ok(res, { id, status: newStatus, pendingAdminCount: remainingPending }, 'Cập nhật trạng thái hội thoại thành công');
   } catch (err) {
     next(err);
@@ -1379,7 +1407,7 @@ router.put('/admin/conversations/:id/status', authenticate, requireAdmin, async 
 /**
  * 8b. PATCH /api/chat/admin/conversations/:id/pin — Admin ghim / lưu vĩnh viễn hội thoại (miễn trừ xóa sau 7 ngày)
  */
-router.patch('/admin/conversations/:id/pin', authenticate, requireAdmin, async (req, res, next) => {
+router.patch('/admin/conversations/:id/pin', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
 
@@ -1406,6 +1434,15 @@ router.patch('/admin/conversations/:id/pin', authenticate, requireAdmin, async (
     `, { id, isPinned: nextPinned, adminId });
 
     const updated = updRes.recordset[0];
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: nextPinned ? 'PIN_CHAT' : 'UNPIN_CHAT',
+      targetType: 'chat_conversation',
+      targetId: String(id),
+      summary: `${nextPinned ? 'Ghim' : 'Bỏ ghim'} hội thoại #${id}`
+    });
+
     return ok(res, {
       id: Number(updated.id),
       isPinned: Boolean(updated.is_pinned),
@@ -1423,7 +1460,7 @@ router.patch('/admin/conversations/:id/pin', authenticate, requireAdmin, async (
 /**
  * 9. DELETE /api/chat/admin/conversations/:id — Admin xóa cuộc hội thoại không cần thiết
  */
-router.delete('/admin/conversations/:id', authenticate, requireAdmin, async (req, res, next) => {
+router.delete('/admin/conversations/:id', authenticate, requireAdmin, requirePinVerified, async (req, res, next) => {
   try {
     await ensureChatSchema();
 
@@ -1437,6 +1474,15 @@ router.delete('/admin/conversations/:id', authenticate, requireAdmin, async (req
     });
 
     if (!deleted) throw notFound('Hội thoại không tồn tại.');
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_CHAT',
+      targetType: 'chat_conversation',
+      targetId: String(id),
+      summary: `Xóa hội thoại #${id}`
+    });
 
     return ok(res, { id, deletedId: id }, 'Đã xóa cuộc hội thoại');
   } catch (err) {

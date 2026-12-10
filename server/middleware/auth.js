@@ -18,17 +18,43 @@ const TOKEN_TTL = {
   customer: process.env.CUSTOMER_TOKEN_TTL || '7d'
 };
 
+const SUPER_ADMIN_EMAILS = Object.freeze([
+  'quocthinh.admin@minigt.vn',
+  'dinhnam.admin@minigt.vn'
+]);
+
+function isFixedSuperAdminEmail(email) {
+  return SUPER_ADMIN_EMAILS.includes(String(email || '').trim().toLowerCase());
+}
+
+function isSuperAdmin(user) {
+  if (!user) return false;
+  const email = String(user.Email ?? user.email ?? '').trim().toLowerCase();
+  const role = String(user.Role ?? user.role ?? '').trim().toLowerCase();
+  return role === 'admin' && isFixedSuperAdminEmail(email);
+}
+
 function normalizeUser(u) {
   if (!u) return null;
 
   const active = u.IsActive ?? u.isactive;
+  const role = String(u.Role ?? u.role ?? 'customer').trim().toLowerCase();
+  const email = String(u.Email ?? u.email ?? '').trim();
+  const adminPinHash = u.AdminPinHash ?? u.admin_pin_hash ?? null;
+  const superAdmin = role === 'admin' && isFixedSuperAdminEmail(email);
 
   return {
     UserId: Number(u.UserId ?? u.userid),
     FullName: u.FullName ?? u.fullname ?? '',
-    Email: u.Email ?? u.email ?? '',
+    Email: email,
     PasswordHash: u.PasswordHash ?? u.passwordhash ?? null,
-    Role: String(u.Role ?? u.role ?? 'customer').toLowerCase(),
+    Role: role,
+    IsSuperAdmin: superAdmin,
+    AdminPinHash: adminPinHash,
+    HasAdminPin: Boolean(adminPinHash),
+    PinFailedAttempts: Number(u.PinFailedAttempts ?? u.pin_failed_attempts ?? 0),
+    PinLockedUntil: u.PinLockedUntil ?? u.pin_locked_until ?? null,
+    AdminNotes: u.AdminNotes ?? u.admin_notes ?? '',
     IsActive:
       active === true ||
       active === 1 ||
@@ -45,7 +71,7 @@ function normalizeUser(u) {
   };
 }
 
-function signToken(user) {
+function signToken(user, options = {}) {
   const u = normalizeUser(user);
 
   if (!u || !Number.isFinite(u.UserId) || u.UserId <= 0) {
@@ -53,9 +79,16 @@ function signToken(user) {
   }
 
   const role = u.Role === 'admin' ? 'admin' : 'customer';
+  const pinVerified = role === 'admin' ? Boolean(options.pinVerified) : false;
+  const superAdmin = isSuperAdmin(u);
 
   return jwt.sign(
-    { sub: u.UserId, role },
+    {
+      sub: u.UserId,
+      role,
+      is_super_admin: superAdmin,
+      pin_verified: pinVerified
+    },
     JWT_SECRET,
     {
       expiresIn: TOKEN_TTL[role],
@@ -87,7 +120,10 @@ function decode(token) {
   return {
     userId,
     role: String(payload.role || 'customer').toLowerCase(),
-    exp: payload.exp
+    isSuperAdmin: Boolean(payload.is_super_admin),
+    pinVerified: Boolean(payload.pin_verified),
+    exp: payload.exp,
+    iat: payload.iat
   };
 }
 
@@ -202,6 +238,7 @@ async function requireActiveUser(req, res, next) {
 
     req.dbUser = user;
     req.user.role = user.Role;
+    req.user.isSuperAdmin = isSuperAdmin(user);
 
     return next();
   } catch (err) {
@@ -235,7 +272,9 @@ async function requireAdmin(req, res, next) {
     req.user = {
       ...(req.user || {}),
       userId: Number(user.UserId),
-      role: 'admin'
+      role: 'admin',
+      isSuperAdmin: isSuperAdmin(user),
+      pinVerified: Boolean(req.user && req.user.pinVerified)
     };
 
     return next();
@@ -244,11 +283,59 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+async function requirePinVerified(req, res, next) {
+  try {
+    const user =
+      req.dbUser ||
+      await loadActiveUser(req.user && req.user.userId);
+
+    if (!user || !user.IsActive || String(user.Role).toLowerCase() !== 'admin') {
+      return next(forbidden('Vui lòng xác thực mã PIN 6 số để tiếp tục.', 'PIN_REQUIRED'));
+    }
+
+    req.dbUser = user;
+
+    if (!req.user || req.user.pinVerified !== true || !user.HasAdminPin) {
+      return next(forbidden('Vui lòng xác thực mã PIN 6 số để tiếp tục.', 'PIN_REQUIRED'));
+    }
+
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function requireSuperAdmin(req, res, next) {
+  try {
+    const user =
+      req.dbUser ||
+      await loadActiveUser(req.user && req.user.userId);
+
+    if (!user || !isSuperAdmin(user)) {
+      return next(
+        forbidden('Chỉ Super Admin mới có quyền thực hiện thao tác này.', 'SUPER_ADMIN_REQUIRED')
+      );
+    }
+
+    req.dbUser = user;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
+  SUPER_ADMIN_EMAILS,
+  isFixedSuperAdminEmail,
+  isSuperAdmin,
+  normalizeUser,
   signToken,
+  decode,
   authenticate,
   optionalAuth,
   requireActiveUser,
   requireAdmin,
+  requirePinVerified,
+  requireSuperAdmin,
   loadActiveUser
 };

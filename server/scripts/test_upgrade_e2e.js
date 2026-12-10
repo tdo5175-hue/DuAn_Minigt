@@ -10,6 +10,7 @@
 require('dotenv').config({ quiet: true });
 
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -57,7 +58,8 @@ async function apiReq(baseUrl, method, urlPath, { token = null, body = null, hea
 function runMigrationScriptTwice() {
   const migrations = [
     '006_sync_notifications_chat_pin.js',
-    '007_address_vip_display_order.js'
+    '007_address_vip_display_order.js',
+    '009_super_admin_pin_audit.js'
   ];
   for (const file of migrations) {
     const migPath = path.join(ROOT_DIR, 'server', 'migrations', file);
@@ -86,6 +88,8 @@ async function runTests() {
     createdOrderIds: [],
     createdConvIds: [],
     createdNotifIds: [],
+    createdCouponIds: [],
+    preTestMaxAuditId: null,
     restoredAdminNotifs: [],
     backedUpAdminNotifs: false,
     restoredProductDisplayOrders: null,
@@ -155,6 +159,53 @@ async function runTests() {
     }));
     logPass('Migration 007 columns verified on users, orders & products');
 
+    // Verify Migration 009 schema, Super Admin seeds, Dinh Nam avatar & ?v=20261210_02 cache-busters
+    const auditTblRes = await db.query(`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = 'admin_audit_logs'
+    `);
+    assert.strictEqual(auditTblRes.recordset.length, 1, 'Table `admin_audit_logs` must exist after migration 009');
+
+    const u009ColsRes = await db.query(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'users'
+        AND column_name IN ('is_super_admin', 'admin_pin_hash', 'pin_failed_attempts', 'pin_locked_until', 'admin_notes')
+    `);
+    const u009Cols = new Set(u009ColsRes.recordset.map(r => r.column_name));
+    for (const c of ['is_super_admin', 'admin_pin_hash', 'pin_failed_attempts', 'pin_locked_until', 'admin_notes']) {
+      assert.ok(u009Cols.has(c), `users.${c} must exist after migration 009`);
+    }
+
+    const saDbRes = await db.query(`
+      SELECT UserId, FullName, Email, Role, AvatarUrl, is_super_admin, admin_pin_hash
+      FROM Users
+      WHERE LOWER(TRIM(Email)) IN ('quocthinh.admin@minigt.vn', 'dinhnam.admin@minigt.vn')
+      ORDER BY UserId ASC
+    `);
+    assert.strictEqual(saDbRes.recordset.length, 2, 'Both fixed Super Admin accounts must exist after migration 009');
+    const saThinhRow = saDbRes.recordset.find(r => String(r.Email ?? r.email).toLowerCase() === 'quocthinh.admin@minigt.vn');
+    const saNamRow = saDbRes.recordset.find(r => String(r.Email ?? r.email).toLowerCase() === 'dinhnam.admin@minigt.vn');
+    assert.ok(saThinhRow && saNamRow, 'Both quocthinh.admin@minigt.vn and dinhnam.admin@minigt.vn must exist');
+    for (const saRow of [saThinhRow, saNamRow]) {
+      assert.strictEqual(String(saRow.Role ?? saRow.role).toLowerCase(), 'admin');
+      assert.strictEqual(Boolean(saRow.is_super_admin), true, `${saRow.Email} must have is_super_admin = TRUE`);
+      assert.ok(String(saRow.admin_pin_hash || '').trim().length > 20, `${saRow.Email} must have bcrypt admin_pin_hash`);
+    }
+    assert.strictEqual(String(saNamRow.AvatarUrl ?? saNamRow.avatarurl), 'image/Anh_The_Dinh_Nam.jpg', 'dinhnam.admin@minigt.vn avatarUrl must be image/Anh_The_Dinh_Nam.jpg');
+
+    const adminHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'admin', 'index.html'), 'utf8');
+    const storeHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+    assert.ok(adminHtmlText.includes('css/admin.css?v=20261210_02'), 'admin/index.html must include css/admin.css?v=20261210_02');
+    assert.ok(adminHtmlText.includes('../js/api.js?v=20261210_02'), 'admin/index.html must include ../js/api.js?v=20261210_02');
+    assert.ok(adminHtmlText.includes('js/admin.js?v=20261210_02'), 'admin/index.html must include js/admin.js?v=20261210_02');
+    assert.ok(storeHtmlText.includes('js/api.js?v=20261210_02'), 'index.html must include js/api.js?v=20261210_02');
+
+    // Snapshot max audit log ID before test mutations so cleanup removes only synthetic audit logs
+    const maxAuditRes = await db.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM admin_audit_logs');
+    state.preTestMaxAuditId = Number(maxAuditRes.recordset?.[0]?.max_id ?? 0);
+    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261210_02 cache-busters verified');
+
     const envBaseUrl = String(process.env.TEST_BASE_URL || '').trim().replace(/\/+$/, '');
     if (envBaseUrl) {
       baseUrl = envBaseUrl;
@@ -178,14 +229,20 @@ async function runTests() {
     state.restoredAdminNotifs = preAdminNotifs.recordset || [];
     state.backedUpAdminNotifs = true;
 
-    // Create synthetic users: Customer A, Customer B, Admin E2E
+    // Create synthetic users: Customer A, Customer B, Subordinate Admin E2E (with PIN)
     const ts = Date.now();
     const passHash = await bcrypt.hash('TestE2E@2026!', 10);
+    const defaultSubPinHash = await bcrypt.hash('654321', 10);
 
-    async function insertSyntheticUser({ fullName, email, phone, role }) {
+    const superAdmin1Token = signToken(saThinhRow, { pinVerified: true });
+    const superAdmin2Token = signToken(saNamRow, { pinVerified: true });
+    const superAdmin1UnverifiedToken = signToken(saThinhRow, { pinVerified: false });
+
+    async function insertSyntheticUser({ fullName, email, phone, role, pinHash = undefined }) {
+      const effectivePinHash = role === 'admin' ? (pinHash !== undefined ? pinHash : defaultSubPinHash) : null;
       const uRes = await db.query(`
-        INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive)
-        VALUES (@fullName, @email, @passHash, @phone, @addr, 'local', @role, TRUE)
+        INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive, is_super_admin, admin_pin_hash)
+        VALUES (@fullName, @email, @passHash, @phone, @addr, 'local', @role, TRUE, FALSE, @pinHash)
         RETURNING *
       `, {
         fullName,
@@ -193,12 +250,13 @@ async function runTests() {
         passHash,
         phone,
         addr: 'Số 1 Đường Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai',
-        role
+        role,
+        pinHash: effectivePinHash
       });
       const row = uRes.recordset[0];
       const uid = Number(row.UserId ?? row.userid);
       state.createdUserIds.push(uid);
-      const token = signToken(row);
+      const token = signToken(row, { pinVerified: role === 'admin' && Boolean(effectivePinHash) });
       return { user: row, userId: uid, token };
     }
 
@@ -700,28 +758,29 @@ async function runTests() {
     logPass('/api/auth/sync-state multi-device cart & wishlist persistence verified');
 
     // =========================================================================
-    // 6. ADMIN DASHBOARD KPIs & CHART SERIES (7d, 30d, 12m)
+    // 6. ADMIN DASHBOARD KPIs & CHART SERIES (7d, 30d, 12m) — SUPER ADMIN VS SUBORDINATE
     // =========================================================================
-    logStep('6. Admin Dashboard KPIs & chartSeries (7d, 30d, 12m)');
+    logStep('6. Admin Dashboard KPIs & chartSeries (7d, 30d, 12m) — Super Admin Full vs Subordinate Stripped');
     const expectedLengths = { '7d': 7, '30d': 30, '12m': 12 };
     for (const [period, expectedLen] of Object.entries(expectedLengths)) {
       const dashRes = await apiReq(baseUrl, 'GET', `/api/admin/dashboard?period=${period}`, {
-        token: adminUser.token
+        token: superAdmin1Token
       });
       assert.strictEqual(dashRes.status, 200, `Dashboard period=${period} failed: ${JSON.stringify(dashRes.body)}`);
       const d = dashRes.body.data;
       assert.ok(d && d.stats, 'stats must exist');
       for (const kpiKey of ['totalRevenue', 'pendingOrders', 'totalCustomers', 'completionRate']) {
-        assert.strictEqual(typeof d.stats[kpiKey], 'number', `stats.${kpiKey} must be a number`);
+        assert.strictEqual(typeof d.stats[kpiKey], 'number', `Super Admin stats.${kpiKey} must be a number`);
       }
+      assert.ok(d.kpis?.revenue && typeof d.kpis.revenue.total === 'number', 'Super Admin kpis.revenue must exist');
       assert.ok(d.stats.completionRate >= 0 && d.stats.completionRate <= 100, 'completionRate must be 0..100');
       assert.ok(Array.isArray(d.recentOrders), 'recentOrders must be an array');
       assert.ok(d.chartSeries, `chartSeries must exist for period=${period}`);
       assert.strictEqual(d.chartSeries.labels.length, expectedLen, `chartSeries.labels length for ${period} must be ${expectedLen}`);
-      assert.strictEqual(d.chartSeries.revenue.length, expectedLen, `chartSeries.revenue length for ${period} must be ${expectedLen}`);
+      assert.strictEqual(d.chartSeries.revenue.length, expectedLen, `Super Admin chartSeries.revenue length for ${period} must be ${expectedLen}`);
       assert.strictEqual(d.chartSeries.orders.length, expectedLen, `chartSeries.orders length for ${period} must be ${expectedLen}`);
     }
-    logPass('Admin Dashboard KPIs & chartSeries (7d/30d/12m) verified');
+    logPass('Super Admin Dashboard KPIs & chartSeries (7d/30d/12m) verified');
 
     // =========================================================================
     // 7. VIP SPEND EXCLUDING SHIPPING FEE + BOUNDARY & VIP4/VIP5 CAP CHECKS (R4)
@@ -791,7 +850,7 @@ async function runTests() {
     assert.strictEqual(Number(meAfter300.body.data?.totalSpent ?? meAfter300.body.user?.totalSpent), 300000, 'VIP totalSpent must be 300,000 (excluding 11k shippingFee)');
     assert.strictEqual(Number(meAfter300.body.data?.vipLevel ?? meAfter300.body.user?.vipLevel), 2, '300,000 must be VIP 2');
 
-    const adminUserOrders300 = await apiReq(baseUrl, 'GET', `/api/admin/users/${vipUser.userId}/orders`, { token: adminUser.token });
+    const adminUserOrders300 = await apiReq(baseUrl, 'GET', `/api/admin/users/${vipUser.userId}/orders`, { token: superAdmin1Token });
     assert.strictEqual(adminUserOrders300.status, 200);
     assert.strictEqual(Number(adminUserOrders300.body.data?.stats?.totalSpent), 300000, 'Admin user orders stats.totalSpent must exclude shippingFee');
 
@@ -1120,6 +1179,471 @@ async function runTests() {
     assert.strictEqual(regMeUser.isProfileIncomplete, true, '/api/auth/me must keep isProfileIncomplete === true until address is saved');
     logPass('Registration without address returned 201 with isProfileIncomplete: true, address: "", streetDetail: ""');
 
+    // =========================================================================
+    // 12. 2-TIER SUPER ADMIN, 6-DIGIT PIN SECURITY, REVENUE BLOCKING & AUDIT LOG
+    // =========================================================================
+    logStep('12A. Dinh Nam Avatar Asset & Protected Fixed Super Admins (403 on delete/lock/demote)');
+
+    const avatarAssetRes = await fetch(`${baseUrl}/image/Anh_The_Dinh_Nam.jpg`);
+    assert.strictEqual(avatarAssetRes.status, 200, 'GET /image/Anh_The_Dinh_Nam.jpg must return HTTP 200');
+    const avatarContentType = String(avatarAssetRes.headers.get('content-type') || '').toLowerCase();
+    assert.ok(avatarContentType.startsWith('image/'), `Avatar content-type must be image/*, got ${avatarContentType}`);
+
+    const saThinhId = Number(saThinhRow.UserId ?? saThinhRow.userid);
+    const saNamId = Number(saNamRow.UserId ?? saNamRow.userid);
+
+    for (const [label, actorToken, targetId] of [
+      ['Thinh self-delete', superAdmin1Token, saThinhId],
+      ['Thinh delete Nam', superAdmin1Token, saNamId],
+      ['Nam self-delete', superAdmin2Token, saNamId],
+      ['Nam delete Thinh', superAdmin2Token, saThinhId]
+    ]) {
+      const delSaRes = await apiReq(baseUrl, 'DELETE', `/api/admin/users/${targetId}`, { token: actorToken });
+      assert.strictEqual(delSaRes.status, 403, `${label} must return 403, got ${delSaRes.status}`);
+      assert.strictEqual(delSaRes.body?.code, 'PROTECTED_SUPER_ADMIN');
+    }
+    for (const [label, actorToken, targetId] of [
+      ['Thinh lock Nam', superAdmin1Token, saNamId],
+      ['Nam lock Thinh', superAdmin2Token, saThinhId]
+    ]) {
+      const lockSaRes = await apiReq(baseUrl, 'PUT', `/api/admin/users/${targetId}/status`, {
+        token: actorToken,
+        body: { isActive: false }
+      });
+      assert.strictEqual(lockSaRes.status, 403, `${label} must return 403, got ${lockSaRes.status}`);
+      assert.strictEqual(lockSaRes.body?.code, 'PROTECTED_SUPER_ADMIN');
+    }
+    for (const [label, actorToken, targetId] of [
+      ['Thinh demote Nam', superAdmin1Token, saNamId],
+      ['Nam demote Thinh', superAdmin2Token, saThinhId],
+      ['Thinh self-demote', superAdmin1Token, saThinhId]
+    ]) {
+      const demoteSaRes = await apiReq(baseUrl, 'PUT', `/api/admin/users/${targetId}/role`, {
+        token: actorToken,
+        body: { role: 'customer' }
+      });
+      assert.strictEqual(demoteSaRes.status, 403, `${label} must return 403, got ${demoteSaRes.status}`);
+      assert.strictEqual(demoteSaRes.body?.code, 'PROTECTED_SUPER_ADMIN');
+    }
+    logPass('Protected fixed Super Admins (403 PROTECTED_SUPER_ADMIN on delete/lock/demote) & Anh_The_Dinh_Nam.jpg HTTP 200 verified');
+
+    logStep('12B. Unverified PIN Token Guard (403 PIN_REQUIRED) & Super Admin PIN Verify (210807)');
+
+    // Unverified Admin token calling PUT /api/admin/products/:id -> 403 PIN_REQUIRED
+    const unverifiedProdEdit = await apiReq(baseUrl, 'PUT', `/api/admin/products/${inStockPid}`, {
+      token: superAdmin1UnverifiedToken,
+      body: { name: `Should Block Unverified ${ts}` }
+    });
+    assert.strictEqual(unverifiedProdEdit.status, 403, `Unverified PUT /api/admin/products/:id must return 403, got ${unverifiedProdEdit.status}`);
+    assert.strictEqual(unverifiedProdEdit.body?.code, 'PIN_REQUIRED');
+
+    const unverifiedDash = await apiReq(baseUrl, 'GET', '/api/admin/dashboard', { token: superAdmin1UnverifiedToken });
+    assert.strictEqual(unverifiedDash.status, 403);
+    assert.strictEqual(unverifiedDash.body?.code, 'PIN_REQUIRED');
+
+    const unverifiedCoupons = await apiReq(baseUrl, 'GET', '/api/coupons/admin', { token: superAdmin1UnverifiedToken });
+    assert.strictEqual(unverifiedCoupons.status, 403);
+    assert.strictEqual(unverifiedCoupons.body?.code, 'PIN_REQUIRED');
+
+    const unverifiedMe = await apiReq(baseUrl, 'GET', '/api/auth/me', { token: superAdmin1UnverifiedToken });
+    assert.strictEqual(unverifiedMe.status, 200, '/api/auth/me must stay accessible before PIN verification');
+    assert.strictEqual((unverifiedMe.body.user || unverifiedMe.body.data)?.pin_verified, false);
+
+    // Invalid PIN format -> 400 INVALID_PIN_FORMAT
+    const badFormatPin = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: superAdmin1UnverifiedToken,
+      body: { pin: '12ab' }
+    });
+    assert.strictEqual(badFormatPin.status, 400);
+    assert.strictEqual(badFormatPin.body?.code, 'INVALID_PIN_FORMAT');
+
+    // 1 wrong PIN on Super Admin -> 401 INVALID_PIN + VERIFY_PIN_FAIL audit log (never lock Super Admin!)
+    const wrongSuperPin = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: superAdmin1UnverifiedToken,
+      body: { pin: '999999' }
+    });
+    assert.strictEqual(wrongSuperPin.status, 401, `Wrong PIN must return 401, got ${wrongSuperPin.status}`);
+    assert.strictEqual(wrongSuperPin.body?.code, 'INVALID_PIN');
+
+    // Correct PIN 210807 for Super Admin -> 200 pin_verified: true + token + VERIFY_PIN_SUCCESS
+    const okSuperPin = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: superAdmin1UnverifiedToken,
+      body: { pin: '210807' }
+    });
+    assert.strictEqual(okSuperPin.status, 200, `Correct Super Admin PIN 210807 failed: ${JSON.stringify(okSuperPin.body)}`);
+    assert.strictEqual(okSuperPin.body?.pin_verified, true);
+    assert.ok(okSuperPin.body?.token, 'verify-pin must return re-issued JWT token');
+    assert.strictEqual(okSuperPin.body?.user?.admin_pin_hash, undefined, 'verify-pin must never leak admin_pin_hash');
+
+    const unlockedDash = await apiReq(baseUrl, 'GET', '/api/admin/dashboard', { token: okSuperPin.body.token });
+    assert.strictEqual(unlockedDash.status, 200);
+    assert.strictEqual(typeof unlockedDash.body.data?.stats?.totalRevenue, 'number');
+    assert.ok(Array.isArray(unlockedDash.body.data?.chartSeries?.revenue));
+    logPass('PIN_REQUIRED (403), wrong PIN (401), and Super Admin 210807 unlock (200 + revenue) verified');
+
+    logStep('12C. Disposable Synthetic Admin 5-Fail 15-Minute Lockout (423 PIN_LOCKED)');
+    const lockTestPinHash = await bcrypt.hash('246810', 10);
+    const lockTestAdmin = await insertSyntheticUser({
+      fullName: 'Disposable PIN Lock Tester',
+      email: `e2e_pin_lock_${ts}@gmail.com`,
+      phone: '0981903498',
+      role: 'admin',
+      pinHash: lockTestPinHash
+    });
+    const lockTestUnverifiedToken = signToken(lockTestAdmin.user, { pinVerified: false });
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const failRes = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+        token: lockTestUnverifiedToken,
+        body: { pin: '000000' }
+      });
+      assert.strictEqual(failRes.status, 401, `Attempt ${attempt}/5 must return 401, got ${failRes.status}`);
+      assert.strictEqual(failRes.body?.code, 'INVALID_PIN');
+      assert.strictEqual(Number(failRes.body?.failedAttempts), attempt);
+    }
+    const fifthFail = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: lockTestUnverifiedToken,
+      body: { pin: '000000' }
+    });
+    assert.strictEqual(fifthFail.status, 423, `5th failed attempt must return 423 PIN_LOCKED, got ${fifthFail.status}`);
+    assert.strictEqual(fifthFail.body?.code, 'PIN_LOCKED');
+
+    // Even with the right PIN, locked disposable admin remains blocked (423 PIN_LOCKED)
+    const lockedEvenRight = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: lockTestUnverifiedToken,
+      body: { pin: '246810' }
+    });
+    assert.strictEqual(lockedEvenRight.status, 423, `Locked admin must stay 423 even with correct PIN, got ${lockedEvenRight.status}`);
+    assert.strictEqual(lockedEvenRight.body?.code, 'PIN_LOCKED');
+    assert.ok(Number(lockedEvenRight.body?.remainingSeconds) > 0, 'Locked response must include remainingSeconds > 0');
+
+    // Concurrent PIN brute-force race regression: 6 parallel wrong PIN attempts against a disposable synthetic admin
+    const raceAdmin = await insertSyntheticUser({
+      fullName: 'Disposable PIN Race Tester',
+      email: `e2e_pin_race_${ts}@gmail.com`,
+      phone: '0981903497',
+      role: 'admin',
+      pinHash: lockTestPinHash
+    });
+    const raceUnverifiedToken = signToken(raceAdmin.user, { pinVerified: false });
+    const raceResponses = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+          token: raceUnverifiedToken,
+          body: { pin: '000000' }
+        })
+      )
+    );
+    assert.ok(
+      raceResponses.some(r => r.status === 423 && r.body?.code === 'PIN_LOCKED'),
+      `6 concurrent wrong PIN attempts must trigger at least one 423 PIN_LOCKED, got statuses=${raceResponses.map(r => r.status).join(',')}`
+    );
+    const raceDbRow = await db.query(
+      'SELECT pin_failed_attempts, pin_locked_until FROM Users WHERE UserId = @uid',
+      { uid: raceAdmin.userId }
+    );
+    assert.ok(
+      Number(raceDbRow.recordset[0]?.pin_failed_attempts) >= 5,
+      `Concurrent brute-force must record pin_failed_attempts >= 5, got ${raceDbRow.recordset[0]?.pin_failed_attempts}`
+    );
+    assert.ok(
+      raceDbRow.recordset[0]?.pin_locked_until && new Date(raceDbRow.recordset[0].pin_locked_until).getTime() > Date.now(),
+      'Concurrent brute-force must set pin_locked_until in the future'
+    );
+    logPass('5 consecutive + 6 concurrent failed PIN attempts locked disposable synthetic admins (423 PIN_LOCKED, atomic DB counter)');
+
+    logStep('12D. Subordinate Admin Creation, Login -> PIN Verify -> Operational Access & Revenue/Super-Admin Blocking');
+    const subAdminEmail = `e2e_sub_admin_${ts}@gmail.com`;
+    const subAdminPass = 'SubAdmin@2026!';
+    const subAdminPin = '135790';
+
+    // Creating admin without valid 6-digit PIN must fail (400)
+    const missingPinCreate = await apiReq(baseUrl, 'POST', '/api/admin/users', {
+      token: superAdmin1Token,
+      body: {
+        fullName: 'Subordinate No Pin',
+        email: `e2e_nopin_${ts}@gmail.com`,
+        password: subAdminPass,
+        role: 'admin'
+      }
+    });
+    assert.strictEqual(missingPinCreate.status, 400, 'Creating admin without 6-digit PIN must return 400');
+
+    const createSubRes = await apiReq(baseUrl, 'POST', '/api/admin/users', {
+      token: superAdmin1Token,
+      body: {
+        fullName: 'E2E Subordinate Admin',
+        email: subAdminEmail,
+        password: subAdminPass,
+        phone: '0981903455',
+        address: 'Bien Hoa Hub',
+        notes: 'Ca sang vận hành đơn',
+        role: 'admin',
+        pin: subAdminPin
+      }
+    });
+    assert.strictEqual(createSubRes.status, 201, `Create subordinate admin failed: ${JSON.stringify(createSubRes.body)}`);
+    const createdSub = createSubRes.body.data;
+    const createdSubId = Number(createdSub.userId || createdSub.id);
+    state.createdUserIds.push(createdSubId);
+    assert.strictEqual(createdSub.role, 'admin');
+    assert.strictEqual(createdSub.isSuperAdmin, false);
+    assert.strictEqual(createdSub.hasPin, true);
+    assert.strictEqual(createdSub.admin_pin_hash, undefined, 'Create user response must never include admin_pin_hash');
+    assert.strictEqual(createdSub.passwordhash, undefined, 'Create user response must never include passwordhash');
+
+    // Subordinate Admin logs in via POST /api/auth/login -> pin_verified: false + LOGIN_ADMIN log
+    const subLoginRes = await apiReq(baseUrl, 'POST', '/api/auth/login', {
+      body: { email: subAdminEmail, password: subAdminPass }
+    });
+    assert.strictEqual(subLoginRes.status, 200, `Subordinate login failed: ${JSON.stringify(subLoginRes.body)}`);
+    const subLoginData = subLoginRes.body.data || subLoginRes.body;
+    const subUnverifiedToken = subLoginData.token || subLoginRes.body.token;
+    const subLoginUser = subLoginData.user || subLoginRes.body.user;
+    assert.strictEqual(subLoginUser.pin_verified, false, 'Admin login must start with pin_verified: false');
+    assert.strictEqual(subLoginUser.is_super_admin, false);
+    assert.strictEqual(subLoginUser.admin_pin_hash, undefined);
+
+    // Subordinate verifies PIN -> unlocks operational APIs
+    const subPinRes = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: subUnverifiedToken,
+      body: { pin: subAdminPin }
+    });
+    assert.strictEqual(subPinRes.status, 200);
+    assert.strictEqual(subPinRes.body?.pin_verified, true);
+    const subVerifiedToken = subPinRes.body.token;
+
+    // Subordinate CAN edit products, orders, vouchers, chat
+    const subProdEdit = await apiReq(baseUrl, 'PUT', `/api/admin/products/${inStockPid}`, {
+      token: subVerifiedToken,
+      body: { name: `E2E Test Porsche 911 GT3 Updated (${ts})` }
+    });
+    assert.strictEqual(subProdEdit.status, 200, `Subordinate admin must be able to edit product: ${JSON.stringify(subProdEdit.body)}`);
+
+    const voucherCode = `E2EV${String(ts).slice(-6)}`;
+    const subCouponCreate = await apiReq(baseUrl, 'POST', '/api/admin/coupons', {
+      token: subVerifiedToken,
+      body: {
+        code: voucherCode,
+        description: 'E2E Subordinate Voucher',
+        discountType: 'amount',
+        discountValue: 20000,
+        minOrderAmount: 100000,
+        usageLimit: 10,
+        isActive: true
+      }
+    });
+    assert.strictEqual(subCouponCreate.status, 201, `Subordinate admin must be able to create voucher: ${JSON.stringify(subCouponCreate.body)}`);
+    const createdCouponId = Number(subCouponCreate.body.data?.couponId || subCouponCreate.body.data?.id);
+    if (createdCouponId > 0) state.createdCouponIds.push(createdCouponId);
+
+    const subCouponDel = await apiReq(baseUrl, 'DELETE', `/api/admin/coupons/${createdCouponId}`, {
+      token: subVerifiedToken
+    });
+    assert.strictEqual(subCouponDel.status, 200);
+
+    // Subordinate Dashboard & Stats MUST strip ALL revenue fields & monetary fields on recentOrders
+    for (const ep of ['/api/admin/dashboard?period=7d', '/api/admin/stats']) {
+      const subDash = await apiReq(baseUrl, 'GET', ep, { token: subVerifiedToken });
+      assert.strictEqual(subDash.status, 200);
+      const sd = subDash.body.data;
+      assert.strictEqual(sd.stats?.totalRevenue, undefined, `${ep} must omit stats.totalRevenue for subordinate admin`);
+      assert.strictEqual(sd.stats?.grossOrderRevenue, undefined, `${ep} must omit stats.grossOrderRevenue for subordinate admin`);
+      assert.strictEqual(sd.stats?.totalDeposits, undefined, `${ep} must omit stats.totalDeposits for subordinate admin`);
+      assert.strictEqual(sd.stats?.total_revenue, undefined, `${ep} must omit stats.total_revenue for subordinate admin`);
+      assert.strictEqual(sd.kpis?.revenue, undefined, `${ep} must omit kpis.revenue for subordinate admin`);
+      assert.strictEqual(sd.chartSeries?.revenue, undefined, `${ep} must omit chartSeries.revenue for subordinate admin`);
+      assert.ok(Array.isArray(sd.recentOrders) && sd.recentOrders.length > 0, `${ep} must include recentOrders for monetary-stripping check`);
+      const itemMonetaryKeys = ['unitPrice', 'UnitPrice', 'lineTotal', 'LineTotal', 'price', 'Price', 'discount', 'Discount', 'total', 'Total'];
+      for (const ro of sd.recentOrders) {
+        assert.strictEqual(ro.total, undefined, `${ep} recentOrders must omit total for subordinate admin`);
+        assert.strictEqual(ro.subtotal, undefined, `${ep} recentOrders must omit subtotal for subordinate admin`);
+        assert.strictEqual(ro.depositAmount, undefined, `${ep} recentOrders must omit depositAmount for subordinate admin`);
+        assert.strictEqual(ro.shippingFee, undefined, `${ep} recentOrders must omit shippingFee for subordinate admin`);
+        if (Array.isArray(ro.items)) {
+          for (const it of ro.items) {
+            for (const mk of itemMonetaryKeys) {
+              assert.strictEqual(
+                Object.prototype.hasOwnProperty.call(it, mk),
+                false,
+                `${ep} recentOrders[].items must omit monetary field ${mk} for subordinate admin`
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Subordinate MUST get 403 on Super Admin & Financial endpoints
+    const subForbiddenEndpoints = [
+      ['GET', '/api/admin/users'],
+      ['POST', '/api/admin/users', { fullName: 'Blocked', email: `blk_${ts}@gmail.com`, password: 'Password1!', role: 'customer' }],
+      ['PUT', `/api/admin/users/${custA.userId}`, { fullName: 'Blocked Edit' }],
+      ['PUT', `/api/admin/users/${custA.userId}/role`, { role: 'admin', pin: '111111' }],
+      ['PUT', `/api/admin/users/${createdSubId}/pin`, { pin: '222222' }],
+      ['PUT', `/api/admin/users/${custA.userId}/status`, { isActive: false }],
+      ['DELETE', `/api/admin/users/${custA.userId}`],
+      ['GET', '/api/admin/audit-logs'],
+      ['GET', '/api/admin/settings'],
+      ['PUT', '/api/admin/settings', { store_name: 'Blocked' }],
+      ['GET', '/api/admin/orders/export'],
+      ['GET', '/api/admin/revenue'],
+      ['GET', '/api/admin/reports/revenue'],
+      ['GET', '/api/admin/financial-report']
+    ];
+    for (const [m, ep, body] of subForbiddenEndpoints) {
+      const fRes = await apiReq(baseUrl, m, ep, { token: subVerifiedToken, body: body || null });
+      assert.strictEqual(fRes.status, 403, `Subordinate ${m} ${ep} must return 403, got ${fRes.status}`);
+      assert.strictEqual(fRes.body?.code, 'SUPER_ADMIN_REQUIRED');
+    }
+    logPass('Subordinate admin operational rights, revenue field stripping & 403 SUPER_ADMIN_REQUIRED guards verified');
+
+    logStep('12E. Super Admin Full Accounts & Roles Lifecycle (Create Customer -> Edit -> Promote w/ PIN -> Reset PIN -> Lock -> Demote -> Delete)');
+    const lcEmail = `e2e_lifecycle_${ts}@gmail.com`;
+    const createCustRes = await apiReq(baseUrl, 'POST', '/api/admin/users', {
+      token: superAdmin1Token,
+      body: {
+        fullName: 'Lifecycle Customer',
+        email: lcEmail,
+        password: 'Lifecycle@2026!',
+        phone: '0981903466',
+        address: 'Biên Hòa, Đồng Nai',
+        notes: 'Initial note',
+        role: 'customer'
+      }
+    });
+    assert.strictEqual(createCustRes.status, 201);
+    const lcId = Number(createCustRes.body.data?.userId || createCustRes.body.data?.id);
+    state.createdUserIds.push(lcId);
+
+    const editCustRes = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}`, {
+      token: superAdmin1Token,
+      body: {
+        fullName: 'Lifecycle Customer Edited',
+        phone: '0981903467',
+        address: '38/2 Võ Thị Sáu, Biên Hòa',
+        notes: 'Updated VIP note'
+      }
+    });
+    assert.strictEqual(editCustRes.status, 200);
+    assert.strictEqual(editCustRes.body.data?.fullName, 'Lifecycle Customer Edited');
+    assert.strictEqual(editCustRes.body.data?.notes, 'Updated VIP note');
+
+    // Promote without PIN -> 400
+    const promoteNoPin = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/role`, {
+      token: superAdmin1Token,
+      body: { role: 'admin' }
+    });
+    assert.strictEqual(promoteNoPin.status, 400);
+
+    // Promote with 6-digit PIN -> 200
+    const promoteOk = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/role`, {
+      token: superAdmin1Token,
+      body: { role: 'admin', pin: '112233' }
+    });
+    assert.strictEqual(promoteOk.status, 200);
+    assert.strictEqual(promoteOk.body.data?.role, 'admin');
+    assert.strictEqual(promoteOk.body.data?.hasPin, true);
+
+    // Reset PIN -> 200 & verify new PIN works
+    const resetPinBad = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/pin`, {
+      token: superAdmin1Token,
+      body: { pin: 'abc' }
+    });
+    assert.strictEqual(resetPinBad.status, 400);
+
+    const resetPinOk = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/pin`, {
+      token: superAdmin1Token,
+      body: { pin: '445566' }
+    });
+    assert.strictEqual(resetPinOk.status, 200);
+
+    const lcLoginRes = await apiReq(baseUrl, 'POST', '/api/auth/login', {
+      body: { email: lcEmail, password: 'Lifecycle@2026!' }
+    });
+    assert.strictEqual(lcLoginRes.status, 200);
+    const lcVerifyNewPin = await apiReq(baseUrl, 'POST', '/api/admin/verify-pin', {
+      token: (lcLoginRes.body.data || lcLoginRes.body).token,
+      body: { pin: '445566' }
+    });
+    assert.strictEqual(lcVerifyNewPin.status, 200, 'Reset PIN 445566 must verify cleanly');
+
+    // Lock & Unlock user
+    const lockRes = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/status`, {
+      token: superAdmin1Token,
+      body: { isActive: false }
+    });
+    assert.strictEqual(lockRes.status, 200);
+    const unlockRes = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/status`, {
+      token: superAdmin1Token,
+      body: { isActive: true }
+    });
+    assert.strictEqual(unlockRes.status, 200);
+
+    // Demote back to customer -> clears admin_pin_hash
+    const demoteOk = await apiReq(baseUrl, 'PUT', `/api/admin/users/${lcId}/role`, {
+      token: superAdmin1Token,
+      body: { role: 'customer' }
+    });
+    assert.strictEqual(demoteOk.status, 200);
+    assert.strictEqual(demoteOk.body.data?.role, 'customer');
+    assert.strictEqual(demoteOk.body.data?.hasPin, false);
+
+    // Delete synthetic user (and also test deleting subordinate admin)
+    const delLc = await apiReq(baseUrl, 'DELETE', `/api/admin/users/${lcId}`, { token: superAdmin1Token });
+    assert.strictEqual(delLc.status, 200);
+    const delSub = await apiReq(baseUrl, 'DELETE', `/api/admin/users/${createdSubId}`, { token: superAdmin1Token });
+    assert.strictEqual(delSub.status, 200);
+    logPass('Full Accounts & Roles lifecycle (create/edit/promote/reset-PIN/lock/demote/delete) verified');
+
+    logStep('12F. Immutable Audit Log ("Hộp đen") Real-time Entries, Filters, Pagination & No Update/Delete');
+    const auditRes = await apiReq(baseUrl, 'GET', '/api/admin/audit-logs?page=1&limit=50', {
+      token: superAdmin2Token
+    });
+    assert.strictEqual(auditRes.status, 200, `GET /api/admin/audit-logs failed: ${JSON.stringify(auditRes.body)}`);
+    assert.ok(Array.isArray(auditRes.body.data), 'audit-logs data must be an array');
+    assert.ok(auditRes.body.pagination && typeof auditRes.body.pagination.total === 'number', 'audit-logs pagination must exist');
+    assert.ok(auditRes.body.filters && Array.isArray(auditRes.body.filters.actors) && Array.isArray(auditRes.body.filters.actions), 'audit-logs filters metadata must exist');
+
+    const recordedActions = new Set((auditRes.body.data || []).map(x => x.action));
+    for (const expectedAct of [
+      'LOGIN_ADMIN',
+      'VERIFY_PIN_FAIL',
+      'VERIFY_PIN_SUCCESS',
+      'CREATE_ADMIN',
+      'UPDATE_PRODUCT',
+      'CREATE_VOUCHER',
+      'DELETE_VOUCHER',
+      'PROMOTE_ADMIN',
+      'UPDATE_USER',
+      'CHANGE_PIN',
+      'DEMOTE_ADMIN',
+      'DELETE_USER'
+    ]) {
+      assert.ok(recordedActions.has(expectedAct), `Audit log must contain real-time action ${expectedAct}`);
+    }
+
+    // Filter by action & adminEmail
+    const filteredAuditRes = await apiReq(
+      baseUrl,
+      'GET',
+      `/api/admin/audit-logs?action=VERIFY_PIN_FAIL&adminEmail=${encodeURIComponent(saThinhRow.Email || saThinhRow.email)}&limit=10`,
+      { token: superAdmin2Token }
+    );
+    assert.strictEqual(filteredAuditRes.status, 200);
+    assert.ok((filteredAuditRes.body.data || []).length >= 1, 'Filtered VERIFY_PIN_FAIL logs must be returned');
+    assert.ok(
+      filteredAuditRes.body.data.every(r => r.action === 'VERIFY_PIN_FAIL' && String(r.admin_email).toLowerCase() === 'quocthinh.admin@minigt.vn'),
+      'Filtered audit logs must match both action and adminEmail'
+    );
+
+    // Immutability check: no POST/PUT/PATCH/DELETE routes exist on /api/admin/audit-logs
+    for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const targetPath = m === 'POST' ? '/api/admin/audit-logs' : `/api/admin/audit-logs/${auditRes.body.data[0].id}`;
+      const mutRes = await apiReq(baseUrl, m, targetPath, { token: superAdmin1Token, body: { summary: 'tamper' } });
+      assert.strictEqual(mutRes.status, 404, `Audit log ${m} ${targetPath} must not exist (404), got ${mutRes.status}`);
+    }
+    logPass('Immutable Audit Log ("Hộp đen") real-time entries, filters, pagination & zero mutation endpoints verified');
+
     console.log('\n========================================================================');
     console.log('🎉 ALL E2E API & DB ACCEPTANCE TESTS PASSED SUCCESSFULLY!');
     console.log('========================================================================');
@@ -1146,6 +1670,8 @@ async function runTests() {
         await db.query('DELETE FROM chat_conversations WHERE id = ANY(@cids::int[])', { cids: state.createdConvIds });
       }
       if (state.createdProductIds.length > 0) {
+        await db.query('DELETE FROM ProductImages WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds }).catch(() => {});
+        await db.query('DELETE FROM ProductReviews WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds }).catch(() => {});
         await db.query('DELETE FROM Products WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds });
       }
       if (Array.isArray(state.restoredProductDisplayOrders) && state.restoredProductDisplayOrders.length > 0) {
@@ -1158,6 +1684,19 @@ async function runTests() {
           WHERE p.ProductId = u.pid
         `, { pids, ords });
       }
+      if (state.createdCouponIds.length > 0) {
+        await db.query('DELETE FROM coupon_usages WHERE coupon_id = ANY(@cids::int[])', { cids: state.createdCouponIds }).catch(() => {});
+        await db.query('DELETE FROM Coupons WHERE CouponId = ANY(@cids::int[])', { cids: state.createdCouponIds }).catch(() => {});
+      }
+      if (state.preTestMaxAuditId !== null) {
+        await db.query('DELETE FROM admin_audit_logs WHERE id > @maxId', { maxId: state.preTestMaxAuditId });
+      }
+      await db.query(`
+        UPDATE Users
+        SET pin_failed_attempts = 0,
+            pin_locked_until = NULL
+        WHERE LOWER(TRIM(Email)) IN ('quocthinh.admin@minigt.vn', 'dinhnam.admin@minigt.vn')
+      `);
       if (state.createdUserIds.length > 0) {
         await db.query('DELETE FROM Users WHERE UserId = ANY(@uids::int[])', { uids: state.createdUserIds });
       }

@@ -3,6 +3,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
 const db = require('../config/db');
@@ -13,12 +14,254 @@ const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
 const notificationService = require('../services/notificationService');
 const mailService = require('../services/mailService');
-const { authenticate, requireAdmin } = require('../middleware/auth');
-const { ok, created, badRequest, notFound, conflict } = require('../utils/http');
+const auditService = require('../services/auditService');
+const {
+  SUPER_ADMIN_EMAILS,
+  isFixedSuperAdminEmail,
+  isSuperAdmin,
+  signToken,
+  authenticate,
+  requireAdmin,
+  requirePinVerified,
+  requireSuperAdmin
+} = require('../middleware/auth');
+const { ok, created, badRequest, notFound, conflict, forbidden } = require('../utils/http');
 const v = require('../utils/validators');
 
 // Tất cả route admin đều yêu cầu quyền admin
 router.use(authenticate, requireAdmin);
+
+function buildSanitizedAuthUser(rawUser, dbUser, { pinVerified = false } = {}) {
+  const email = String(dbUser?.Email ?? rawUser?.Email ?? rawUser?.email ?? '').trim();
+  const role = String(dbUser?.Role ?? rawUser?.Role ?? rawUser?.role ?? 'admin').trim().toLowerCase();
+  const superAdmin = isSuperAdmin({ Email: email, Role: role });
+  const fixedSuperAdmin = isFixedSuperAdminEmail(email);
+  const userId = Number(dbUser?.UserId ?? rawUser?.UserId ?? rawUser?.userid);
+
+  return {
+    id: userId,
+    userId,
+    UserId: userId,
+    fullName: dbUser?.FullName ?? rawUser?.FullName ?? rawUser?.fullname ?? '',
+    FullName: dbUser?.FullName ?? rawUser?.FullName ?? rawUser?.fullname ?? '',
+    email,
+    Email: email,
+    avatarUrl: dbUser?.AvatarUrl ?? rawUser?.AvatarUrl ?? rawUser?.avatarurl ?? 'image/anh-clone.jpg',
+    AvatarUrl: dbUser?.AvatarUrl ?? rawUser?.AvatarUrl ?? rawUser?.avatarurl ?? 'image/anh-clone.jpg',
+    phone: dbUser?.Phone ?? rawUser?.Phone ?? rawUser?.phone ?? '',
+    Phone: dbUser?.Phone ?? rawUser?.Phone ?? rawUser?.phone ?? '',
+    address: dbUser?.Address ?? rawUser?.Address ?? rawUser?.address ?? '',
+    Address: dbUser?.Address ?? rawUser?.Address ?? rawUser?.address ?? '',
+    role,
+    Role: role,
+    is_super_admin: superAdmin,
+    isSuperAdmin: superAdmin,
+    isFixedSuperAdmin: fixedSuperAdmin,
+    pin_verified: role === 'admin' ? Boolean(pinVerified) : false,
+    pinVerified: role === 'admin' ? Boolean(pinVerified) : false,
+    hasPin: Boolean(rawUser?.admin_pin_hash ?? rawUser?.AdminPinHash ?? dbUser?.HasAdminPin),
+    notes: rawUser?.admin_notes ?? rawUser?.AdminNotes ?? dbUser?.AdminNotes ?? '',
+    authProvider: dbUser?.AuthProvider ?? rawUser?.AuthProvider ?? rawUser?.authprovider ?? 'local',
+    AuthProvider: dbUser?.AuthProvider ?? rawUser?.AuthProvider ?? rawUser?.authprovider ?? 'local',
+    isActive: Boolean(dbUser?.IsActive ?? rawUser?.IsActive ?? rawUser?.isactive ?? true),
+    createdAt: dbUser?.CreatedAt ?? rawUser?.CreatedAt ?? rawUser?.createdat ?? null
+  };
+}
+
+// =====================================================================
+// 0. XÁC THỰC MÃ PIN 6 SỐ (MOUNT TRƯỚC requirePinVerified)
+// =====================================================================
+router.post('/verify-pin', async (req, res, next) => {
+  try {
+    const pin = String(req.body?.pin ?? '').trim();
+    if (!/^\d{6}$/.test(pin)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Mã PIN phải gồm đúng 6 chữ số.',
+        message: 'Mã PIN phải gồm đúng 6 chữ số.',
+        code: 'INVALID_PIN_FORMAT',
+        data: null
+      });
+    }
+
+    const uid = Number(req.dbUser?.UserId ?? req.user?.userId);
+    const uRes = await db.query(`
+      SELECT UserId, FullName, Email, Role, IsActive, AvatarUrl, Phone, Address, AuthProvider,
+             admin_pin_hash, pin_failed_attempts, pin_locked_until, admin_notes, is_super_admin, CreatedAt
+      FROM Users
+      WHERE UserId = @uid
+      LIMIT 1
+    `, { uid });
+
+    const rawUser = uRes.recordset && uRes.recordset[0];
+    if (!rawUser) {
+      return res.status(401).json({
+        success: false,
+        error: 'Tài khoản quản trị không tồn tại.',
+        message: 'Tài khoản quản trị không tồn tại.',
+        code: 'USER_NOT_FOUND',
+        data: null
+      });
+    }
+
+    const pinLockedUntil = rawUser.pin_locked_until ?? rawUser.PinLockedUntil ?? null;
+    if (pinLockedUntil) {
+      const lockedMs = new Date(pinLockedUntil).getTime();
+      if (Number.isFinite(lockedMs) && lockedMs > Date.now()) {
+        const remainingSeconds = Math.max(1, Math.ceil((lockedMs - Date.now()) / 1000));
+        const remainingMinutes = Math.max(1, Math.ceil(remainingSeconds / 60));
+        await auditService.logAdminAction({
+          req,
+          adminUser: req.dbUser,
+          action: 'VERIFY_PIN_FAIL',
+          targetType: 'user',
+          targetId: String(uid),
+          summary: `Xác thực PIN thất bại — tài khoản đang tạm khóa (${remainingSeconds}s còn lại)`
+        });
+        const lockMsg = `Tài khoản tạm khóa xác thực PIN trong ${remainingMinutes} phút do nhập sai quá 5 lần.`;
+        return res.status(423).json({
+          success: false,
+          error: lockMsg,
+          message: lockMsg,
+          code: 'PIN_LOCKED',
+          lockedUntil: pinLockedUntil,
+          remainingSeconds,
+          data: null
+        });
+      }
+    }
+
+    const adminPinHash = rawUser.admin_pin_hash ?? rawUser.AdminPinHash ?? null;
+    if (!adminPinHash) {
+      const notSetMsg = 'Tài khoản chưa được thiết lập mã PIN. Vui lòng liên hệ Super Admin.';
+      return res.status(403).json({
+        success: false,
+        error: notSetMsg,
+        message: notSetMsg,
+        code: 'PIN_NOT_SET',
+        data: null
+      });
+    }
+
+    const matched = await bcrypt.compare(pin, adminPinHash);
+    if (!matched) {
+      const failRes = await db.query(`
+        UPDATE Users
+        SET pin_failed_attempts = COALESCE(pin_failed_attempts, 0) + 1,
+            pin_locked_until = CASE
+              WHEN COALESCE(pin_failed_attempts, 0) + 1 >= 5 THEN NOW() + INTERVAL '15 minutes'
+              WHEN pin_locked_until IS NOT NULL AND pin_locked_until > NOW() THEN pin_locked_until
+              ELSE NULL
+            END
+        WHERE UserId = @uid
+        RETURNING pin_failed_attempts, pin_locked_until
+      `, { uid });
+
+      const updatedRow = (failRes.recordset && failRes.recordset[0]) || {};
+      const nextAttempts = Number(updatedRow.pin_failed_attempts ?? updatedRow.PinFailedAttempts ?? 1);
+      const nextLockedUntil = updatedRow.pin_locked_until ?? updatedRow.PinLockedUntil ?? null;
+      const isLockedNow = nextAttempts >= 5 || (nextLockedUntil && new Date(nextLockedUntil).getTime() > Date.now());
+      const remainingAttempts = Math.max(0, 5 - nextAttempts);
+
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'VERIFY_PIN_FAIL',
+        targetType: 'user',
+        targetId: String(uid),
+        summary: isLockedNow
+          ? `Nhập sai mã PIN (${nextAttempts}/5) — khóa xác thực PIN 15 phút`
+          : `Nhập sai mã PIN (${nextAttempts}/5)`
+      });
+
+      const failMsg = isLockedNow
+        ? 'Bạn đã nhập sai mã PIN 5 lần liên tiếp. Tài khoản tạm khóa xác thực PIN trong 15 phút.'
+        : `Mã PIN không chính xác (sai ${nextAttempts}/5 lần, còn ${remainingAttempts} lần thử).`;
+
+      return res.status(isLockedNow ? 423 : 401).json({
+        success: false,
+        error: failMsg,
+        message: failMsg,
+        code: isLockedNow ? 'PIN_LOCKED' : 'INVALID_PIN',
+        failedAttempts: nextAttempts,
+        remainingAttempts,
+        lockedUntil: isLockedNow ? nextLockedUntil : null,
+        ...(isLockedNow ? { remainingSeconds: 15 * 60 } : {}),
+        data: null
+      });
+    }
+
+    await db.query(`
+      UPDATE Users
+      SET pin_failed_attempts = 0,
+          pin_locked_until = NULL
+      WHERE UserId = @uid
+    `, { uid });
+
+    const token = signToken(req.dbUser, { pinVerified: true });
+    const cleanUser = buildSanitizedAuthUser(rawUser, req.dbUser, { pinVerified: true });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'VERIFY_PIN_SUCCESS',
+      targetType: 'auth',
+      targetId: String(uid),
+      summary: `Xác thực mã PIN 6 số thành công (${req.dbUser.Email})`
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Xác thực mã PIN thành công!',
+      token,
+      pin_verified: true,
+      user: cleanUser,
+      data: {
+        token,
+        pin_verified: true,
+        user: cleanUser
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Mọi endpoint quản trị phía sau đều bắt buộc đã xác thực PIN 6 số
+router.use(requirePinVerified);
+
+function stripMonetaryFieldsFromOrder(ord) {
+  if (!ord || typeof ord !== 'object') return ord;
+  const copy = { ...ord };
+  const monetaryKeys = [
+    'total', 'totalAmount', 'subtotal', 'protectorFee', 'discount', 'discountAmount',
+    'productPayable', 'shippingFee', 'depositAmount', 'qrTransferAmount',
+    'paidToShopAmount', 'remainingProductAmount', 'shippingPayableOnDelivery',
+    'payableOnDelivery', 'codAmount', 'spxCodForShop', 'userTotalSpent'
+  ];
+  for (const key of monetaryKeys) {
+    delete copy[key];
+  }
+  if (copy.customer && typeof copy.customer === 'object') {
+    copy.customer = { ...copy.customer };
+    delete copy.customer.userTotalSpent;
+  }
+  if (Array.isArray(copy.items)) {
+    const itemMonetaryKeys = [
+      'unitPrice', 'UnitPrice', 'lineTotal', 'LineTotal',
+      'price', 'Price', 'discount', 'Discount', 'total', 'Total'
+    ];
+    copy.items = copy.items.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const itemCopy = { ...item };
+      for (const key of itemMonetaryKeys) {
+        delete itemCopy[key];
+      }
+      return itemCopy;
+    });
+  }
+  return copy;
+}
 
 // =====================================================================
 // 1. DASHBOARD & THỐNG KÊ (REAL-TIME METRICS)
@@ -169,20 +412,25 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
     const totalCustVal = Number(usersCountRes.recordset[0]?.total ?? 0);
     const totalSubVal = Number(subscribersCountRes.recordset[0]?.total ?? 0);
 
+    const superAdmin = isSuperAdmin(req.dbUser);
     const chartRows = chartRes.recordset || [];
     const chartSeries = {
       period,
       labels: chartRows.map(r => r.label),
-      revenue: chartRows.map(r => Number(r.revenue || 0)),
+      ...(superAdmin ? { revenue: chartRows.map(r => Number(r.revenue || 0)) } : {}),
       orders: chartRows.map(r => Number(r.orders || 0)),
       deliveredOrders: chartRows.map(r => Number(r.delivered_orders || 0))
     };
 
     const kpis = {
-      revenue: {
-        total: totalRevenueVal,
-        totalFormatted: new Intl.NumberFormat('vi-VN').format(Math.round(totalRevenueVal)) + 'đ'
-      },
+      ...(superAdmin
+        ? {
+            revenue: {
+              total: totalRevenueVal,
+              totalFormatted: new Intl.NumberFormat('vi-VN').format(Math.round(totalRevenueVal)) + 'đ'
+            }
+          }
+        : {}),
       orders: {
         total: totalOrdersVal,
         pending: pendingOrdersVal,
@@ -198,29 +446,40 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
       }
     };
 
+    const statsPayload = {
+      ...(superAdmin
+        ? {
+            totalRevenue: totalRevenueVal,
+            grossOrderRevenue: grossOrderRevenueVal,
+            totalDeposits: Number(o.totalDeposits ?? o.totaldeposits ?? 0)
+          }
+        : {}),
+      totalOrders: totalOrdersVal,
+      totalProducts: totalProductsVal,
+      lowStockProducts: lowStockVal,
+      outOfStockProducts: outOfStockVal,
+      totalCustomers: totalCustVal,
+      totalSubscribers: totalSubVal,
+      pendingOrders: pendingOrdersVal,
+      confirmedOrders: Number(o.confirmedOrders ?? o.confirmedorders ?? 0),
+      preparingOrders: Number(o.preparingOrders ?? o.preparingorders ?? 0),
+      shippingOrders: Number(o.shippingOrders ?? o.shippingorders ?? 0),
+      deliveredOrders: deliveredOrdersVal,
+      cancelledOrders: cancelledOrdersVal,
+      completionRate,
+      nonCancelledCompletionRate
+    };
+
+    const rawRecentOrders = recentOrdersList.items || [];
+    const recentOrders = superAdmin
+      ? rawRecentOrders
+      : rawRecentOrders.map(stripMonetaryFieldsFromOrder);
+
     return ok(res, {
-      stats: {
-        totalRevenue: totalRevenueVal,
-        grossOrderRevenue: grossOrderRevenueVal,
-        totalDeposits: Number(o.totalDeposits ?? o.totaldeposits ?? 0),
-        totalOrders: totalOrdersVal,
-        totalProducts: totalProductsVal,
-        lowStockProducts: lowStockVal,
-        outOfStockProducts: outOfStockVal,
-        totalCustomers: totalCustVal,
-        totalSubscribers: totalSubVal,
-        pendingOrders: pendingOrdersVal,
-        confirmedOrders: Number(o.confirmedOrders ?? o.confirmedorders ?? 0),
-        preparingOrders: Number(o.preparingOrders ?? o.preparingorders ?? 0),
-        shippingOrders: Number(o.shippingOrders ?? o.shippingorders ?? 0),
-        deliveredOrders: deliveredOrdersVal,
-        cancelledOrders: cancelledOrdersVal,
-        completionRate,
-        nonCancelledCompletionRate
-      },
+      stats: statsPayload,
       kpis,
       chartSeries,
-      recentOrders: recentOrdersList.items || [],
+      recentOrders,
       bestSellers: (bestSellersRes.recordset || []).map(b => ({
         id: Number(b.ProductId ?? b.productid),
         sku: b.Sku ?? b.sku,
@@ -233,6 +492,45 @@ router.get(['/stats', '/dashboard'], async (req, res, next) => {
         soldCount: Number(b.UnitsSold ?? b.unitssold ?? 0)
       }))
     }, 'Lấy dữ liệu thống kê thành công');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get(['/revenue', '/reports/revenue', '/financial-report'], requireSuperAdmin, async (req, res, next) => {
+  try {
+    const revRes = await db.query(`
+      SELECT
+        COUNT(*) AS "totalOrders",
+        COALESCE(SUM(CASE WHEN PaymentStatus = 'PAID' THEN Total
+                          WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount
+                          ELSE 0 END), 0) AS "totalRevenue",
+        COALESCE(SUM(CASE WHEN UPPER(COALESCE(Status, '')) <> 'CANCELLED'
+                           AND UPPER(COALESCE(PaymentStatus, '')) <> 'REFUNDED'
+                          THEN Total ELSE 0 END), 0) AS "grossOrderRevenue",
+        COALESCE(SUM(CASE WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount ELSE 0 END), 0) AS "totalDeposits"
+      FROM Orders
+    `);
+    const monthlyRes = await db.query(`
+      SELECT
+        TO_CHAR(DATE_TRUNC('month', CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'MM/YYYY') AS label,
+        COALESCE(SUM(CASE WHEN PaymentStatus = 'PAID' THEN Total
+                          WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount
+                          ELSE 0 END), 0) AS revenue,
+        COUNT(*)::int AS orders
+      FROM Orders
+      GROUP BY DATE_TRUNC('month', CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')
+      ORDER BY DATE_TRUNC('month', CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh') DESC
+      LIMIT 12
+    `);
+    const row = revRes.recordset?.[0] || {};
+    return ok(res, {
+      totalRevenue: Number(row.totalRevenue ?? row.totalrevenue ?? 0),
+      grossOrderRevenue: Number(row.grossOrderRevenue ?? row.grossorderrevenue ?? 0),
+      totalDeposits: Number(row.totalDeposits ?? row.totaldeposits ?? 0),
+      totalOrders: Number(row.totalOrders ?? row.totalorders ?? 0),
+      monthlyRevenue: (monthlyRes.recordset || []).reverse()
+    }, 'Lấy báo cáo doanh thu thành công');
   } catch (err) {
     next(err);
   }
@@ -257,6 +555,14 @@ router.post('/categories', async (req, res, next) => {
     if (!name || !String(name).trim()) throw badRequest('Vui lòng nhập tên danh mục');
     const createdCat = await productService.addCategory({ name, slug, description, imageUrl, sortOrder });
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_CATEGORY',
+      targetType: 'category',
+      targetId: String(createdCat?.categoryId ?? createdCat?.id ?? createdCat?.slug ?? ''),
+      summary: `Tạo danh mục "${createdCat?.name || name}"`
+    });
     return created(res, createdCat, 'Thêm danh mục mới thành công');
   } catch (error) {
     next(error);
@@ -638,6 +944,14 @@ router.post('/products', async (req, res, next) => {
     aiChatService.invalidateStoreCache();
 
     const product = await productService.getProductByIdOrSlug(newId, { includeInactive: true });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_PRODUCT',
+      targetType: 'product',
+      targetId: String(newId),
+      summary: `Thêm sản phẩm mới #${sku} — ${name}`
+    });
     return created(res, product, 'Thêm mô hình xe thành công!');
   } catch (error) {
     next(error);
@@ -736,6 +1050,14 @@ router.put('/products/display-order', async (req, res, next) => {
     });
 
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_DISPLAY_ORDER',
+      targetType: 'product',
+      targetId: 'display_order',
+      summary: `Cập nhật thứ tự hiển thị Trang chủ (${txResult.updatedCount} sản phẩm)`
+    });
     return ok(
       res,
       txResult,
@@ -792,6 +1114,14 @@ router.put('/products/bulk-categories', async (req, res, next) => {
     });
 
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'BULK_UPDATE_CATEGORIES',
+      targetType: 'product',
+      targetId: productIds.join(',').slice(0, 120),
+      summary: `Cập nhật danh mục hàng loạt (${mode}) cho ${productIds.length} mẫu xe`
+    });
     return ok(
       res,
       { updatedCount: productIds.length, productIds, categoryIds: normalizedCatIds, mode },
@@ -824,6 +1154,14 @@ router.put('/products/:id/categories', async (req, res, next) => {
 
     aiChatService.invalidateStoreCache();
     const updated = await productService.getProductByIdOrSlug(productId, { includeInactive: true });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_PRODUCT_CATEGORIES',
+      targetType: 'product',
+      targetId: String(productId),
+      summary: `Cập nhật danh mục cho sản phẩm #${productId} (${updated?.sku || ''})`
+    });
     return ok(res, updated, 'Đã cập nhật danh mục xe thành công!');
   } catch (error) {
     next(error);
@@ -1049,6 +1387,14 @@ router.put('/products/:id', async (req, res, next) => {
 
     aiChatService.invalidateStoreCache();
     const updated = await productService.getProductByIdOrSlug(productId, { includeInactive: true });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_PRODUCT',
+      targetType: 'product',
+      targetId: String(productId),
+      summary: `Cập nhật sản phẩm #${sku} — ${name} (giá: ${mainPrice}đ, tồn: ${stock})`
+    });
     return ok(res, updated, 'Cập nhật sản phẩm thành công!');
   } catch (error) {
     next(error);
@@ -1065,12 +1411,28 @@ router.delete('/products/:id', async (req, res, next) => {
     if (orderCheck.recordset.length > 0) {
       await db.query('UPDATE Products SET IsActive = FALSE, UpdatedAt = NOW() WHERE ProductId = @id', { id: productId });
       aiChatService.invalidateStoreCache();
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'DELETE_PRODUCT',
+        targetType: 'product',
+        targetId: String(productId),
+        summary: `Ẩn sản phẩm #${productId} khỏi cửa hàng (đã có đơn hàng liên quan)`
+      });
       return ok(res, { productId, softDeleted: true }, 'Sản phẩm đã có trong đơn hàng nên được chuyển sang trạng thái "Ẩn khỏi cửa hàng"');
     } else {
       await db.query('DELETE FROM ProductImages WHERE ProductId = @id', { id: productId });
       await db.query('DELETE FROM ProductReviews WHERE ProductId = @id', { id: productId });
       await db.query('DELETE FROM Products WHERE ProductId = @id', { id: productId });
       aiChatService.invalidateStoreCache();
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'DELETE_PRODUCT',
+        targetType: 'product',
+        targetId: String(productId),
+        summary: `Xóa hoàn toàn sản phẩm #${productId}`
+      });
       return ok(res, { productId, hardDeleted: true }, 'Đã xóa hoàn toàn sản phẩm khỏi hệ thống');
     }
   } catch (error) {
@@ -1142,6 +1504,14 @@ router.post('/products/:id/clone', async (req, res, next) => {
     await syncProductImages(newId, clonedImages);
     aiChatService.invalidateStoreCache();
     const cloned = await productService.getProductByIdOrSlug(newId, { includeInactive: true });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CLONE_PRODUCT',
+      targetType: 'product',
+      targetId: String(newId),
+      summary: `Nhân bản sản phẩm #${productId} (${orig.sku}) -> #${newId} (${newSku})`
+    });
     return created(res, cloned, `Đã nhân bản sản phẩm thành công với mã SKU mới: #${newSku}`);
   } catch (error) {
     next(error);
@@ -1151,6 +1521,67 @@ router.post('/products/:id/clone', async (req, res, next) => {
 // =====================================================================
 // 3. QUẢN LÝ ĐƠN HÀNG (ADMIN ORDERS)
 // =====================================================================
+
+// XUẤT CSV ĐƠN HÀNG (CHỈ SUPER ADMIN — ĐĂNG KÝ TRƯỚC GET /orders/:id)
+router.get('/orders/export', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const { status, paymentStatus, paymentMethod, addressType, search, spxStatus, preStage, sortBy, dateRange } = req.query;
+    const result = await orderService.listOrders({
+      status,
+      paymentStatus,
+      paymentMethod,
+      addressType,
+      spxStatus,
+      preStage,
+      sortBy,
+      dateRange,
+      q: search,
+      page: 1,
+      pageSize: 5000,
+      skipAutoCancel: true
+    });
+
+    const items = result.items || [];
+    const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Mã đơn', 'Khách hàng', 'SĐT', 'Email', 'Địa chỉ',
+      'Tạm tính', 'Phí ship', 'Tổng tiền', 'Đã cọc',
+      'Phương thức', 'Thanh toán', 'Trạng thái', 'Mã vận đơn SPX', 'Ngày đặt'
+    ];
+    const rows = items.map(o => [
+      csvCell(o.code || o.orderCode || o.id),
+      csvCell(o.customer?.fullName || o.fullName || ''),
+      csvCell(o.customer?.phone || o.phone || ''),
+      csvCell(o.customer?.email || o.email || ''),
+      csvCell(o.customer?.address || o.address || ''),
+      Number(o.subtotal ?? 0),
+      Number(o.shippingFee ?? 0),
+      Number(o.total ?? 0),
+      Number(o.depositAmount ?? 0),
+      csvCell(o.paymentMethod || ''),
+      csvCell(o.paymentStatus || ''),
+      csvCell(o.status || ''),
+      csvCell(o.trackingCode || ''),
+      csvCell(o.createdAt ? new Date(o.createdAt).toISOString() : '')
+    ]);
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'EXPORT_ORDERS',
+      targetType: 'order_export',
+      targetId: `count:${items.length}`,
+      summary: `Xuất CSV danh sách đơn hàng (${items.length} đơn)`
+    });
+
+    const csv = '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map(r => r.join(','))].join('\r\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="MINIGT_Orders_${new Date().toISOString().slice(0, 10)}.csv"`);
+    return res.status(200).send(csv);
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get('/orders', async (req, res, next) => {
   try {
@@ -1241,6 +1672,14 @@ router.patch('/orders/:id/items', async (req, res, next) => {
       isAdmin: true
     });
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_ORDER_ITEMS',
+      targetType: 'order',
+      targetId: String(updated?.code || req.params.id),
+      summary: `Cập nhật số lượng sản phẩm đơn #${updated?.code || req.params.id}`
+    });
     return ok(res, updated, 'Đã cập nhật số lượng và tính lại giá đơn hàng');
   } catch (error) {
     next(error);
@@ -1253,7 +1692,8 @@ router.put('/orders/:id/status', async (req, res, next) => {
     const { status, note, trackingCode, carrier, cancelReason } = req.body;
 
     const existing = await orderService.getOrderByCodeOrId(orderId);
-    if (existing && (existing.status === 'DELIVERED' || existing.status === 'COMPLETED')) {
+    if (!existing) throw notFound('Không tìm thấy đơn hàng');
+    if (existing.status === 'DELIVERED' || existing.status === 'COMPLETED') {
       throw conflict('Đơn hàng đã giao thành công và hoàn tất, không thể chỉnh sửa hoặc thay đổi trạng thái!');
     }
 
@@ -1276,6 +1716,15 @@ router.put('/orders/:id/status', async (req, res, next) => {
       isAdmin: true
     });
 
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_ORDER_STATUS',
+      targetType: 'order',
+      targetId: String(updated?.code || orderId),
+      summary: `Cập nhật trạng thái đơn #${updated?.code || orderId}: ${existing.status} -> ${updated.status}`
+    });
+
     return ok(res, updated, `Đã cập nhật trạng thái đơn hàng sang "${updated.status}"`);
   } catch (error) {
     next(error);
@@ -1291,6 +1740,15 @@ router.put(['/orders/:id/confirm-payment', '/orders/:id/payment'], async (req, r
     const updated = await orderService.updatePaymentStatus(orderId, targetStatus, {
       actorId: req.user ? req.user.userId : null,
       note: kind === 'deposit' ? 'Admin xác nhận đã nhận cọc' : 'Admin xác nhận đã nhận đủ tiền 100%'
+    });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CONFIRM_PAYMENT',
+      targetType: 'order',
+      targetId: String(updated?.code || orderId),
+      summary: `Xác nhận thanh toán (${targetStatus}) cho đơn #${updated?.code || orderId}`
     });
 
     return ok(res, updated, `Đã xác nhận thanh toán thành công cho đơn #${updated.code}`);
@@ -1369,6 +1827,14 @@ router.put('/orders/:id/tracking', async (req, res, next) => {
         isAdminActor: true
       }).catch(() => {});
     }
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_TRACKING',
+      targetType: 'order',
+      targetId: String(updated?.code || oid),
+      summary: `Gắn mã vận đơn ${carrier || 'SPX Express'}: ${cleanTracking} cho đơn #${updated?.code || oid} (${o.status} -> ${nextStatus})`
+    });
     return ok(res, updated, `Đã duyệt đơn & lưu mã vận đơn ${updated.trackingCarrier}: ${updated.trackingCode}`);
   } catch (error) {
     next(error);
@@ -1391,6 +1857,14 @@ router.put('/orders/:id/address-type', async (req, res, next) => {
     const oid = o.orderId || o.id;
     await db.query(`UPDATE Orders SET address_type = @t, UpdatedAt = NOW() WHERE OrderId = @oid`, { oid, t: targetType });
     const updated = await orderService.getOrderByCodeOrId(oid);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_ORDER_ADDRESS_TYPE',
+      targetType: 'order',
+      targetId: String(updated?.code || oid),
+      summary: `Đổi loại địa chỉ đơn #${updated?.code || oid} sang "${targetType}"`
+    });
     return ok(res, updated, `Đã chuyển đổi sang ${isOld ? 'Địa chỉ CŨ' : 'Địa chỉ MỚI'} thành công!`);
   } catch (err) { next(err); }
 });
@@ -1430,6 +1904,14 @@ router.put('/orders/:id/preorder-arrived', async (req, res, next) => {
 
     aiChatService.invalidateStoreCache();
     const updated = await orderService.getOrderByCodeOrId(oid);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'PREORDER_ARRIVED',
+      targetType: 'order',
+      targetId: String(updated?.code || oid),
+      summary: `Báo hàng Pre-Order đã về kho cho đơn #${updated?.code || oid} (${productIds.length} sản phẩm)`
+    });
     return ok(res, { order: updated, updatedProductIds: productIds }, `Đã xác nhận: Lô hàng cho đơn #${updated.code} đã về kho và các sản phẩm đã được chuyển thành Hàng có sẵn!`);
   } catch (error) {
     next(error);
@@ -1488,6 +1970,14 @@ router.put('/products/:id/convert-to-instock', async (req, res, next) => {
 
     aiChatService.invalidateStoreCache();
     const updatedProd = await productService.getProductByIdOrSlug(productId);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CONVERT_TO_INSTOCK',
+      targetType: 'product',
+      targetId: String(productId),
+      summary: `Chuyển sản phẩm "${prodName}" sang có sẵn (cập nhật ${updatedOrdersCount} đơn cọc)`
+    });
     return ok(res, {
       product: updatedProd,
       affectedOrdersCount: updatedOrdersCount
@@ -1509,6 +1999,15 @@ router.put('/orders/:id/cancel', async (req, res, next) => {
     });
     aiChatService.invalidateStoreCache();
 
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CANCEL_ORDER',
+      targetType: 'order',
+      targetId: String(updated?.code || orderId),
+      summary: `Hủy đơn #${updated?.code || orderId} (${cancelReason || 'Admin hủy đơn'})`
+    });
+
     const msg = updated.paymentStatus === 'REFUND_PENDING'
       ? `Đã hủy đơn hàng #${updated.code}. Đơn đã chuyển sang trạng thái "Chờ hoàn tiền".`
       : `Đã hủy đơn hàng #${updated.code} thành công.`;
@@ -1529,6 +2028,15 @@ router.put('/orders/:id/mark-refunded', async (req, res, next) => {
       note: note || 'Admin xác nhận đã chuyển khoản hoàn tiền cho khách'
     });
 
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'MARK_REFUNDED',
+      targetType: 'order',
+      targetId: String(updated?.code || orderId),
+      summary: `Xác nhận đã hoàn tiền cho đơn #${updated?.code || orderId}`
+    });
+
     return ok(res, updated, `Đã xác nhận hoàn tiền cho đơn hàng #${updated.code}`);
   } catch (error) {
     next(error);
@@ -1536,21 +2044,76 @@ router.put('/orders/:id/mark-refunded', async (req, res, next) => {
 });
 
 // =====================================================================
-// 4. QUẢN LÝ KHÁCH HÀNG (CUSTOMERS)
+// 4. QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN (CHỈ SUPER ADMIN)
 // =====================================================================
-router.get('/users', async (req, res, next) => {
+function mapAdminUserRecord(u) {
+  const totalSpent = Number(u.TotalSpent ?? u.totalspent ?? 0);
+  const vip = orderService.getCustomerVipInfo(totalSpent);
+  const addrType = String(u.address_type ?? u.AddressType ?? 'new').trim().toLowerCase() === 'old' ? 'old' : 'new';
+  const email = String(u.Email ?? u.email ?? '').trim();
+  const role = String(u.Role ?? u.role ?? 'customer').trim().toLowerCase();
+  const superAdmin = isSuperAdmin({ Email: email, Role: role });
+  const fixedSuperAdmin = isFixedSuperAdminEmail(email);
+  const hasPin = Boolean(u.HasPin ?? u.haspin ?? u.hasPin ?? (u.admin_pin_hash ?? u.AdminPinHash));
+  const userId = Number(u.UserId ?? u.userid);
+
+  return {
+    id: userId,
+    userId,
+    fullName: u.FullName ?? u.fullname ?? '',
+    email,
+    role,
+    isSuperAdmin: superAdmin,
+    is_super_admin: superAdmin,
+    isFixedSuperAdmin: fixedSuperAdmin,
+    avatarUrl: u.AvatarUrl ?? u.avatarurl ?? 'image/anh-clone.jpg',
+    authProvider: u.AuthProvider ?? u.authprovider ?? 'local',
+    phone: u.Phone ?? u.phone ?? '',
+    address: u.Address ?? u.address ?? '',
+    notes: u.admin_notes ?? u.AdminNotes ?? '',
+    addressType: addrType,
+    provinceCode: u.province_code ?? u.ProvinceCode ?? null,
+    provinceName: u.province_name ?? u.ProvinceName ?? null,
+    districtCode: addrType === 'old' ? (u.district_code ?? u.DistrictCode ?? null) : null,
+    districtName: addrType === 'old' ? (u.district_name ?? u.DistrictName ?? null) : null,
+    wardCode: u.ward_code ?? u.WardCode ?? null,
+    wardName: u.ward_name ?? u.WardName ?? null,
+    streetDetail: u.street_detail ?? u.StreetDetail ?? null,
+    isActive: Boolean(u.IsActive ?? u.isactive ?? true),
+    hasPin,
+    pinLockedUntil: u.pin_locked_until ?? u.PinLockedUntil ?? null,
+    totalOrders: Number(u.TotalOrders ?? u.totalorders ?? 0),
+    totalSpent,
+    vipLevel: vip.level,
+    vipLabel: vip.label,
+    createdAt: u.CreatedAt ?? u.createdat ?? null,
+    lastLoginAt: u.LastLoginAt ?? u.lastloginat ?? null
+  };
+}
+
+router.get('/users', requireSuperAdmin, async (req, res, next) => {
   try {
-    const { search } = req.query;
-    let where = '';
+    const { search, role } = req.query;
+    const conditions = [];
     const params = {};
 
-    if (search && search.trim()) {
-      where = 'WHERE u.FullName ILIKE @search OR u.Email ILIKE @search OR u.Phone ILIKE @search';
-      params.search = `%${search.trim()}%`;
+    if (search && String(search).trim()) {
+      conditions.push('(u.FullName ILIKE @search OR u.Email ILIKE @search OR u.Phone ILIKE @search)');
+      params.search = `%${String(search).trim()}%`;
     }
 
+    const cleanRole = String(role || 'all').trim().toLowerCase();
+    if (cleanRole === 'admin' || cleanRole === 'customer') {
+      conditions.push('LOWER(COALESCE(u.Role, \'customer\')) = @roleFilter');
+      params.roleFilter = cleanRole;
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
     const result = await db.query(`
-      SELECT u.UserId, u.FullName, u.Email, u.Role, u.AuthProvider, u.Phone, u.Address,
+      SELECT u.UserId, u.FullName, u.Email, u.Role, u.AvatarUrl, u.AuthProvider, u.Phone, u.Address,
+             u.admin_notes, u.is_super_admin, u.pin_locked_until,
+             (u.admin_pin_hash IS NOT NULL AND TRIM(u.admin_pin_hash) <> '') AS "HasPin",
              u.address_type, u.province_code, u.province_name, u.district_code, u.district_name,
              u.ward_code, u.ward_name, u.street_detail,
              u.IsActive, u.CreatedAt, u.LastLoginAt,
@@ -1579,35 +2142,7 @@ router.get('/users', async (req, res, next) => {
       ORDER BY u.CreatedAt DESC
     `, params);
 
-    const users = (result.recordset || []).map(u => {
-      const totalSpent = Number(u.TotalSpent ?? u.totalspent ?? 0);
-      const vip = orderService.getCustomerVipInfo(totalSpent);
-      const addrType = String(u.address_type ?? u.AddressType ?? 'new').trim().toLowerCase() === 'old' ? 'old' : 'new';
-      return {
-        userId: Number(u.UserId ?? u.userid),
-        fullName: u.FullName ?? u.fullname,
-        email: u.Email ?? u.email,
-        role: u.Role ?? u.role,
-        authProvider: u.AuthProvider ?? u.authprovider,
-        phone: u.Phone ?? u.phone,
-        address: u.Address ?? u.address,
-        addressType: addrType,
-        provinceCode: u.province_code ?? u.ProvinceCode ?? null,
-        provinceName: u.province_name ?? u.ProvinceName ?? null,
-        districtCode: addrType === 'old' ? (u.district_code ?? u.DistrictCode ?? null) : null,
-        districtName: addrType === 'old' ? (u.district_name ?? u.DistrictName ?? null) : null,
-        wardCode: u.ward_code ?? u.WardCode ?? null,
-        wardName: u.ward_name ?? u.WardName ?? null,
-        streetDetail: u.street_detail ?? u.StreetDetail ?? null,
-        isActive: Boolean(u.IsActive ?? u.isactive ?? true),
-        totalOrders: Number(u.TotalOrders ?? u.totalorders ?? 0),
-        totalSpent,
-        vipLevel: vip.level,
-        vipLabel: vip.label,
-        createdAt: u.CreatedAt ?? u.createdat,
-        lastLoginAt: u.LastLoginAt ?? u.lastloginat
-      };
-    });
+    const users = (result.recordset || []).map(mapAdminUserRecord);
 
     return ok(res, users, 'Lấy danh sách người dùng thành công', { count: users.length });
   } catch (error) {
@@ -1615,61 +2150,355 @@ router.get('/users', async (req, res, next) => {
   }
 });
 
-router.put('/users/:id/role', async (req, res, next) => {
+router.post('/users', requireSuperAdmin, async (req, res, next) => {
   try {
-    const userId = parseInt(req.params.id, 10);
-    const { role } = req.body;
+    const fullName = v.str(req.body?.fullName, 100);
+    const email = v.str(req.body?.email, 150).toLowerCase();
+    const password = String(req.body?.password || '');
+    const phone = v.str(req.body?.phone, 20);
+    const address = v.str(req.body?.address, 255);
+    const notes = v.str(req.body?.notes ?? req.body?.adminNotes, 1000);
+    const role = String(req.body?.role || 'customer').trim().toLowerCase();
+    const pin = String(req.body?.pin ?? '').trim();
 
-    if (!role || !['admin', 'customer'].includes(role)) {
-      throw badRequest('Vai trò không hợp lệ');
+    if (fullName.length < 2) {
+      throw badRequest('Họ tên tài khoản phải có ít nhất 2 ký tự');
     }
-    if (userId === req.user.userId && role !== 'admin') {
-      throw badRequest('Không thể tự hạ quyền Quản trị viên của chính tài khoản đang đăng nhập');
+    if (!v.isEmail(email)) {
+      throw badRequest('Địa chỉ Email không hợp lệ');
+    }
+    if (password.length < 6) {
+      throw badRequest('Mật khẩu phải có ít nhất 6 ký tự');
+    }
+    if (phone && !v.isPhone(phone)) {
+      throw badRequest('Số điện thoại không đúng định dạng Việt Nam');
+    }
+    if (!['customer', 'admin'].includes(role)) {
+      throw badRequest('Vai trò chỉ chấp nhận "customer" hoặc "admin"');
+    }
+    if (role === 'admin' && !/^\d{6}$/.test(pin)) {
+      throw badRequest('Tài khoản Admin bắt buộc có mã PIN gồm đúng 6 chữ số');
     }
 
-    await db.query('UPDATE Users SET Role = @role WHERE UserId = @userId', { userId, role });
-    return ok(res, { userId, role }, `Đã cập nhật vai trò người dùng thành "${role.toUpperCase()}"`);
+    const dupCheck = await db.query('SELECT UserId FROM Users WHERE LOWER(TRIM(Email)) = @email LIMIT 1', { email });
+    if (dupCheck.recordset && dupCheck.recordset.length > 0) {
+      throw conflict(`Email "${email}" đã tồn tại trong hệ thống`);
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const adminPinHash = role === 'admin' ? await bcrypt.hash(pin, 10) : null;
+
+    const insRes = await db.query(`
+      INSERT INTO Users (
+        FullName, Email, PasswordHash, Phone, Address, admin_notes,
+        AuthProvider, Role, IsActive, is_super_admin, admin_pin_hash,
+        pin_failed_attempts, pin_locked_until, AvatarUrl
+      )
+      VALUES (
+        @fullName, @email, @passwordHash, @phone, @address, @notes,
+        'local', @role, TRUE, FALSE, @adminPinHash,
+        0, NULL, 'image/anh-clone.jpg'
+      )
+      RETURNING UserId, FullName, Email, Role, AvatarUrl, AuthProvider, Phone, Address,
+                admin_notes, is_super_admin, pin_locked_until,
+                (admin_pin_hash IS NOT NULL AND TRIM(admin_pin_hash) <> '') AS "HasPin",
+                address_type, province_code, province_name, district_code, district_name,
+                ward_code, ward_name, street_detail, IsActive, CreatedAt, LastLoginAt
+    `, {
+      fullName,
+      email,
+      passwordHash,
+      phone: phone || null,
+      address: address || null,
+      notes: notes || null,
+      role,
+      adminPinHash
+    });
+
+    const sanitizedUser = mapAdminUserRecord(insRes.recordset[0]);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: role === 'admin' ? 'CREATE_ADMIN' : 'CREATE_USER',
+      targetType: 'user',
+      targetId: String(sanitizedUser.userId),
+      summary: `Tạo tài khoản ${role === 'admin' ? 'Admin' : 'Khách hàng'}: ${email} (${fullName})`
+    });
+
+    return created(
+      res,
+      sanitizedUser,
+      role === 'admin'
+        ? `Đã tạo tài khoản Admin "${fullName}" thành công!`
+        : `Đã tạo tài khoản khách hàng "${fullName}" thành công!`
+    );
   } catch (error) {
     next(error);
   }
 });
 
-router.put('/users/:id/status', async (req, res, next) => {
+router.put('/users/:id', requireSuperAdmin, async (req, res, next) => {
   try {
     const userId = parseInt(req.params.id, 10);
-    const { isActive } = req.body;
+    if (!Number.isInteger(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
 
-    if (userId === req.user.userId) {
+    const check = await db.query('SELECT * FROM Users WHERE UserId = @userId LIMIT 1', { userId });
+    if (!check.recordset || check.recordset.length === 0) {
+      throw notFound('Không tìm thấy tài khoản người dùng');
+    }
+    const existing = check.recordset[0];
+
+    const fullName = req.body?.fullName !== undefined
+      ? v.str(req.body.fullName, 100)
+      : String(existing.FullName ?? existing.fullname ?? '').trim();
+    const phone = req.body?.phone !== undefined
+      ? v.str(req.body.phone, 20)
+      : String(existing.Phone ?? existing.phone ?? '').trim();
+    const address = req.body?.address !== undefined
+      ? v.str(req.body.address, 255)
+      : String(existing.Address ?? existing.address ?? '').trim();
+    const notes = (req.body?.notes !== undefined || req.body?.adminNotes !== undefined)
+      ? v.str(req.body.notes ?? req.body.adminNotes, 1000)
+      : String(existing.admin_notes ?? existing.AdminNotes ?? '');
+
+    if (fullName.length < 2) throw badRequest('Họ tên phải có ít nhất 2 ký tự');
+    if (phone && !v.isPhone(phone)) throw badRequest('Số điện thoại không đúng định dạng Việt Nam');
+
+    const updRes = await db.query(`
+      UPDATE Users
+      SET FullName = @fullName,
+          Phone = @phone,
+          Address = @address,
+          admin_notes = @notes
+      WHERE UserId = @userId
+      RETURNING UserId, FullName, Email, Role, AvatarUrl, AuthProvider, Phone, Address,
+                admin_notes, is_super_admin, pin_locked_until,
+                (admin_pin_hash IS NOT NULL AND TRIM(admin_pin_hash) <> '') AS "HasPin",
+                address_type, province_code, province_name, district_code, district_name,
+                ward_code, ward_name, street_detail, IsActive, CreatedAt, LastLoginAt
+    `, {
+      userId,
+      fullName,
+      phone: phone || null,
+      address: address || null,
+      notes: notes || null
+    });
+
+    const sanitizedUser = mapAdminUserRecord(updRes.recordset[0]);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_USER',
+      targetType: 'user',
+      targetId: String(userId),
+      summary: `Cập nhật thông tin tài khoản ${sanitizedUser.email} (${sanitizedUser.fullName})`
+    });
+
+    return ok(res, sanitizedUser, 'Đã cập nhật thông tin tài khoản thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/users/:id/role', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
+
+    const role = String(req.body?.role || '').trim().toLowerCase();
+    const pin = String(req.body?.pin ?? '').trim();
+
+    if (!role || !['admin', 'customer'].includes(role)) {
+      throw badRequest('Vai trò không hợp lệ');
+    }
+
+    const check = await db.query('SELECT UserId, FullName, Email, Role, admin_pin_hash FROM Users WHERE UserId = @userId LIMIT 1', { userId });
+    if (!check.recordset || check.recordset.length === 0) {
+      throw notFound('Không tìm thấy tài khoản người dùng');
+    }
+    const targetUser = check.recordset[0];
+    const targetEmail = String(targetUser.Email ?? targetUser.email ?? '').trim();
+    const currentRole = String(targetUser.Role ?? targetUser.role ?? 'customer').trim().toLowerCase();
+
+    if (isFixedSuperAdminEmail(targetEmail)) {
+      throw forbidden('Không thể xóa, khóa hoặc hạ quyền tài khoản Super Admin cố định.', 'PROTECTED_SUPER_ADMIN');
+    }
+
+    if (userId === Number(req.dbUser.UserId) && role !== 'admin') {
+      throw badRequest('Không thể tự hạ quyền Quản trị viên của chính tài khoản đang đăng nhập');
+    }
+
+    if (role === 'admin' && currentRole !== 'admin') {
+      if (!/^\d{6}$/.test(pin)) {
+        throw badRequest('Khi nâng quyền lên Admin, bắt buộc phải thiết lập mã PIN 6 chữ số');
+      }
+      const pinHash = await bcrypt.hash(pin, 10);
+      await db.query(`
+        UPDATE Users
+        SET Role = 'admin',
+            is_super_admin = FALSE,
+            admin_pin_hash = @pinHash,
+            pin_failed_attempts = 0,
+            pin_locked_until = NULL
+        WHERE UserId = @userId
+      `, { userId, pinHash });
+
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'PROMOTE_ADMIN',
+        targetType: 'user',
+        targetId: String(userId),
+        summary: `Nâng quyền tài khoản ${targetEmail} lên Admin (đã cấp mã PIN 6 số)`
+      });
+      return ok(res, { userId, role: 'admin', hasPin: true }, 'Đã nâng quyền người dùng thành Admin');
+    }
+
+    if (role === 'customer' && currentRole === 'admin') {
+      await db.query(`
+        UPDATE Users
+        SET Role = 'customer',
+            is_super_admin = FALSE,
+            admin_pin_hash = NULL,
+            pin_failed_attempts = 0,
+            pin_locked_until = NULL
+        WHERE UserId = @userId
+      `, { userId });
+
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'DEMOTE_ADMIN',
+        targetType: 'user',
+        targetId: String(userId),
+        summary: `Hạ quyền Admin ${targetEmail} về Khách hàng (đã xóa PIN quản trị)`
+      });
+      return ok(res, { userId, role: 'customer', hasPin: false }, 'Đã hạ quyền Admin về Khách hàng');
+    }
+
+    return ok(res, {
+      userId,
+      role: currentRole,
+      hasPin: Boolean(targetUser.admin_pin_hash ?? targetUser.AdminPinHash)
+    }, `Vai trò tài khoản hiện đang là "${currentRole.toUpperCase()}"`);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/users/:id/pin', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
+
+    const pin = String(req.body?.pin ?? '').trim();
+    if (!/^\d{6}$/.test(pin)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Mã PIN mới phải gồm đúng 6 chữ số.',
+        message: 'Mã PIN mới phải gồm đúng 6 chữ số.',
+        code: 'INVALID_PIN_FORMAT',
+        data: null
+      });
+    }
+
+    const check = await db.query('SELECT UserId, FullName, Email, Role FROM Users WHERE UserId = @userId LIMIT 1', { userId });
+    if (!check.recordset || check.recordset.length === 0) {
+      throw notFound('Không tìm thấy tài khoản người dùng');
+    }
+    const targetUser = check.recordset[0];
+    const targetRole = String(targetUser.Role ?? targetUser.role ?? 'customer').trim().toLowerCase();
+    const targetEmail = String(targetUser.Email ?? targetUser.email ?? '').trim();
+
+    if (targetRole !== 'admin') {
+      throw badRequest('Chỉ có thể cài đặt hoặc đổi mã PIN cho tài khoản Quản trị viên (Admin)');
+    }
+
+    const pinHash = await bcrypt.hash(pin, 10);
+    await db.query(`
+      UPDATE Users
+      SET admin_pin_hash = @pinHash,
+          pin_failed_attempts = 0,
+          pin_locked_until = NULL
+      WHERE UserId = @userId
+    `, { userId, pinHash });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CHANGE_PIN',
+      targetType: 'user',
+      targetId: String(userId),
+      summary: `Đặt lại / thay đổi mã PIN 6 số cho tài khoản ${targetEmail}`
+    });
+
+    return ok(res, { userId, hasPin: true }, `Đã cập nhật mã PIN 6 số cho "${targetUser.FullName || targetUser.fullname || targetEmail}" thành công!`);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/users/:id/status', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
+
+    const check = await db.query('SELECT UserId, FullName, Email, Role FROM Users WHERE UserId = @userId LIMIT 1', { userId });
+    if (!check.recordset || check.recordset.length === 0) {
+      throw notFound('Không tìm thấy tài khoản người dùng');
+    }
+    const targetUser = check.recordset[0];
+    const targetEmail = String(targetUser.Email ?? targetUser.email ?? '').trim();
+
+    if (isFixedSuperAdminEmail(targetEmail)) {
+      throw forbidden('Không thể xóa, khóa hoặc hạ quyền tài khoản Super Admin cố định.', 'PROTECTED_SUPER_ADMIN');
+    }
+
+    if (userId === Number(req.dbUser.UserId)) {
       throw badRequest('Không thể tự khóa tài khoản của chính mình');
     }
 
+    const { isActive } = req.body || {};
     const activeVal = Boolean(isActive);
     await db.query('UPDATE Users SET IsActive = @active WHERE UserId = @userId', { userId, active: activeVal });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: activeVal ? 'UNLOCK_USER' : 'LOCK_USER',
+      targetType: 'user',
+      targetId: String(userId),
+      summary: `${activeVal ? 'Mở khóa' : 'Khóa'} tài khoản ${targetEmail}`
+    });
+
     return ok(res, { userId, isActive: activeVal }, `Đã ${activeVal ? 'mở khóa' : 'khóa'} tài khoản người dùng thành công`);
   } catch (error) {
     next(error);
   }
 });
 
-router.delete('/users/:id', async (req, res, next) => {
+router.delete('/users/:id', requireSuperAdmin, async (req, res, next) => {
   try {
     const userId = parseInt(req.params.id, 10);
-    if (isNaN(userId)) throw badRequest('ID tài khoản không hợp lệ');
+    if (isNaN(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
 
-    if (userId === req.user.userId) {
-      throw badRequest('Không thể xóa tài khoản của chính mình đang đăng nhập');
-    }
-
-    const check = await db.query('SELECT UserId, FullName, Email, Role FROM Users WHERE UserId = @userId', { userId });
+    const check = await db.query('SELECT UserId, FullName, Email, Role FROM Users WHERE UserId = @userId LIMIT 1', { userId });
     if (!check.recordset || check.recordset.length === 0) {
       throw notFound('Không tìm thấy tài khoản người dùng');
     }
     const targetUser = check.recordset[0];
-    if (targetUser.Role === 'admin' || targetUser.role === 'admin') {
-      throw badRequest('Không thể xóa tài khoản Quản trị viên (Admin). Vui lòng hạ quyền về Khách hàng trước khi xóa.');
+    const targetEmail = String(targetUser.Email ?? targetUser.email ?? '').trim();
+    const targetRole = String(targetUser.Role ?? targetUser.role ?? 'customer').trim().toLowerCase();
+
+    if (isFixedSuperAdminEmail(targetEmail)) {
+      throw forbidden('Không thể xóa, khóa hoặc hạ quyền tài khoản Super Admin cố định.', 'PROTECTED_SUPER_ADMIN');
     }
 
-    // 1. Kiểm tra đơn hàng & lịch sử liên quan: Unlink UserId để bảo toàn hồ sơ kế toán / lịch sử đơn
+    if (userId === Number(req.dbUser.UserId)) {
+      throw badRequest('Không thể xóa tài khoản của chính mình đang đăng nhập');
+    }
+
+    // 1. Gỡ liên kết khóa ngoại tuần tự để bảo toàn hồ sơ đơn hàng & lịch sử chat
     try {
       await db.query('UPDATE Orders SET UserId = NULL WHERE UserId = @userId', { userId });
     } catch (_) {}
@@ -1679,29 +2508,44 @@ router.delete('/users/:id', async (req, res, next) => {
     try {
       await db.query('UPDATE chat_conversations SET user_id = NULL WHERE user_id = @userId', { userId });
     } catch (_) {}
+    try {
+      await db.query('UPDATE coupon_usages SET user_id = NULL WHERE user_id = @userId', { userId });
+    } catch (_) {}
 
-    // 2. Xóa các đánh giá hoặc dữ liệu phụ nếu có
+    // 2. Xóa các đánh giá và thông báo gắn riêng user
     try {
       await db.query('DELETE FROM ProductReviews WHERE UserId = @userId', { userId });
     } catch (_) {}
+    try {
+      await db.query('DELETE FROM notifications WHERE user_id = @userId', { userId });
+    } catch (_) {}
 
-    // 3. Xóa vĩnh viễn tài khoản khỏi bảng Users
+    // 3. Xóa vĩnh viễn tài khoản khỏi bảng Users (cho phép xóa customer và subordinate admin)
     await db.query('DELETE FROM Users WHERE UserId = @userId', { userId });
 
-    return ok(res, { userId }, `Đã xóa vĩnh viễn tài khoản "${targetUser.FullName || targetUser.fullname || targetUser.Email}" thành công`);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_USER',
+      targetType: 'user',
+      targetId: String(userId),
+      summary: `Xóa tài khoản ${targetRole === 'admin' ? 'Admin phụ' : 'Khách hàng'}: ${targetEmail} (${targetUser.FullName || targetUser.fullname || ''})`
+    });
+
+    return ok(res, { userId }, `Đã xóa vĩnh viễn tài khoản "${targetUser.FullName || targetUser.fullname || targetEmail}" thành công`);
   } catch (error) {
     next(error);
   }
 });
 
-// Lấy toàn bộ lịch sử đơn hàng của một khách hàng cụ thể
-router.get('/users/:id/orders', async (req, res, next) => {
+// Lấy toàn bộ lịch sử đơn hàng của một khách hàng cụ thể (chỉ Super Admin)
+router.get('/users/:id/orders', requireSuperAdmin, async (req, res, next) => {
   try {
     const userId = parseInt(req.params.id, 10);
     if (isNaN(userId)) throw badRequest('ID tài khoản không hợp lệ');
 
     // Lấy thông tin tóm tắt của user
-    const uCheck = await db.query('SELECT UserId, FullName, Email, Phone, Address, Role, CreatedAt FROM Users WHERE UserId = @userId', { userId });
+    const uCheck = await db.query('SELECT UserId, FullName, Email, Phone, Address, Role, IsActive, CreatedAt FROM Users WHERE UserId = @userId', { userId });
     if (!uCheck.recordset || !uCheck.recordset.length) {
       throw notFound('Không tìm thấy tài khoản người dùng');
     }
@@ -1731,11 +2575,13 @@ router.get('/users/:id/orders', async (req, res, next) => {
 
     return ok(res, {
       user: {
+        id: Number(user.UserId ?? user.userid),
         userId: Number(user.UserId ?? user.userid),
         fullName: user.FullName ?? user.fullname,
         email: user.Email ?? user.email,
         phone: user.Phone ?? user.phone,
         address: user.Address ?? user.address,
+        isActive: Boolean(user.IsActive ?? user.isactive ?? true),
         createdAt: user.CreatedAt ?? user.createdat,
         totalOrders: orders.length,
         totalSpent: deliveredSpent,
@@ -1755,6 +2601,125 @@ router.get('/users/:id/orders', async (req, res, next) => {
       },
       orders
     }, 'Lấy lịch sử đơn hàng của khách thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// 4B. NHẬT KÝ HOẠT ĐỘNG QUẢN TRỊ BẤT BIẾN ("HỘP ĐEN" — CHỈ SUPER ADMIN, CHỈ ĐỌC)
+// =====================================================================
+router.get('/audit-logs', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const adminEmail = String(req.query.adminEmail || '').trim();
+    const action = String(req.query.action || '').trim();
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const search = String(req.query.search || '').trim();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const offset = (page - 1) * limit;
+
+    if (fromDate && !/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+      throw badRequest('Định dạng fromDate phải là YYYY-MM-DD');
+    }
+    if (toDate && !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      throw badRequest('Định dạng toDate phải là YYYY-MM-DD');
+    }
+
+    const conditions = [];
+    const params = { limit, offset };
+
+    if (adminEmail && adminEmail.toLowerCase() !== 'all') {
+      conditions.push('LOWER(admin_email) = LOWER(@adminEmail)');
+      params.adminEmail = adminEmail;
+    }
+    if (action && action.toLowerCase() !== 'all') {
+      conditions.push('UPPER(action) = UPPER(@action)');
+      params.action = action;
+    }
+    if (fromDate) {
+      conditions.push("(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= @fromDate::date");
+      params.fromDate = fromDate;
+    }
+    if (toDate) {
+      conditions.push("(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= @toDate::date");
+      params.toDate = toDate;
+    }
+    if (search) {
+      conditions.push(`(
+        admin_email ILIKE @search
+        OR admin_name ILIKE @search
+        OR action ILIKE @search
+        OR COALESCE(target_type, '') ILIKE @search
+        OR COALESCE(target_id, '') ILIKE @search
+        OR summary ILIKE @search
+      )`);
+      params.search = `%${search}%`;
+    }
+
+    const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countRes = await db.query(`SELECT COUNT(*)::int AS total FROM admin_audit_logs ${whereSql}`, params);
+    const total = Number(countRes.recordset?.[0]?.total || 0);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    const logsRes = await db.query(`
+      SELECT id, admin_id, admin_email, admin_name, admin_role,
+             action, target_type, target_id, summary, ip_address, created_at
+      FROM admin_audit_logs
+      ${whereSql}
+      ORDER BY created_at DESC, id DESC
+      LIMIT @limit OFFSET @offset
+    `, params);
+
+    const actorsRes = await db.query(`
+      SELECT DISTINCT ON (LOWER(admin_email))
+        admin_email, admin_name, admin_role
+      FROM admin_audit_logs
+      ORDER BY LOWER(admin_email), created_at DESC
+    `);
+
+    const actionsRes = await db.query(`
+      SELECT DISTINCT action
+      FROM admin_audit_logs
+      ORDER BY action ASC
+    `);
+
+    const items = (logsRes.recordset || []).map(row => ({
+      id: Number(row.id),
+      adminId: row.admin_id != null ? Number(row.admin_id) : null,
+      admin_id: row.admin_id != null ? Number(row.admin_id) : null,
+      adminEmail: row.admin_email || '',
+      admin_email: row.admin_email || '',
+      adminName: row.admin_name || '',
+      admin_name: row.admin_name || '',
+      adminRole: row.admin_role || 'admin',
+      admin_role: row.admin_role || 'admin',
+      action: row.action || '',
+      targetType: row.target_type || null,
+      target_type: row.target_type || null,
+      targetId: row.target_id || null,
+      target_id: row.target_id || null,
+      summary: row.summary || '',
+      ipAddress: row.ip_address || '',
+      ip_address: row.ip_address || '',
+      createdAt: row.created_at,
+      created_at: row.created_at
+    }));
+
+    const actors = (actorsRes.recordset || []).map(a => ({
+      email: a.admin_email,
+      name: a.admin_name || a.admin_email,
+      role: a.admin_role || 'admin'
+    }));
+
+    const actions = (actionsRes.recordset || []).map(a => a.action).filter(Boolean);
+
+    return ok(res, items, 'Lấy nhật ký hoạt động quản trị thành công', {
+      pagination: { page, limit, total, totalPages },
+      filters: { actors, actions }
+    });
   } catch (error) {
     next(error);
   }
@@ -1783,7 +2748,17 @@ router.get('/subscribers', async (req, res, next) => {
 router.delete('/subscribers/:id', async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
+    const existing = await db.query('SELECT Email FROM Newsletter WHERE SubscriberId = @id LIMIT 1', { id });
+    const subEmail = existing.recordset?.[0]?.Email || existing.recordset?.[0]?.email || '';
     await db.query('DELETE FROM Newsletter WHERE SubscriberId = @id', { id });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_SUBSCRIBER',
+      targetType: 'subscriber',
+      targetId: String(id),
+      summary: `Xóa email đăng ký nhận tin ${subEmail || `#${id}`}`
+    });
     return ok(res, { subscriberId: id }, 'Đã xóa email khỏi danh sách đăng ký nhận tin');
   } catch (error) {
     next(error);
@@ -1819,6 +2794,14 @@ router.put('/newsletter-template', async (req, res, next) => {
       newsletter_mail_subject: subject,
       newsletter_mail_body: body
     });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_NEWSLETTER_TEMPLATE',
+      targetType: 'newsletter_template',
+      targetId: 'default',
+      summary: `Cập nhật mẫu email bản tin: "${subject.slice(0, 80)}"`
+    });
     return ok(res, {
       batchName: updated.newsletter_batch_name,
       subject: updated.newsletter_mail_subject,
@@ -1853,6 +2836,14 @@ router.post('/newsletter-template/test', async (req, res, next) => {
         data: result
       });
     }
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'TEST_NEWSLETTER_TEMPLATE',
+      targetType: 'newsletter_template',
+      targetId: testEmail,
+      summary: `Gửi thử email bản tin tới ${testEmail}`
+    });
     return ok(res, result, `Đã gửi thử email bản tin tới ${testEmail}`);
   } catch (error) {
     next(error);
@@ -1860,9 +2851,9 @@ router.post('/newsletter-template/test', async (req, res, next) => {
 });
 
 // =====================================================================
-// 6. THIẾT LẬP CỬA HÀNG (STORE SETTINGS)
+// 6. THIẾT LẬP CỬA HÀNG (STORE SETTINGS — CHỈ SUPER ADMIN)
 // =====================================================================
-router.get('/settings', async (req, res, next) => {
+router.get('/settings', requireSuperAdmin, async (req, res, next) => {
   try {
     const settings = settingsService.getAll ? await settingsService.getAll() : {};
     return ok(res, settings, 'Lấy thiết lập hệ thống thành công');
@@ -1871,10 +2862,18 @@ router.get('/settings', async (req, res, next) => {
   }
 });
 
-router.put('/settings', async (req, res, next) => {
+router.put('/settings', requireSuperAdmin, async (req, res, next) => {
   try {
     const updated = settingsService.update ? await settingsService.update(req.body) : req.body;
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_SETTINGS',
+      targetType: 'settings',
+      targetId: 'store',
+      summary: `Cập nhật thiết lập cửa hàng (${Object.keys(req.body || {}).join(', ') || 'store'})`
+    });
     return ok(res, updated, 'Đã cập nhật thiết lập cửa hàng thành công!');
   } catch (error) {
     next(error);
@@ -1901,6 +2900,14 @@ router.post('/coupons', async (req, res, next) => {
   try {
     const coupon = await couponService.createCoupon(req.body);
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_VOUCHER',
+      targetType: 'coupon',
+      targetId: String(coupon.couponId || coupon.id || coupon.code),
+      summary: `Tạo voucher "${coupon.code}" (${coupon.discountType === 'percent' ? `${coupon.discountValue}%` : `${coupon.discountValue}đ`})`
+    });
     return res.status(201).json({
       success: true,
       message: `Tạo mã giảm giá "${coupon.code}" thành công!`,
@@ -1914,7 +2921,16 @@ router.post('/coupons', async (req, res, next) => {
 router.put('/coupons/:id', async (req, res, next) => {
   try {
     const coupon = await couponService.updateCoupon(req.params.id, req.body);
+    if (!coupon) throw notFound('Không tìm thấy mã giảm giá để cập nhật');
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_VOUCHER',
+      targetType: 'coupon',
+      targetId: String(coupon.couponId || coupon.id || req.params.id),
+      summary: `Cập nhật voucher "${coupon.code}" (${coupon.isActive ? 'kích hoạt' : 'tạm tắt'})`
+    });
     return res.status(200).json({
       success: true,
       message: 'Cập nhật mã giảm giá thành công!',
@@ -1927,8 +2943,19 @@ router.put('/coupons/:id', async (req, res, next) => {
 
 router.delete('/coupons/:id', async (req, res, next) => {
   try {
+    const existing = await couponService.listAdminCoupons().then(
+      list => list.find(c => Number(c.couponId || c.id) === Number(req.params.id))
+    ).catch(() => null);
     await couponService.deleteCoupon(req.params.id);
     aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_VOUCHER',
+      targetType: 'coupon',
+      targetId: String(req.params.id),
+      summary: `Xóa voucher ${existing ? `"${existing.code}"` : `#${req.params.id}`}`
+    });
     return res.status(200).json({
       success: true,
       message: 'Đã xóa mã giảm giá thành công!'

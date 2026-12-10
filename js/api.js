@@ -96,12 +96,13 @@
   };
 
   class ApiError extends Error {
-    constructor(message, status = 0, code = 'NETWORK_ERROR', details = null) {
+    constructor(message, status = 0, code = 'NETWORK_ERROR', details = null, data = null) {
       super(message);
       this.name = 'ApiError';
       this.status = status;
       this.code = code;
       this.details = details;
+      this.data = data;
     }
   }
 
@@ -189,6 +190,10 @@
       totalOrders: 12,
       totalSpent: 8450000,
       role: 'admin',
+      isSuperAdmin: true,
+      isFixedSuperAdmin: true,
+      hasPin: true,
+      notes: '',
       tier: 'Quản Trị Viên',
       points: 9999,
       isActive: true,
@@ -205,6 +210,10 @@
       totalOrders: 9,
       totalSpent: 6200000,
       role: 'admin',
+      isSuperAdmin: true,
+      isFixedSuperAdmin: true,
+      hasPin: true,
+      notes: '',
       tier: 'Quản Trị Viên',
       points: 9999,
       isActive: true,
@@ -3610,8 +3619,14 @@
     }
 
     if (!response.ok) {
+      const errorCode = (data && data.code) ? data.code : 'API_ERROR';
       const errorMsg = data && (data.message || data.error) ? (data.message || data.error) : `Lỗi máy chủ (${response.status})`;
-      throw new ApiError(errorMsg, response.status, data.code || 'API_ERROR', data.details || null);
+      if (response.status === 403 && errorCode === 'PIN_REQUIRED' && typeof global.dispatchEvent === 'function') {
+        try {
+          global.dispatchEvent(new CustomEvent('minigt:pin_required', { detail: data || {} }));
+        } catch (_) {}
+      }
+      throw new ApiError(errorMsg, response.status, errorCode, (data && data.details) || null, data || null);
     }
 
     if (data && typeof data === 'object' && endpoint.includes('/api/auth/forgot')) {
@@ -3719,6 +3734,34 @@
         const body = Array.isArray(items) ? { items } : (items || {});
         return api.patch(`/api/orders/${cleanCode}/items`, body);
       }
+    },
+
+    verifyAdminPin(pin) {
+      return api.post('/api/admin/verify-pin', { pin: String(pin ?? '').trim() });
+    },
+
+    createAdminUser(payload = {}) {
+      return api.post('/api/admin/users', payload);
+    },
+
+    updateAdminUser(id, payload = {}) {
+      return api.put(`/api/admin/users/${encodeURIComponent(id)}`, payload);
+    },
+
+    updateAdminUserPin(id, pin) {
+      return api.put(`/api/admin/users/${encodeURIComponent(id)}/pin`, { pin: String(pin ?? '').trim() });
+    },
+
+    updateAdminUserRole(id, role, pin) {
+      const body = { role };
+      if (pin !== undefined && pin !== null && String(pin).trim() !== '') {
+        body.pin = String(pin).trim();
+      }
+      return api.put(`/api/admin/users/${encodeURIComponent(id)}/role`, body);
+    },
+
+    getAuditLogs(params = {}) {
+      return api.get('/api/admin/audit-logs', params);
     },
 
     get(url, params = {}) {

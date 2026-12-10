@@ -5,11 +5,12 @@ const express = require('express');
 const router = express.Router();
 const PayOS = require('@payos/node');
 const db = require('../config/db');
-const { optionalAuth, authenticate, requireActiveUser } = require('../middleware/auth');
+const { optionalAuth, authenticate, requireActiveUser, loadActiveUser } = require('../middleware/auth');
 const orderService = require('../services/orderService');
 const mailService = require('../services/mailService');
 const aiChatService = require('../services/aiChatService');
 const notificationService = require('../services/notificationService');
+const auditService = require('../services/auditService');
 const { ok, badRequest, notFound, forbidden, conflict } = require('../utils/http');
 const v = require('../utils/validate');
 
@@ -125,9 +126,38 @@ function maskOrderPII(order) {
   return clone;
 }
 
+async function assertAdminPinIfAdmin(req) {
+  if (!req.user || req.user.role !== 'admin') return null;
+  const dbUser = req.dbUser || await loadActiveUser(req.user.userId);
+  if (!dbUser || !dbUser.IsActive) {
+    throw forbidden('Tài khoản quản trị không tồn tại hoặc đã bị khóa.');
+  }
+  if (String(dbUser.Role).toLowerCase() !== 'admin') {
+    throw forbidden('Tài khoản không có quyền quản trị.', 'ADMIN_REQUIRED');
+  }
+  req.dbUser = dbUser;
+  if (req.user.pinVerified !== true || !dbUser.HasAdminPin) {
+    throw forbidden('Vui lòng xác thực mã PIN 6 số để tiếp tục.', 'PIN_REQUIRED');
+  }
+  return dbUser;
+}
+
 async function canViewFullOrderPII(order, req, extraQuery = '') {
   if (!order) return false;
-  if (req.user && req.user.role === 'admin') return true;
+  if (req.user && req.user.role === 'admin') {
+    const dbUser = req.dbUser || await loadActiveUser(req.user.userId);
+    if (
+      dbUser &&
+      dbUser.IsActive &&
+      String(dbUser.Role).toLowerCase() === 'admin' &&
+      dbUser.HasAdminPin &&
+      req.user.pinVerified === true
+    ) {
+      req.dbUser = dbUser;
+      return true;
+    }
+    return false;
+  }
 
   const orderUid = Number(order.userId || order.UserId || 0);
   if (req.user && req.user.userId && orderUid > 0 && Number(req.user.userId) === orderUid) {
@@ -183,8 +213,12 @@ async function sanitizeOrderForCaller(order, req, extraQuery = '') {
 }
 
 async function assertCanModifyOrder(order, req) {
+  if (req.user && req.user.role === 'admin') {
+    await assertAdminPinIfAdmin(req);
+    if (!order) throw notFound('Không tìm thấy đơn hàng');
+    return true;
+  }
   if (!order) throw notFound('Không tìm thấy đơn hàng');
-  if (req.user && req.user.role === 'admin') return true;
 
   const orderUid = Number(order.userId || order.UserId || 0);
   if (orderUid > 0) {
@@ -234,6 +268,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
     if (req.user) {
       if (req.user.role === 'admin') {
+        await assertAdminPinIfAdmin(req);
         const r = await orderService.listOrders({ page, pageSize: pageSize || 20 });
         return ok(res, r.items, 'OK', { meta: { total: r.total, page: r.page, pageSize: r.pageSize, totalPages: r.totalPages } });
       }
@@ -471,6 +506,7 @@ router.get('/:code', optionalAuth, async (req, res, next) => {
 // PATCH /api/orders/:orderCode/items — Khách cập nhật số lượng sản phẩm trên đơn (chỉ PENDING & UNPAID)
 router.patch('/:orderCode/items', authenticate, requireActiveUser, async (req, res, next) => {
   try {
+    await assertAdminPinIfAdmin(req);
     const code = String(req.params.orderCode || '').trim().toUpperCase();
     const payload = (req.body && req.body.items !== undefined) ? req.body.items : req.body;
     const updated = await orderService.updateOrderItemQuantities(code, payload, {
@@ -478,6 +514,16 @@ router.patch('/:orderCode/items', authenticate, requireActiveUser, async (req, r
       isAdmin: req.user.role === 'admin'
     });
     aiChatService.invalidateStoreCache();
+    if (req.user.role === 'admin') {
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'UPDATE_ORDER_ITEMS',
+        targetType: 'order',
+        targetId: String(updated?.code || code),
+        summary: `Cập nhật số lượng sản phẩm đơn #${updated?.code || code}`
+      });
+    }
     return ok(res, updated, 'Đã cập nhật số lượng và tính lại giá đơn hàng');
   } catch (err) { next(err); }
 });
@@ -485,6 +531,7 @@ router.patch('/:orderCode/items', authenticate, requireActiveUser, async (req, r
 // PUT /api/orders/:code/cancel — Khách hủy đơn
 router.put('/:code/cancel', optionalAuth, async (req, res, next) => {
   try {
+    await assertAdminPinIfAdmin(req);
     const code = String(req.params.code).trim().toUpperCase();
     const o = await orderService.getOrderByCodeOrId(code);
     if (!o) throw notFound('Không tìm thấy đơn hàng');
@@ -501,6 +548,16 @@ router.put('/:code/cancel', optionalAuth, async (req, res, next) => {
       isAdmin: req.user?.role === 'admin'
     });
     aiChatService.invalidateStoreCache();
+    if (req.user?.role === 'admin') {
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'CANCEL_ORDER',
+        targetType: 'order',
+        targetId: String(updated?.code || code),
+        summary: `Hủy đơn #${updated?.code || code} (${reason})`
+      });
+    }
     return ok(res, updated, 'Đã hủy đơn hàng và hoàn tồn kho');
   } catch (err) { next(err); }
 });
@@ -508,6 +565,7 @@ router.put('/:code/cancel', optionalAuth, async (req, res, next) => {
 // PUT /api/orders/:code/confirm-received — Khách xác nhận đã nhận được hàng (chỉ cho phép khi đang SHIPPING)
 router.put('/:code/confirm-received', optionalAuth, async (req, res, next) => {
   try {
+    await assertAdminPinIfAdmin(req);
     const code = String(req.params.code).trim().toUpperCase();
     const o = await orderService.getOrderByCodeOrId(code);
     if (!o) throw notFound('Không tìm thấy đơn hàng');
@@ -528,6 +586,16 @@ router.put('/:code/confirm-received', optionalAuth, async (req, res, next) => {
       isAdmin: req.user?.role === 'admin'
     });
     aiChatService.invalidateStoreCache();
+    if (req.user?.role === 'admin') {
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'UPDATE_ORDER_STATUS',
+        targetType: 'order',
+        targetId: String(updated?.code || code),
+        summary: `Xác nhận đã giao đơn #${updated?.code || code} (DELIVERED)`
+      });
+    }
     return ok(res, updated, 'Cảm ơn bạn đã xác nhận nhận hàng thành công!');
   } catch (err) { next(err); }
 });

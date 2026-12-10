@@ -193,6 +193,7 @@ async function runUiTests() {
     createdProductIds: [],
     createdOrderIds: [],
     createdConvIds: [],
+    preTestMaxAuditId: null,
     restoredAdminNotifs: [],
     backedUpAdminNotifs: false,
     restoredProductDisplayOrders: null
@@ -226,9 +227,25 @@ async function runUiTests() {
       displayOrder: r.display_order != null ? Number(r.display_order) : null
     }));
 
-    // Seed synthetic Customer + Admin + Product + Order + Chat for UI testing
+    const maxAuditRes = await db.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM admin_audit_logs');
+    state.preTestMaxAuditId = Number(maxAuditRes.recordset?.[0]?.max_id ?? 0);
+
+    const saDbRes = await db.query(`
+      SELECT *
+      FROM Users
+      WHERE LOWER(TRIM(Email)) IN ('quocthinh.admin@minigt.vn', 'dinhnam.admin@minigt.vn')
+      ORDER BY UserId ASC
+    `);
+    const saThinhRow = saDbRes.recordset.find(r => String(r.Email ?? r.email).toLowerCase() === 'quocthinh.admin@minigt.vn');
+    const saNamRow = saDbRes.recordset.find(r => String(r.Email ?? r.email).toLowerCase() === 'dinhnam.admin@minigt.vn');
+    assert.ok(saThinhRow && saNamRow, 'Fixed Super Admins must exist (run migration 009 first)');
+    const superAdminToken = signToken(saThinhRow, { pinVerified: true });
+    const dinhNamUnverifiedToken = signToken(saNamRow, { pinVerified: false });
+
+    // Seed synthetic Customer + Subordinate Admin + Product + Order + Chat for UI testing
     const ts = Date.now();
     const passHash = await bcrypt.hash('UiE2E@2026!', 10);
+    const subPinHash = await bcrypt.hash('654321', 10);
 
     const custRes = await db.query(`
       INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive)
@@ -241,14 +258,14 @@ async function runUiTests() {
     const custToken = signToken(custRow);
 
     const adminRes = await db.query(`
-      INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive)
-      VALUES ('Admin UI E2E', @em, @ph, '0981903499', 'Biên Hòa Showroom', 'local', 'admin', TRUE)
+      INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive, is_super_admin, admin_pin_hash)
+      VALUES ('Admin UI E2E', @em, @ph, '0981903499', 'Biên Hòa Showroom', 'local', 'admin', TRUE, FALSE, @pinHash)
       RETURNING *
-    `, { em: `ui_admin_${ts}@gmail.com`, ph: passHash });
+    `, { em: `ui_admin_${ts}@gmail.com`, ph: passHash, pinHash: subPinHash });
     const adminRow = adminRes.recordset[0];
     const adminId = Number(adminRow.UserId ?? adminRow.userid);
     state.createdUserIds.push(adminId);
-    const adminToken = signToken(adminRow);
+    const adminToken = signToken(adminRow, { pinVerified: true });
 
     const catRes = await db.query('SELECT CategoryId FROM Categories ORDER BY CategoryId ASC LIMIT 1');
     const cid = Number(catRes.recordset[0].CategoryId ?? catRes.recordset[0].categoryid);
@@ -943,20 +960,27 @@ async function runUiTests() {
     // =========================================================================
     // PART B: ADMIN PORTAL UI VERIFICATION
     // =========================================================================
-    logStep('B1. Admin: Dashboard 4 KPIs, Chart, Quick Status Filters & Notification Bell');
+    logStep('B1. Admin: Super Admin Dashboard 4 KPIs, Chart, Quick Status Filters & Notification Bell');
     await browser.setViewport(1366, 860, false);
-    const adminPublicObj = {
-      id: adminId,
-      userId: adminId,
-      UserId: adminId,
-      fullName: 'Admin UI E2E',
-      email: adminRow.Email,
-      role: 'admin'
+    const saThinhId = Number(saThinhRow.UserId ?? saThinhRow.userid);
+    const superAdminPublicObj = {
+      id: saThinhId,
+      userId: saThinhId,
+      UserId: saThinhId,
+      fullName: saThinhRow.FullName ?? saThinhRow.fullname ?? 'Đỗ Quốc Thịnh (Admin)',
+      email: saThinhRow.Email ?? saThinhRow.email,
+      avatarUrl: saThinhRow.AvatarUrl ?? saThinhRow.avatarurl ?? 'image/DoQuocThinh_anhthe.jpg',
+      role: 'admin',
+      is_super_admin: true,
+      isSuperAdmin: true,
+      pin_verified: true,
+      pinVerified: true,
+      hasPin: true
     };
     await browser.navigate(`${baseUrl}/admin/index.html`);
     await browser.evaluate(`(() => {
-      localStorage.setItem('minigt_admin_token', ${JSON.stringify(adminToken)});
-      localStorage.setItem('minigt_admin_user', ${JSON.stringify(JSON.stringify(adminPublicObj))});
+      localStorage.setItem('minigt_admin_token', ${JSON.stringify(superAdminToken)});
+      localStorage.setItem('minigt_admin_user', ${JSON.stringify(JSON.stringify(superAdminPublicObj))});
       localStorage.setItem('minigt_lang', 'vi');
     })()`);
     await browser.navigate(`${baseUrl}/admin/index.html`);
@@ -1269,6 +1293,451 @@ async function runUiTests() {
     assert.strictEqual(subRes.data.batchName, `Batch Test UI ${ts}`, 'POST /api/newsletter must reflect saved batchName');
     logPass('Admin newsletter template editor & Storefront signup verified');
 
+    // =========================================================================
+    // B7. SUPER ADMIN PIN GATE (#adminPinGateModal), WRONG PIN, UNLOCK 210807 & DINH NAM AVATAR
+    // =========================================================================
+    logStep('B7. Admin: Super Admin PIN Gate (#adminPinGateModal), Wrong PIN Audit, Unlock 210807 & Dinh Nam Avatar');
+    const saNamId = Number(saNamRow.UserId ?? saNamRow.userid);
+    const namUnverifiedPublic = {
+      id: saNamId,
+      userId: saNamId,
+      UserId: saNamId,
+      fullName: saNamRow.FullName ?? saNamRow.fullname ?? 'Đình Nam',
+      email: saNamRow.Email ?? saNamRow.email,
+      avatarUrl: saNamRow.AvatarUrl ?? saNamRow.avatarurl ?? 'image/Anh_The_Dinh_Nam.jpg',
+      role: 'admin',
+      is_super_admin: true,
+      isSuperAdmin: true,
+      pin_verified: false,
+      pinVerified: false,
+      hasPin: true
+    };
+    await browser.evaluate(`(() => {
+      localStorage.setItem('minigt_admin_token', ${JSON.stringify(dinhNamUnverifiedToken)});
+      localStorage.setItem('minigt_admin_user', ${JSON.stringify(JSON.stringify(namUnverifiedPublic))});
+      localStorage.setItem('minigt_lang', 'vi');
+    })()`);
+    await browser.navigate(`${baseUrl}/admin/index.html`);
+
+    await browser.waitFor(() => {
+      const m = document.getElementById('adminPinGateModal');
+      const img = document.getElementById('pinGateAvatar');
+      return Boolean(m && m.classList.contains('active') && img && img.complete && img.naturalWidth > 0);
+    }, 10000, '#adminPinGateModal opened with loaded #pinGateAvatar');
+
+    const pinGateInitCheck = await browser.evaluate(() => {
+      const m = document.getElementById('adminPinGateModal');
+      const inp = document.getElementById('adminPinInput');
+      const img = document.getElementById('pinGateAvatar');
+      // Try backdrop click & Escape — MUST NOT close #adminPinGateModal
+      m.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return {
+        stillActiveAfterBypassAttempt: m.classList.contains('active'),
+        inputType: inp?.type,
+        avatarSrc: img?.getAttribute('src') || '',
+        avatarLoaded: Boolean(img && img.complete && img.naturalWidth > 0),
+        roleBadge: document.getElementById('pinGateRoleBadge')?.textContent?.trim() || ''
+      };
+    });
+    assert.strictEqual(pinGateInitCheck.stillActiveAfterBypassAttempt, true, '#adminPinGateModal must NOT close on backdrop click or Escape');
+    assert.strictEqual(pinGateInitCheck.inputType, 'password', '#adminPinInput must be masked (type="password")');
+    assert.ok(pinGateInitCheck.avatarSrc.includes('Anh_The_Dinh_Nam.jpg') && pinGateInitCheck.avatarLoaded, `Dinh Nam PIN gate avatar must load Anh_The_Dinh_Nam.jpg, got ${pinGateInitCheck.avatarSrc}`);
+    assert.ok(pinGateInitCheck.roleBadge.includes('Super Admin (Cố định)'), `PIN gate badge must show Super Admin (Cố định), got ${pinGateInitCheck.roleBadge}`);
+
+    // Submit 1 wrong PIN -> error notice shown, modal stays open, logs VERIFY_PIN_FAIL
+    await browser.evaluate(() => {
+      const inp = document.getElementById('adminPinInput');
+      const form = document.getElementById('formAdminPinGate');
+      inp.value = '000000';
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(() => {
+      const notice = document.getElementById('pinGateNotice');
+      return Boolean(notice && getComputedStyle(notice).display !== 'none' && /không chính xác|INVALID_PIN|sai/i.test(notice.innerText || ''));
+    }, 8000, 'Wrong PIN error notice shown in #pinGateNotice');
+
+    // Regression: pre-PIN focus & visibilitychange MUST NOT fire admin notif/chat fetches or wipe #adminPinInput/#pinGateNotice
+    const prePinFocusCheck = await browser.evaluate(`(async () => {
+      const inp = document.getElementById('adminPinInput');
+      const notice = document.getElementById('pinGateNotice');
+      const prevNoticeHtml = notice ? notice.innerHTML : '';
+      if (inp) inp.value = '123';
+
+      const calls = [];
+      const origFetch = window.fetch.bind(window);
+      window.fetch = function(resource, init) {
+        const url = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : String(resource));
+        if (/\\/api\\/admin\\/notifications|\\/api\\/chat\\/admin\\/conversations/i.test(url)) {
+          calls.push(url);
+        }
+        return origFetch(resource, init);
+      };
+      try {
+        window.dispatchEvent(new Event('focus'));
+        document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise(r => setTimeout(r, 350));
+      } finally {
+        window.fetch = origFetch;
+      }
+
+      return {
+        calls,
+        pinValAfter: inp ? inp.value : null,
+        noticeVisible: Boolean(notice && getComputedStyle(notice).display !== 'none'),
+        noticePreserved: Boolean(notice && notice.innerHTML === prevNoticeHtml && prevNoticeHtml.length > 0),
+        modalStillActive: Boolean(document.getElementById('adminPinGateModal')?.classList.contains('active'))
+      };
+    })()`);
+    assert.strictEqual(prePinFocusCheck.calls.length, 0, `Pre-PIN focus/visibilitychange must fire 0 notif/chat requests, got: ${JSON.stringify(prePinFocusCheck.calls)}`);
+    assert.strictEqual(prePinFocusCheck.pinValAfter, '123', '#adminPinInput must NOT be wiped on pre-PIN focus/visibilitychange');
+    assert.strictEqual(prePinFocusCheck.noticeVisible && prePinFocusCheck.noticePreserved, true, '#pinGateNotice must NOT be wiped on pre-PIN focus/visibilitychange');
+    assert.strictEqual(prePinFocusCheck.modalStillActive, true, '#adminPinGateModal must remain active');
+
+    // Submit valid PIN 210807 -> unlocks Admin & shows Total Revenue + Chart + Sidebar avatar
+    await browser.evaluate(() => {
+      const inp = document.getElementById('adminPinInput');
+      const form = document.getElementById('formAdminPinGate');
+      inp.value = '210807';
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(() => {
+      const m = document.getElementById('adminPinGateModal');
+      const revCard = document.getElementById('kpiCardRevenue');
+      const chartCard = document.getElementById('dashboardRevenueChartCard');
+      const chart = document.getElementById('dashboardRevenueChart');
+      const sideAv = document.getElementById('sidebarAdminAvatar');
+      return Boolean(
+        m && !m.classList.contains('active') &&
+        revCard && getComputedStyle(revCard).display !== 'none' &&
+        chartCard && getComputedStyle(chartCard).display !== 'none' &&
+        chart && chart.getBoundingClientRect().width > 50 &&
+        sideAv && sideAv.complete && sideAv.naturalWidth > 0 && (sideAv.getAttribute('src') || '').includes('Anh_The_Dinh_Nam.jpg')
+      );
+    }, 12000, 'Super Admin unlocked via 210807 with Revenue KPI, Chart & Dinh Nam sidebar avatar');
+    logPass('Super Admin PIN gate, wrong PIN error, 210807 unlock, Revenue KPI/Chart & Dinh Nam avatar verified');
+
+    // =========================================================================
+    // B8. SUPER ADMIN ACCOUNTS & ROLES UI (#pane-users)
+    // =========================================================================
+    logStep('B8. Admin: Super Admin Accounts & Roles UI (Protected Badges, Create Admin, Edit, Promote, Change PIN, Demote, Delete)');
+    await browser.evaluate(() => {
+      document.getElementById('nav-users')?.click();
+    });
+    await browser.waitFor(() => {
+      const pane = document.getElementById('pane-users');
+      const rows = document.querySelectorAll('#usersTbody tr');
+      const txt = document.getElementById('usersTbody')?.innerText || '';
+      return Boolean(pane && pane.classList.contains('active') && rows.length >= 2 && txt.includes('quocthinh.admin@minigt.vn'));
+    }, 10000, '#pane-users hydrated with users list');
+
+    const superProtectUi = await browser.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('#usersTbody tr'));
+      const findByEmail = (em) => rows.find(r => (r.innerText || '').toLowerCase().includes(em));
+      const thinhRow = findByEmail('quocthinh.admin@minigt.vn');
+      const namRow = findByEmail('dinhnam.admin@minigt.vn');
+      const inspect = (r) => {
+        if (!r) return null;
+        const btns = Array.from(r.querySelectorAll('button')).map(b => (b.textContent || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('onclick') || ''));
+        return {
+          hasFixedBadge: Boolean(r.querySelector('.badge-super-admin-fixed')) && (r.innerText || '').includes('Super Admin (Cố định)'),
+          hasDemoteBtn: btns.some(t => /Hạ Cust|changeUserRole/i.test(t)),
+          hasLockBtn: btns.some(t => /toggleUserStatus/i.test(t)),
+          hasDeleteBtn: btns.some(t => /deleteUserAction/i.test(t))
+        };
+      };
+      return { thinh: inspect(thinhRow), nam: inspect(namRow) };
+    });
+    assert.strictEqual(superProtectUi.thinh?.hasFixedBadge, true, 'quocthinh.admin@minigt.vn must show Super Admin (Cố định) badge');
+    assert.strictEqual(superProtectUi.nam?.hasFixedBadge, true, 'dinhnam.admin@minigt.vn must show Super Admin (Cố định) badge');
+    assert.strictEqual(superProtectUi.thinh?.hasDemoteBtn, false, 'Fixed Super Admin Thinh must NOT show Demote button');
+    assert.strictEqual(superProtectUi.thinh?.hasLockBtn, false, 'Fixed Super Admin Thinh must NOT show Lock button');
+    assert.strictEqual(superProtectUi.thinh?.hasDeleteBtn, false, 'Fixed Super Admin Thinh must NOT show Delete button');
+    assert.strictEqual(superProtectUi.nam?.hasDemoteBtn, false, 'Fixed Super Admin Nam must NOT show Demote button');
+    assert.strictEqual(superProtectUi.nam?.hasLockBtn, false, 'Fixed Super Admin Nam must NOT show Lock button');
+    assert.strictEqual(superProtectUi.nam?.hasDeleteBtn, false, 'Fixed Super Admin Nam must NOT show Delete button');
+
+    // Create subordinate admin via UI modal
+    const uiSubEmail = `ui_sub_admin_${ts}@gmail.com`;
+    const uiSubPass = 'UiSubAdmin@2026!';
+    const uiSubPin = '246810';
+    await browser.evaluate(() => {
+      document.getElementById('btnOpenCreateUserModal')?.click();
+    });
+    await browser.waitFor(() => Boolean(document.getElementById('adminUserModal')?.classList.contains('active')), 6000, '#adminUserModal opened');
+
+    const createPinFieldVisible = await browser.evaluate(`(() => {
+      document.getElementById('adminUserFullName').value = 'UI Subordinate Admin';
+      document.getElementById('adminUserEmail').value = ${JSON.stringify(uiSubEmail)};
+      document.getElementById('adminUserPhone').value = '0981903488';
+      document.getElementById('adminUserPassword').value = ${JSON.stringify(uiSubPass)};
+      const roleSel = document.getElementById('adminUserRole');
+      roleSel.value = 'admin';
+      roleSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const pinGrp = document.getElementById('adminUserCreatePinGroup');
+      const pinInp = document.getElementById('adminUserCreatePin');
+      const visible = Boolean(pinGrp && getComputedStyle(pinGrp).display !== 'none');
+      const masked = pinInp?.type === 'password';
+      pinInp.value = ${JSON.stringify(uiSubPin)};
+      document.getElementById('adminUserAddress').value = 'Bien Hoa UI';
+      document.getElementById('adminUserNotes').value = 'Subordinate admin note';
+      return { visible, masked };
+    })()`);
+    assert.strictEqual(createPinFieldVisible.visible, true, '#adminUserCreatePinGroup must appear when selecting admin role');
+    assert.strictEqual(createPinFieldVisible.masked, true, '#adminUserCreatePin must be masked password input');
+
+    await browser.evaluate(() => {
+      document.getElementById('adminUserForm')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(`(() => {
+      const m = document.getElementById('adminUserModal');
+      const txt = document.getElementById('usersTbody')?.innerText || '';
+      return Boolean(m && !m.classList.contains('active') && txt.includes(${JSON.stringify(uiSubEmail)}));
+    })()`, 10000, 'Subordinate admin created and rendered in #usersTbody');
+
+    const subDbCheck = await db.query('SELECT UserId FROM Users WHERE LOWER(Email) = LOWER(@em)', { em: uiSubEmail });
+    assert.strictEqual(subDbCheck.recordset.length, 1);
+    const uiSubId = Number(subDbCheck.recordset[0].UserId ?? subDbCheck.recordset[0].userid);
+    state.createdUserIds.push(uiSubId);
+
+    // Create customer via UI, then Edit -> Promote (with PIN) -> Change PIN -> Demote -> Delete (via adminConfirm)
+    const uiCust2Email = `ui_lc_cust_${ts}@gmail.com`;
+    await browser.evaluate(() => {
+      document.getElementById('btnOpenCreateUserModal')?.click();
+    });
+    await browser.waitFor(() => Boolean(document.getElementById('adminUserModal')?.classList.contains('active')), 6000, '#adminUserModal opened for customer');
+    await browser.evaluate(`(() => {
+      document.getElementById('adminUserFullName').value = 'UI Lifecycle Customer';
+      document.getElementById('adminUserEmail').value = ${JSON.stringify(uiCust2Email)};
+      document.getElementById('adminUserPhone').value = '0981903478';
+      document.getElementById('adminUserPassword').value = 'UiCust2@2026!';
+      const roleSel = document.getElementById('adminUserRole');
+      roleSel.value = 'customer';
+      roleSel.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('adminUserForm')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    })()`);
+    await browser.waitFor(`(() => {
+      const m = document.getElementById('adminUserModal');
+      const txt = document.getElementById('usersTbody')?.innerText || '';
+      return Boolean(m && !m.classList.contains('active') && txt.includes(${JSON.stringify(uiCust2Email)}));
+    })()`, 10000, 'Lifecycle customer created in #usersTbody');
+
+    const lcDbCheck = await db.query('SELECT UserId FROM Users WHERE LOWER(Email) = LOWER(@em)', { em: uiCust2Email });
+    assert.strictEqual(lcDbCheck.recordset.length, 1);
+    const uiLcId = Number(lcDbCheck.recordset[0].UserId ?? lcDbCheck.recordset[0].userid);
+    state.createdUserIds.push(uiLcId);
+
+    // Edit customer info
+    await browser.evaluate(`(() => {
+      window.openEditUserModal(${uiLcId});
+    })()`);
+    await browser.waitFor(() => Boolean(document.getElementById('adminUserModal')?.classList.contains('active')), 6000, '#adminUserModal opened in edit mode');
+    await browser.evaluate(() => {
+      document.getElementById('adminUserFullName').value = 'UI Lifecycle Customer Edited';
+      document.getElementById('adminUserNotes').value = 'Edited note UI';
+      document.getElementById('adminUserForm')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(`(() => {
+      const m = document.getElementById('adminUserModal');
+      const txt = document.getElementById('usersTbody')?.innerText || '';
+      return Boolean(m && !m.classList.contains('active') && txt.includes('UI Lifecycle Customer Edited'));
+    })()`, 10000, 'Edited customer name updated in #usersTbody');
+
+    // Promote customer -> admin via mandatory PIN modal
+    await browser.evaluate(`(() => {
+      window.openUserPinModal(${uiLcId}, 'promote_admin');
+    })()`);
+    await browser.waitFor(() => Boolean(document.getElementById('adminUserPinModal')?.classList.contains('active')), 6000, '#adminUserPinModal opened for promote_admin');
+    await browser.evaluate(() => {
+      const inp = document.getElementById('adminUserPinInput');
+      inp.value = '112233';
+      document.getElementById('adminUserPinForm')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(`(() => {
+      const m = document.getElementById('adminUserPinModal');
+      const row = Array.from(document.querySelectorAll('#usersTbody tr')).find(r => (r.innerText || '').includes(${JSON.stringify(uiCust2Email)}));
+      return Boolean(m && !m.classList.contains('active') && row && /change_pin|Đổi PIN/i.test(row.innerHTML));
+    })()`, 10000, 'Promoted user now has Admin role & Đổi PIN button');
+
+    // Change PIN
+    await browser.evaluate(`(() => {
+      window.openUserPinModal(${uiLcId}, 'change_pin');
+    })()`);
+    await browser.waitFor(() => Boolean(document.getElementById('adminUserPinModal')?.classList.contains('active')), 6000, '#adminUserPinModal opened for change_pin');
+    await browser.evaluate(() => {
+      document.getElementById('adminUserPinInput').value = '332211';
+      document.getElementById('adminUserPinForm')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await browser.waitFor(() => !document.getElementById('adminUserPinModal')?.classList.contains('active'), 8000, '#adminUserPinModal closed after change_pin');
+
+    // Demote back to customer via adminConfirm
+    await browser.evaluate(`(() => {
+      window.changeUserRole(${uiLcId}, 'customer');
+    })()`);
+    await browser.waitFor(() => Boolean(document.getElementById('adminConfirmModal')?.classList.contains('active')), 6000, '#adminConfirmModal opened for demote');
+    await browser.evaluate(() => {
+      document.getElementById('adminConfirmOkBtn')?.click();
+    });
+    await browser.waitFor(`(() => {
+      const cm = document.getElementById('adminConfirmModal');
+      const row = Array.from(document.querySelectorAll('#usersTbody tr')).find(r => (r.innerText || '').includes(${JSON.stringify(uiCust2Email)}));
+      return Boolean(cm && !cm.classList.contains('active') && row && /promote_admin|Lên Admin/i.test(row.innerHTML));
+    })()`, 10000, 'Demoted user restored to Customer role in #usersTbody');
+
+    // Delete lifecycle user via adminConfirm (danger mascot)
+    await browser.evaluate(`(() => {
+      window.deleteUserAction(${uiLcId});
+    })()`);
+    await browser.waitFor(() => {
+      const am = document.getElementById('adminConfirmModal');
+      return Boolean(am && am.classList.contains('active') && am.querySelector('#adminConfirmIconWrap svg.ai-mascot-svg.danger-mascot-svg'));
+    }, 6000, '#adminConfirmModal danger mascot opened for user delete');
+    await browser.evaluate(() => {
+      document.getElementById('adminConfirmOkBtn')?.click();
+    });
+    await browser.waitFor(`(() => {
+      const cm = document.getElementById('adminConfirmModal');
+      const txt = document.getElementById('usersTbody')?.innerText || '';
+      return Boolean(cm && !cm.classList.contains('active') && !txt.includes(${JSON.stringify(uiCust2Email)}));
+    })()`, 10000, 'Deleted user removed from #usersTbody');
+    logPass('Accounts & Roles UI CRUD (protected Super Admin badges, create admin w/ PIN, edit, promote, reset PIN, demote, delete) verified');
+
+    // =========================================================================
+    // B9. SUPER ADMIN AUDIT LOG UI ("HỘP ĐEN", #pane-audit-logs)
+    // =========================================================================
+    logStep('B9. Admin: Audit Log UI ("Hộp đen") Real-time Vietnam Timestamps & Filters');
+    await browser.evaluate(() => {
+      document.getElementById('nav-audit-logs')?.click();
+    });
+    await browser.waitFor(() => {
+      const pane = document.getElementById('pane-audit-logs');
+      const rows = document.querySelectorAll('#auditLogsTbody tr:not(.skeleton-row)');
+      return Boolean(pane && pane.classList.contains('active') && rows.length >= 3);
+    }, 10000, '#pane-audit-logs hydrated with real-time audit rows');
+
+    const auditUiCheck = await browser.evaluate(() => {
+      const timeCells = Array.from(document.querySelectorAll('#auditLogsTbody .audit-time-cell')).map(el => (el.textContent || '').trim());
+      const actions = Array.from(document.querySelectorAll('#auditLogsTbody .audit-action-badge')).map(el => (el.textContent || '').trim());
+      const vnFormatRe = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}$/;
+      return {
+        rowCount: timeCells.length,
+        allTimesFormatted: timeCells.length > 0 && timeCells.every(t => vnFormatRe.test(t)),
+        sampleTime: timeCells[0] || '',
+        actions
+      };
+    });
+    assert.strictEqual(auditUiCheck.allTimesFormatted, true, `Audit timestamps must match DD/MM/YYYY HH:mm:ss, got sample=${auditUiCheck.sampleTime}`);
+    for (const act of ['VERIFY_PIN_FAIL', 'VERIFY_PIN_SUCCESS', 'CREATE_ADMIN', 'PROMOTE_ADMIN', 'DEMOTE_ADMIN', 'DELETE_USER']) {
+      assert.ok(auditUiCheck.actions.includes(act), `Audit Log UI must show real-time action ${act}`);
+    }
+
+    // Test filter dropdown (#auditActionFilter)
+    await browser.evaluate(() => {
+      const sel = document.getElementById('auditActionFilter');
+      if (sel) {
+        sel.value = 'VERIFY_PIN_FAIL';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await browser.waitFor(() => {
+      const badges = Array.from(document.querySelectorAll('#auditLogsTbody .audit-action-badge')).map(el => (el.textContent || '').trim());
+      return badges.length >= 1 && badges.every(b => b === 'VERIFY_PIN_FAIL');
+    }, 8000, '#auditActionFilter filtered rows to VERIFY_PIN_FAIL');
+    await browser.evaluate(() => {
+      if (typeof window.resetAuditLogFilters === 'function') window.resetAuditLogFilters();
+    });
+    logPass(`Audit Log ("Hộp đen") UI verified (${auditUiCheck.rowCount} rows, VN format ${auditUiCheck.sampleTime}, filters functional)`);
+
+    // =========================================================================
+    // B10. SUBORDINATE ADMIN LOGIN -> PIN UNLOCK -> HIDDEN REVENUE/ADMIN UI & BALANCED 3-CARD KPI GRID
+    // =========================================================================
+    logStep('B10. Admin: Subordinate Admin Real Login, PIN Unlock & 2-Tier Hidden UI / Balanced 3-Card KPI Grid');
+    await browser.evaluate(() => {
+      localStorage.removeItem('minigt_admin_token');
+      localStorage.removeItem('minigt_admin_user');
+    });
+    await browser.navigate(`${baseUrl}/admin/index.html`);
+
+    await browser.waitFor(() => Boolean(document.getElementById('adminLoginModal')?.classList.contains('active')), 8000, '#adminLoginModal shown after logout');
+    await browser.evaluate(`(() => {
+      document.getElementById('adminLoginEmail').value = ${JSON.stringify(uiSubEmail)};
+      document.getElementById('adminLoginPassword').value = ${JSON.stringify(uiSubPass)};
+      document.getElementById('formAdminLogin').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    })()`);
+
+    await browser.waitFor(() => Boolean(document.getElementById('adminPinGateModal')?.classList.contains('active')), 10000, 'Subordinate admin stops at #adminPinGateModal after login');
+    await browser.evaluate(`(() => {
+      document.getElementById('adminPinInput').value = ${JSON.stringify(uiSubPin)};
+      document.getElementById('formAdminPinGate').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    })()`);
+
+    await browser.waitFor(() => {
+      const m = document.getElementById('adminPinGateModal');
+      const rate = document.getElementById('statCompletionRate');
+      const rows = document.querySelectorAll('#recentOrdersTbody tr');
+      return Boolean(m && !m.classList.contains('active') && rate && /%/.test(rate.textContent || '') && rows.length >= 1);
+    }, 12000, 'Subordinate admin unlocked Dashboard via custom PIN');
+
+    const subUiCheck = await browser.evaluate(() => {
+      const isHidden = (id) => {
+        const el = document.getElementById(id);
+        return Boolean(el && getComputedStyle(el).display === 'none');
+      };
+      const kpiGrid = document.getElementById('dashboardKpiGrid');
+      const visibleKpis = kpiGrid
+        ? Array.from(kpiGrid.querySelectorAll('.kpi-card-primary')).filter(el => getComputedStyle(el).display !== 'none').length
+        : 0;
+      const secStrip = document.getElementById('dashboardSecondaryStrip');
+      const visibleMiniPills = secStrip
+        ? Array.from(secStrip.querySelectorAll('.kpi-mini-pill')).filter(el => getComputedStyle(el).display !== 'none').length
+        : 0;
+      const recentFirstRowCols = document.querySelectorAll('#recentOrdersTbody tr:first-child td').length;
+      const recentVisibleHeaders = Array.from(document.querySelectorAll('#pane-dashboard table thead th'))
+        .filter(th => getComputedStyle(th).display !== 'none').length;
+      const recentTbodyText = document.getElementById('recentOrdersTbody')?.innerText || '';
+      return {
+        navUsersHidden: isHidden('nav-users'),
+        navAuditHidden: isHidden('nav-audit-logs'),
+        navSettingsHidden: isHidden('nav-settings'),
+        kpiRevenueHidden: isHidden('kpiCardRevenue'),
+        kpiMiniDepositHidden: isHidden('kpiMiniDeposit'),
+        revenueChartHidden: isHidden('dashboardRevenueChartCard'),
+        exportCsvHidden: isHidden('btnExportOrdersCsv'),
+        recentTotalColHidden: isHidden('recentOrdersTotalCol'),
+        hasSubGridClass: Boolean(kpiGrid?.classList.contains('is-subordinate-grid')),
+        hasSubStripClass: Boolean(secStrip?.classList.contains('is-subordinate-strip')),
+        visibleKpis,
+        visibleMiniPills,
+        recentFirstRowCols,
+        recentVisibleHeaders,
+        hasZeroDongArtifact: /(^|\s)0đ(\s|$)/.test(recentTbodyText),
+        custCardClickable: Boolean(document.getElementById('kpiCardCustomers')?.classList.contains('kpi-clickable'))
+      };
+    });
+
+    assert.strictEqual(subUiCheck.navUsersHidden, true, '#nav-users must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.navAuditHidden, true, '#nav-audit-logs must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.navSettingsHidden, true, '#nav-settings must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.kpiRevenueHidden, true, '#kpiCardRevenue must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.kpiMiniDepositHidden, true, '#kpiMiniDeposit must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.revenueChartHidden, true, '#dashboardRevenueChartCard must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.exportCsvHidden, true, '#btnExportOrdersCsv must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.recentTotalColHidden, true, '#recentOrdersTotalCol must be hidden for subordinate admin');
+    assert.strictEqual(subUiCheck.hasSubGridClass, true, '#dashboardKpiGrid must have .is-subordinate-grid');
+    assert.strictEqual(subUiCheck.hasSubStripClass, true, '#dashboardSecondaryStrip must have .is-subordinate-strip');
+    assert.strictEqual(subUiCheck.visibleKpis, 3, 'Subordinate admin must see balanced 3-card KPI grid');
+    assert.strictEqual(subUiCheck.visibleMiniPills, 3, 'Subordinate admin must see balanced 3-pill secondary strip');
+    assert.strictEqual(subUiCheck.recentFirstRowCols, subUiCheck.recentVisibleHeaders, 'Recent orders td count must match visible th count (6 columns, no total column)');
+    assert.strictEqual(subUiCheck.hasZeroDongArtifact, false, 'Recent orders must NOT show 0đ artifact for subordinate admin');
+    assert.strictEqual(subUiCheck.custCardClickable, false, '#kpiCardCustomers must NOT be clickable for subordinate admin');
+
+    // Verify subordinate admin can still navigate to operational tabs (Products & Orders)
+    await browser.evaluate(() => { document.getElementById('nav-products')?.click(); });
+    await browser.waitFor(() => Boolean(document.getElementById('pane-products')?.classList.contains('active')), 6000, 'Subordinate admin opened Products');
+    await browser.evaluate(() => { document.getElementById('nav-orders')?.click(); });
+    await browser.waitFor(() => Boolean(document.getElementById('pane-orders')?.classList.contains('active')), 6000, 'Subordinate admin opened Orders');
+    logPass('Subordinate admin 2-tier hidden UI, balanced 3-card KPI grid, no 0đ column & operational navigation verified');
+
     console.log('\n========================================================================');
     console.log('🎉 ALL HEADLESS BROWSER UI E2E TESTS PASSED SUCCESSFULLY!');
     console.log('========================================================================');
@@ -1303,6 +1772,8 @@ async function runUiTests() {
         await db.query('DELETE FROM chat_conversations WHERE id = ANY(@cids::int[])', { cids: state.createdConvIds });
       }
       if (state.createdProductIds.length > 0) {
+        await db.query('DELETE FROM ProductImages WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds }).catch(() => {});
+        await db.query('DELETE FROM ProductReviews WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds }).catch(() => {});
         await db.query('DELETE FROM Products WHERE ProductId = ANY(@pids::int[])', { pids: state.createdProductIds });
       }
       if (Array.isArray(state.restoredProductDisplayOrders) && state.restoredProductDisplayOrders.length > 0) {
@@ -1326,6 +1797,15 @@ async function runUiTests() {
           );
         }
       }
+      if (state.preTestMaxAuditId !== null) {
+        await db.query('DELETE FROM admin_audit_logs WHERE id > @maxId', { maxId: state.preTestMaxAuditId });
+      }
+      await db.query(`
+        UPDATE Users
+        SET pin_failed_attempts = 0,
+            pin_locked_until = NULL
+        WHERE LOWER(TRIM(Email)) IN ('quocthinh.admin@minigt.vn', 'dinhnam.admin@minigt.vn')
+      `);
       if (state.createdUserIds.length > 0) {
         await db.query('DELETE FROM Users WHERE UserId = ANY(@uids::int[])', { uids: state.createdUserIds });
       }

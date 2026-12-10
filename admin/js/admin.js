@@ -813,7 +813,89 @@
     "chat_btn_quote": "Trích dẫn",
     "chat_bot_need_reply": "Bot chưa hiểu • Cần trả lời",
     "chat_escalated_done": "Đã phản hồi",
-    "chat_no_messages": "Chưa có tin nhắn nào trong cuộc hội thoại này."
+    "chat_no_messages": "Chưa có tin nhắn nào trong cuộc hội thoại này.",
+    "nav_audit_logs": "Nhật ký Hộp đen",
+    "users_subtitle": "Quản lý tài khoản Khách hàng, Admin vận hành, mã PIN 6 số và bảo vệ 2 Super Admin cố định",
+    "users_filter_role_all": "-- Tất cả vai trò --",
+    "users_filter_role_admin": "Quản trị (Admin)",
+    "users_filter_role_customer": "Khách hàng",
+    "users_btn_create": "+ Tạo tài khoản",
+    "badge_super_admin_fixed": "Super Admin (Cố định)",
+    "btn_change_pin": "Đổi PIN",
+    "pin_status_has": "Đã có PIN",
+    "pin_status_none": "Chưa có PIN",
+    "pin_status_locked": "Tạm khóa PIN",
+    "user_modal_create_title": "Tạo Tài Khoản Mới",
+    "user_modal_edit_title": "Chỉnh Sửa Thông Tin Tài Khoản",
+    "user_modal_fullname": "Họ và tên",
+    "user_role_customer": "Khách hàng (customer)",
+    "user_role_admin": "Admin vận hành (admin)",
+    "user_modal_pin_lbl": "Mã PIN 6 số bắt buộc cho Admin",
+    "user_modal_pin_hint": "Mã PIN được mã hóa bcrypt và dùng để mở khóa cổng Admin.",
+    "user_modal_notes": "Ghi chú nội bộ (Admin Notes)",
+    "user_modal_btn_save": "Lưu Tài Khoản",
+    "pin_modal_change_title": "Đổi / Đặt Lại Mã PIN 6 Số",
+    "pin_modal_promote_title": "Thăng Cấp Lên Admin (Bắt Buộc PIN 6 Số)",
+    "pin_modal_change_sub": "Nhập mã PIN mới gồm đúng 6 chữ số cho tài khoản Admin.",
+    "pin_modal_promote_sub": "Vui lòng thiết lập mã PIN 6 chữ số trước khi thăng cấp tài khoản này lên Admin.",
+    "pin_modal_input_lbl": "Mã PIN 6 chữ số",
+    "pin_modal_input_hint": "Chỉ chấp nhận đúng 6 chữ số (0–9).",
+    "pin_modal_btn_save": "Xác Nhận Lưu PIN",
+    "pin_gate_tag": "BẢO MẬT 2 LỚP • MÃ PIN 6 SỐ",
+    "pin_gate_title": "Xác Thực Mã PIN Quản Trị",
+    "pin_gate_subtitle": "Nhập mã PIN gồm 6 chữ số để mở khóa phiên làm việc Admin",
+    "pin_gate_input_lbl": "Mã PIN bảo mật (6 chữ số)",
+    "pin_gate_hint": "Lưu ý: Nhập sai quá 5 lần liên tiếp sẽ tạm khóa xác thực PIN trong 15 phút.",
+    "pin_gate_btn_unlock": "Mở Khóa Quản Trị",
+    "pin_gate_not_set": "Tài khoản này chưa được thiết lập mã PIN 6 số. Vui lòng liên hệ Super Admin để cấp PIN trước khi đăng nhập.",
+    "pin_gate_unlock_success": "Xác thực mã PIN thành công! Đã mở khóa cổng Quản trị.",
+    "audit_title": "Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)",
+    "audit_subtitle": "Ghi nhận bất biến toàn bộ thao tác đăng nhập, xác thực PIN và chỉnh sửa dữ liệu theo giờ Việt Nam (UTC+7)",
+    "audit_btn_reset": "Đặt lại lọc",
+    "audit_filter_all_actors": "-- Tất cả tài khoản Admin --",
+    "audit_filter_all_actions": "-- Tất cả hành động --",
+    "audit_from_date": "Từ:",
+    "audit_to_date": "Đến:",
+    "audit_search_placeholder": "Tìm theo chi tiết, đối tượng, email...",
+    "audit_col_time": "Thời gian (VN)",
+    "audit_col_actor": "Người thực hiện",
+    "audit_col_action": "Hành động",
+    "audit_col_target": "Đối tượng",
+    "audit_col_summary": "Chi tiết thay đổi",
+    "audit_empty": "Chưa có bản ghi nhật ký nào phù hợp với bộ lọc.",
+    "err_super_admin_only": "Chỉ Super Admin mới có quyền truy cập chức năng này!",
+    "dash_kpi_customers_tip": "Nhấn để mở Quản lý Tài khoản",
+    "pin_gate_invalid_format": "Vui lòng nhập chính xác 6 chữ số (0–9).",
+    "pin_gate_verifying": "Đang xác thực mã PIN...",
+    "pin_gate_verify_failed": "Không thể xác thực mã PIN.",
+    "pin_gate_wrong_pin": "Mã PIN không chính xác.",
+    "pin_gate_remaining_attempts": "Còn lại",
+    "pin_gate_locked_msg": "Tài khoản tạm khóa xác thực PIN do nhập sai nhiều lần. Vui lòng thử lại sau",
+    "pin_gate_locked_toast": "Tài khoản tạm khóa xác thực PIN.",
+    "pin_gate_unlock_ready": "Hết thời gian tạm khóa. Vui lòng nhập lại mã PIN 6 số.",
+    "pin_gate_session_required": "Phiên làm việc yêu cầu xác thực lại mã PIN 6 số.",
+    "badge_subordinate_admin": "Admin vận hành",
+    "confirm_demote_title": "Hạ quyền tài khoản xuống Khách hàng?",
+    "confirm_demote_msg": "Bạn có chắc chắn muốn hạ quyền tài khoản này xuống CUSTOMER và thu hồi quyền Admin / mã PIN không?",
+    "btn_delete_permanent": "Xóa vĩnh viễn",
+    "user_err_fullname": "Họ và tên phải có ít nhất 2 ký tự.",
+    "user_err_email": "Vui lòng nhập địa chỉ Email hợp lệ.",
+    "user_err_password": "Mật khẩu phải có tối thiểu 6 ký tự.",
+    "user_err_pin_6": "Mã PIN phải gồm đúng 6 chữ số (0–9).",
+    "user_create_success": "Đã tạo tài khoản thành công!",
+    "user_update_success": "Đã cập nhật thông tin tài khoản!",
+    "user_promote_success": "Đã thăng cấp lên Admin và thiết lập mã PIN 6 số!",
+    "user_pin_change_success": "Đã cập nhật mã PIN 6 số thành công!",
+    "users_load_error": "Không thể tải danh sách tài khoản: ",
+    "user_not_found": "Không tìm thấy thông tin tài khoản.",
+    "user_role_admin_short": "Admin",
+    "user_role_customer_short": "Customer",
+    "btn_change_pin_tip": "Đổi / Đặt lại mã PIN 6 số",
+    "btn_delete_account": "Xóa tài khoản",
+    "audit_load_error": "Không thể tải nhật ký hoạt động",
+    "audit_pagination_total": "Tổng cộng",
+    "audit_pagination_records": "bản ghi",
+    "pagination_page": "Trang"
 },
   en: {
     "sidebar_brand_title": "MINI GT BIEN HOA",
@@ -1568,7 +1650,89 @@
     "chat_btn_quote": "Quote",
     "chat_bot_need_reply": "Bot escalated • Needs reply",
     "chat_escalated_done": "Replied",
-    "chat_no_messages": "No messages in this conversation yet."
+    "chat_no_messages": "No messages in this conversation yet.",
+    "nav_audit_logs": "Audit Log (Blackbox)",
+    "users_subtitle": "Manage Customer & Admin accounts, 6-digit PIN security, and fixed Super Admin protection",
+    "users_filter_role_all": "-- All Roles --",
+    "users_filter_role_admin": "Admin",
+    "users_filter_role_customer": "Customer",
+    "users_btn_create": "+ Create Account",
+    "badge_super_admin_fixed": "Super Admin (Cố định)",
+    "btn_change_pin": "Change PIN",
+    "pin_status_has": "PIN Set",
+    "pin_status_none": "No PIN",
+    "pin_status_locked": "PIN Locked",
+    "user_modal_create_title": "Create New Account",
+    "user_modal_edit_title": "Edit Account Details",
+    "user_modal_fullname": "Full Name",
+    "user_role_customer": "Customer (customer)",
+    "user_role_admin": "Operational Admin (admin)",
+    "user_modal_pin_lbl": "Mandatory 6-Digit PIN for Admin",
+    "user_modal_pin_hint": "PIN is hashed with bcrypt and required to unlock Admin Portal.",
+    "user_modal_notes": "Admin Notes",
+    "user_modal_btn_save": "Save Account",
+    "pin_modal_change_title": "Change / Reset 6-Digit PIN",
+    "pin_modal_promote_title": "Promote to Admin (6-Digit PIN Required)",
+    "pin_modal_change_sub": "Enter a new 6-digit PIN for this Admin account.",
+    "pin_modal_promote_sub": "Set a mandatory 6-digit PIN before promoting this user to Admin.",
+    "pin_modal_input_lbl": "6-Digit PIN",
+    "pin_modal_input_hint": "Must be exactly 6 numeric digits (0–9).",
+    "pin_modal_btn_save": "Confirm & Save PIN",
+    "pin_gate_tag": "2-FACTOR SECURITY • 6-DIGIT PIN",
+    "pin_gate_title": "Admin PIN Verification",
+    "pin_gate_subtitle": "Enter your 6-digit PIN to unlock the Admin Portal session",
+    "pin_gate_input_lbl": "Security PIN (6 digits)",
+    "pin_gate_hint": "Note: 5 consecutive failed attempts will lock PIN verification for 15 minutes.",
+    "pin_gate_btn_unlock": "Unlock Admin Portal",
+    "pin_gate_not_set": "This account does not have a 6-digit PIN yet. Please contact a Super Admin to set your PIN.",
+    "pin_gate_unlock_success": "PIN verified! Admin Portal unlocked.",
+    "audit_title": "System Activity Audit Log (Blackbox)",
+    "audit_subtitle": "Immutable audit trail of logins, PIN checks, and data mutations in Vietnam Time (UTC+7)",
+    "audit_btn_reset": "Reset Filters",
+    "audit_filter_all_actors": "-- All Admin Actors --",
+    "audit_filter_all_actions": "-- All Actions --",
+    "audit_from_date": "From:",
+    "audit_to_date": "To:",
+    "audit_search_placeholder": "Search summary, target, actor email...",
+    "audit_col_time": "Time (VN)",
+    "audit_col_actor": "Actor",
+    "audit_col_action": "Action",
+    "audit_col_target": "Target",
+    "audit_col_summary": "Change Details",
+    "audit_empty": "No audit log entries match your filters.",
+    "err_super_admin_only": "Only Super Admins have permission to access this section!",
+    "dash_kpi_customers_tip": "Click to open Accounts & Roles",
+    "pin_gate_invalid_format": "Please enter exactly 6 numeric digits (0–9).",
+    "pin_gate_verifying": "Verifying PIN...",
+    "pin_gate_verify_failed": "Unable to verify PIN.",
+    "pin_gate_wrong_pin": "Incorrect PIN.",
+    "pin_gate_remaining_attempts": "Remaining",
+    "pin_gate_locked_msg": "PIN verification is temporarily locked due to failed attempts. Retry in",
+    "pin_gate_locked_toast": "PIN verification temporarily locked.",
+    "pin_gate_unlock_ready": "Lockout expired. Please enter your 6-digit PIN again.",
+    "pin_gate_session_required": "Your session requires 6-digit PIN verification.",
+    "badge_subordinate_admin": "Operational Admin",
+    "confirm_demote_title": "Demote account to Customer?",
+    "confirm_demote_msg": "Are you sure you want to demote this account to CUSTOMER and revoke its Admin access & PIN?",
+    "btn_delete_permanent": "Delete Permanently",
+    "user_err_fullname": "Full name must be at least 2 characters.",
+    "user_err_email": "Please enter a valid email address.",
+    "user_err_password": "Password must be at least 6 characters.",
+    "user_err_pin_6": "PIN must be exactly 6 numeric digits (0–9).",
+    "user_create_success": "Account created successfully!",
+    "user_update_success": "Account updated successfully!",
+    "user_promote_success": "Promoted to Admin with 6-digit PIN!",
+    "user_pin_change_success": "6-digit PIN updated successfully!",
+    "users_load_error": "Failed to load accounts: ",
+    "user_not_found": "Account not found.",
+    "user_role_admin_short": "Admin",
+    "user_role_customer_short": "Customer",
+    "btn_change_pin_tip": "Change / Reset 6-Digit PIN",
+    "btn_delete_account": "Delete Account",
+    "audit_load_error": "Failed to load audit logs",
+    "audit_pagination_total": "Total",
+    "audit_pagination_records": "records",
+    "pagination_page": "Page"
 }
 };
 
@@ -1958,7 +2122,7 @@
   }
 
   async function loadAdminNotificationsFromDb({ isInitial = false, showAlerts = true } = {}) {
-    if (!currentAdminUser || !api.getToken('/api/admin/notifications')) {
+    if (!currentAdminUser || !isAdminPinVerified(currentAdminUser) || !api.getToken('/api/admin/notifications')) {
       return;
     }
     if (isPollingAdminNotifs) return;
@@ -2001,7 +2165,7 @@
   }
 
   function loadAdminNotifications() {
-    if (currentAdminUser && api.getToken('/api/admin/notifications')) {
+    if (currentAdminUser && isAdminPinVerified(currentAdminUser) && api.getToken('/api/admin/notifications')) {
       return loadAdminNotificationsFromDb({ isInitial: !hasBootedAdminNotifs, showAlerts: false });
     }
     renderAdminNotifications();
@@ -2012,11 +2176,11 @@
       clearInterval(adminNotifPollTimer);
       adminNotifPollTimer = null;
     }
-    if (!currentAdminUser || !api.getToken('/api/admin/notifications')) return;
+    if (!currentAdminUser || !isAdminPinVerified(currentAdminUser) || !api.getToken('/api/admin/notifications')) return;
 
     const intervalMs = (typeof document !== 'undefined' && document.hidden) ? 15000 : 5000;
     adminNotifPollTimer = setInterval(() => {
-      if (!currentAdminUser || !api.getToken('/api/admin/notifications')) return;
+      if (!currentAdminUser || !isAdminPinVerified(currentAdminUser) || !api.getToken('/api/admin/notifications')) return;
       loadAdminNotificationsFromDb({ showAlerts: true });
     }, intervalMs);
   }
@@ -2707,14 +2871,329 @@
   window.adminConfirm = adminConfirm;
 
   // =====================================================================
-  // 2. AUTHENTICATION & KHỞI CHẠY HỆ THỐNG
+  // 2. AUTHENTICATION, 6-DIGIT PIN GATE & 2-TIER ROLE PERMISSIONS
   // =====================================================================
+  const SUPER_ADMIN_EMAILS = ['quocthinh.admin@minigt.vn', 'dinhnam.admin@minigt.vn'];
+  let pinLockCountdownTimer = null;
+  let adminDashboardRealtimeBound = false;
+
+  function isFixedSuperAdminEmail(email) {
+    return SUPER_ADMIN_EMAILS.includes(String(email || '').trim().toLowerCase());
+  }
+
+  function isCurrentSuperAdmin() {
+    if (!currentAdminUser) return false;
+    const role = String(currentAdminUser.role || currentAdminUser.Role || '').toLowerCase();
+    if (role !== 'admin') return false;
+    const email = String(currentAdminUser.email || currentAdminUser.Email || '').trim().toLowerCase();
+    if (!isFixedSuperAdminEmail(email)) return false;
+    const flag = currentAdminUser.is_super_admin !== undefined
+      ? currentAdminUser.is_super_admin
+      : currentAdminUser.isSuperAdmin;
+    return flag === undefined ? true : Boolean(flag);
+  }
+
+  function isAdminPinVerified(user = currentAdminUser) {
+    if (!user) return false;
+    const flag = user.pin_verified !== undefined ? user.pin_verified : user.pinVerified;
+    return flag === true;
+  }
+
+  function applyAdminTierPermissions() {
+    const isSuper = isCurrentSuperAdmin();
+    const superShow = (el, visible = true) => {
+      if (!el) return;
+      el.style.display = visible ? '' : 'none';
+    };
+
+    superShow(document.getElementById('nav-users'), isSuper);
+    superShow(document.getElementById('nav-audit-logs'), isSuper);
+    superShow(document.getElementById('nav-settings'), isSuper);
+
+    if (!isSuper) {
+      const paneUsers = document.getElementById('pane-users');
+      const paneAudit = document.getElementById('pane-audit-logs');
+      const paneSettings = document.getElementById('pane-settings');
+      if (paneUsers) paneUsers.style.display = 'none';
+      if (paneAudit) paneAudit.style.display = 'none';
+      if (paneSettings) paneSettings.style.display = 'none';
+    }
+
+    superShow(document.getElementById('kpiCardRevenue'), isSuper);
+    superShow(document.getElementById('kpiMiniDeposit'), isSuper);
+    superShow(document.getElementById('dashboardRevenueChartCard'), isSuper);
+    superShow(document.getElementById('btnExportOrdersCsv'), isSuper);
+    superShow(document.getElementById('recentOrdersTotalCol'), isSuper);
+
+    const kpiGrid = document.getElementById('dashboardKpiGrid');
+    if (kpiGrid) kpiGrid.classList.toggle('is-subordinate-grid', !isSuper);
+
+    const secStrip = document.getElementById('dashboardSecondaryStrip');
+    if (secStrip) secStrip.classList.toggle('is-subordinate-strip', !isSuper);
+
+    const custCard = document.getElementById('kpiCardCustomers');
+    if (custCard) {
+      custCard.classList.toggle('kpi-clickable', isSuper);
+      custCard.style.cursor = isSuper ? 'pointer' : 'default';
+      if (!isSuper) {
+        custCard.removeAttribute('title');
+      } else {
+        custCard.setAttribute('title', t('dash_kpi_customers_tip', 'Nhấn để mở Quản lý Tài khoản'));
+      }
+    }
+
+    if (!isSuper && ['users', 'audit-logs', 'settings'].includes(activeTab)) {
+      switchTab('dashboard');
+    }
+  }
+
+  function handleCustomerKpiClick() {
+    if (!isCurrentSuperAdmin()) return;
+    switchTab('users');
+  }
+
+  function stopPinLockCountdown() {
+    if (pinLockCountdownTimer) {
+      clearInterval(pinLockCountdownTimer);
+      pinLockCountdownTimer = null;
+    }
+  }
+
+  function setPinGateNotice(message, type = 'error') {
+    const notice = document.getElementById('pinGateNotice');
+    if (!notice) return;
+    if (!message) {
+      notice.style.display = 'none';
+      notice.textContent = '';
+      notice.className = 'pin-gate-notice';
+      return;
+    }
+    notice.style.display = 'block';
+    notice.className = `pin-gate-notice is-${type}`;
+    notice.innerHTML = message;
+  }
+
+  function startPinLockCountdown(lockedUntilInput, initialRemainingSeconds = null) {
+    stopPinLockCountdown();
+    const submitBtn = document.getElementById('btnAdminPinSubmit');
+    const pinInput = document.getElementById('adminPinInput');
+
+    let targetMs = lockedUntilInput ? new Date(lockedUntilInput).getTime() : 0;
+    if ((!targetMs || isNaN(targetMs)) && initialRemainingSeconds != null) {
+      targetMs = Date.now() + Math.max(1, Number(initialRemainingSeconds)) * 1000;
+    }
+    if (!targetMs || isNaN(targetMs) || targetMs <= Date.now()) {
+      if (submitBtn) submitBtn.disabled = false;
+      if (pinInput) pinInput.disabled = false;
+      return;
+    }
+
+    const renderTick = () => {
+      const remSec = Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
+      if (remSec <= 0) {
+        stopPinLockCountdown();
+        if (submitBtn) submitBtn.disabled = false;
+        if (pinInput) {
+          pinInput.disabled = false;
+          pinInput.focus();
+        }
+        setPinGateNotice(
+          escapeHtml(t('pin_gate_unlock_ready', 'Hết thời gian tạm khóa. Vui lòng nhập lại mã PIN 6 số.')),
+          'warning'
+        );
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      if (pinInput) pinInput.disabled = true;
+      const mins = Math.floor(remSec / 60);
+      const secs = String(remSec % 60).padStart(2, '0');
+      setPinGateNotice(
+        `<i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(t('pin_gate_locked_msg', 'Tài khoản tạm khóa xác thực PIN do nhập sai nhiều lần. Vui lòng thử lại sau'))} <strong>${mins}:${secs}</strong>.`,
+        'error'
+      );
+    };
+
+    renderTick();
+    pinLockCountdownTimer = setInterval(renderTick, 1000);
+  }
+
+  function openPinGateModal(user = currentAdminUser, customNotice = '') {
+    const modal = document.getElementById('adminPinGateModal');
+    if (!modal) return;
+    stopPinLockCountdown();
+
+    const u = user || currentAdminUser || {};
+    const nameEl = document.getElementById('pinGateName');
+    const emailEl = document.getElementById('pinGateEmail');
+    const avatarEl = document.getElementById('pinGateAvatar');
+    const roleBadgeEl = document.getElementById('pinGateRoleBadge');
+    const pinInput = document.getElementById('adminPinInput');
+    const toggleBtn = document.getElementById('btnTogglePinGateVisibility');
+    const submitBtn = document.getElementById('btnAdminPinSubmit');
+
+    const fullName = u.fullName || u.FullName || 'Admin';
+    const email = u.email || u.Email || '';
+    const isSuper = isFixedSuperAdminEmail(email) && (u.is_super_admin !== false && u.isSuperAdmin !== false);
+
+    if (nameEl) nameEl.textContent = fullName;
+    if (emailEl) emailEl.textContent = email;
+    if (avatarEl) {
+      const av = u.avatarUrl || u.AvatarUrl;
+      avatarEl.src = av ? resolveAdminImageUrl(av) : '../image/DoQuocThinh_anhthe.jpg';
+    }
+    if (roleBadgeEl) {
+      roleBadgeEl.textContent = isSuper
+        ? t('badge_super_admin_fixed', 'Super Admin (Cố định)')
+        : t('badge_subordinate_admin', 'Admin vận hành');
+      roleBadgeEl.className = `pin-gate-role-badge ${isSuper ? 'is-super' : 'is-sub'}`;
+    }
+
+    if (pinInput) {
+      pinInput.value = '';
+      pinInput.type = 'password';
+      pinInput.disabled = false;
+    }
+    if (toggleBtn) {
+      toggleBtn.innerHTML = `<i class="fa-solid fa-eye"></i> <span>${escapeHtml(t('auth_pw_show', 'Hiện'))}</span>`;
+    }
+    if (submitBtn) submitBtn.disabled = false;
+
+    const hasPin = !(u.hasPin === false || u.has_pin === false);
+    if (!hasPin) {
+      setPinGateNotice(
+        `<i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(t('pin_gate_not_set', 'Tài khoản chưa được thiết lập mã PIN 6 số. Vui lòng liên hệ Super Admin để được cấp mã PIN.'))}`,
+        'warning'
+      );
+    } else if (u.pinLockedUntil && new Date(u.pinLockedUntil).getTime() > Date.now()) {
+      startPinLockCountdown(u.pinLockedUntil);
+    } else if (customNotice) {
+      setPinGateNotice(escapeHtml(customNotice), 'warning');
+    } else {
+      setPinGateNotice('');
+    }
+
+    modal.classList.add('active');
+    setTimeout(() => {
+      if (pinInput && !pinInput.disabled) pinInput.focus();
+    }, 80);
+  }
+
+  function hidePinGateModal() {
+    stopPinLockCountdown();
+    const modal = document.getElementById('adminPinGateModal');
+    if (modal) modal.classList.remove('active');
+    const pinInput = document.getElementById('adminPinInput');
+    if (pinInput) {
+      pinInput.value = '';
+      pinInput.type = 'password';
+      pinInput.disabled = false;
+    }
+    setPinGateNotice('');
+  }
+
+  async function handleAdminPinVerify(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const pinInput = document.getElementById('adminPinInput');
+    const submitBtn = document.getElementById('btnAdminPinSubmit');
+    const pin = (pinInput?.value || '').trim();
+
+    if (!/^\d{6}$/.test(pin)) {
+      setPinGateNotice(escapeHtml(t('pin_gate_invalid_format', 'Vui lòng nhập chính xác 6 chữ số (0–9).')), 'error');
+      adminToast(t('pin_gate_invalid_format', 'Vui lòng nhập chính xác 6 chữ số (0–9).'), 'error');
+      if (pinInput) pinInput.focus();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> <span>${escapeHtml(t('pin_gate_verifying', 'Đang xác thực mã PIN...'))}</span>`;
+    }
+
+    try {
+      const res = await api.verifyAdminPin(pin);
+      if (!res || res.success === false) {
+        throw new Error(res?.message || res?.error || t('pin_gate_verify_failed', 'Mã PIN không chính xác'));
+      }
+
+      const nextToken = res.token || res.data?.token || localStorage.getItem('minigt_admin_token');
+      const nextUser = Object.assign({}, currentAdminUser || {}, res.user || res.data?.user || {}, {
+        pin_verified: true,
+        pinVerified: true,
+        hasPin: true
+      });
+
+      if (nextToken) {
+        api.setAuthSession(nextToken, nextUser);
+      } else {
+        localStorage.setItem('minigt_admin_user', JSON.stringify(nextUser));
+      }
+      currentAdminUser = nextUser;
+
+      hidePinGateModal();
+      updateAdminProfileUI();
+      applyAdminTierPermissions();
+      adminToast(t('pin_gate_unlock_success', 'Xác thực mã PIN thành công!'), 'success');
+      initDashboard();
+    } catch (err) {
+      const data = err?.data || {};
+      const code = String(data.code || '');
+      if (code === 'PIN_LOCKED' || err?.status === 423) {
+        startPinLockCountdown(data.lockedUntil, data.remainingSeconds);
+        adminToast(err.message || t('pin_gate_locked_toast', 'Tài khoản tạm khóa xác thực PIN.'), 'error');
+      } else if (code === 'PIN_NOT_SET') {
+        setPinGateNotice(
+          `<i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(data.message || data.error || t('pin_gate_not_set', 'Tài khoản chưa được thiết lập mã PIN 6 số. Vui lòng liên hệ Super Admin.'))}`,
+          'warning'
+        );
+        adminToast(err.message || t('pin_gate_not_set', 'Chưa thiết lập mã PIN'), 'warning');
+      } else if (code === 'INVALID_PIN') {
+        const rem = data.remainingAttempts != null ? Number(data.remainingAttempts) : null;
+        const msg = rem != null
+          ? `${escapeHtml(data.message || data.error || t('pin_gate_wrong_pin', 'Mã PIN không chính xác'))} (${escapeHtml(t('pin_gate_remaining_attempts', 'Còn lại'))}: <strong>${rem}/5</strong>)`
+          : escapeHtml(err.message || t('pin_gate_wrong_pin', 'Mã PIN không chính xác'));
+        setPinGateNotice(`<i class="fa-solid fa-circle-xmark"></i> ${msg}`, 'error');
+        adminToast(err.message || t('pin_gate_wrong_pin', 'Mã PIN không chính xác'), 'error');
+        if (pinInput) {
+          pinInput.value = '';
+          pinInput.focus();
+        }
+      } else {
+        setPinGateNotice(escapeHtml(err?.message || t('pin_gate_verify_failed', 'Không thể xác thực mã PIN')), 'error');
+        adminToast(err?.message || t('pin_gate_verify_failed', 'Không thể xác thực mã PIN'), 'error');
+      }
+    } finally {
+      if (submitBtn && !pinLockCountdownTimer) {
+        submitBtn.disabled = false;
+      }
+      if (submitBtn) {
+        submitBtn.innerHTML = `<i class="fa-solid fa-unlock-keyhole"></i> <span>${escapeHtml(t('pin_gate_btn_unlock', 'Mở Khóa Quản Trị'))}</span>`;
+      }
+    }
+  }
+
+  window.addEventListener('minigt:pin_required', (ev) => {
+    if (!currentAdminUser) return;
+    currentAdminUser.pin_verified = false;
+    currentAdminUser.pinVerified = false;
+    if (adminNotifPollTimer) {
+      clearInterval(adminNotifPollTimer);
+      adminNotifPollTimer = null;
+    }
+    if (adminSyncInterval) {
+      clearInterval(adminSyncInterval);
+      adminSyncInterval = null;
+    }
+    const detailMsg = ev?.detail?.message || ev?.detail?.error || t('pin_gate_session_required', 'Phiên làm việc yêu cầu xác thực lại mã PIN 6 số.');
+    openPinGateModal(currentAdminUser, detailMsg);
+  });
+
   async function checkAdminAuth() {
     const token = localStorage.getItem('minigt_admin_token');
 
     // Không có token → hiển thị modal đăng nhập
     if (!token) {
       currentAdminUser = null;
+      applyAdminTierPermissions();
       showLoginModal(false);
       return;
     }
@@ -2731,6 +3210,13 @@
         currentAdminUser = res.data;
         updateAdminProfileUI();
         hideLoginModal();
+        if (!isAdminPinVerified(currentAdminUser)) {
+          applyAdminTierPermissions();
+          openPinGateModal(currentAdminUser);
+          return;
+        }
+        hidePinGateModal();
+        applyAdminTierPermissions();
         initDashboard();
         return;
       }
@@ -2741,12 +3227,14 @@
       if (err.status === 401 || err.statusCode === 401) {
         api.clearAuthSession();
         currentAdminUser = null;
+        applyAdminTierPermissions();
         showLoginModal(false);
         return;
       }
 
       api.clearAuthSession();
       currentAdminUser = null;
+      applyAdminTierPermissions();
       showLoginModal(false);
       console.log('[ADMIN AUTH]', err?.message || err);
     }
@@ -2806,9 +3294,16 @@
         }
         api.setAuthSession(token, user);
         currentAdminUser = user;
-        adminToast(`${t('auth_welcome_admin', 'Chào mừng Quản trị viên')} ${user.fullName || 'Đỗ Quốc Thịnh'}!`, 'success');
         updateAdminProfileUI();
         hideLoginModal();
+        if (!isAdminPinVerified(user)) {
+          applyAdminTierPermissions();
+          openPinGateModal(user);
+          return;
+        }
+        hidePinGateModal();
+        applyAdminTierPermissions();
+        adminToast(`${t('auth_welcome_admin', 'Chào mừng Quản trị viên')} ${user.fullName || 'Đỗ Quốc Thịnh'}!`, 'success');
         initDashboard();
         return;
       } else if (res && res.success === false) {
@@ -2851,6 +3346,8 @@
     if (notifBadge) notifBadge.style.display = 'none';
     api.clearAuthSession();
     currentAdminUser = null;
+    hidePinGateModal();
+    applyAdminTierPermissions();
     adminToast(t('auth_logged_out', 'Đã đăng xuất'), 'info');
     showLoginModal(false);
   }
@@ -2890,6 +3387,10 @@
   // 3. ĐIỀU HƯỚNG TAB
   // =====================================================================
   function switchTab(tabId) {
+    if (['users', 'audit-logs', 'settings'].includes(tabId) && !isCurrentSuperAdmin()) {
+      adminToast(t('err_super_admin_only', 'Chức năng này chỉ dành cho Super Admin cố định.'), 'warning');
+      tabId = 'dashboard';
+    }
     activeTab = tabId;
 
     // Cập nhật nút nav sidebar
@@ -2916,11 +3417,12 @@
       dashboard: t('dash_title', 'Tổng Quan Quản Trị Store'),
       products: t('prod_title', 'Quản Lý Danh Mục & Mô Hình Xe'),
       orders: t('ord_title', 'Quản Lý Đơn Hàng & Vận Đơn SPX'),
-      users: t('users_title', 'Quản Lý Tài Khoản Khách Hàng'),
+      users: t('users_title', 'Quản Lý Tài Khoản & Phân Quyền'),
       coupons: t('coupons_title', 'Quản Lý Mã Giảm Giá & Voucher VIP'),
       chat: t('chat_title', 'Hỗ Trợ Khách Hàng & AI Chatbot'),
       subscribers: t('subscribers_title', 'Danh Sách Khách Hàng Nhận Bản Tin'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
+      'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
     };
     if (titleEl) titleEl.textContent = titles[tabId] || t('default_title', 'Hệ Thống Quản Trị MINI GT');
@@ -2939,6 +3441,7 @@
     else if (tabId === 'chat') loadAdminChats(true);
     else if (tabId === 'subscribers') loadSubscribers();
     else if (tabId === 'settings') loadStoreSettings();
+    else if (tabId === 'audit-logs') loadAuditLogs();
   }
 
   function toggleSidebar() {
@@ -3211,7 +3714,11 @@
         ? Number(stats.completionRate)
         : (totalOrdersCount > 0 ? Number(((deliveredCount / totalOrdersCount) * 100).toFixed(1)) : 0);
 
-      if (revEl) revEl.textContent = formatVND(stats.totalRevenue);
+      const isSuper = isCurrentSuperAdmin();
+      if (isSuper) {
+        if (revEl) revEl.textContent = formatVND(stats.totalRevenue || 0);
+        if (depEl) depEl.textContent = formatVND(stats.totalDeposits || 0);
+      }
       if (pendingEl) pendingEl.textContent = String(stats.pendingOrders || 0);
       if (custEl) custEl.textContent = String(stats.totalCustomers || 0);
       if (compRateEl) compRateEl.textContent = `${completionRate}%`;
@@ -3219,7 +3726,6 @@
         compSubEl.textContent = `${deliveredCount} / ${totalOrdersCount} ${t('dash_completed_orders_unit', 'đơn giao thành công')}`;
       }
 
-      if (depEl) depEl.textContent = formatVND(stats.totalDeposits);
       if (ordEl) ordEl.textContent = String(totalOrdersCount);
       if (prodEl) prodEl.textContent = String(stats.totalProducts || 0);
       if (subEl) subEl.textContent = String(stats.totalSubscribers || 0);
@@ -3243,8 +3749,10 @@
         }
       }
 
-      // 2. Biểu đồ doanh thu & đơn hàng theo thời gian
-      renderDashboardChart(cachedDashboardChartSeries);
+      // 2. Biểu đồ doanh thu & đơn hàng theo thời gian (chỉ Super Admin)
+      if (isSuper) {
+        renderDashboardChart(cachedDashboardChartSeries);
+      }
 
       // 3. Dải nút đếm trạng thái đơn hàng
       renderDashboardStatusPills(stats);
@@ -3286,13 +3794,17 @@
     const tbody = document.getElementById('recentOrdersTbody');
     if (!tbody) return;
 
+    const showTotalCol = isCurrentSuperAdmin();
+    const totalColTh = document.getElementById('recentOrdersTotalCol');
+    if (totalColTh) totalColTh.style.display = showTotalCol ? '' : 'none';
+
     const list = Array.isArray(orders) ? orders : [];
     const filtered = currentDashboardOrderFilter === 'ALL'
       ? list
       : list.filter(o => String(o.status || o.Status || '').toUpperCase() === currentDashboardOrderFilter);
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:1.5rem; color:#64748b;">${list.length ? t('dash_recent_empty_filter', 'Không có đơn hàng nào ở trạng thái này') : t('no_orders_yet', 'Chưa có đơn hàng nào')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${showTotalCol ? 7 : 6}" style="text-align:center; padding:1.5rem; color:#64748b;">${list.length ? t('dash_recent_empty_filter', 'Không có đơn hàng nào ở trạng thái này') : t('no_orders_yet', 'Chưa có đơn hàng nào')}</td></tr>`;
       return;
     }
 
@@ -3300,6 +3812,9 @@
     tbody.innerHTML = filtered.slice(0, 15).map(o => {
       const custName = (o.customer && o.customer.fullName) || o.fullName || t('cust_fallback_name', 'Khách hàng');
       const custPhone = (o.customer && o.customer.phone) || o.phone || '';
+      const totalCellHtml = showTotalCol
+        ? `<td><strong style="color:var(--admin-text-main);">${o.total != null ? formatVND(o.total) : '—'}</strong></td>`
+        : '';
       return `
       <tr>
         <td><strong style="color:#e10600; font-family:monospace;">#${escapeHtml(o.code)}</strong></td>
@@ -3307,7 +3822,7 @@
           <div style="font-weight:700; color:var(--admin-text-main);">${escapeHtml(custName)}</div>
           <div style="font-size:11px; color:var(--admin-text-muted);">${escapeHtml(custPhone)}</div>
         </td>
-        <td><strong style="color:var(--admin-text-main);">${formatVND(o.total)}</strong></td>
+        ${totalCellHtml}
         <td>${renderPaymentBadge(o.paymentStatus, o.paymentMethod, o)}</td>
         <td>
           ${renderOrderBadge(o.status)}
@@ -7135,6 +7650,10 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   function exportOrdersToCSV() {
+    if (!isCurrentSuperAdmin()) {
+      adminToast(t('err_super_admin_only', 'Chức năng này chỉ dành cho Super Admin cố định.'), 'warning');
+      return;
+    }
     if (!cachedOrders.length) {
       adminToast('Không có đơn hàng nào để xuất CSV', 'error');
       return;
@@ -7164,22 +7683,24 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   // =====================================================================
-  // 7. TAB 4: QUẢN LÝ KHÁCH HÀNG (CUSTOMERS)
+  // 7. TAB 4: QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN (SUPER ADMIN ONLY)
   // =====================================================================
   let cachedUsers = [];
 
   async function loadUsers() {
+    if (!isCurrentSuperAdmin()) return;
     startProgressBar();
     renderTableSkeletons('usersTbody', 10, 5);
-    const search = document.getElementById('userSearchInput')?.value.trim();
+    const search = document.getElementById('userSearchInput')?.value.trim() || '';
+    const role = document.getElementById('userRoleFilter')?.value || 'all';
     try {
-      const res = await api.get('/api/admin/users', { search });
-      if (res.success && res.data) {
+      const res = await api.get('/api/admin/users', { search, role });
+      if (res && res.success && res.data) {
         cachedUsers = res.data;
         renderUsersTable(cachedUsers);
       }
     } catch (err) {
-      adminToast('Không thể tải danh sách khách hàng: ' + err.message, 'error');
+      adminToast(t('users_load_error', 'Không thể tải danh sách tài khoản: ') + err.message, 'error');
     } finally {
       finishProgressBar();
     }
@@ -7194,11 +7715,12 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (!tbody) return;
 
     if (!users || !users.length) {
-      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem; color:#64748b;">${t('no_customers_found', 'Không tìm thấy khách hàng nào')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem; color:#64748b;">${t('no_customers_found', 'Không tìm thấy tài khoản nào')}</td></tr>`;
       return;
     }
 
     const locale = (localStorage.getItem('minigt_lang') === 'en') ? 'en-US' : 'vi-VN';
+    const currentUid = Number(currentAdminUser?.userId || currentAdminUser?.id || 0);
 
     tbody.innerHTML = users.map(u => {
       const uId = u.userId || u.id || '-';
@@ -7206,12 +7728,17 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const uEmail = u.email || '-';
       const uPhone = u.phone || '-';
       const uAddress = u.address || '-';
+      const uNotes = u.notes || u.adminNotes || u.admin_notes || '';
       const uIsOldAddr = isOrderOldAddress(u);
       const uOldNote = u.oldAddressNote || u.oldWardNote || '';
       const uOrders = u.totalOrders != null ? u.totalOrders : 0;
       const uSpent = Number(u.totalSpent || 0);
       const uRole = String(u.role || 'customer').toLowerCase();
       const uIsActive = u.isActive !== false;
+      const isFixedSuper = isFixedSuperAdminEmail(uEmail) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || u.is_super_admin);
+      const isSelf = currentUid > 0 && Number(uId) === currentUid;
+      const hasPin = u.hasPin !== undefined ? Boolean(u.hasPin) : (u.has_pin !== undefined ? Boolean(u.has_pin) : true);
+      const isPinLocked = Boolean(u.pinLockedUntil && new Date(u.pinLockedUntil).getTime() > Date.now());
       const vip = getCustomerVipInfo(uSpent);
 
       let createdDate = '-';
@@ -7231,20 +7758,74 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         ? `<div style="font-size:10.5px; color:#b45309; font-style:italic; margin-top:2px;" title="Ghi chú: ${escapeHtml(uOldNote)}"><i class="fa-solid fa-info-circle"></i> ${escapeHtml(uOldNote)}</div>`
         : '';
 
+      const adminNotesHtml = uNotes
+        ? `<div class="user-admin-note" title="${escapeHtml(uNotes)}"><i class="fa-solid fa-note-sticky"></i> ${escapeHtml(uNotes)}</div>`
+        : '';
+
+      let roleBadgeHtml = '';
+      if (isFixedSuper) {
+        roleBadgeHtml = `<span class="badge-super-admin-fixed"><i class="fa-solid fa-crown"></i> ${escapeHtml(t('badge_super_admin_fixed', 'Super Admin (Cố định)'))}</span>`;
+      } else if (uRole === 'admin') {
+        roleBadgeHtml = `<span class="badge-role-admin"><i class="fa-solid fa-user-shield"></i> ${escapeHtml(t('user_role_admin_short', 'Admin'))}</span>`;
+      } else {
+        roleBadgeHtml = `<span class="badge-role-customer">${escapeHtml(t('user_role_customer_short', 'Customer'))}</span>`;
+      }
+
+      let pinBadgeHtml = '';
+      if (uRole === 'admin') {
+        if (isPinLocked) {
+          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-locked"><i class="fa-solid fa-lock"></i> ${escapeHtml(t('pin_status_locked', 'PIN tạm khóa'))}</span></div>`;
+        } else if (!hasPin) {
+          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-missing"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(t('pin_status_none', 'Chưa có PIN'))}</span></div>`;
+        } else {
+          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-ok"><i class="fa-solid fa-key"></i> ${escapeHtml(t('pin_status_has', 'Đã có PIN'))}</span></div>`;
+        }
+      }
+
+      const pinActionHtml = uRole === 'admin'
+        ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#b45309; border-color:#fcd34d;" onclick="openUserPinModal('${escapeHtml(String(uId))}', 'change_pin')" title="${escapeHtml(t('btn_change_pin_tip', 'Đổi / Đặt lại mã PIN 6 số'))}">
+             <i class="fa-solid fa-key"></i> ${escapeHtml(t('btn_change_pin', 'Đổi PIN'))}
+           </button>`
+        : '';
+
+      const canMutateLifecycle = !isFixedSuper && !isSelf;
+      const lockUnlockBtnHtml = canMutateLifecycle
+        ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="toggleUserStatus('${escapeHtml(String(uId))}', ${!uIsActive})" title="${uIsActive ? t('btn_lock', 'Khóa') : t('btn_unlock', 'Mở')}">
+             ${uIsActive ? `<i class="fa-solid fa-lock" style="color:#dc2626;"></i> ${t('btn_lock', 'Khóa')}` : `<i class="fa-solid fa-lock-open" style="color:#059669;"></i> ${t('btn_unlock', 'Mở')}`}
+           </button>`
+        : '';
+
+      const roleSwitchBtnHtml = canMutateLifecycle
+        ? (uRole === 'admin'
+            ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="changeUserRole('${escapeHtml(String(uId))}', 'customer')" title="${escapeHtml(t('btn_demote_cust', 'Hạ Cust'))}">
+                 <i class="fa-solid fa-arrow-down" style="color:#475569;"></i> ${t('btn_demote_cust', 'Hạ Cust')}
+               </button>`
+            : `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="openUserPinModal('${escapeHtml(String(uId))}', 'promote_admin')" title="${escapeHtml(t('btn_promote_admin', 'Lên Admin'))}">
+                 <i class="fa-solid fa-shield" style="color:#2563eb;"></i> ${t('btn_promote_admin', 'Lên Admin')}
+               </button>`)
+        : '';
+
+      const deleteBtnHtml = canMutateLifecycle
+        ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#dc2626; border-color:#fecaca;" onclick="deleteUserAction('${escapeHtml(String(uId))}')" title="${escapeHtml(t('btn_delete_account', 'Xóa tài khoản'))}">
+             <i class="fa-solid fa-trash-can"></i>
+           </button>`
+        : '';
+
       return `
         <tr>
-          <td><strong style="color:#0f172a;">#${escapeHtml(String(uId))}</strong></td>
+          <td><strong style="color:var(--admin-text-main);">#${escapeHtml(String(uId))}</strong></td>
           <td>
-            <div style="font-weight:700; color:#0f172a;">${escapeHtml(uFullName)}</div>
-            <div style="font-size:11px; color:#64748b;">${t('cust_joined', 'Tham gia')}: ${createdDate}</div>
+            <div style="font-weight:700; color:var(--admin-text-main);">${escapeHtml(uFullName)}</div>
+            <div style="font-size:11px; color:var(--admin-text-muted);">${t('cust_joined', 'Tham gia')}: ${createdDate}</div>
+            ${adminNotesHtml}
           </td>
-          <td><span style="font-size:12px; color:#334155;">${escapeHtml(uEmail)}</span></td>
-          <td><span style="font-size:12px; font-weight:600; color:#0f172a;">${escapeHtml(uPhone)}</span></td>
+          <td><span style="font-size:12px; color:var(--admin-text-main);">${escapeHtml(uEmail)}</span></td>
+          <td><span style="font-size:12px; font-weight:600; color:var(--admin-text-main);">${escapeHtml(uPhone)}</span></td>
           <td style="max-width:220px;">
             <div style="display:flex; align-items:center; gap:4px; margin-bottom:2px;">
               ${addrTypeBadge}
             </div>
-            <div style="font-size:12px; color:#334155; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(uAddress)}">
+            <div style="font-size:12px; color:var(--admin-text-main); line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(uAddress)}">
               ${escapeHtml(uAddress)}
             </div>
             ${oldNoteHtml}
@@ -7259,12 +7840,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             <span class="vip-badge vip-${vip.level}" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; padding:3px 8px; border-radius:12px; font-weight:800; font-size:11px; display:inline-flex; align-items:center; gap:4px;">
               <i class="fa-solid ${vip.icon}"></i> ${vip.label}
             </span>
-            <div style="font-size:10.5px; color:#64748b; margin-top:2px;">${vip.tierName}</div>
+            <div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:2px;">${vip.tierName}</div>
           </td>
           <td>
-            <span class="status-badge" style="background:${uRole === 'admin' ? '#fef2f2' : '#f1f5f9'}; color:${uRole === 'admin' ? '#dc2626' : '#475569'}; font-weight:700; font-size:11px; text-transform:uppercase; padding:3px 7px; border-radius:4px;">
-              ${escapeHtml(uRole)}
-            </span>
+            ${roleBadgeHtml}
+            ${pinBadgeHtml}
           </td>
           <td>
             <span style="font-size:12px; font-weight:700; color:${uIsActive ? '#059669' : '#dc2626'};">
@@ -7272,19 +7852,17 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             </span>
           </td>
           <td style="text-align:right; white-space:nowrap;">
-            <div style="display:inline-flex; align-items:center; gap:4px;">
-              <button class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${escapeHtml(String(uId))}')" title="${t('view_user_orders_title', 'Xem lịch sử mua hàng của khách')}">
+            <div style="display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${escapeHtml(String(uId))}')" title="${t('view_user_orders_title', 'Xem lịch sử mua hàng của khách')}">
                 <i class="fa-solid fa-clock-rotate-left"></i> ${t('btn_view_history', 'Lịch sử')}
               </button>
-              <button class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="toggleUserStatus('${escapeHtml(String(uId))}', ${!uIsActive})" title="${uIsActive ? t('btn_lock', 'Khóa') : t('btn_unlock', 'Mở')}">
-                ${uIsActive ? `<i class="fa-solid fa-lock" style="color:#dc2626;"></i> ${t('btn_lock', 'Khóa')}` : `<i class="fa-solid fa-lock-open" style="color:#059669;"></i> ${t('btn_unlock', 'Mở')}`}
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="openEditUserModal('${escapeHtml(String(uId))}')" title="${escapeHtml(t('btn_edit', 'Sửa'))}">
+                <i class="fa-solid fa-pen-to-square"></i> ${escapeHtml(t('btn_edit', 'Sửa'))}
               </button>
-              <button class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="changeUserRole('${escapeHtml(String(uId))}', '${uRole === 'admin' ? 'customer' : 'admin'}')" title="Đổi quyền">
-                ${uRole === 'admin' ? `<i class="fa-solid fa-arrow-down" style="color:#475569;"></i> ${t('btn_demote_cust', 'Hạ Cust')}` : `<i class="fa-solid fa-shield" style="color:#2563eb;"></i> ${t('btn_promote_admin', 'Lên Admin')}`}
-              </button>
-              <button class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#dc2626; border-color:#fecaca;" onclick="deleteUserAction('${escapeHtml(String(uId))}')" title="Xóa tài khoản này">
-                <i class="fa-solid fa-trash-can"></i>
-              </button>
+              ${pinActionHtml}
+              ${lockUnlockBtnHtml}
+              ${roleSwitchBtnHtml}
+              ${deleteBtnHtml}
             </div>
           </td>
         </tr>
@@ -7294,7 +7872,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
   // Tra cứu chi tiết hồ sơ & lịch sử đơn hàng của khách
   async function viewUserOrders(userId) {
-    if (!userId) return;
+    if (!userId || !isCurrentSuperAdmin()) return;
     openAdminModal('userOrdersModal');
     const container = document.getElementById('userOrdersModalBody');
     if (!container) return;
@@ -7407,12 +7985,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   async function toggleUserStatus(userId, willBeActive) {
-    const action = willBeActive ? 'mở khóa' : 'khóa';
+    if (!isCurrentSuperAdmin()) return;
+    const action = willBeActive ? t('btn_unlock', 'mở khóa').toLowerCase() : t('btn_lock', 'khóa').toLowerCase();
     await adminConfirm({
       title: `Xác nhận ${action} tài khoản #${userId}?`,
-      message: `Bạn có chắc chắn muốn <strong>${action}</strong> tài khoản khách hàng <strong>#${escapeHtml(String(userId))}</strong> không?`,
+      message: `Bạn có chắc chắn muốn <strong>${action}</strong> tài khoản <strong>#${escapeHtml(String(userId))}</strong> không?`,
       type: willBeActive ? 'success' : 'warning',
-      confirmText: willBeActive ? 'Mở khóa tài khoản' : 'Khóa tài khoản',
+      confirmText: willBeActive ? t('btn_unlock', 'Mở khóa tài khoản') : t('btn_lock', 'Khóa tài khoản'),
       onConfirm: async () => {
         try {
           const res = await api.put(`/api/admin/users/${userId}/status`, { isActive: willBeActive });
@@ -7428,15 +8007,20 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   async function changeUserRole(userId, newRole) {
+    if (!isCurrentSuperAdmin()) return;
+    if (String(newRole || '').toLowerCase() === 'admin') {
+      openUserPinModal(userId, 'promote_admin');
+      return;
+    }
     await adminConfirm({
-      title: `Đổi quyền tài khoản #${userId}?`,
-      message: `Bạn có chắc chắn muốn thay đổi quyền của người dùng <strong>#${escapeHtml(String(userId))}</strong> sang <strong>${escapeHtml(newRole.toUpperCase())}</strong> không?`,
+      title: `${t('confirm_demote_title', 'Hạ quyền tài khoản xuống Khách hàng?')} (#${userId})`,
+      message: `${t('confirm_demote_msg', 'Bạn có chắc chắn muốn hạ quyền tài khoản này xuống CUSTOMER và thu hồi quyền Admin / mã PIN không?')} (<strong>#${escapeHtml(String(userId))}</strong>)`,
       type: 'warning',
-      confirmText: 'Đổi quyền',
+      confirmText: t('btn_demote_cust', 'Hạ xuống Customer'),
       onConfirm: async () => {
         try {
-          const res = await api.put(`/api/admin/users/${userId}/role`, { role: newRole });
-          adminToast(res.message || 'Cập nhật vai trò thành công', 'success');
+          const res = await api.updateAdminUserRole(userId, 'customer');
+          adminToast(res.message || 'Đã hạ quyền tài khoản thành công', 'success');
           loadUsers();
           loadDashboard();
         } catch (err) {
@@ -7448,11 +8032,12 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   async function deleteUserAction(userId) {
+    if (!isCurrentSuperAdmin()) return;
     await adminConfirm({
       title: `Xóa vĩnh viễn tài khoản #${userId}?`,
       message: `Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản <strong>#${escapeHtml(String(userId))}</strong>? Thao tác này không thể hoàn tác (các đơn hàng cũ vẫn được lưu giữ để đối soát).`,
       type: 'danger',
-      confirmText: 'Xóa vĩnh viễn',
+      confirmText: t('btn_delete_permanent', 'Xóa vĩnh viễn'),
       onConfirm: async () => {
         try {
           const res = await api.delete(`/api/admin/users/${userId}`);
@@ -7465,6 +8050,454 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         }
       }
     });
+  }
+
+  function openCreateUserModal() {
+    if (!isCurrentSuperAdmin()) return;
+    const modal = document.getElementById('adminUserModal');
+    const form = document.getElementById('adminUserForm');
+    if (!modal || !form) return;
+    form.reset();
+    document.getElementById('adminUserEditId').value = '';
+
+    const titleEl = document.getElementById('adminUserModalTitle');
+    if (titleEl) {
+      titleEl.innerHTML = `<i class="fa-solid fa-user-plus" style="color:var(--admin-primary);"></i> <span>${escapeHtml(t('user_modal_create_title', 'Tạo Tài Khoản Mới'))}</span>`;
+    }
+
+    const emailEl = document.getElementById('adminUserEmail');
+    if (emailEl) emailEl.disabled = false;
+    const pwGroup = document.getElementById('adminUserPasswordGroup');
+    if (pwGroup) pwGroup.style.display = '';
+    const roleGroup = document.getElementById('adminUserRoleGroup');
+    if (roleGroup) roleGroup.style.display = '';
+    const roleEl = document.getElementById('adminUserRole');
+    if (roleEl) roleEl.value = 'customer';
+
+    handleAdminUserRoleSelectChange();
+    modal.classList.add('active');
+    setTimeout(() => document.getElementById('adminUserFullName')?.focus(), 80);
+  }
+
+  function openEditUserModal(userId) {
+    if (!isCurrentSuperAdmin()) return;
+    const user = (cachedUsers || []).find(u => Number(u.userId || u.id) === Number(userId));
+    if (!user) {
+      adminToast(t('user_not_found', 'Không tìm thấy thông tin tài khoản'), 'error');
+      return;
+    }
+
+    const modal = document.getElementById('adminUserModal');
+    if (!modal) return;
+
+    document.getElementById('adminUserEditId').value = String(user.userId || user.id);
+    document.getElementById('adminUserFullName').value = user.fullName || user.name || '';
+    const emailEl = document.getElementById('adminUserEmail');
+    if (emailEl) {
+      emailEl.value = user.email || '';
+      emailEl.disabled = true;
+    }
+    document.getElementById('adminUserPhone').value = user.phone || '';
+    document.getElementById('adminUserAddress').value = user.address || '';
+    document.getElementById('adminUserNotes').value = user.notes || user.adminNotes || user.admin_notes || '';
+
+    const pwGroup = document.getElementById('adminUserPasswordGroup');
+    if (pwGroup) pwGroup.style.display = 'none';
+    const roleGroup = document.getElementById('adminUserRoleGroup');
+    if (roleGroup) roleGroup.style.display = 'none';
+    const pinGroup = document.getElementById('adminUserCreatePinGroup');
+    if (pinGroup) pinGroup.style.display = 'none';
+
+    const titleEl = document.getElementById('adminUserModalTitle');
+    if (titleEl) {
+      titleEl.innerHTML = `<i class="fa-solid fa-user-pen" style="color:var(--admin-primary);"></i> <span>${escapeHtml(t('user_modal_edit_title', 'Chỉnh Sửa Thông Tin Tài Khoản'))}</span>`;
+    }
+
+    modal.classList.add('active');
+    setTimeout(() => document.getElementById('adminUserFullName')?.focus(), 80);
+  }
+
+  function handleAdminUserRoleSelectChange() {
+    const editId = document.getElementById('adminUserEditId')?.value;
+    const role = document.getElementById('adminUserRole')?.value || 'customer';
+    const pinGroup = document.getElementById('adminUserCreatePinGroup');
+    const pinInput = document.getElementById('adminUserCreatePin');
+    if (!pinGroup) return;
+    if (!editId && role === 'admin') {
+      pinGroup.style.display = 'block';
+      if (pinInput) {
+        pinInput.value = '';
+        pinInput.type = 'password';
+      }
+    } else {
+      pinGroup.style.display = 'none';
+      if (pinInput) pinInput.value = '';
+    }
+  }
+
+  async function saveAdminUser(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!isCurrentSuperAdmin()) return;
+
+    const editId = (document.getElementById('adminUserEditId')?.value || '').trim();
+    const fullName = (document.getElementById('adminUserFullName')?.value || '').trim();
+    const email = (document.getElementById('adminUserEmail')?.value || '').trim();
+    const phone = (document.getElementById('adminUserPhone')?.value || '').trim();
+    const password = document.getElementById('adminUserPassword')?.value || '';
+    const role = document.getElementById('adminUserRole')?.value || 'customer';
+    const pin = (document.getElementById('adminUserCreatePin')?.value || '').trim();
+    const address = (document.getElementById('adminUserAddress')?.value || '').trim();
+    const notes = (document.getElementById('adminUserNotes')?.value || '').trim();
+
+    if (fullName.length < 2) {
+      adminToast(t('user_err_fullname', 'Họ và tên phải có ít nhất 2 ký tự.'), 'error');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btnSaveAdminUser');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      if (!editId) {
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          adminToast(t('user_err_email', 'Vui lòng nhập địa chỉ Email hợp lệ.'), 'error');
+          return;
+        }
+        if (password.length < 6) {
+          adminToast(t('user_err_password', 'Mật khẩu phải có tối thiểu 6 ký tự.'), 'error');
+          return;
+        }
+        if (role === 'admin' && !/^\d{6}$/.test(pin)) {
+          adminToast(t('user_err_pin_6', 'Tài khoản Admin bắt buộc có mã PIN gồm đúng 6 chữ số.'), 'error');
+          return;
+        }
+        const payload = { fullName, email, password, phone, address, notes, role };
+        if (role === 'admin') payload.pin = pin;
+        const res = await api.createAdminUser(payload);
+        if (!res || res.success === false) {
+          throw new Error(res?.message || res?.error || 'Không thể tạo tài khoản');
+        }
+        adminToast(res.message || t('user_create_success', 'Đã tạo tài khoản thành công!'), 'success');
+      } else {
+        const res = await api.updateAdminUser(editId, { fullName, phone, address, notes });
+        if (!res || res.success === false) {
+          throw new Error(res?.message || res?.error || 'Không thể cập nhật tài khoản');
+        }
+        adminToast(res.message || t('user_update_success', 'Đã cập nhật thông tin tài khoản!'), 'success');
+      }
+
+      closeAdminModal('adminUserModal');
+      loadUsers();
+      loadDashboard();
+    } catch (err) {
+      adminToast(err?.message || 'Lỗi lưu tài khoản', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  function openUserPinModal(userId, mode = 'change_pin') {
+    if (!isCurrentSuperAdmin()) return;
+    const user = (cachedUsers || []).find(u => Number(u.userId || u.id) === Number(userId));
+    const modal = document.getElementById('adminUserPinModal');
+    if (!modal) return;
+
+    document.getElementById('adminUserPinUserId').value = String(userId);
+    document.getElementById('adminUserPinMode').value = mode;
+
+    const titleEl = document.getElementById('adminUserPinTitle');
+    const subEl = document.getElementById('adminUserPinSubtitle');
+    const infoEl = document.getElementById('adminUserPinTargetInfo');
+    const pinInput = document.getElementById('adminUserPinInput');
+
+    const isPromote = mode === 'promote_admin';
+    if (titleEl) {
+      titleEl.innerHTML = isPromote
+        ? `<i class="fa-solid fa-user-shield" style="color:var(--admin-primary);"></i> <span>${escapeHtml(t('pin_modal_promote_title', 'Thăng Cấp Lên Admin & Cấp Mã PIN 6 Số'))}</span>`
+        : `<i class="fa-solid fa-key" style="color:var(--admin-primary);"></i> <span>${escapeHtml(t('pin_modal_change_title', 'Đổi / Đặt Lại Mã PIN 6 Số'))}</span>`;
+    }
+    if (subEl) {
+      subEl.textContent = isPromote
+        ? t('pin_modal_promote_sub', 'Để cấp quyền Admin vận hành, bắt buộc thiết lập mã PIN gồm đúng 6 chữ số.')
+        : t('pin_modal_change_sub', 'Nhập mã PIN mới gồm đúng 6 chữ số cho tài khoản Admin.');
+    }
+    if (infoEl) {
+      const nameTxt = user ? (user.fullName || user.name || `#${userId}`) : `#${userId}`;
+      const emailTxt = user ? (user.email || '') : '';
+      infoEl.innerHTML = `<div><strong>${escapeHtml(nameTxt)}</strong></div><div style="color:var(--admin-text-muted); font-size:11.5px;">${escapeHtml(emailTxt)}</div>`;
+    }
+    if (pinInput) {
+      pinInput.value = '';
+      pinInput.type = 'password';
+    }
+
+    modal.classList.add('active');
+    setTimeout(() => pinInput?.focus(), 80);
+  }
+
+  async function submitAdminUserPin(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!isCurrentSuperAdmin()) return;
+
+    const userId = (document.getElementById('adminUserPinUserId')?.value || '').trim();
+    const mode = (document.getElementById('adminUserPinMode')?.value || 'change_pin').trim();
+    const pin = (document.getElementById('adminUserPinInput')?.value || '').trim();
+
+    if (!/^\d{6}$/.test(pin)) {
+      adminToast(t('user_err_pin_6', 'Mã PIN phải gồm đúng 6 chữ số (0–9).'), 'error');
+      document.getElementById('adminUserPinInput')?.focus();
+      return;
+    }
+
+    const btn = document.getElementById('btnSaveAdminUserPin');
+    if (btn) btn.disabled = true;
+
+    try {
+      const res = mode === 'promote_admin'
+        ? await api.updateAdminUserRole(userId, 'admin', pin)
+        : await api.updateAdminUserPin(userId, pin);
+
+      if (!res || res.success === false) {
+        throw new Error(res?.message || res?.error || 'Không thể lưu mã PIN');
+      }
+
+      adminToast(
+        res.message || (mode === 'promote_admin'
+          ? t('user_promote_success', 'Đã thăng cấp lên Admin và thiết lập mã PIN 6 số!')
+          : t('user_pin_change_success', 'Đã cập nhật mã PIN 6 số thành công!')),
+        'success'
+      );
+      closeAdminModal('adminUserPinModal');
+      loadUsers();
+      loadDashboard();
+    } catch (err) {
+      adminToast(err?.message || 'Lỗi cập nhật mã PIN', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // =====================================================================
+  // 7A. TAB: NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG ("HỘP ĐEN" - SUPER ADMIN ONLY)
+  // =====================================================================
+  let cachedAuditLogs = [];
+  let auditLogPagination = { page: 1, limit: 20, total: 0, totalPages: 1 };
+  let auditLogFilterMeta = { actors: [], actions: [] };
+
+  function formatVietnamAuditTime(isoValue) {
+    if (!isoValue) return '-';
+    const d = new Date(isoValue);
+    if (isNaN(d.getTime())) return '-';
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).formatToParts(d);
+      const map = {};
+      parts.forEach(p => { map[p.type] = p.value; });
+      const hh = map.hour === '24' ? '00' : (map.hour || '00');
+      return `${map.day || '01'}/${map.month || '01'}/${map.year || '1970'} ${hh}:${map.minute || '00'}:${map.second || '00'}`;
+    } catch (_) {
+      return d.toISOString().replace('T', ' ').slice(0, 19);
+    }
+  }
+
+  function getAuditActionBadgeClass(action) {
+    const a = String(action || '').toUpperCase();
+    if (a.includes('FAIL') || a.includes('DELETE') || a.includes('CANCEL') || a.includes('LOCK') && !a.includes('UNLOCK')) {
+      return 'is-danger';
+    }
+    if (a.includes('PIN') || a.includes('LOGIN') || a.includes('ROLE') || a.includes('PROMOTE') || a.includes('DEMOTE')) {
+      return 'is-security';
+    }
+    if (a.includes('ORDER') || a.includes('PAYMENT') || a.includes('TRACKING') || a.includes('REFUND')) {
+      return 'is-order';
+    }
+    if (a.includes('PRODUCT') || a.includes('CATEGORY') || a.includes('VOUCHER')) {
+      return 'is-catalog';
+    }
+    return 'is-default';
+  }
+
+  function populateAuditFilterOptions(filters) {
+    const actorSel = document.getElementById('auditActorFilter');
+    const actionSel = document.getElementById('auditActionFilter');
+
+    if (filters && Array.isArray(filters.actors)) {
+      auditLogFilterMeta.actors = filters.actors;
+    }
+    if (filters && Array.isArray(filters.actions)) {
+      auditLogFilterMeta.actions = filters.actions;
+    }
+
+    if (actorSel && auditLogFilterMeta.actors.length) {
+      const prev = actorSel.value;
+      const defaultOpt = `<option value="">${escapeHtml(t('audit_filter_all_actors', '-- Tất cả tài khoản Admin --'))}</option>`;
+      const opts = auditLogFilterMeta.actors.map(a => {
+        const email = typeof a === 'string' ? a : (a.admin_email || a.email || '');
+        const name = typeof a === 'string' ? a : (a.admin_name || a.name || email);
+        if (!email) return '';
+        return `<option value="${escapeHtml(email)}">${escapeHtml(name)} (${escapeHtml(email)})</option>`;
+      }).join('');
+      actorSel.innerHTML = defaultOpt + opts;
+      if (prev) actorSel.value = prev;
+    }
+
+    if (actionSel && auditLogFilterMeta.actions.length) {
+      const prev = actionSel.value;
+      const defaultOpt = `<option value="">${escapeHtml(t('audit_filter_all_actions', '-- Tất cả hành động --'))}</option>`;
+      const opts = auditLogFilterMeta.actions.map(act => {
+        const val = String(act || '');
+        if (!val) return '';
+        return `<option value="${escapeHtml(val)}">${escapeHtml(val)}</option>`;
+      }).join('');
+      actionSel.innerHTML = defaultOpt + opts;
+      if (prev) actionSel.value = prev;
+    }
+  }
+
+  async function loadAuditLogs(page = auditLogPagination.page || 1) {
+    if (!isCurrentSuperAdmin()) return;
+    startProgressBar();
+    renderTableSkeletons('auditLogsTbody', 5, 6);
+
+    const adminEmail = document.getElementById('auditActorFilter')?.value || '';
+    const action = document.getElementById('auditActionFilter')?.value || '';
+    const fromDate = document.getElementById('auditFromDate')?.value || '';
+    const toDate = document.getElementById('auditToDate')?.value || '';
+    const search = document.getElementById('auditSearchInput')?.value.trim() || '';
+
+    try {
+      const res = await api.getAuditLogs({
+        adminEmail,
+        action,
+        fromDate,
+        toDate,
+        search,
+        page,
+        limit: 20
+      });
+      if (res && res.success) {
+        cachedAuditLogs = Array.isArray(res.data) ? res.data : [];
+        auditLogPagination = res.pagination || { page, limit: 20, total: cachedAuditLogs.length, totalPages: 1 };
+        if (res.filters) populateAuditFilterOptions(res.filters);
+        renderAuditLogsTable(cachedAuditLogs);
+        renderAuditLogsPagination();
+      }
+    } catch (err) {
+      const tbody = document.getElementById('auditLogsTbody');
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:#dc2626;">${escapeHtml(t('audit_load_error', 'Không thể tải nhật ký hoạt động'))}: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    } finally {
+      finishProgressBar();
+    }
+  }
+
+  function renderAuditLogsTable(logs = cachedAuditLogs) {
+    const tbody = document.getElementById('auditLogsTbody');
+    if (!tbody) return;
+
+    if (!logs || !logs.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:#64748b;">${escapeHtml(t('audit_empty', 'Chưa có bản ghi nhật ký phù hợp'))}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = logs.map(item => {
+      const timeStr = formatVietnamAuditTime(item.created_at || item.createdAt);
+      const actorName = item.admin_name || item.adminName || 'Admin';
+      const actorEmail = item.admin_email || item.adminEmail || '-';
+      const actorRole = String(item.admin_role || item.adminRole || 'admin').toLowerCase();
+      const isSuper = actorRole === 'super_admin' || isFixedSuperAdminEmail(actorEmail);
+      const action = item.action || '-';
+      const targetType = item.target_type || item.targetType || '';
+      const targetId = item.target_id || item.targetId || '';
+      const targetLabel = targetType ? (targetId ? `${targetType} #${targetId}` : targetType) : (targetId || '-');
+      const summary = item.summary || '-';
+      const badgeCls = getAuditActionBadgeClass(action);
+
+      return `
+        <tr>
+          <td class="audit-time-cell">${escapeHtml(timeStr)}</td>
+          <td>
+            <div style="font-weight:700; color:var(--admin-text-main); font-size:12.5px;">${escapeHtml(actorName)}</div>
+            <div style="font-size:11px; color:var(--admin-text-muted);">${escapeHtml(actorEmail)}</div>
+            <span class="audit-role-pill ${isSuper ? 'is-super' : 'is-sub'}">${isSuper ? 'Super Admin' : 'Admin'}</span>
+          </td>
+          <td>
+            <span class="audit-action-badge ${badgeCls}">${escapeHtml(action)}</span>
+          </td>
+          <td>
+            <code class="audit-target-code">${escapeHtml(targetLabel)}</code>
+          </td>
+          <td class="audit-summary-cell">${escapeHtml(summary)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderAuditLogsPagination() {
+    const container = document.getElementById('auditLogsPagination');
+    if (!container) return;
+    const { page = 1, total = 0, totalPages = 1 } = auditLogPagination || {};
+    if (totalPages <= 1 && total === 0) {
+      container.innerHTML = '';
+      return;
+    }
+
+    let pagesHtml = '';
+    const startPage = Math.max(1, page - 2);
+    const endPage = Math.min(totalPages, page + 2);
+    for (let p = startPage; p <= endPage; p++) {
+      pagesHtml += `<button type="button" class="btn-admin ${p === page ? 'btn-admin-primary' : 'btn-admin-outline'}" style="padding:4px 10px; font-size:12px;" onclick="goToAuditLogPage(${p})">${p}</button>`;
+    }
+
+    container.innerHTML = `
+      <div style="font-size:12px; color:var(--admin-text-muted);">
+        ${escapeHtml(t('audit_pagination_total', 'Tổng cộng'))}: <strong>${total}</strong> ${escapeHtml(t('audit_pagination_records', 'bản ghi'))} (${escapeHtml(t('pagination_page', 'Trang'))} ${page}/${Math.max(1, totalPages)})
+      </div>
+      <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 10px; font-size:12px;" ${page <= 1 ? 'disabled' : ''} onclick="goToAuditLogPage(${page - 1})">&laquo;</button>
+        ${pagesHtml}
+        <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 10px; font-size:12px;" ${page >= totalPages ? 'disabled' : ''} onclick="goToAuditLogPage(${page + 1})">&raquo;</button>
+      </div>
+    `;
+  }
+
+  function goToAuditLogPage(page) {
+    const target = Math.max(1, Math.min(Number(auditLogPagination.totalPages || 1), Number(page || 1)));
+    loadAuditLogs(target);
+  }
+
+  function handleAuditFilterChange() {
+    auditLogPagination.page = 1;
+    loadAuditLogs(1);
+  }
+
+  const handleAuditSearchDebounced = debounce(() => {
+    auditLogPagination.page = 1;
+    loadAuditLogs(1);
+  }, 350);
+
+  function resetAuditLogFilters() {
+    const actorSel = document.getElementById('auditActorFilter');
+    const actionSel = document.getElementById('auditActionFilter');
+    const fromEl = document.getElementById('auditFromDate');
+    const toEl = document.getElementById('auditToDate');
+    const searchEl = document.getElementById('auditSearchInput');
+    if (actorSel) actorSel.value = '';
+    if (actionSel) actionSel.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    if (searchEl) searchEl.value = '';
+    auditLogPagination.page = 1;
+    loadAuditLogs(1);
   }
 
   // =====================================================================
@@ -7961,6 +8994,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   // 9. TAB 6: CẤU HÌNH CỬA HÀNG (STORE SETTINGS)
   // =====================================================================
   async function loadStoreSettings() {
+    if (!isCurrentSuperAdmin()) return;
     startProgressBar();
     try {
       const res = await api.get('/api/admin/settings');
@@ -8043,6 +9077,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   function closeAdminModal(modalId) {
+    if (modalId === 'adminLoginModal' || modalId === 'adminPinGateModal') return;
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('active');
   }
@@ -8065,7 +9100,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         ? (lang === 'en' ? 'Dark' : 'Tối')
         : (lang === 'en' ? 'Light' : 'Sáng');
     }
-    if (activeTab === 'dashboard' && cachedDashboardChartSeries) {
+    if (isCurrentSuperAdmin() && activeTab === 'dashboard' && cachedDashboardChartSeries) {
       renderDashboardChart(cachedDashboardChartSeries);
     }
   }
@@ -8100,7 +9135,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             : `(${cachedDashboardStats.lowStockProducts || 0} sắp hết ≤5)`;
         }
       }
-      if (cachedDashboardChartSeries) renderDashboardChart(cachedDashboardChartSeries);
+      if (isCurrentSuperAdmin() && cachedDashboardChartSeries) renderDashboardChart(cachedDashboardChartSeries);
       if (cachedRecentOrders && cachedRecentOrders.length) renderRecentOrdersTable(cachedRecentOrders);
       if (cachedBestSellers && cachedBestSellers.length) renderBestSellersList(cachedBestSellers);
     } else if (activeTab === 'orders') {
@@ -8109,6 +9144,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       if (cachedProducts && cachedProducts.length) renderProductsTable(cachedProducts);
     } else if (activeTab === 'users') {
       if (cachedUsers && cachedUsers.length) renderUsersTable(cachedUsers);
+    } else if (activeTab === 'audit-logs') {
+      if (cachedAuditLogs && cachedAuditLogs.length) renderAuditLogsTable(cachedAuditLogs);
     } else if (activeTab === 'coupons') {
       if (typeof cachedCoupons !== 'undefined' && cachedCoupons && cachedCoupons.length) {
         renderCouponsTable(cachedCoupons);
@@ -8243,6 +9280,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       chat: t('chat_title', 'Hỗ Trợ Khách Hàng & AI Chatbot'),
       subscribers: t('subscribers_title', 'Danh Sách Khách Hàng Nhận Bản Tin'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
+      'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
     };
     if (titleEl) titleEl.textContent = titles[activeTab] || t('default_title', 'Hệ Thống Quản Trị MINI GT');
@@ -8282,8 +9320,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   let adminSyncInterval = null;
   let lastKnownOrderCode = null;
 
-  // Khởi tạo ứng dụng khi load xong DOM
+  // Khởi tạo ứng dụng khi load xong DOM (chỉ chạy sau khi PIN đã được xác thực)
   function initDashboard() {
+    if (!currentAdminUser || !isAdminPinVerified(currentAdminUser)) return;
+    applyAdminTierPermissions();
+    loadAdminNotifications();
     loadCategories();
     loadDashboard();
     loadAdminNotificationsFromDb({ isInitial: true, showAlerts: false });
@@ -8294,15 +9335,17 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }, 350);
     refreshAdminChatBadgeQuietly();
 
-    // Tự động tải trước danh sách người dùng để đồng bộ xếp hạng VIP chính xác
-    api.get('/api/admin/users').then(res => {
-      if (res && res.success && Array.isArray(res.data)) {
-        cachedUsers = res.data;
-        if (cachedOrders && cachedOrders.length && activeTab === 'orders') {
-          renderOrdersTable(cachedOrders);
+    // Chỉ Super Admin mới tải danh sách người dùng để đồng bộ xếp hạng VIP (Admin cấp dưới bị chặn 403)
+    if (isCurrentSuperAdmin()) {
+      api.get('/api/admin/users').then(res => {
+        if (res && res.success && Array.isArray(res.data)) {
+          cachedUsers = res.data;
+          if (cachedOrders && cachedOrders.length && activeTab === 'orders') {
+            renderOrdersTable(cachedOrders);
+          }
         }
-      }
-    }).catch(() => {});
+      }).catch(() => {});
+    }
 
     // Kiểm tra health check backend & cập nhật trạng thái kết nối
     api.get('/api/health').then(res => {
@@ -8342,93 +9385,97 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }
 
     // Lắng nghe tín hiệu Real-time ngay lập tức khi Khách hàng vừa đặt đơn hoặc cập nhật đơn
-    window.addEventListener('minigt:realtime', (ev) => {
-      const detail = ev && ev.detail;
-      if (!detail) return;
-      const isSelfOrigin = Boolean(detail.sourceTabId && api.TAB_INSTANCE_ID && detail.sourceTabId === api.TAB_INSTANCE_ID);
+    if (!adminDashboardRealtimeBound) {
+      adminDashboardRealtimeBound = true;
+      window.addEventListener('minigt:realtime', (ev) => {
+        if (!currentAdminUser || !isAdminPinVerified(currentAdminUser)) return;
+        const detail = ev && ev.detail;
+        if (!detail) return;
+        const isSelfOrigin = Boolean(detail.sourceTabId && api.TAB_INSTANCE_ID && detail.sourceTabId === api.TAB_INSTANCE_ID);
 
-      if (detail.type === 'ORDER_CREATED' && detail.payload) {
-        const ord = detail.payload;
-        if (ord && ord.code && !adminKnownOrderCodes.has(ord.code)) {
-          adminKnownOrderCodes.add(ord.code);
-          adminToast(`${t('order_alert_new_title', 'ĐƠN HÀNG MỚI!')} #${ord.code} - ${ord.fullName || (ord.customer && ord.customer.fullName) || t('cust_fallback_name', 'Khách hàng')} (${formatVND(ord.totalAmount || ord.total || 0)})`, 'success', t('order_alert_new_title', 'Có Đơn Hàng Mới!'));
-          addAdminNotification(ord, 'ORDER_CREATED');
-        }
-        loadAdminNotificationsFromDb({ showAlerts: true });
-        if (!isSelfOrigin) scheduleRealtimeOrdersReload();
-      } else if (detail.type === 'PAYOS_PAID' || detail.type === 'ORDER_PAID') {
-        const p = detail.payload;
-        if (p && p.code) {
-          adminToast(`#${p.code} (${formatVND(p.amount || p.total || 0)})`, 'success', t('order_alert_payment_title', 'CẬP NHẬT THANH TOÁN!'));
-          addAdminNotification(p, 'PAYMENT_UPDATED');
-        }
-        loadAdminNotificationsFromDb({ showAlerts: true });
-        if (!isSelfOrigin) scheduleRealtimeOrdersReload();
-      } else if ((detail.type === 'CUSTOMER_REPORTED_TRANSFER' || detail.type === 'CUSTOMER_TRANSFER_REPORTED') && detail.payload) {
-        const p = detail.payload;
-        adminToast(`#${p.code || p.orderCode || ''} (${formatVND(p.amount || p.transferAmount || 0)})`, 'info', t('order_alert_transfer_title', 'KHÁCH BÁO ĐÃ CHUYỂN KHOẢN!'));
-        addAdminNotification({
-          code: p.code || p.orderCode,
-          orderId: p.orderId || null,
-          fullName: p.fullName || p.customerName || t('cust_fallback_name', 'Khách hàng'),
-          totalAmount: p.amount || p.transferAmount || 0,
-          paymentMethod: 'BANK_TRANSFER'
-        }, 'CUSTOMER_TRANSFER_REPORTED');
-        loadAdminNotificationsFromDb({ showAlerts: true });
-        if (!isSelfOrigin) scheduleRealtimeOrdersReload();
-      } else if (detail.type === 'ORDER_UPDATED' || detail.type === 'ORDERS_UPDATED') {
-        if (!isSelfOrigin) {
-          const p = detail.payload || {};
-          const ordObj = p.order && typeof p.order === 'object' ? p.order : p;
-          const st = String(p.status || ordObj.status || ordObj.Status || '').toUpperCase();
-          const oCode = p.orderCode || ordObj.orderCode || ordObj.OrderCode || ordObj.code || '';
-          const cReason = getOrderCancelReason(p) || getOrderCancelReason(ordObj);
-          if (st === 'CANCELLED' && (p.cancelledByCustomer || cReason) && oCode) {
-            adminToast(`Khách đã hủy đơn #${oCode}${cReason ? ` — Lý do: ${cReason}` : ''}`, 'warning', 'Khách Hàng Hủy Đơn');
+        if (detail.type === 'ORDER_CREATED' && detail.payload) {
+          const ord = detail.payload;
+          if (ord && ord.code && !adminKnownOrderCodes.has(ord.code)) {
+            adminKnownOrderCodes.add(ord.code);
+            adminToast(`${t('order_alert_new_title', 'ĐƠN HÀNG MỚI!')} #${ord.code} - ${ord.fullName || (ord.customer && ord.customer.fullName) || t('cust_fallback_name', 'Khách hàng')} (${formatVND(ord.totalAmount || ord.total || 0)})`, 'success', t('order_alert_new_title', 'Có Đơn Hàng Mới!'));
+            addAdminNotification(ord, 'ORDER_CREATED');
           }
-          if (document.getElementById('orderDetailModal')?.classList.contains('active') && currentDetailOrderId) {
-            const targetId = Number(ordObj.id || ordObj.OrderId || 0);
-            if (!targetId || targetId === Number(currentDetailOrderId)) {
-              viewOrderDetail(currentDetailOrderId);
+          loadAdminNotificationsFromDb({ showAlerts: true });
+          if (!isSelfOrigin) scheduleRealtimeOrdersReload();
+        } else if (detail.type === 'PAYOS_PAID' || detail.type === 'ORDER_PAID') {
+          const p = detail.payload;
+          if (p && p.code) {
+            adminToast(`#${p.code} (${formatVND(p.amount || p.total || 0)})`, 'success', t('order_alert_payment_title', 'CẬP NHẬT THANH TOÁN!'));
+            addAdminNotification(p, 'PAYMENT_UPDATED');
+          }
+          loadAdminNotificationsFromDb({ showAlerts: true });
+          if (!isSelfOrigin) scheduleRealtimeOrdersReload();
+        } else if ((detail.type === 'CUSTOMER_REPORTED_TRANSFER' || detail.type === 'CUSTOMER_TRANSFER_REPORTED') && detail.payload) {
+          const p = detail.payload;
+          adminToast(`#${p.code || p.orderCode || ''} (${formatVND(p.amount || p.transferAmount || 0)})`, 'info', t('order_alert_transfer_title', 'KHÁCH BÁO ĐÃ CHUYỂN KHOẢN!'));
+          addAdminNotification({
+            code: p.code || p.orderCode,
+            orderId: p.orderId || null,
+            fullName: p.fullName || p.customerName || t('cust_fallback_name', 'Khách hàng'),
+            totalAmount: p.amount || p.transferAmount || 0,
+            paymentMethod: 'BANK_TRANSFER'
+          }, 'CUSTOMER_TRANSFER_REPORTED');
+          loadAdminNotificationsFromDb({ showAlerts: true });
+          if (!isSelfOrigin) scheduleRealtimeOrdersReload();
+        } else if (detail.type === 'ORDER_UPDATED' || detail.type === 'ORDERS_UPDATED') {
+          if (!isSelfOrigin) {
+            const p = detail.payload || {};
+            const ordObj = p.order && typeof p.order === 'object' ? p.order : p;
+            const st = String(p.status || ordObj.status || ordObj.Status || '').toUpperCase();
+            const oCode = p.orderCode || ordObj.orderCode || ordObj.OrderCode || ordObj.code || '';
+            const cReason = getOrderCancelReason(p) || getOrderCancelReason(ordObj);
+            if (st === 'CANCELLED' && (p.cancelledByCustomer || cReason) && oCode) {
+              adminToast(`Khách đã hủy đơn #${oCode}${cReason ? ` — Lý do: ${cReason}` : ''}`, 'warning', 'Khách Hàng Hủy Đơn');
             }
+            if (document.getElementById('orderDetailModal')?.classList.contains('active') && currentDetailOrderId) {
+              const targetId = Number(ordObj.id || ordObj.OrderId || 0);
+              if (!targetId || targetId === Number(currentDetailOrderId)) {
+                viewOrderDetail(currentDetailOrderId);
+              }
+            }
+            scheduleRealtimeOrdersReload();
           }
-          scheduleRealtimeOrdersReload();
-        }
-      } else if (detail.type === 'USER_REGISTERED' || detail.type === 'USER_UPDATED' || detail.type === 'users_updated') {
-        if (!isSelfOrigin) {
-          loadDashboard();
-          if (activeTab === 'users') loadUsers();
-        }
-      } else if (detail.type === 'CHAT_ESCALATED') {
-        const p = detail.payload || {};
-        playOrderChimeSound();
-        adminToast(
-          `Khách "${p.customerName || 'Khách hàng'}" vừa hỏi câu cần Admin giải đáp: «${String(p.question || '').slice(0, 75)}»`,
-          'info',
-          'Cần Giải Đáp Chat AI!'
-        );
-        if (activeTab === 'chat') {
-          loadAdminChats(false);
-          if (activeAdminChatId && (!p.conversationId || Number(p.conversationId) === Number(activeAdminChatId))) {
-            refreshActiveAdminChatThread();
+        } else if (detail.type === 'USER_REGISTERED' || detail.type === 'USER_UPDATED' || detail.type === 'users_updated') {
+          if (!isSelfOrigin) {
+            loadDashboard();
+            if (activeTab === 'users' && isCurrentSuperAdmin()) loadUsers();
           }
-        } else {
-          refreshAdminChatBadgeQuietly();
+        } else if (detail.type === 'CHAT_ESCALATED') {
+          const p = detail.payload || {};
+          playOrderChimeSound();
+          adminToast(
+            `Khách "${p.customerName || 'Khách hàng'}" vừa hỏi câu cần Admin giải đáp: «${String(p.question || '').slice(0, 75)}»`,
+            'info',
+            'Cần Giải Đáp Chat AI!'
+          );
+          if (activeTab === 'chat') {
+            loadAdminChats(false);
+            if (activeAdminChatId && (!p.conversationId || Number(p.conversationId) === Number(activeAdminChatId))) {
+              refreshActiveAdminChatThread();
+            }
+          } else {
+            refreshAdminChatBadgeQuietly();
+          }
+        } else if (detail.type === 'CHAT_NEW_MESSAGE') {
+          if (activeTab === 'chat') {
+            loadAdminChats(false);
+            if (activeAdminChatId) refreshActiveAdminChatThread();
+          } else {
+            refreshAdminChatBadgeQuietly();
+          }
         }
-      } else if (detail.type === 'CHAT_NEW_MESSAGE') {
-        if (activeTab === 'chat') {
-          loadAdminChats(false);
-          if (activeAdminChatId) refreshActiveAdminChatThread();
-        } else {
-          refreshAdminChatBadgeQuietly();
-        }
-      }
-    });
+      });
+    }
 
     // Tự động đồng bộ ngầm mỗi 8 giây (bỏ qua khi đang mở modal thao tác hoặc đang tìm kiếm để mượt mà)
     if (adminSyncInterval) clearInterval(adminSyncInterval);
     adminSyncInterval = setInterval(async () => {
-      if (!currentAdminUser || (typeof document !== 'undefined' && document.hidden)) return;
+      if (!currentAdminUser || !isAdminPinVerified(currentAdminUser) || (typeof document !== 'undefined' && document.hidden)) return;
       if (document.activeElement?.id === 'orderSearchInput') return;
       if (_isLoadingOrders || document.querySelector('.modal-overlay.active')) return;
       refreshAdminChatBadgeQuietly();
@@ -8484,20 +9531,32 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.addEventListener('DOMContentLoaded', () => {
     applyAdminTheme(localStorage.getItem('minigt_theme') || 'light');
     applyAdminLang(localStorage.getItem('minigt_lang') || 'vi');
-    loadAdminNotifications();
+    applyAdminTierPermissions();
     updateAdminSoundButtonState();
     checkAdminAuth();
 
-    // Đóng modal khi click vào overlay (phần nền tối) — bỏ qua nếu đang upload ảnh
+    // Đóng modal khi click vào overlay (phần nền tối) — bảo vệ login/PIN gate & upload ảnh
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
       overlay.addEventListener('click', function(e) {
-        // Chỉ đóng khi click đúng vào overlay, KHÔNG đóng khi click trong modal-card
         if (e.target !== overlay) return;
-        // Không đóng productModal nếu đang có upload đang chạy (btn disabled)
+        if (this.id === 'adminLoginModal' || this.id === 'adminPinGateModal' || this.id === 'adminConfirmModal') return;
         const uploadBtn = document.querySelector('#productModal button[title*="Mở thư mục"]');
         if (this.id === 'productModal' && uploadBtn && uploadBtn.disabled) return;
         this.classList.remove('active');
       });
+    });
+
+    // Cho phép nhấn Escape để đóng modal thông thường, KHÔNG đóng #adminPinGateModal / #adminLoginModal
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const activeModals = Array.from(document.querySelectorAll('.modal-overlay.active'))
+        .filter(m => m.id !== 'adminLoginModal' && m.id !== 'adminPinGateModal' && m.id !== 'adminConfirmModal');
+      if (activeModals.length) {
+        const topModal = activeModals[activeModals.length - 1];
+        const uploadBtn = document.querySelector('#productModal button[title*="Mở thư mục"]');
+        if (topModal.id === 'productModal' && uploadBtn && uploadBtn.disabled) return;
+        topModal.classList.remove('active');
+      }
     });
   });
 
@@ -8505,6 +9564,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.switchTab = switchTab;
   window.toggleSidebar = toggleSidebar;
   window.handleAdminLogin = handleAdminLogin;
+  window.handleAdminPinVerify = handleAdminPinVerify;
+  window.handleCustomerKpiClick = handleCustomerKpiClick;
   window.adminLogout = adminLogout;
   window.togglePasswordVisibility = togglePasswordVisibility;
   window.closeAdminModal = closeAdminModal;
@@ -8652,12 +9713,23 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.copyCustomerAddressConfirmMsg = copyCustomerAddressConfirmMsg;
   window.toggleOrderAddressType = toggleOrderAddressType;
 
-  // Customers & Newsletter & Settings
+  // Customers, Roles, PIN & Audit Log ("Hộp đen")
   window.loadUsers = loadUsers;
   window.handleUserSearchDebounced = handleUserSearchDebounced;
+  window.openCreateUserModal = openCreateUserModal;
+  window.openEditUserModal = openEditUserModal;
+  window.handleAdminUserRoleSelectChange = handleAdminUserRoleSelectChange;
+  window.saveAdminUser = saveAdminUser;
+  window.openUserPinModal = openUserPinModal;
+  window.submitAdminUserPin = submitAdminUserPin;
   window.toggleUserStatus = toggleUserStatus;
   window.changeUserRole = changeUserRole;
   window.deleteUserAction = deleteUserAction;
+  window.loadAuditLogs = loadAuditLogs;
+  window.handleAuditFilterChange = handleAuditFilterChange;
+  window.handleAuditSearchDebounced = handleAuditSearchDebounced;
+  window.resetAuditLogFilters = resetAuditLogFilters;
+  window.goToAuditLogPage = goToAuditLogPage;
   window.loadSubscribers = loadSubscribers;
   window.handleSubscriberSearchDebounced = handleSubscriberSearchDebounced;
   window.deleteSubscriber = deleteSubscriber;
@@ -8793,7 +9865,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   async function refreshAdminChatBadgeQuietly() {
-    if (document.hidden) return;
+    if (!currentAdminUser || !isAdminPinVerified(currentAdminUser) || document.hidden) return;
     try {
       const res = await api.get('/api/chat/admin/conversations', {
         status: 'all',
@@ -9518,7 +10590,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (currentAdminUser && api.getToken('/api/admin/notifications')) {
+    if (!currentAdminUser || !isAdminPinVerified(currentAdminUser)) return;
+    if (api.getToken('/api/admin/notifications')) {
       startAdminNotificationPolling();
       if (!document.hidden) {
         loadAdminNotificationsFromDb({ showAlerts: true });
@@ -9533,7 +10606,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   });
 
   window.addEventListener('focus', () => {
-    if (currentAdminUser && api.getToken('/api/admin/notifications')) {
+    if (currentAdminUser && isAdminPinVerified(currentAdminUser) && api.getToken('/api/admin/notifications')) {
       loadAdminNotificationsFromDb({ showAlerts: true });
     }
   });

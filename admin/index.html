@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261210_01">
+  <link rel="stylesheet" href="css/admin.css?v=20261210_02">
   <script>
     (function() {
       try {
@@ -74,6 +74,10 @@
       <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
         <i class="fa-solid fa-sliders"></i>
         <span class="nav-label" data-i18n="nav_settings">Thiết lập Store</span>
+      </button>
+      <button class="nav-item" id="nav-audit-logs" onclick="switchTab('audit-logs')" style="display:none;">
+        <i class="fa-solid fa-shield-halved"></i>
+        <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký Hộp đen</span>
       </button>
       <button class="nav-item" id="nav-about" onclick="switchTab('about')" style="border:1px dashed rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:#fde68a; margin-top:6px;">
         <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i>
@@ -202,8 +206,8 @@
       <!-- PANE 1: TỔNG QUAN (DASHBOARD) -->
       <section class="tab-pane active" id="pane-dashboard">
         <!-- 4 PRIMARY KPI CARDS -->
-        <div class="kpi-grid-4">
-          <div class="stat-card kpi-card-primary">
+        <div class="kpi-grid-4" id="dashboardKpiGrid">
+          <div class="stat-card kpi-card-primary" id="kpiCardRevenue">
             <div class="stat-info">
               <div class="stat-label" data-i18n="dash_kpi_net_revenue">Tổng Doanh Thu Thực Tế</div>
               <div class="stat-val" id="statRevenue">0đ</div>
@@ -221,7 +225,7 @@
             <div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-bell-concierge"></i></div>
           </div>
 
-          <div class="stat-card kpi-card-primary kpi-clickable" onclick="switchTab('users');">
+          <div class="stat-card kpi-card-primary kpi-clickable" id="kpiCardCustomers" onclick="handleCustomerKpiClick()">
             <div class="stat-info">
               <div class="stat-label" data-i18n="dash_kpi_customers">Tổng Khách Hàng</div>
               <div class="stat-val" id="statCustomers">0</div>
@@ -241,8 +245,8 @@
         </div>
 
         <!-- COMPACT SECONDARY METRICS STRIP (Preserves all existing KPIs cleanly) -->
-        <div class="kpi-secondary-strip">
-          <div class="kpi-mini-pill">
+        <div class="kpi-secondary-strip" id="dashboardSecondaryStrip">
+          <div class="kpi-mini-pill" id="kpiMiniDeposit">
             <i class="fa-solid fa-money-bill-transfer" style="color:#2563eb;"></i>
             <div>
               <span class="kpi-mini-lbl" data-i18n="dash_kpi_deposit">Tiền Cọc Pre-Order</span>
@@ -273,7 +277,7 @@
         </div>
 
         <!-- REVENUE & ORDERS STATISTICS CHART CARD -->
-        <div class="admin-card dashboard-chart-card">
+        <div class="admin-card dashboard-chart-card" id="dashboardRevenueChartCard">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:12px;">
             <div>
               <h2 class="admin-card-title">
@@ -335,7 +339,7 @@
                   <tr>
                     <th data-i18n="col_order_code">Mã đơn</th>
                     <th data-i18n="col_customer">Khách hàng</th>
-                    <th data-i18n="col_total">Tổng tiền</th>
+                    <th id="recentOrdersTotalCol" data-i18n="col_total">Tổng tiền</th>
                     <th data-i18n="col_payment">Thanh toán</th>
                     <th data-i18n="col_status">Trạng thái</th>
                     <th data-i18n="col_time">Thời gian</th>
@@ -452,7 +456,7 @@
               <button class="btn-admin btn-admin-outline" onclick="loadOrders()">
                 <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
               </button>
-              <button class="btn-admin btn-admin-outline" onclick="exportOrdersToCSV()">
+              <button class="btn-admin btn-admin-outline" id="btnExportOrdersCsv" onclick="exportOrdersToCSV()">
                 <i class="fa-solid fa-file-csv"></i> <span data-i18n="orders_btn_export_csv">Xuất CSV</span>
               </button>
             </div>
@@ -591,14 +595,25 @@
         </div>
       </section>
 
-      <!-- PANE 4: QUẢN LÝ KHÁCH HÀNG (CUSTOMERS) -->
+      <!-- PANE 4: QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN (SUPER ADMIN ONLY) -->
       <section class="tab-pane" id="pane-users" style="display: none;">
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
-            <h2 class="admin-card-title"><i class="fa-solid fa-users"></i> <span data-i18n="users_title">Danh Sách Thành Viên & Khách Hàng</span></h2>
-            <div style="display:flex; gap:8px;">
-              <input type="text" id="userSearchInput" class="form-control" placeholder="Tìm theo tên, email, SĐT..." data-i18n-placeholder="users_search_placeholder" style="width:240px;" oninput="handleUserSearchDebounced(this.value)">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-users-gear"></i> <span data-i18n="users_title">Danh Sách Tài Khoản &amp; Phân Quyền</span></h2>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="users_subtitle">Quản lý tài khoản Khách hàng, Admin vận hành, mã PIN 6 số và bảo vệ 2 Super Admin cố định</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="userSearchInput" class="form-control" placeholder="Tìm theo tên, email, SĐT..." data-i18n-placeholder="users_search_placeholder" style="width:220px;" oninput="handleUserSearchDebounced(this.value)">
+              <select id="userRoleFilter" class="form-control" style="width:155px;" onchange="loadUsers()">
+                <option value="all" data-i18n="users_filter_role_all">-- Tất cả vai trò --</option>
+                <option value="admin" data-i18n="users_filter_role_admin">Quản trị (Admin)</option>
+                <option value="customer" data-i18n="users_filter_role_customer">Khách hàng</option>
+              </select>
               <button class="btn-admin btn-admin-outline" onclick="loadUsers()"><i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span></button>
+              <button type="button" class="btn-admin btn-admin-primary" id="btnOpenCreateUserModal" onclick="openCreateUserModal()">
+                <i class="fa-solid fa-user-plus"></i> <span data-i18n="users_btn_create">+ Tạo tài khoản</span>
+              </button>
             </div>
           </div>
           <div class="table-responsive">
@@ -1052,6 +1067,68 @@
               </button>
             </div>
           </form>
+        </div>
+      </section>
+
+      <!-- PANE 6B: NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG ("HỘP ĐEN" - SUPER ADMIN ONLY) -->
+      <section class="tab-pane" id="pane-audit-logs" style="display: none;">
+        <div class="admin-card">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 class="admin-card-title">
+                <i class="fa-solid fa-shield-halved" style="color:#e10600;"></i>
+                <span data-i18n="audit_title">Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)</span>
+              </h2>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="audit_subtitle">
+                Ghi nhận bất biến toàn bộ thao tác đăng nhập, xác thực PIN và chỉnh sửa dữ liệu theo giờ Việt Nam (UTC+7)
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-admin btn-admin-outline" onclick="resetAuditLogFilters()">
+                <i class="fa-solid fa-eraser"></i> <span data-i18n="audit_btn_reset">Đặt lại lọc</span>
+              </button>
+              <button type="button" class="btn-admin btn-admin-outline" onclick="loadAuditLogs()">
+                <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-filters-bar audit-filters-bar" style="background:#f8fafc; padding:12px; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:1rem; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <select id="auditActorFilter" class="form-control" style="max-width:220px; font-size:12.5px;" onchange="handleAuditFilterChange()">
+              <option value="" data-i18n="audit_filter_all_actors">-- Tất cả tài khoản Admin --</option>
+            </select>
+            <select id="auditActionFilter" class="form-control" style="max-width:210px; font-size:12.5px;" onchange="handleAuditFilterChange()">
+              <option value="" data-i18n="audit_filter_all_actions">-- Tất cả hành động --</option>
+            </select>
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              <label for="auditFromDate" style="font-size:11.5px; font-weight:700; color:var(--admin-text-muted);" data-i18n="audit_from_date">Từ:</label>
+              <input type="date" id="auditFromDate" class="form-control" style="width:145px; font-size:12px;" onchange="handleAuditFilterChange()">
+            </div>
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+              <label for="auditToDate" style="font-size:11.5px; font-weight:700; color:var(--admin-text-muted);" data-i18n="audit_to_date">Đến:</label>
+              <input type="date" id="auditToDate" class="form-control" style="width:145px; font-size:12px;" onchange="handleAuditFilterChange()">
+            </div>
+            <div style="flex:1; min-width:200px;">
+              <input type="text" id="auditSearchInput" class="form-control" placeholder="Tìm theo chi tiết, đối tượng, email..." data-i18n-placeholder="audit_search_placeholder" oninput="handleAuditSearchDebounced(this.value)">
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="admin-table admin-audit-table">
+              <thead>
+                <tr>
+                  <th style="width:165px;" data-i18n="audit_col_time">Thời gian (VN)</th>
+                  <th style="width:210px;" data-i18n="audit_col_actor">Người thực hiện</th>
+                  <th style="width:165px;" data-i18n="audit_col_action">Hành động</th>
+                  <th style="width:145px;" data-i18n="audit_col_target">Đối tượng</th>
+                  <th data-i18n="audit_col_summary">Chi tiết thay đổi</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogsTbody"></tbody>
+            </table>
+          </div>
+
+          <div class="admin-pagination-bar" id="auditLogsPagination"></div>
         </div>
       </section>
 
@@ -1961,8 +2038,187 @@
   <!-- ADMIN ORDER FLOATING CORNER ALERT CONTAINER (PROMINENT REAL-TIME POPUP) -->
   <div id="adminOrderAlertContainer" class="admin-order-alert-container" aria-live="assertive"></div>
 
+  <!-- ADMIN PIN VERIFICATION GATE MODAL (6-DIGIT PIN UNLOCK) -->
+  <div class="modal-overlay" id="adminPinGateModal" style="z-index: 1300;" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
+    <div class="modal-card admin-auth-card admin-pin-gate-card">
+      <div class="auth-header">
+        <div class="auth-security-tag">
+          <i class="fa-solid fa-key"></i> <span data-i18n="pin_gate_tag">BẢO MẬT 2 LỚP • MÃ PIN 6 SỐ</span>
+        </div>
+        <img src="../image/logo-minigt.webp" alt="MINI GT Logo" class="auth-brand-logo">
+        <h3 class="auth-title" id="pinGateTitle" data-i18n="pin_gate_title">Xác Thực Mã PIN Quản Trị</h3>
+        <p class="auth-subtitle" id="pinGateSubtitle" data-i18n="pin_gate_subtitle">Nhập mã PIN gồm 6 chữ số để mở khóa phiên làm việc Admin</p>
+      </div>
+
+      <div class="auth-body">
+        <div class="pin-gate-profile">
+          <img src="../image/anh-clone.jpg" alt="Admin" id="pinGateAvatar" class="pin-gate-avatar" onerror="this.onerror=null; this.src='../image/logo-minigt.webp';">
+          <div style="flex:1; min-width:0;">
+            <div class="pin-gate-name" id="pinGateName">Admin</div>
+            <div class="pin-gate-email" id="pinGateEmail">admin@minigt.vn</div>
+            <div style="margin-top:4px;">
+              <span class="pin-gate-role-badge" id="pinGateRoleBadge">Admin</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="pinGateNotice" class="pin-gate-notice" style="display:none;"></div>
+
+        <form id="formAdminPinGate" onsubmit="handleAdminPinVerify(event)" novalidate>
+          <div class="form-group" style="text-align:left; margin-bottom:1.1rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <label class="form-label" style="font-weight:700; margin:0;" for="adminPinInput">
+                <i class="fa-solid fa-shield-halved" style="color:#e10600; margin-right:5px;"></i>
+                <span data-i18n="pin_gate_input_lbl">Mã PIN bảo mật (6 chữ số)</span>
+              </label>
+              <button type="button" class="auth-pw-toggle-btn" id="btnTogglePinGateVisibility" onclick="togglePasswordVisibility('adminPinInput', this)">
+                <i class="fa-solid fa-eye"></i> <span data-i18n="auth_pw_show">Hiện</span>
+              </button>
+            </div>
+            <div class="auth-input-wrapper">
+              <i class="fa-solid fa-lock auth-field-icon"></i>
+              <input type="password" id="adminPinInput" class="form-control auth-input-styled pin-input-styled" inputmode="numeric" maxlength="6" pattern="\d{6}" autocomplete="one-time-code" placeholder="••••••" required>
+            </div>
+            <div style="font-size:11px; color:#64748b; margin-top:6px;" data-i18n="pin_gate_hint">
+              Lưu ý: Nhập sai quá 5 lần liên tiếp sẽ tạm khóa xác thực PIN trong 15 phút.
+            </div>
+          </div>
+
+          <button type="submit" id="btnAdminPinSubmit" class="btn-admin-auth-submit">
+            <i class="fa-solid fa-unlock-keyhole"></i>
+            <span data-i18n="pin_gate_btn_unlock">Mở Khóa Quản Trị</span>
+          </button>
+        </form>
+
+        <div class="auth-card-footer" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-admin btn-admin-outline" style="font-size:12px; padding:6px 12px; color:#dc2626; border-color:#fecaca;" onclick="adminLogout()">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i> <span data-i18n="btn_logout">Đăng xuất</span>
+          </button>
+          <a href="../index.html" class="auth-back-link">
+            <i class="fa-solid fa-arrow-left"></i> <span data-i18n="auth_back_to_store">Quay về Cửa hàng</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN ACCOUNT CREATE / EDIT MODAL (SUPER ADMIN ONLY) -->
+  <div class="modal-overlay" id="adminUserModal" style="z-index: 1220;">
+    <div class="modal-card" style="max-width: 560px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('adminUserModal')">✕</button>
+      <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 1rem; display:flex; align-items:center; gap:8px;" id="adminUserModalTitle">
+        <i class="fa-solid fa-user-plus" style="color:var(--admin-primary);"></i>
+        <span data-i18n="user_modal_create_title">Tạo Tài Khoản Mới</span>
+      </h3>
+
+      <form id="adminUserForm" onsubmit="saveAdminUser(event)" novalidate>
+        <input type="hidden" id="adminUserEditId" value="">
+        <div class="form-grid">
+          <div class="form-group form-full">
+            <label class="form-label" for="adminUserFullName"><span data-i18n="user_modal_fullname">Họ và tên</span> <span style="color:#dc2626;">*</span></label>
+            <input type="text" id="adminUserFullName" class="form-control" placeholder="Nguyễn Văn A" required>
+          </div>
+
+          <div class="form-group" id="adminUserEmailGroup">
+            <label class="form-label" for="adminUserEmail"><span data-i18n="col_email">Email</span> <span style="color:#dc2626;">*</span></label>
+            <input type="email" id="adminUserEmail" class="form-control" placeholder="example@minigt.vn" required>
+          </div>
+
+          <div class="form-group" id="adminUserPhoneGroup">
+            <label class="form-label" for="adminUserPhone" data-i18n="col_phone">Số điện thoại</label>
+            <input type="text" id="adminUserPhone" class="form-control" placeholder="09xxxxxxxx">
+          </div>
+
+          <div class="form-group" id="adminUserPasswordGroup">
+            <label class="form-label" for="adminUserPassword"><span data-i18n="auth_password_lbl">Mật khẩu</span> <span style="color:#dc2626;">*</span></label>
+            <input type="password" id="adminUserPassword" class="form-control" placeholder="Tối thiểu 6 ký tự">
+          </div>
+
+          <div class="form-group" id="adminUserRoleGroup">
+            <label class="form-label" for="adminUserRole"><span data-i18n="col_role">Vai trò</span> <span style="color:#dc2626;">*</span></label>
+            <select id="adminUserRole" class="form-control" onchange="handleAdminUserRoleSelectChange()">
+              <option value="customer" data-i18n="user_role_customer">Khách hàng (customer)</option>
+              <option value="admin" data-i18n="user_role_admin">Admin vận hành (admin)</option>
+            </select>
+          </div>
+
+          <div class="form-group form-full" id="adminUserCreatePinGroup" style="display:none; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:10px 12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <label class="form-label" style="margin:0; color:#9a3412;" for="adminUserCreatePin">
+                <i class="fa-solid fa-key"></i> <span data-i18n="user_modal_pin_lbl">Mã PIN 6 số bắt buộc cho Admin</span> <span style="color:#dc2626;">*</span>
+              </label>
+              <button type="button" class="auth-pw-toggle-btn" onclick="togglePasswordVisibility('adminUserCreatePin', this)">
+                <i class="fa-solid fa-eye"></i> <span data-i18n="auth_pw_show">Hiện</span>
+              </button>
+            </div>
+            <input type="password" id="adminUserCreatePin" class="form-control" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="Nhập đúng 6 chữ số (VD: 123456)">
+            <small style="font-size:11px; color:#b45309; margin-top:4px; display:block;" data-i18n="user_modal_pin_hint">Mã PIN được mã hóa bcrypt và dùng để mở khóa cổng Admin.</small>
+          </div>
+
+          <div class="form-group form-full">
+            <label class="form-label" for="adminUserAddress" data-i18n="col_address">Địa chỉ</label>
+            <input type="text" id="adminUserAddress" class="form-control" placeholder="Số nhà, đường, phường/xã, tỉnh/TP...">
+          </div>
+
+          <div class="form-group form-full">
+            <label class="form-label" for="adminUserNotes" data-i18n="user_modal_notes">Ghi chú nội bộ (Admin Notes)</label>
+            <textarea id="adminUserNotes" class="form-control" rows="2" placeholder="Ghi chú phân quyền, ca làm việc hoặc lưu ý khách hàng..."></textarea>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('adminUserModal')" data-i18n="btn_cancel">Hủy</button>
+          <button type="submit" id="btnSaveAdminUser" class="btn-admin btn-admin-primary">
+            <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="user_modal_btn_save">Lưu Tài Khoản</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADMIN USER PIN / PROMOTE MODAL (SUPER ADMIN ONLY) -->
+  <div class="modal-overlay" id="adminUserPinModal" style="z-index: 1240;">
+    <div class="modal-card" style="max-width: 440px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('adminUserPinModal')">✕</button>
+      <h3 style="font-size: 17px; font-weight: 800; margin-bottom: 6px; display:flex; align-items:center; gap:8px;" id="adminUserPinTitle">
+        <i class="fa-solid fa-key" style="color:var(--admin-primary);"></i>
+        <span data-i18n="pin_modal_change_title">Đổi / Đặt Lại Mã PIN 6 Số</span>
+      </h3>
+      <p style="font-size:12px; color:var(--admin-text-muted); margin-bottom:14px;" id="adminUserPinSubtitle">
+        Nhập mã PIN mới gồm đúng 6 chữ số cho tài khoản Admin.
+      </p>
+
+      <div id="adminUserPinTargetInfo" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:14px;"></div>
+
+      <form id="adminUserPinForm" onsubmit="submitAdminUserPin(event)" novalidate>
+        <input type="hidden" id="adminUserPinUserId" value="">
+        <input type="hidden" id="adminUserPinMode" value="change_pin">
+
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <label class="form-label" style="margin:0;" for="adminUserPinInput">
+              <span data-i18n="pin_modal_input_lbl">Mã PIN 6 chữ số</span> <span style="color:#dc2626;">*</span>
+            </label>
+            <button type="button" class="auth-pw-toggle-btn" onclick="togglePasswordVisibility('adminUserPinInput', this)">
+              <i class="fa-solid fa-eye"></i> <span data-i18n="auth_pw_show">Hiện</span>
+            </button>
+          </div>
+          <input type="password" id="adminUserPinInput" class="form-control pin-input-styled" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="••••••" required>
+          <small style="font-size:11px; color:#64748b; margin-top:4px; display:block;" data-i18n="pin_modal_input_hint">Chỉ chấp nhận đúng 6 chữ số (0–9).</small>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1.15rem;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('adminUserPinModal')" data-i18n="btn_cancel">Hủy</button>
+          <button type="submit" id="btnSaveAdminUserPin" class="btn-admin btn-admin-primary">
+            <i class="fa-solid fa-shield-check"></i> <span data-i18n="pin_modal_btn_save">Xác Nhận Lưu PIN</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261210_01"></script>
-  <script src="js/admin.js?v=20261210_01"></script>
+  <script src="../js/api.js?v=20261210_02"></script>
+  <script src="js/admin.js?v=20261210_02"></script>
 </body>
 </html>
