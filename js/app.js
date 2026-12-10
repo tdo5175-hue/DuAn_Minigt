@@ -1611,12 +1611,13 @@ function showStoreConfirm({
   title = 'Xác nhận thao tác',
   message = 'Bạn có chắc chắn muốn thực hiện thao tác này không?',
   type = 'warning', // 'danger' | 'warning' | 'primary' | 'success' | 'logout'
+  mood = null,
   confirmText = 'Xác nhận',
   cancelText = 'Quay lại',
   iconHtml = null,
   extraHtml = '',
   cardClass = '',
-  focusCancel = false,
+  focusCancel = null,
   showInput = false,
   inputLabel = 'Lý do',
   inputPlaceholder = 'Nhập thông tin...',
@@ -1647,13 +1648,6 @@ function showStoreConfirm({
     const cancelBtn = document.getElementById('storeConfirmCancelBtn');
     const closeBtn = document.getElementById('storeConfirmCloseBtn');
 
-    const svgIconMap = {
-      danger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
-      warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
-      primary: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
-      success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>',
-      logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>'
-    };
     const btnStyleMap = {
       danger: 'background:#dc2626; border-color:#dc2626; color:#fff;',
       warning: 'background:#d97706; border-color:#d97706; color:#fff;',
@@ -1667,7 +1661,7 @@ function showStoreConfirm({
     }
     if (iconWrap) {
       iconWrap.className = `store-confirm-icon is-${type || 'warning'}`;
-      iconWrap.innerHTML = iconHtml || svgIconMap[type] || svgIconMap.warning;
+      iconWrap.innerHTML = iconHtml || getAiMascotSvg(mood || type || 'warning');
     }
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.innerHTML = message;
@@ -1790,7 +1784,8 @@ function showStoreConfirm({
 
     modal.classList.add('active');
     if (!showInput) {
-      const targetFocus = focusCancel ? cancelBtn : okBtn;
+      const shouldFocusCancel = focusCancel === true || (focusCancel === null && (type === 'danger' || type === 'logout'));
+      const targetFocus = shouldFocusCancel ? cancelBtn : okBtn;
       if (targetFocus) setTimeout(() => targetFocus.focus(), 60);
     }
   });
@@ -9306,34 +9301,142 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '', options 
   }
 }
 
-function getSadAiMascotSvg() {
+function getAiMascotSvg(mood = 'primary') {
+  const m = String(mood || 'primary').toLowerCase();
+  const moodKey = (m === 'logout' || m === 'sad')
+    ? 'sad'
+    : (['danger', 'warning', 'success', 'primary'].includes(m) ? m : 'primary');
+
+  const variants = {
+    sad: {
+      forehead: '#fee2e2',
+      core: '#e10600',
+      antenna: `
+        <g transform="rotate(-10 36 14)">
+          <line x1="36" y1="15" x2="36" y2="8" stroke="#e10600" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M36 10.5C36 10.5 32 7.5 32 5.2C32 3.8 33.2 3 34.4 3C35.3 3 35.8 3.6 36 4.2C36.2 3.6 36.7 3 37.6 3C38.8 3 40 3.8 40 5.2C40 7.5 36 10.5 36 10.5Z" fill="#f43f5e"/>
+        </g>`,
+      arms: `
+        <path d="M11 45C7 42.5 5.5 38 8 35.5" stroke="#e10600" stroke-width="3" stroke-linecap="round"/>
+        <path d="M61 44C64 46.5 66 49 63 51" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>`,
+      face: `
+        <path d="M22.5 28.5L30.5 26.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+        <path d="M49.5 28.5L41.5 26.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="27" cy="33.5" rx="4.6" ry="5.2" fill="#38bdf8"/>
+        <circle cx="28.6" cy="31.8" r="1.8" fill="#ffffff"/>
+        <ellipse cx="45" cy="33.5" rx="4.6" ry="5.2" fill="#38bdf8"/>
+        <circle cx="46.6" cy="31.8" r="1.8" fill="#ffffff"/>
+        <path d="M49.5 36.5C50.7 38.4 51.2 39.8 49.5 41.2C47.8 41.2 47.4 39.5 49.5 36.5Z" fill="#7dd3fc"/>
+        <ellipse cx="20.5" cy="39" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.72"/>
+        <ellipse cx="51.5" cy="39" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.72"/>
+        <path d="M32.2 40.4C34 38 38 38 39.8 40.4" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>`
+    },
+    danger: {
+      forehead: '#fee2e2',
+      core: '#dc2626',
+      antenna: `
+        <line x1="36" y1="15" x2="36" y2="9" stroke="#dc2626" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="36" cy="6.2" r="3.2" fill="#ef4444"/>
+        <circle cx="35" cy="5.2" r="1" fill="#ffffff"/>
+        <line x1="27.5" y1="7.8" x2="25" y2="5.8" stroke="#fca5a5" stroke-width="1.8" stroke-linecap="round"/>
+        <line x1="44.5" y1="7.8" x2="47" y2="5.8" stroke="#fca5a5" stroke-width="1.8" stroke-linecap="round"/>`,
+      arms: `
+        <path d="M11 43C6.5 40 5.5 34.5 8.5 31.5" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+        <path d="M61 43C65.5 40 66.5 34.5 63.5 31.5" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>`,
+      face: `
+        <path d="M22.5 26L30.5 28.2" stroke="#fca5a5" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M49.5 26L41.5 28.2" stroke="#fca5a5" stroke-width="2.1" stroke-linecap="round"/>
+        <ellipse cx="27" cy="33.8" rx="4.7" ry="5.3" fill="#fb7185"/>
+        <circle cx="28.6" cy="32" r="1.8" fill="#ffffff"/>
+        <ellipse cx="45" cy="33.8" rx="4.7" ry="5.3" fill="#fb7185"/>
+        <circle cx="46.6" cy="32" r="1.8" fill="#ffffff"/>
+        <path d="M50.6 27.6C51.8 29.4 52.1 30.8 50.6 32C49.1 32 48.8 30.4 50.6 27.6Z" fill="#7dd3fc"/>
+        <ellipse cx="36" cy="40.6" rx="2.6" ry="2.1" stroke="#fb7185" stroke-width="2.1"/>`
+    },
+    warning: {
+      forehead: '#fef3c7',
+      core: '#d97706',
+      antenna: `
+        <line x1="36" y1="15" x2="36" y2="9" stroke="#d97706" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="36" cy="6.2" r="3.2" fill="#f59e0b"/>
+        <circle cx="35" cy="5.2" r="1" fill="#fef3c7"/>`,
+      arms: `
+        <path d="M11 44C7.5 46 6.5 49 9 51" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M61 45C65.5 43.5 65.5 39 62 37.5" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>`,
+      face: `
+        <path d="M22.5 27.5L30 27.5" stroke="#fde68a" stroke-width="2" stroke-linecap="round"/>
+        <path d="M42 26.2C44.5 24.8 47.5 25 49.5 26.8" stroke="#fde68a" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="27" cy="33.5" rx="4.5" ry="5" fill="#fbbf24"/>
+        <circle cx="28.5" cy="31.8" r="1.7" fill="#ffffff"/>
+        <ellipse cx="45" cy="33.5" rx="4.5" ry="5" fill="#fbbf24"/>
+        <circle cx="46.5" cy="31.8" r="1.7" fill="#ffffff"/>
+        <ellipse cx="20.5" cy="38.8" rx="3" ry="1.6" fill="#fb7185" opacity="0.45"/>
+        <ellipse cx="51.5" cy="38.8" rx="3" ry="1.6" fill="#fb7185" opacity="0.45"/>
+        <path d="M32.5 40.2C34.2 39.2 37.8 39.2 39.5 40.2" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>`
+    },
+    success: {
+      forehead: '#d1fae5',
+      core: '#059669',
+      antenna: `
+        <line x1="36" y1="15" x2="36" y2="9.5" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M36 2.5L37.4 5.4L40.5 5.8L38.2 8L38.8 11L36 9.5L33.2 11L33.8 8L31.5 5.8L34.6 5.4Z" fill="#fbbf24"/>
+        <circle cx="24" cy="7" r="1.5" fill="#34d399"/>
+        <circle cx="48" cy="7" r="1.5" fill="#fbbf24"/>`,
+      arms: `
+        <path d="M11 43C6 39.5 5.5 34 8.5 31" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+        <path d="M61 43C66 39.5 66.5 34 63.5 31" stroke="#059669" stroke-width="3" stroke-linecap="round"/>`,
+      face: `
+        <path d="M23 27.5C25.2 26 28.5 26 30.5 27.5" stroke="#a7f3d0" stroke-width="2" stroke-linecap="round"/>
+        <path d="M41.5 27.5C43.5 26 46.8 26 49 27.5" stroke="#a7f3d0" stroke-width="2" stroke-linecap="round"/>
+        <path d="M22.8 34.4C24.4 30.8 29.4 30.8 31 34.4" stroke="#34d399" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M41 34.4C42.6 30.8 47.6 30.8 49.2 34.4" stroke="#34d399" stroke-width="2.8" stroke-linecap="round"/>
+        <ellipse cx="20.5" cy="38.5" rx="3.3" ry="1.9" fill="#fb7185" opacity="0.82"/>
+        <ellipse cx="51.5" cy="38.5" rx="3.3" ry="1.9" fill="#fb7185" opacity="0.82"/>
+        <path d="M31.5 38.4C33.5 42.2 38.5 42.2 40.5 38.4" stroke="#34d399" stroke-width="2.4" stroke-linecap="round"/>`
+    },
+    primary: {
+      forehead: '#dbeafe',
+      core: '#e10600',
+      antenna: `
+        <line x1="36" y1="15" x2="36" y2="9" stroke="#2563eb" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="36" cy="6.5" r="3" fill="#38bdf8"/>
+        <circle cx="36" cy="6.5" r="1.1" fill="#ffffff"/>
+        <path d="M31.5 4.2C34 2.3 38 2.3 40.5 4.2" stroke="#93c5fd" stroke-width="1.6" stroke-linecap="round"/>`,
+      arms: `
+        <path d="M11 45C7.5 46.5 6.5 49 9 51" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M61 45C65 42.5 66.5 38 64 35.5" stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>`,
+      face: `
+        <path d="M22.5 27.2C25 25.8 28 25.8 30 27.2" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/>
+        <path d="M42 27.2C44 25.8 47 25.8 49.5 27.2" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="27" cy="33.5" rx="4.6" ry="5.1" fill="#38bdf8"/>
+        <circle cx="28.6" cy="31.8" r="1.8" fill="#ffffff"/>
+        <ellipse cx="45" cy="33.5" rx="4.6" ry="5.1" fill="#38bdf8"/>
+        <circle cx="46.6" cy="31.8" r="1.8" fill="#ffffff"/>
+        <ellipse cx="20.5" cy="38.8" rx="3.1" ry="1.7" fill="#fb7185" opacity="0.72"/>
+        <ellipse cx="51.5" cy="38.8" rx="3.1" ry="1.7" fill="#fb7185" opacity="0.72"/>
+        <path d="M32 39C34 41.6 38 41.6 40 39" stroke="#38bdf8" stroke-width="2.3" stroke-linecap="round"/>`
+    }
+  };
+
+  const v = variants[moodKey];
   return `
-    <svg class="sad-mascot-svg" viewBox="0 0 72 72" width="64" height="64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <g transform="rotate(-10 36 14)">
-        <line x1="36" y1="15" x2="36" y2="8" stroke="#e10600" stroke-width="2.6" stroke-linecap="round"/>
-        <path d="M36 10.5C36 10.5 32 7.5 32 5.2C32 3.8 33.2 3 34.4 3C35.3 3 35.8 3.6 36 4.2C36.2 3.6 36.7 3 37.6 3C38.8 3 40 3.8 40 5.2C40 7.5 36 10.5 36 10.5Z" fill="#f43f5e"/>
-      </g>
+    <svg class="ai-mascot-svg ${moodKey}-mascot-svg" viewBox="0 0 72 72" width="64" height="64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      ${v.antenna}
       <rect x="6" y="25" width="7" height="16" rx="3.5" fill="#e10600"/>
       <rect x="59" y="25" width="7" height="16" rx="3.5" fill="#e10600"/>
-      <path d="M11 45C7 42.5 5.5 38 8 35.5" stroke="#e10600" stroke-width="3" stroke-linecap="round"/>
-      <path d="M61 44C64 46.5 66 49 63 51" stroke="#cbd5e1" stroke-width="2.8" stroke-linecap="round"/>
+      ${v.arms}
       <rect x="11" y="14" width="50" height="38" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2.2"/>
-      <rect x="29" y="17" width="14" height="3.2" rx="1.6" fill="#fee2e2"/>
+      <rect x="29" y="17" width="14" height="3.2" rx="1.6" fill="${v.forehead}"/>
       <rect x="16" y="22" width="40" height="25" rx="12" fill="#0f172a"/>
-      <path d="M22.5 28.5L30.5 26.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-      <path d="M49.5 28.5L41.5 26.5" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-      <ellipse cx="27" cy="33.5" rx="4.6" ry="5.2" fill="#38bdf8"/>
-      <circle cx="28.6" cy="31.8" r="1.8" fill="#ffffff"/>
-      <ellipse cx="45" cy="33.5" rx="4.6" ry="5.2" fill="#38bdf8"/>
-      <circle cx="46.6" cy="31.8" r="1.8" fill="#ffffff"/>
-      <path d="M49.5 36.5C50.7 38.4 51.2 39.8 49.5 41.2C47.8 41.2 47.4 39.5 49.5 36.5Z" fill="#7dd3fc"/>
-      <ellipse cx="20.5" cy="39" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.72"/>
-      <ellipse cx="51.5" cy="39" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.72"/>
-      <path d="M32.2 40.4C34 38 38 38 39.8 40.4" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+      ${v.face}
       <path d="M24 53C24 50.5 29 49 36 49C43 49 48 50.5 48 53V58C48 60 46 61 43 61H29C26 61 24 60 24 58V53Z" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
-      <circle cx="36" cy="55" r="2.8" fill="#e10600"/>
+      <circle cx="36" cy="55" r="2.8" fill="${v.core}"/>
     </svg>
   `;
+}
+
+function getSadAiMascotSvg() {
+  return getAiMascotSvg('logout');
 }
 
 async function logout(skipConfirm = false) {
@@ -9343,6 +9446,7 @@ async function logout(skipConfirm = false) {
       title: isEn ? 'Are you sure you want to sign out?' : 'Bạn chắc chắn muốn đăng xuất?',
       message: isEn ? 'See you again next time!' : 'Hẹn gặp bạn lại lần sau!',
       type: 'logout',
+      mood: 'logout',
       iconHtml: getSadAiMascotSvg(),
       extraHtml: '',
       cardClass: 'is-logout',
@@ -10418,7 +10522,6 @@ async function handleUpdateUserProfile(e) {
     return;
   }
 
-  const mapPinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
   const summaryHtml = buildShippingConfirmSummaryHtml({
     fullName,
     phone,
@@ -10434,7 +10537,6 @@ async function handleUpdateUserProfile(e) {
       : (infoChanged ? 'Cập nhật thông tin nhận hàng?' : 'Cập nhật mật khẩu tài khoản?'),
     message: 'Kiểm tra lại thông tin giao nhận trước khi lưu:',
     type: 'primary',
-    iconHtml: mapPinSvg,
     extraHtml: summaryHtml,
     confirmText: 'Lưu thay đổi',
     cancelText: 'Chỉnh sửa',
@@ -12177,7 +12279,6 @@ async function submitCustomerEditShipping(event) {
     return;
   }
 
-  const mapPinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
   const summaryHtml = buildShippingConfirmSummaryHtml({
     fullName,
     phone,
@@ -12190,7 +12291,6 @@ async function submitCustomerEditShipping(event) {
     title: `Cập nhật nhận hàng đơn #${orderCode}?`,
     message: 'Kiểm tra thông tin giao nhận mới của đơn hàng:',
     type: 'primary',
-    iconHtml: mapPinSvg,
     extraHtml: summaryHtml,
     confirmText: 'Lưu cập nhật',
     cancelText: 'Quay lại',

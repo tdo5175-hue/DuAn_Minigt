@@ -10674,10 +10674,15 @@ body.dark-mode .mobile-bottom-nav .mob-nav-item.active {
 /* =====================================================================
    STOREFRONT UNIFIED CONFIRMATION MODAL
    ===================================================================== */
+@keyframes mascotPopIn {
+  0% { opacity: 0; transform: scale(0.84) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 .store-confirm-card {
-  max-width: 460px !important;
+  max-width: 430px !important;
   width: 92% !important;
-  padding: 24px !important;
+  padding: 26px 24px 24px !important;
   border-radius: 18px !important;
   background: #ffffff !important;
   color: #0f172a;
@@ -10687,35 +10692,41 @@ body.dark-mode .mobile-bottom-nav .mob-nav-item.active {
 }
 .store-confirm-header {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding-right: 36px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding-right: 0;
+}
+.store-confirm-header > div:last-child {
+  flex: none !important;
+  width: 100%;
 }
 #storeConfirmTitle {
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 800;
   line-height: 1.35;
   color: #0f172a;
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   word-break: break-word;
 }
 .store-confirm-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
   flex-shrink: 0;
+  transition: transform 0.2s ease;
 }
 .store-confirm-icon.is-danger {
-  background: #fee2e2;
+  background: #fef2f2;
   color: #dc2626;
   border: 1px solid #fecaca;
 }
 .store-confirm-icon.is-warning {
-  background: #fef3c7;
+  background: #fffbeb;
   color: #d97706;
   border: 1px solid #fde68a;
 }
@@ -10729,54 +10740,36 @@ body.dark-mode .mobile-bottom-nav .mob-nav-item.active {
   color: #059669;
   border: 1px solid #a7f3d0;
 }
+.store-confirm-icon.is-logout {
+  background: #f8fafc;
+  color: #e10600;
+  border: 1px solid #e2e8f0;
+}
 .store-confirm-card.is-logout {
   max-width: 390px !important;
   text-align: center;
-}
-.store-confirm-card.is-logout .store-confirm-header {
-  flex-direction: column;
-  align-items: center;
-  padding-right: 0;
-  gap: 10px;
-}
-.store-confirm-card.is-logout .store-confirm-header > div:last-child {
-  flex: none !important;
-  width: 100%;
-}
-.store-confirm-card.is-logout .store-confirm-icon.is-logout {
-  width: 72px;
-  height: 72px;
-  border-radius: 999px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  color: #e10600;
-}
-.store-confirm-icon.is-logout svg.sad-mascot-svg {
-  width: 58px;
-  height: 58px;
-}
-.store-confirm-card.is-logout #storeConfirmTitle {
-  font-size: 16.5px;
-  margin-bottom: 4px;
 }
 .store-confirm-card.is-logout .store-confirm-message {
   font-size: 13.5px;
   color: #64748b;
 }
-.store-confirm-card.is-logout .store-confirm-actions {
-  justify-content: stretch;
-  margin-top: 20px;
-}
 .store-confirm-icon svg {
-  width: 21px;
-  height: 21px;
+  width: 24px;
+  height: 24px;
   display: block;
+}
+.store-confirm-icon svg.ai-mascot-svg,
+.store-confirm-icon svg.sad-mascot-svg {
+  width: 58px;
+  height: 58px;
+  animation: mascotPopIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .store-confirm-extra {
   margin-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  text-align: left;
 }
 .store-confirm-identity-card {
   display: flex;
@@ -10913,6 +10906,7 @@ body.dark-mode .mobile-bottom-nav .mob-nav-item.active {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px dashed #e2e8f0;
+  text-align: left;
 }
 .store-confirm-label {
   display: block;
@@ -10961,23 +10955,21 @@ body.dark-mode .mobile-bottom-nav .mob-nav-item.active {
 }
 .store-confirm-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: stretch;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 .store-confirm-actions .btn {
+  flex: 1;
   padding: 9px 16px;
-  min-height: 40px;
+  min-height: 42px;
   font-size: 13px;
   font-weight: 700;
-  border-radius: 10px;
+  border-radius: 11px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-}
-.store-confirm-card.is-logout .store-confirm-actions .btn {
-  flex: 1;
 }
 .store-confirm-actions .btn-outline {
   background: #ffffff;
@@ -11018,10 +11010,35 @@ body.dark-mode .edit-shipping-modal-container .modal-close-btn:hover {
   background: #e10600;
   color: #ffffff;
 }
-[data-theme="dark"] .store-confirm-card.is-logout .store-confirm-icon.is-logout,
-body.dark-mode .store-confirm-card.is-logout .store-confirm-icon.is-logout {
+[data-theme="dark"] .store-confirm-icon.is-logout,
+body.dark-mode .store-confirm-icon.is-logout {
   background: #1e293b;
   border-color: #334155;
+}
+[data-theme="dark"] .store-confirm-input-wrap,
+body.dark-mode .store-confirm-input-wrap {
+  border-top-color: #334155;
+}
+[data-theme="dark"] .store-confirm-label,
+body.dark-mode .store-confirm-label {
+  color: #e2e8f0;
+}
+[data-theme="dark"] .store-confirm-textarea,
+body.dark-mode .store-confirm-textarea {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+[data-theme="dark"] .store-confirm-actions .btn-outline,
+body.dark-mode .store-confirm-actions .btn-outline {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+[data-theme="dark"] .checkout-confirm-icon,
+body.dark-mode .checkout-confirm-icon {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.32);
 }
 [data-theme="dark"] .store-confirm-icon.is-primary,
 body.dark-mode .store-confirm-icon.is-primary {
@@ -12261,22 +12278,31 @@ body.dark-mode .order-qty-val {
 
 .checkout-confirm-header {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-right: 36px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding-right: 0;
   margin-bottom: 16px;
 }
 
 .checkout-confirm-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: #fef2f2;
-  color: #dc2626;
+  width: 68px;
+  height: 68px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.checkout-confirm-icon svg.ai-mascot-svg {
+  width: 54px;
+  height: 54px;
+  animation: mascotPopIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .checkout-confirm-header h3 {

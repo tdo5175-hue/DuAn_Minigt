@@ -465,8 +465,8 @@ async function runUiTests() {
     assert.strictEqual(addrDatasetsCount.streetPreserved, true, 'Switching new <-> old must preserve street_detail verbatim');
     await browser.waitFor(() => {
       const cm = document.getElementById('storeConfirmModal');
-      return Boolean(cm && cm.classList.contains('active') && cm.querySelector('.store-confirm-summary-card'));
-    }, 8000, 'Address change confirmation dialog #storeConfirmModal');
+      return Boolean(cm && cm.classList.contains('active') && cm.querySelector('.store-confirm-summary-card') && cm.querySelector('#storeConfirmIconWrap svg.ai-mascot-svg.primary-mascot-svg'));
+    }, 8000, 'Address change confirmation dialog #storeConfirmModal with primary AI mascot');
     await browser.captureScreenshot('verify_profile_address_confirm.png');
 
     await browser.evaluate(() => {
@@ -504,7 +504,7 @@ async function runUiTests() {
       const emojiRe = /[\u{1F300}-\u{1FAFF}]/u;
       return {
         txt,
-        hasSvgIcon: Boolean(card?.querySelector('#storeConfirmIconWrap svg.sad-mascot-svg')),
+        hasSvgIcon: Boolean(card?.querySelector('#storeConfirmIconWrap svg.ai-mascot-svg.sad-mascot-svg')),
         hasExpectedCopy: txt.includes('Bạn chắc chắn muốn đăng xuất') && txt.includes('Hẹn gặp bạn lại lần sau'),
         hasNoReassureBox: !card?.querySelector('.store-confirm-reassure') && !card?.querySelector('.store-confirm-identity-card'),
         hasNoisyEmoji: emojiRe.test(txt),
@@ -784,11 +784,13 @@ async function runUiTests() {
     })()`);
     await browser.waitFor(() => Boolean(document.getElementById('checkoutConfirmInfoModal')?.classList.contains('active')), 6000, '#checkoutConfirmInfoModal opened');
     const step2ConfirmDetails = await browser.evaluate(() => ({
+      hasPrimaryMascot: Boolean(document.querySelector('#checkoutConfirmInfoModal .checkout-confirm-icon svg.ai-mascot-svg.primary-mascot-svg')),
       name: document.getElementById('confirmRecipientName')?.textContent?.trim(),
       phone: document.getElementById('confirmRecipientPhone')?.textContent?.trim(),
       address: document.getElementById('confirmRecipientAddress')?.textContent?.trim(),
       badge: document.getElementById('confirmAddressTypeBadge')?.textContent?.trim()
     }));
+    assert.strictEqual(step2ConfirmDetails.hasPrimaryMascot, true, 'Checkout Step 2 confirm modal must render primary AI mascot SVG');
     assert.strictEqual(step2ConfirmDetails.name, 'Đỗ Quốc Thịnh UI', 'Checkout Step 2 confirm modal must show recipient name');
     assert.strictEqual(step2ConfirmDetails.phone, '0981903400', 'Checkout Step 2 confirm modal must show phone');
     assert.ok(step2ConfirmDetails.address.includes('Số 1 Checkout Test'), 'Checkout Step 2 confirm modal must show full address');
@@ -1174,7 +1176,18 @@ async function runUiTests() {
       const delBtn = document.querySelector('#adminChatActions .btn-chat-act.delete');
       return Boolean(pinBtn && delBtn);
     }, 6000, 'Admin chat Pin & Delete buttons rendered');
-    logPass('Admin Chat Pin & Delete buttons verified');
+    await browser.evaluate(() => {
+      document.querySelector('#adminChatActions .btn-chat-act.delete')?.click();
+    });
+    await browser.waitFor(() => {
+      const am = document.getElementById('adminConfirmModal');
+      return Boolean(am && am.classList.contains('active') && am.querySelector('#adminConfirmIconWrap svg.ai-mascot-svg.danger-mascot-svg'));
+    }, 6000, '#adminConfirmModal danger AI mascot SVG rendered on chat delete');
+    await browser.evaluate(() => {
+      document.getElementById('adminConfirmCancelBtn')?.click();
+    });
+    await browser.waitFor(() => !document.getElementById('adminConfirmModal')?.classList.contains('active'), 5000, '#adminConfirmModal closed after cancel');
+    logPass('Admin Chat Pin & Delete buttons + danger AI mascot confirm modal verified');
 
     // B5: Floating Corner Order Alert Toast Popup (without page refresh)
     logStep('B5. Admin: Floating Order Toast Popup on New Order Without Refresh');

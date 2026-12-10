@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261209_06">
+  <link rel="stylesheet" href="css/admin.css?v=20261210_01">
   <script>
     (function() {
       try {
@@ -1880,26 +1880,24 @@
 
   <!-- ADMIN UNIFIED CONFIRMATION & INPUT MODAL (MƯỢT MÀ, THAY THẾ CONFIRM/PROMPT MẶC ĐỊNH) -->
   <div class="modal-overlay" id="adminConfirmModal" style="z-index: 1250;">
-    <div class="modal-card admin-confirm-card" style="max-width: 460px; padding: 1.5rem 1.75rem;">
+    <div class="modal-card admin-confirm-card">
       <button type="button" class="modal-close" id="adminConfirmCloseBtn" title="Đóng" data-i18n-title="btn_close">✕</button>
-      <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:12px;">
-        <div id="adminConfirmIconWrap" class="confirm-icon-wrap is-warning">
-          <i id="adminConfirmIcon" class="fa-solid fa-triangle-exclamation"></i>
-        </div>
-        <div style="flex:1; min-width:0;">
-          <h3 id="adminConfirmTitle" style="font-size:16.5px; font-weight:800; color:#0f172a; margin:0 0 6px; line-height:1.35;" data-i18n="confirm_default_title">Xác nhận thao tác</h3>
-          <div id="adminConfirmMessage" style="font-size:13px; color:#475569; line-height:1.55;" data-i18n="confirm_default_msg">Bạn có chắc chắn muốn thực hiện thao tác này không?</div>
+      <div class="admin-confirm-header">
+        <div id="adminConfirmIconWrap" class="confirm-icon-wrap is-warning"></div>
+        <div class="admin-confirm-title-group">
+          <h3 id="adminConfirmTitle" data-i18n="confirm_default_title">Xác nhận thao tác</h3>
+          <div id="adminConfirmMessage" data-i18n="confirm_default_msg">Bạn có chắc chắn muốn thực hiện thao tác này không?</div>
         </div>
       </div>
 
-      <div id="adminConfirmInputWrap" class="form-group" style="display:none; margin-top:12px; margin-bottom:0;">
+      <div id="adminConfirmInputWrap" class="form-group" style="display:none; margin-top:14px; margin-bottom:0; text-align:left;">
         <label id="adminConfirmInputLabel" class="form-label" style="font-size:12px; font-weight:700; color:#334155;" data-i18n="confirm_input_default_lbl">Ghi chú</label>
         <input type="text" id="adminConfirmInputField" class="form-control" placeholder="Nhập thông tin..." data-i18n-placeholder="confirm_input_default_ph">
       </div>
 
-      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1.35rem;">
-        <button type="button" id="adminConfirmCancelBtn" class="btn-admin btn-admin-outline" style="padding:0.55rem 1rem; font-size:13px;" data-i18n="confirm_btn_cancel">Hủy bỏ</button>
-        <button type="button" id="adminConfirmOkBtn" class="btn-admin btn-admin-primary" style="padding:0.55rem 1.2rem; font-size:13px;" data-i18n="confirm_btn_ok">Xác nhận</button>
+      <div class="admin-confirm-actions">
+        <button type="button" id="adminConfirmCancelBtn" class="btn-admin btn-admin-outline" data-i18n="confirm_btn_cancel">Hủy bỏ</button>
+        <button type="button" id="adminConfirmOkBtn" class="btn-admin btn-admin-primary" data-i18n="confirm_btn_ok">Xác nhận</button>
       </div>
     </div>
   </div>
@@ -1964,7 +1962,7 @@
   <div id="adminOrderAlertContainer" class="admin-order-alert-container" aria-live="assertive"></div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261209_06"></script>
-  <script src="js/admin.js?v=20261209_06"></script>
+  <script src="../js/api.js?v=20261210_01"></script>
+  <script src="js/admin.js?v=20261210_01"></script>
 </body>
 </html>
