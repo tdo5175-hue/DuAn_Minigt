@@ -252,7 +252,10 @@
           </div>
 
           <div class="vn-addr-preview" id="${p}AddressPreview" style="display:none;">
-            ${SVG_MAP_PIN}
+            <div class="vn-addr-preview-head">
+              <span class="vn-addr-preview-tag">${SVG_MAP_PIN} Địa chỉ giao hàng SPX Express</span>
+              <span class="vn-addr-preview-state" id="${p}AddressPreviewState">Chưa đủ cấp</span>
+            </div>
             <span class="vn-addr-preview-text" id="${p}AddressPreviewText"></span>
           </div>
           <div class="vn-addr-error-msg" id="${p}ErrorMsg" style="display:none;"></div>
@@ -652,13 +655,28 @@
       if (!this.containerEl) return;
       const wrap = this.containerEl.querySelector('.vn-addr-preview');
       const txt = this.containerEl.querySelector('.vn-addr-preview-text');
+      const stateEl = this.containerEl.querySelector('.vn-addr-preview-state');
       if (!wrap || !txt) return;
       const full = this.buildFullAddress();
       if (full && (this.state.province_name || this.state.ward_name)) {
+        const hasStreet = String(this.state.street_detail || '').trim().length > 0;
+        const isOld = this.state.address_type === 'old';
+        const isComplete = Boolean(
+          this.state.province_code &&
+          this.state.ward_code &&
+          hasStreet &&
+          (!isOld || this.state.district_code)
+        );
         txt.textContent = full;
+        wrap.classList.toggle('is-complete', isComplete);
+        wrap.classList.toggle('is-incomplete', !isComplete);
+        if (stateEl) {
+          stateEl.textContent = isComplete ? 'Hợp lệ • Sẵn sàng SPX' : 'Cần bổ sung chi tiết';
+        }
         wrap.style.display = 'flex';
       } else {
         txt.textContent = '';
+        wrap.classList.remove('is-complete', 'is-incomplete');
         wrap.style.display = 'none';
       }
     }

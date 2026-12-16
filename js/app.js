@@ -10268,7 +10268,7 @@ function openUserProfileModal(options = {}) {
           ${vip.level >= 4 ? 'Đã mở khóa Ship COD 100%' : 'Ship COD mở từ VIP Bạch Kim (>1TR)'}
         </span>
       </div>
-      <div class="user-pass-card user-pass-card-v2">
+      <div class="user-pass-card user-pass-card-v2 tier-level-${vip.level}">
         <div class="user-pass-header">
           <div class="user-pass-brand">
             <img src="image/logo-minigt.webp" alt="MINI GT" style="height:18px; width:auto; filter:brightness(0) invert(1);">
@@ -10311,7 +10311,7 @@ function openUserProfileModal(options = {}) {
         <div class="user-pass-progress-box">
           <div class="user-pass-progress-head">
             <span>Hạng hiện tại: <strong style="color:#fdba74;">${escapeHtml(vip.label)}</strong> (${formatVND(totalSpent)})</span>
-            <span class="user-pass-next-target">${vip.nextTarget ? `Còn ${formatVND(amountToNext)} lên ${escapeHtml(vip.nextLabel)}` : 'Đã đạt hạng cao nhất'}</span>
+            <span class="user-pass-next-target ${!vip.nextTarget ? 'is-max-tier' : ''}">${vip.nextTarget ? `Còn ${formatVND(amountToNext)} lên ${escapeHtml(vip.nextLabel)}` : 'Đã đạt hạng cao nhất'}</span>
           </div>
           <div class="user-pass-progress-bar">
             <div class="user-pass-progress-fill" style="width:${vip.progressPercent}%;"></div>
@@ -10443,11 +10443,15 @@ function openUserProfileModal(options = {}) {
       </section>
 
       <!-- KHỐI 3: ĐỊA CHỈ MẶC ĐỊNH SPX EXPRESS & GHI CHÚ -->
-      <section class="profile-block-card" id="profileAddressSection" aria-label="Địa chỉ mặc định SPX Express và ghi chú">
+      <section class="profile-block-card profile-address-card" id="profileAddressSection" aria-label="Địa chỉ mặc định SPX Express và ghi chú">
         <div class="profile-block-header">
           <h4 class="profile-block-title">
             <i class="fa-solid fa-location-dot" style="color:#dc2626;"></i> 3. Địa chỉ mặc định SPX Express &amp; Ghi chú
           </h4>
+          <span class="profile-spx-status ${(!currentUser.address || currentUser.isProfileIncomplete) ? 'is-pending' : 'is-ready'}">
+            <i class="fa-solid ${(!currentUser.address || currentUser.isProfileIncomplete) ? 'fa-circle-exclamation' : 'fa-truck-fast'}"></i>
+            ${(!currentUser.address || currentUser.isProfileIncomplete) ? 'Chưa hoàn tất' : 'Sẵn sàng giao SPX'}
+          </span>
         </div>
 
         ${(!currentUser.address || currentUser.isProfileIncomplete) ? `
@@ -10459,10 +10463,19 @@ function openUserProfileModal(options = {}) {
 
         <div id="profileVnAddressMount"></div>
 
-        <div class="auth-input-group" style="margin-top:12px;">
-          <label class="auth-label" for="profileDeliveryNote">Ghi chú giao hàng mặc định</label>
+        <div class="auth-input-group profile-note-group">
+          <div class="profile-note-head">
+            <label class="auth-label" for="profileDeliveryNote" style="margin:0;">Ghi chú giao hàng mặc định</label>
+            <span class="profile-note-hint">Tự động đính kèm khi đặt đơn</span>
+          </div>
           <div class="profile-clean-box">
-            <input type="text" id="profileDeliveryNote" class="profile-clean-input" value="${escapeHtml(currentUser.deliveryNote || '')}" placeholder="Ghi chú giao hàng mặc định (nếu có)...">
+            <input type="text" id="profileDeliveryNote" class="profile-clean-input" value="${escapeHtml(currentUser.deliveryNote || '')}" placeholder="VD: Gọi trước khi giao, bọc chống sốc kỹ hộp xe...">
+          </div>
+          <div class="profile-note-chips" role="group" aria-label="Gợi ý ghi chú giao hàng">
+            <button type="button" class="profile-note-chip" onclick="applyProfileDeliveryNoteChip('Gọi trước khi giao')">Gọi trước khi giao</button>
+            <button type="button" class="profile-note-chip" onclick="applyProfileDeliveryNoteChip('Giao giờ hành chính')">Giao giờ hành chính</button>
+            <button type="button" class="profile-note-chip" onclick="applyProfileDeliveryNoteChip('Bọc chống sốc kỹ hộp xe')">Bọc chống sốc kỹ hộp xe</button>
+            <button type="button" class="profile-note-chip" onclick="applyProfileDeliveryNoteChip('Gửi bảo vệ / lễ tân')">Gửi bảo vệ / lễ tân</button>
           </div>
         </div>
 
@@ -10511,6 +10524,25 @@ function openUserProfileModal(options = {}) {
     }, 180);
   }
 }
+
+function applyProfileDeliveryNoteChip(noteText) {
+  const input = document.getElementById('profileDeliveryNote');
+  if (!input || !noteText) return;
+  const clean = String(noteText).trim();
+  const parts = String(input.value || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const existsIdx = parts.findIndex(p => p.toLowerCase() === clean.toLowerCase());
+  if (existsIdx >= 0) {
+    parts.splice(existsIdx, 1);
+  } else {
+    parts.push(clean);
+  }
+  input.value = parts.join(', ');
+  input.focus();
+}
+window.applyProfileDeliveryNoteChip = applyProfileDeliveryNoteChip;
 
 function toggleProfilePasswordEdit() {
   const area = document.getElementById('profilePasswordChangeArea');
@@ -15124,6 +15156,7 @@ function renderCurrentStoreAd() {
   if (!overlay) return;
   const ad = activeStoreAdsQueue[activeStoreAdIndex];
   if (!ad) {
+    overlay.classList.remove('is-visible');
     overlay.style.display = 'none';
     return;
   }
@@ -15132,12 +15165,29 @@ function renderCurrentStoreAd() {
   const linkEl = document.getElementById('storeAdImageLink');
   const counterEl = document.getElementById('storeAdCounterBadge');
   const cbEl = document.getElementById('storeAdDismiss24h');
-  if (img) img.src = resolveStorefrontImageUrl(ad.image_url || 'image/hero-banner.jpg');
+  if (img) {
+    img.dataset.fallbackTried = '0';
+    img.onload = () => { img.classList.remove('is-fallback'); };
+    img.onerror = () => {
+      if (img.dataset.fallbackTried === '1') return;
+      img.dataset.fallbackTried = '1';
+      img.classList.add('is-fallback');
+      img.src = 'image/hero-banner.jpg';
+    };
+    const resolvedSrc = resolveStorefrontImageUrl(ad.image_url || ad.imageUrl || 'image/hero-banner.jpg');
+    img.src = resolvedSrc;
+  }
   if (titleEl) titleEl.textContent = ad.title || '';
-  if (linkEl) linkEl.href = ad.link_url || '#catalog';
+  if (linkEl) {
+    const rawHref = String(ad.link_url || ad.linkUrl || '').trim() || '#catalog';
+    linkEl.href = rawHref;
+    linkEl.target = /^https?:\/\//i.test(rawHref) ? '_blank' : '_self';
+    linkEl.rel = /^https?:\/\//i.test(rawHref) ? 'noopener noreferrer' : '';
+  }
   if (counterEl) counterEl.textContent = `${activeStoreAdIndex + 1} / ${activeStoreAdsQueue.length}`;
   if (cbEl) cbEl.checked = false;
   overlay.style.display = 'flex';
+  requestAnimationFrame(() => overlay.classList.add('is-visible'));
 }
 
 function closeCurrentStoreAd() {
@@ -15146,17 +15196,32 @@ function closeCurrentStoreAd() {
   if (cbEl && cbEl.checked) {
     try { localStorage.setItem(ADS_DISMISS_STORAGE_KEY, String(Date.now() + 24 * 60 * 60 * 1000)); } catch (_) {}
     activeStoreAdsQueue = [];
-    if (overlay) overlay.style.display = 'none';
+    if (overlay) {
+      overlay.classList.remove('is-visible');
+      overlay.style.display = 'none';
+    }
     return;
   }
   activeStoreAdIndex += 1;
   if (activeStoreAdIndex < activeStoreAdsQueue.length) {
     renderCurrentStoreAd();
   } else {
-    if (overlay) overlay.style.display = 'none';
+    if (overlay) {
+      overlay.classList.remove('is-visible');
+      overlay.style.display = 'none';
+    }
   }
 }
 window.closeCurrentStoreAd = closeCurrentStoreAd;
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') {
+    const adOverlay = document.getElementById('storeAdPopupOverlay');
+    if (adOverlay && adOverlay.style.display !== 'none') {
+      closeCurrentStoreAd();
+    }
+  }
+});
 
 function handleStoreAdLinkClick(ev) {
   const ad = activeStoreAdsQueue[activeStoreAdIndex];

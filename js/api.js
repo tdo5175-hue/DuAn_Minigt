@@ -3541,7 +3541,7 @@
     }
 
     const config = Object.assign({}, options, { headers });
-    if (method === 'GET' && (endpoint.includes('/products') || endpoint.includes('/chat') || endpoint.includes('/settings')) && !config.cache) {
+    if (method === 'GET' && (endpoint.includes('/products') || endpoint.includes('/chat') || endpoint.includes('/settings') || endpoint.includes('/ads')) && !config.cache) {
       config.cache = 'no-store';
     }
 

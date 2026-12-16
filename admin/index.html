@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261216_02">
+  <link rel="stylesheet" href="css/admin.css?v=20261216_03">
   <script>
     (function() {
       try {
@@ -1935,11 +1935,14 @@
             <div style="display:flex; gap:8px;">
               <input type="text" id="adImageUrlInput" class="form-control" placeholder="image/hero-banner.jpg hoặc https://..." oninput="updateAdPreviewImg()" required>
               <input type="file" id="adImageFileInput" accept="image/*" style="display:none;" onchange="handleAdImageUpload(this)">
-              <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap;" onclick="document.getElementById('adImageFileInput').click()">
+              <button type="button" id="btnUploadAdImage" class="btn-admin btn-admin-outline" style="white-space:nowrap;" onclick="document.getElementById('adImageFileInput').click()">
                 <i class="fa-solid fa-upload"></i> Tải ảnh
               </button>
             </div>
-            <img id="adModalImgPreview" src="../image/hero-banner.jpg" alt="Preview" style="margin-top:8px; max-height:130px; border-radius:8px; border:1px solid #e2e8f0; object-fit:contain; display:none;">
+            <div id="adModalImgPreviewWrap" class="ad-modal-img-preview-wrap" style="display:none;">
+              <img id="adModalImgPreview" src="../image/hero-banner.jpg" alt="Preview">
+            </div>
+            <div id="adModalImgStatus" class="ad-modal-img-status" style="display:none;"></div>
           </div>
           <div class="form-group">
             <label class="form-label" for="adLinkUrlInput" data-i18n="ad_modal_link_lbl">Link khi bấm ảnh</label>
@@ -1952,10 +1955,10 @@
           <div class="form-group form-full">
             <label class="form-label" data-i18n="ad_modal_duration_lbl">Thời hạn hiển thị</label>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(7)">7 ngày</button>
-              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(15)">15 ngày</button>
-              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(30)">30 ngày</button>
-              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(0)">Không giới hạn</button>
+              <button type="button" class="mini-preset-chip" data-ad-duration="7" onclick="applyAdDurationDays(7, this)">7 ngày</button>
+              <button type="button" class="mini-preset-chip" data-ad-duration="15" onclick="applyAdDurationDays(15, this)">15 ngày</button>
+              <button type="button" class="mini-preset-chip" data-ad-duration="30" onclick="applyAdDurationDays(30, this)">30 ngày</button>
+              <button type="button" class="mini-preset-chip" data-ad-duration="0" onclick="applyAdDurationDays(0, this)">Không giới hạn</button>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
               <div>
@@ -2533,7 +2536,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261216_02"></script>
-  <script src="js/admin.js?v=20261216_02"></script>
+  <script src="../js/api.js?v=20261216_03"></script>
+  <script src="js/admin.js?v=20261216_03"></script>
 </body>
 </html>

@@ -12237,21 +12237,75 @@ body.dark-mode .order-qty-val {
 
 .vn-addr-preview {
   display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 10px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  font-size: 12px;
-  color: #334155;
-  line-height: 1.4;
+  border-left: 3.5px solid #dc2626;
+  font-size: 12.5px;
+  color: #1e293b;
+  line-height: 1.45;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.vn-addr-preview svg {
+.vn-addr-preview.is-complete {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  border-left-color: #16a34a;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.08);
+}
+
+.vn-addr-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vn-addr-preview-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  color: #475569;
+}
+
+.vn-addr-preview.is-complete .vn-addr-preview-tag {
+  color: #15803d;
+}
+
+.vn-addr-preview-tag svg {
   flex-shrink: 0;
-  margin-top: 2px;
-  color: #dc2626;
+  color: currentColor;
+}
+
+.vn-addr-preview-state {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.vn-addr-preview.is-complete .vn-addr-preview-state {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+.vn-addr-preview-text {
+  font-weight: 700;
+  color: #0f172a;
+  word-break: break-word;
 }
 
 .vn-addr-error-msg {
@@ -13286,27 +13340,39 @@ body.dark-mode .card-brand-logo-badge {
 }
 
 /* Sequential Store Ad Popup */
+@keyframes storeAdCardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .store-ad-popup-overlay {
   position: fixed;
   inset: 0;
   z-index: 12800;
-  background: rgba(15, 23, 42, 0.68);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.store-ad-popup-overlay.is-visible {
+  opacity: 1;
 }
 
 .store-ad-popup-card {
   position: relative;
   width: 100%;
-  max-width: 470px;
+  max-width: 500px;
   background: var(--bg-surface, #ffffff);
-  border-radius: 16px;
+  border-radius: 18px;
   overflow: hidden;
   border: 1px solid var(--border-subtle, #e2e8f0);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.42);
+  animation: storeAdCardIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .store-ad-close-btn {
@@ -13318,7 +13384,7 @@ body.dark-mode .card-brand-logo-badge {
   height: 34px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(15, 23, 42, 0.8);
   color: #ffffff;
   font-size: 16px;
   font-weight: 800;
@@ -13326,10 +13392,12 @@ body.dark-mode .card-brand-logo-badge {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.18s ease, transform 0.18s ease;
 }
 
 .store-ad-close-btn:hover {
   background: #e10600;
+  transform: scale(1.06);
 }
 
 .store-ad-counter-badge {
@@ -13337,24 +13405,35 @@ body.dark-mode .card-brand-logo-badge {
   top: 12px;
   left: 12px;
   z-index: 5;
-  background: rgba(15, 23, 42, 0.74);
+  background: rgba(15, 23, 42, 0.78);
   color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 99px;
+  backdrop-filter: blur(4px);
 }
 
 .store-ad-media-link {
-  display: block;
-  background: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b1120;
+  min-height: 180px;
+  max-height: 68vh;
+  overflow: hidden;
 }
 
 .store-ad-popup-img {
   width: 100%;
-  max-height: 410px;
-  object-fit: cover;
+  max-height: 68vh;
+  object-fit: contain;
   display: block;
+}
+
+@media (max-width: 520px) {
+  .store-ad-popup-card { max-width: 100%; border-radius: 14px; }
+  .store-ad-popup-img { max-height: 58vh; }
 }
 
 .store-ad-popup-footer {
@@ -13470,3 +13549,246 @@ body.dark-mode .card-brand-logo-badge {
 
 
 
+
+
+/* =====================================================================
+   COLLECTOR PASS VIP EFFECTS & SECTION 3 SPX EXPRESS POLISH
+   ===================================================================== */
+@keyframes vipCardSheen {
+  0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  12% { opacity: 0.36; }
+  38% { opacity: 0.14; }
+  55% { transform: translateX(260%) skewX(-22deg); opacity: 0; }
+  100% { transform: translateX(260%) skewX(-22deg); opacity: 0; }
+}
+
+@keyframes vipProgressShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes profileCardEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+#userProfileModal.active .profile-block-card {
+  animation: profileCardEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+#userProfileModal.active .profile-block-card:nth-of-type(2) { animation-delay: 0.04s; }
+#userProfileModal.active .profile-block-card:nth-of-type(3) { animation-delay: 0.08s; }
+
+.profile-block-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.profile-block-card:hover {
+  box-shadow: 0 10px 24px -12px rgba(15, 23, 42, 0.16);
+}
+
+.user-pass-card-v2 {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.user-pass-card-v2:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.26);
+}
+.user-pass-card-v2::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  pointer-events: none;
+  animation: vipCardSheen 6.5s ease-in-out infinite;
+}
+.user-pass-card-v2.tier-level-1 {
+  background: linear-gradient(135deg, #1e1b18 0%, #2c211b 55%, #3d271a 100%);
+  border-color: rgba(217, 119, 6, 0.36);
+}
+.user-pass-card-v2.tier-level-2 {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #334155 100%);
+  border-color: rgba(203, 213, 225, 0.35);
+}
+.user-pass-card-v2.tier-level-3 {
+  background: linear-gradient(135deg, #1a160c 0%, #2b220f 55%, #422e0c 100%);
+  border-color: rgba(250, 204, 21, 0.42);
+}
+.user-pass-card-v2.tier-level-4 {
+  background: linear-gradient(135deg, #0c1628 0%, #152544 55%, #1d3557 100%);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+.user-pass-card-v2.tier-level-5 {
+  background: linear-gradient(135deg, #0b1120 0%, #1c1433 52%, #3a1227 100%);
+  border-color: rgba(244, 114, 182, 0.42);
+}
+
+.user-pass-avatar {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  transition: transform 0.2s ease;
+}
+.user-pass-card-v2:hover .user-pass-avatar {
+  transform: scale(1.04);
+}
+
+.user-pass-stat-box {
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.user-pass-stat-box:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+}
+
+.user-pass-progress-fill {
+  background: linear-gradient(90deg, #dc2626, #f59e0b, #fbbf24, #dc2626);
+  background-size: 200% 100%;
+  animation: vipProgressShimmer 3.2s linear infinite;
+}
+
+.user-pass-next-target.is-max-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+}
+
+.user-pass-milestone {
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+.user-pass-milestone.is-active {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35), 0 6px 14px -4px rgba(225, 6, 0, 0.45);
+}
+
+/* Section 3: SPX Express Address & Delivery Note Polish */
+.profile-spx-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.profile-spx-status.is-ready {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+.profile-spx-status.is-pending {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.vn-addr-type-option:hover:not(.active) {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+.vn-addr-type-option.active {
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.08);
+}
+
+.profile-note-group {
+  margin-top: 12px;
+}
+.profile-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.profile-note-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+}
+.profile-note-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.profile-note-chip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+.profile-note-chip:hover {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #dc2626;
+  transform: translateY(-1px);
+}
+
+.profile-btn-save {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.profile-btn-save:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 22px -6px rgba(220, 38, 38, 0.45);
+}
+
+/* Dark Mode Sync for VIP, SPX Preview & Note Chips */
+[data-theme="dark"] .vn-addr-preview.is-complete,
+body.dark-mode .vn-addr-preview.is-complete {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: rgba(74, 222, 128, 0.35);
+  border-left-color: #4ade80;
+}
+[data-theme="dark"] .vn-addr-preview-tag,
+body.dark-mode .vn-addr-preview-tag {
+  color: #94a3b8;
+}
+[data-theme="dark"] .vn-addr-preview.is-complete .vn-addr-preview-tag,
+body.dark-mode .vn-addr-preview.is-complete .vn-addr-preview-tag {
+  color: #86efac;
+}
+[data-theme="dark"] .vn-addr-preview-text,
+body.dark-mode .vn-addr-preview-text {
+  color: #f8fafc;
+}
+[data-theme="dark"] .profile-spx-status.is-ready,
+body.dark-mode .profile-spx-status.is-ready {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+[data-theme="dark"] .profile-note-chip,
+body.dark-mode .profile-note-chip {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .profile-note-chip:hover,
+body.dark-mode .profile-note-chip:hover {
+  border-color: #f87171;
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-pass-card-v2::before,
+  .user-pass-progress-fill,
+  .store-ad-popup-card,
+  #userProfileModal.active .profile-block-card {
+    animation: none !important;
+  }
+}

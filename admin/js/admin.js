@@ -5198,10 +5198,11 @@
     const file = inputEl?.files?.[0];
     if (!file) return;
     try {
-      const base64 = await readFileAsDataUrl(file);
+      const base64 = await prepareImagePayloadForUpload(file, 600, 0.88);
       const res = await api.post('/api/admin/upload-product-image', { filename: `logo_${file.name}`, data: base64 });
-      if (!res?.success || !res.data?.url) throw new Error(res?.message || 'Upload failed');
-      renderBrandLogoPicker(res.data.url);
+      const url = res?.success && res.data?.url ? String(res.data.url).trim() : '';
+      if (!url || url.startsWith('data:')) throw new Error(res?.message || 'Upload failed');
+      renderBrandLogoPicker(url);
       updateAdminProductLivePreview();
       adminToast('Đã tải logo hãng lên thành công!', 'success');
     } catch (err) {
@@ -5887,6 +5888,32 @@
     }
     adminGalleryActiveIdx = 0;
     renderAdminProductGallery();
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('Chưa chọn tệp hình ảnh'));
+      const reader = new FileReader();
+      reader.onload = (ev) => resolve(ev?.target?.result || '');
+      reader.onerror = () => reject(new Error('Không thể đọc tệp hình ảnh từ thiết bị'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function prepareImagePayloadForUpload(file, maxDim = 1400, quality = 0.86) {
+    if (!file) throw new Error('Chưa chọn tệp hình ảnh');
+    const mime = String(file.type || '').toLowerCase();
+    if (!mime.startsWith('image/')) {
+      throw new Error(`Tệp "${file.name}" không phải là định dạng ảnh hợp lệ`);
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      throw new Error(`Dung lượng ảnh "${file.name}" vượt quá 12MB`);
+    }
+    // Keep SVG/GIF vector or animation intact; compress raster photos to stay under serverless body limits.
+    if (mime.includes('svg') || mime.includes('gif')) {
+      return readFileAsDataUrl(file);
+    }
+    return compressImageClientSide(file, maxDim, maxDim, quality);
   }
 
   function compressImageClientSide(file, maxWidth = 1200, maxHeight = 1200, quality = 0.85) {
@@ -9761,24 +9788,54 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }).join('');
   }
 
+  function setAdPreviewStatus(kind = '', msg = '') {
+    const statusEl = document.getElementById('adModalImgStatus');
+    if (!statusEl) return;
+    if (!msg) {
+      statusEl.style.display = 'none';
+      statusEl.textContent = '';
+      statusEl.className = 'ad-modal-img-status';
+      return;
+    }
+    statusEl.style.display = 'block';
+    statusEl.className = `ad-modal-img-status ${kind ? 'is-' + kind : ''}`;
+    statusEl.textContent = msg;
+  }
+
   function updateAdPreviewImg() {
     const url = document.getElementById('adImageUrlInput')?.value.trim() || '';
+    const wrap = document.getElementById('adModalImgPreviewWrap');
     const img = document.getElementById('adModalImgPreview');
     if (!img) return;
-    if (url) {
-      img.src = resolveAdminImageUrl(url);
-      img.style.display = 'block';
-    } else {
-      img.style.display = 'none';
+    if (!url) {
+      img.removeAttribute('src');
+      img.dataset.loadFailed = '0';
+      if (wrap) wrap.style.display = 'none';
+      setAdPreviewStatus('', '');
+      return;
     }
+    img.dataset.loadFailed = '0';
+    if (wrap) wrap.style.display = 'flex';
+    setAdPreviewStatus('loading', 'Đang tải xem trước ảnh...');
+    img.onload = () => {
+      img.dataset.loadFailed = '0';
+      setAdPreviewStatus('ok', `Ảnh hợp lệ (${img.naturalWidth || 0}×${img.naturalHeight || 0}px)`);
+    };
+    img.onerror = () => {
+      img.dataset.loadFailed = '1';
+      setAdPreviewStatus('error', 'Không tải được ảnh từ đường dẫn này — vui lòng kiểm tra lại URL hoặc tải ảnh từ máy.');
+    };
+    img.src = resolveAdminImageUrl(url);
   }
   window.updateAdPreviewImg = updateAdPreviewImg;
 
-  function applyAdDurationDays(days) {
+  function applyAdDurationDays(days, btnEl = null) {
     const startEl = document.getElementById('adStartDateInput');
     const endEl = document.getElementById('adEndDateInput');
     const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
     if (startEl && !startEl.value) startEl.value = todayVn;
+    document.querySelectorAll('#adForm [data-ad-duration]').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
     if (!endEl) return;
     if (!days || days <= 0) {
       endEl.value = '';
@@ -9792,17 +9849,30 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   async function handleAdImageUpload(inputEl) {
     const file = inputEl?.files?.[0];
     if (!file) return;
+    const btn = document.getElementById('btnUploadAdImage');
+    const prevHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải...';
+    }
     try {
-      const base64 = await readFileAsDataUrl(file);
-      const res = await api.post('/api/admin/upload-product-image', { filename: `ad_${file.name}`, data: base64 });
-      if (!res?.success || !res.data?.url) throw new Error(res?.message || 'Upload failed');
+      const dataUrl = await prepareImagePayloadForUpload(file, 1400, 0.86);
+      const res = await api.post('/api/admin/upload-product-image', { filename: `ad_${file.name}`, data: dataUrl });
+      const serverUrl = res?.success && res.data?.url ? String(res.data.url).trim() : '';
+      if (!serverUrl || serverUrl.startsWith('data:')) {
+        throw new Error(res?.message || 'Máy chủ không trả về đường dẫn ảnh hợp lệ');
+      }
       const urlEl = document.getElementById('adImageUrlInput');
-      if (urlEl) urlEl.value = res.data.url;
+      if (urlEl) urlEl.value = serverUrl;
       updateAdPreviewImg();
-      adminToast('Đã tải ảnh quảng cáo thành công!', 'success');
+      adminToast('Đã tải ảnh quảng cáo lên máy chủ thành công!', 'success');
     } catch (err) {
-      adminToast('Lỗi tải ảnh quảng cáo: ' + err.message, 'error');
+      adminToast('Lỗi tải ảnh quảng cáo: ' + (err?.message || 'Không xác định'), 'error');
     } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevHtml || '<i class="fa-solid fa-upload"></i> Tải ảnh';
+      }
       inputEl.value = '';
     }
   }
@@ -9819,6 +9889,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     document.getElementById('adStartDateInput').value = ad?.start_at_vn ? ad.start_at_vn.slice(0, 10) : '';
     document.getElementById('adEndDateInput').value = ad?.end_at_vn ? ad.end_at_vn.slice(0, 10) : '';
     document.getElementById('adIsActiveCheckbox').checked = ad ? Boolean(ad.is_active) : true;
+    document.querySelectorAll('#adForm [data-ad-duration]').forEach(b => b.classList.remove('active'));
     updateAdPreviewImg();
     document.getElementById('adModal').classList.add('active');
   }
@@ -9830,15 +9901,32 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const title = document.getElementById('adTitleInput')?.value.trim();
     const imageUrl = document.getElementById('adImageUrlInput')?.value.trim();
     const linkUrl = document.getElementById('adLinkUrlInput')?.value.trim() || '';
-    const sortOrder = parseInt(document.getElementById('adSortOrderInput')?.value, 10) || 1;
+    const sortOrder = Math.max(1, parseInt(document.getElementById('adSortOrderInput')?.value, 10) || 1);
     const startAt = document.getElementById('adStartDateInput')?.value || null;
     const endAt = document.getElementById('adEndDateInput')?.value || null;
     const isActive = Boolean(document.getElementById('adIsActiveCheckbox')?.checked);
+    const previewImg = document.getElementById('adModalImgPreview');
+
     if (!title || !imageUrl) {
       adminToast('Vui lòng nhập tiêu đề và ảnh quảng cáo!', 'error');
       return;
     }
+    if (startAt && endAt && startAt > endAt) {
+      adminToast('Ngày kết thúc phải cùng ngày hoặc sau ngày bắt đầu!', 'error');
+      return;
+    }
+    if (previewImg && previewImg.dataset.loadFailed === '1') {
+      adminToast('Ảnh quảng cáo hiện không tải được — vui lòng kiểm tra URL hoặc tải lại ảnh từ máy!', 'error');
+      return;
+    }
+
     const payload = { title, image_url: imageUrl, link_url: linkUrl, sort_order: sortOrder, start_at: startAt, end_at: endAt, is_active: isActive };
+    const saveBtn = document.getElementById('btnSaveAd');
+    const prevBtnHtml = saveBtn ? saveBtn.innerHTML : '';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
     try {
       const res = id
         ? await api.put(`/api/admin/ads/${id}`, payload)
@@ -9850,6 +9938,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       loadAdminAds();
     } catch (err) {
       adminToast('Lỗi lưu quảng cáo: ' + err.message, 'error');
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = prevBtnHtml || '<i class="fa-solid fa-floppy-disk"></i> Lưu Quảng Cáo';
+      }
     }
   }
   window.saveAdminAd = saveAdminAd;
@@ -10046,11 +10139,12 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const file = inputEl?.files?.[0];
     if (!file) return;
     try {
-      const base64 = await readFileAsDataUrl(file);
+      const base64 = await prepareImagePayloadForUpload(file, 1600, 0.88);
       const res = await api.post('/api/admin/upload-product-image', { filename: `hero_${file.name}`, data: base64 });
-      if (!res?.success || !res.data?.url) throw new Error(res?.message || 'Upload failed');
+      const url = res?.success && res.data?.url ? String(res.data.url).trim() : '';
+      if (!url || url.startsWith('data:')) throw new Error(res?.message || 'Upload failed');
       const el = document.getElementById('cmsHeroImageUrl');
-      if (el) el.value = res.data.url;
+      if (el) el.value = url;
       adminToast('Đã tải ảnh banner thành công!', 'success');
     } catch (err) {
       adminToast('Lỗi tải ảnh banner: ' + err.message, 'error');
