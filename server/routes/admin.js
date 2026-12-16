@@ -10,6 +10,8 @@ const db = require('../config/db');
 const productService = require('../services/productService');
 const orderService = require('../services/orderService');
 const settingsService = require('../services/settingsService');
+const adService = require('../services/adService');
+const analyticsService = require('../services/analyticsService');
 const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
 const notificationService = require('../services/notificationService');
@@ -265,234 +267,38 @@ function stripMonetaryFieldsFromOrder(ord) {
 }
 
 // =====================================================================
-// 1. DASHBOARD & THỐNG KÊ (REAL-TIME METRICS)
+// 1. DASHBOARD & THỐNG KÊ (REAL-TIME METRICS + SUPER ADMIN ANALYTICS)
 // =====================================================================
-router.get(['/stats', '/dashboard'], async (req, res, next) => {
+router.get(['/stats', '/dashboard', '/analytics'], async (req, res, next) => {
   try {
-    const rawPeriod = String(req.query.period || '7d').trim().toLowerCase();
-    const period = ['7d', '30d', '12m'].includes(rawPeriod) ? rawPeriod : '7d';
-
-    let lowStockThreshold = 5;
-    try {
-      const settings = settingsService.getAll ? await settingsService.getAll() : {};
-      lowStockThreshold = Number(settings.low_stock_threshold) || 5;
-    } catch (_) {}
-
-    const chartQuery = period === '12m'
-      ? db.query(`
-          WITH bounds AS (
-            SELECT DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS this_month_vn
-          ),
-          series AS (
-            SELECT generate_series(this_month_vn - INTERVAL '11 months', this_month_vn, INTERVAL '1 month')::date AS bucket_month
-            FROM bounds
-          ),
-          agg AS (
-            SELECT
-              DATE_TRUNC('month', o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS bucket_month,
-              COALESCE(SUM(CASE WHEN o.PaymentStatus = 'PAID' THEN o.Total
-                                WHEN o.PaymentStatus = 'PARTIALLY_PAID' THEN o.DepositAmount
-                                ELSE 0 END), 0) AS revenue,
-              COUNT(*)::int AS orders,
-              COUNT(*) FILTER (WHERE UPPER(COALESCE(o.Status, '')) = 'DELIVERED')::int AS delivered_orders
-            FROM Orders o, bounds b
-            WHERE DATE_TRUNC('month', o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= (b.this_month_vn - INTERVAL '11 months')
-              AND DATE_TRUNC('month', o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= b.this_month_vn
-            GROUP BY 1
-          )
-          SELECT
-            TO_CHAR(s.bucket_month, 'MM/YYYY') AS label,
-            COALESCE(a.revenue, 0) AS revenue,
-            COALESCE(a.orders, 0)::int AS orders,
-            COALESCE(a.delivered_orders, 0)::int AS delivered_orders
-          FROM series s
-          LEFT JOIN agg a ON a.bucket_month = s.bucket_month
-          ORDER BY s.bucket_month ASC
-        `)
-      : db.query(`
-          WITH bounds AS (
-            SELECT (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today_vn
-          ),
-          series AS (
-            SELECT generate_series(today_vn - (@days - 1) * INTERVAL '1 day', today_vn, INTERVAL '1 day')::date AS bucket_date
-            FROM bounds
-          ),
-          agg AS (
-            SELECT
-              (o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS bucket_date,
-              COALESCE(SUM(CASE WHEN o.PaymentStatus = 'PAID' THEN o.Total
-                                WHEN o.PaymentStatus = 'PARTIALLY_PAID' THEN o.DepositAmount
-                                ELSE 0 END), 0) AS revenue,
-              COUNT(*)::int AS orders,
-              COUNT(*) FILTER (WHERE UPPER(COALESCE(o.Status, '')) = 'DELIVERED')::int AS delivered_orders
-            FROM Orders o, bounds b
-            WHERE (o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= b.today_vn - (@days - 1)
-              AND (o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= b.today_vn
-            GROUP BY 1
-          )
-          SELECT
-            TO_CHAR(s.bucket_date, 'DD/MM') AS label,
-            COALESCE(a.revenue, 0) AS revenue,
-            COALESCE(a.orders, 0)::int AS orders,
-            COALESCE(a.delivered_orders, 0)::int AS delivered_orders
-          FROM series s
-          LEFT JOIN agg a ON a.bucket_date = s.bucket_date
-          ORDER BY s.bucket_date ASC
-        `, { days: period === '30d' ? 30 : 7 });
-
-    // 1-6. Thực thi song song toàn bộ truy vấn thống kê Dashboard để tối ưu tốc độ phản hồi
-    const [
-      productsRes,
-      ordersRes,
-      usersCountRes,
-      subscribersCountRes,
-      recentOrdersList,
-      bestSellersRes,
-      chartRes
-    ] = await Promise.all([
-      db.query(`
-        SELECT 
-          COUNT(*) AS "totalProducts",
-          COALESCE(SUM(CASE WHEN Stock <= @lowStock AND Stock > 0 THEN 1 ELSE 0 END), 0) AS "lowStockCount",
-          COALESCE(SUM(CASE WHEN Stock = 0 OR Status = 'sold_out' THEN 1 ELSE 0 END), 0) AS "outOfStockCount"
-        FROM Products WHERE IsActive = TRUE`,
-        { lowStock: lowStockThreshold }
-      ),
-      db.query(`
-        SELECT 
-          COUNT(*) AS "totalOrders",
-          COALESCE(SUM(CASE WHEN PaymentStatus = 'PAID' THEN Total 
-                            WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount 
-                            ELSE 0 END), 0) AS "totalRevenue",
-          COALESCE(SUM(CASE WHEN UPPER(COALESCE(Status, '')) <> 'CANCELLED'
-                             AND UPPER(COALESCE(PaymentStatus, '')) <> 'REFUNDED'
-                            THEN Total ELSE 0 END), 0) AS "grossOrderRevenue",
-          COALESCE(SUM(CASE WHEN PaymentStatus = 'PARTIALLY_PAID' THEN DepositAmount ELSE 0 END), 0) AS "totalDeposits",
-          COALESCE(SUM(CASE WHEN Status = 'PENDING' THEN 1 ELSE 0 END), 0) AS "pendingOrders",
-          COALESCE(SUM(CASE WHEN Status = 'CONFIRMED' THEN 1 ELSE 0 END), 0) AS "confirmedOrders",
-          COALESCE(SUM(CASE WHEN Status = 'PREPARING' THEN 1 ELSE 0 END), 0) AS "preparingOrders",
-          COALESCE(SUM(CASE WHEN Status = 'SHIPPING' THEN 1 ELSE 0 END), 0) AS "shippingOrders",
-          COALESCE(SUM(CASE WHEN Status = 'DELIVERED' THEN 1 ELSE 0 END), 0) AS "deliveredOrders",
-          COALESCE(SUM(CASE WHEN Status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS "cancelledOrders"
-        FROM Orders
-      `),
-      db.query(`SELECT COUNT(*) AS "total" FROM Users WHERE Role != 'admin'`),
-      db.query(`SELECT COUNT(*) AS "total" FROM Newsletter`),
-      orderService.listOrders({ pageSize: 15, skipAutoCancel: true }),
-      db.query(`
-        SELECT p.ProductId, p.Sku, p.Name, p.ImageUrl, p.Price, p.Stock, COALESCE(SUM(oi.Quantity), 0) AS "UnitsSold"
-        FROM OrderItems oi
-        JOIN Orders o ON o.OrderId = oi.OrderId
-          AND UPPER(COALESCE(o.Status, '')) <> 'CANCELLED'
-          AND UPPER(COALESCE(o.PaymentStatus, '')) <> 'REFUNDED'
-        JOIN Products p ON p.ProductId = oi.ProductId
-        GROUP BY p.ProductId, p.Sku, p.Name, p.ImageUrl, p.Price, p.Stock
-        ORDER BY "UnitsSold" DESC
-        LIMIT 5
-      `),
-      chartQuery
-    ]);
-
-    const p = productsRes.recordset[0] || {};
-    const o = ordersRes.recordset[0] || {};
-
-    const totalRevenueVal = Number(o.totalRevenue ?? o.totalrevenue ?? 0);
-    const grossOrderRevenueVal = Number(o.grossOrderRevenue ?? o.grossorderrevenue ?? 0);
-    const totalOrdersVal = Number(o.totalOrders ?? o.totalorders ?? 0);
-    const pendingOrdersVal = Number(o.pendingOrders ?? o.pendingorders ?? 0);
-    const deliveredOrdersVal = Number(o.deliveredOrders ?? o.deliveredorders ?? 0);
-    const cancelledOrdersVal = Number(o.cancelledOrders ?? o.cancelledorders ?? 0);
-    const completionRate = totalOrdersVal > 0 ? Number(((deliveredOrdersVal / totalOrdersVal) * 100).toFixed(1)) : 0;
-    const nonCancelledOrdersVal = Math.max(0, totalOrdersVal - cancelledOrdersVal);
-    const nonCancelledCompletionRate = nonCancelledOrdersVal > 0
-      ? Number(((deliveredOrdersVal / nonCancelledOrdersVal) * 100).toFixed(1))
-      : 0;
-    const totalProductsVal = Number(p.totalProducts ?? p.totalproducts ?? 0);
-    const lowStockVal = Number(p.lowStockCount ?? p.lowstockcount ?? 0);
-    const outOfStockVal = Number(p.outOfStockCount ?? p.outofstockcount ?? 0);
-    const totalCustVal = Number(usersCountRes.recordset[0]?.total ?? 0);
-    const totalSubVal = Number(subscribersCountRes.recordset[0]?.total ?? 0);
-
     const superAdmin = isSuperAdmin(req.dbUser);
-    const chartRows = chartRes.recordset || [];
-    const chartSeries = {
-      period,
-      labels: chartRows.map(r => r.label),
-      ...(superAdmin ? { revenue: chartRows.map(r => Number(r.revenue || 0)) } : {}),
-      orders: chartRows.map(r => Number(r.orders || 0)),
-      deliveredOrders: chartRows.map(r => Number(r.delivered_orders || 0))
-    };
+    const analytics = await analyticsService.getAnalyticsData({
+      query: req.query,
+      isSuperAdmin: superAdmin,
+      stripMonetaryOrderFn: stripMonetaryFieldsFromOrder
+    });
+    return ok(res, analytics, 'Lấy dữ liệu thống kê thành công');
+  } catch (err) {
+    next(err);
+  }
+});
 
-    const kpis = {
-      ...(superAdmin
-        ? {
-            revenue: {
-              total: totalRevenueVal,
-              totalFormatted: new Intl.NumberFormat('vi-VN').format(Math.round(totalRevenueVal)) + 'đ'
-            }
-          }
-        : {}),
-      orders: {
-        total: totalOrdersVal,
-        pending: pendingOrdersVal,
-        delivered: deliveredOrdersVal,
-        completionRate
-      },
-      products: {
-        total: totalProductsVal,
-        lowStock: lowStockVal
-      },
-      customers: {
-        total: totalCustVal
-      }
-    };
-
-    const statsPayload = {
-      ...(superAdmin
-        ? {
-            totalRevenue: totalRevenueVal,
-            grossOrderRevenue: grossOrderRevenueVal,
-            totalDeposits: Number(o.totalDeposits ?? o.totaldeposits ?? 0)
-          }
-        : {}),
-      totalOrders: totalOrdersVal,
-      totalProducts: totalProductsVal,
-      lowStockProducts: lowStockVal,
-      outOfStockProducts: outOfStockVal,
-      totalCustomers: totalCustVal,
-      totalSubscribers: totalSubVal,
-      pendingOrders: pendingOrdersVal,
-      confirmedOrders: Number(o.confirmedOrders ?? o.confirmedorders ?? 0),
-      preparingOrders: Number(o.preparingOrders ?? o.preparingorders ?? 0),
-      shippingOrders: Number(o.shippingOrders ?? o.shippingorders ?? 0),
-      deliveredOrders: deliveredOrdersVal,
-      cancelledOrders: cancelledOrdersVal,
-      completionRate,
-      nonCancelledCompletionRate
-    };
-
-    const rawRecentOrders = recentOrdersList.items || [];
-    const recentOrders = superAdmin
-      ? rawRecentOrders
-      : rawRecentOrders.map(stripMonetaryFieldsFromOrder);
-
-    return ok(res, {
-      stats: statsPayload,
-      kpis,
-      chartSeries,
-      recentOrders,
-      bestSellers: (bestSellersRes.recordset || []).map(b => ({
-        id: Number(b.ProductId ?? b.productid),
-        sku: b.Sku ?? b.sku,
-        name: b.Name ?? b.name,
-        image: b.ImageUrl ?? b.imageurl,
-        imageUrl: b.ImageUrl ?? b.imageurl,
-        price: Number(b.Price ?? b.price ?? 0),
-        stock: Number(b.Stock ?? b.stock ?? 0),
-        unitsSold: Number(b.UnitsSold ?? b.unitssold ?? 0),
-        soldCount: Number(b.UnitsSold ?? b.unitssold ?? 0)
-      }))
-    }, 'Lấy dữ liệu thống kê thành công');
+router.get('/analytics/export', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const { csv, filename, rangeMeta, rowCount } = await analyticsService.exportAnalyticsCsv({
+      query: req.query
+    });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'EXPORT_ANALYTICS',
+      targetType: 'analytics',
+      targetId: `${rangeMeta.range}:${rangeMeta.startDate}..${rangeMeta.endDate}`,
+      summary: `Xuất báo cáo thống kê CSV (${rangeMeta.range}: ${rangeMeta.startDate} -> ${rangeMeta.endDate}, ${rowCount} đơn)`
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(csv);
   } catch (err) {
     next(err);
   }
@@ -810,6 +616,28 @@ async function syncProductImages(productId, imagesList = []) {
   }
 }
 
+function extractProductMetaInput(body = {}, existing = null) {
+  const hasRibbonLabel = body.ribbon_label !== undefined || body.ribbonLabel !== undefined;
+  const hasRibbonColor = body.ribbon_color !== undefined || body.ribbonColor !== undefined;
+  const hasBrandLogo = body.brand_logo_key !== undefined || body.brandLogoKey !== undefined;
+  const hasSpecs = body.spec_attributes !== undefined || body.specAttributes !== undefined;
+
+  const ribbonLabel = hasRibbonLabel
+    ? (String(body.ribbon_label ?? body.ribbonLabel ?? '').trim().slice(0, 60) || null)
+    : (existing ? (existing.ribbon_label ?? existing.RibbonLabel ?? null) : null);
+  const ribbonColor = hasRibbonColor
+    ? (String(body.ribbon_color ?? body.ribbonColor ?? '').trim().slice(0, 40) || null)
+    : (existing ? (existing.ribbon_color ?? existing.RibbonColor ?? null) : null);
+  const brandLogoKey = hasBrandLogo
+    ? (String(body.brand_logo_key ?? body.brandLogoKey ?? '').trim().slice(0, 300) || null)
+    : (existing ? (existing.brand_logo_key ?? existing.BrandLogoKey ?? null) : null);
+  const specAttributes = hasSpecs
+    ? productService.normalizeSpecAttributes(body.spec_attributes ?? body.specAttributes)
+    : productService.normalizeSpecAttributes(existing ? (existing.spec_attributes ?? existing.SpecAttributes) : []);
+
+  return { ribbonLabel, ribbonColor, brandLogoKey, specAttributes };
+}
+
 router.post('/products', async (req, res, next) => {
   try {
     const sku = String(req.body.sku || '').trim();
@@ -906,6 +734,7 @@ router.post('/products', async (req, res, next) => {
     const cardImageUrl = rawCardImg ? ((await persistImageIfBase64(rawCardImg, `${sku}_card`)) || rawCardImg) : null;
 
     await productService.ensureProductImagesSchema();
+    const meta = extractProductMetaInput(req.body, null);
     const normalizedCatIds = productService.normalizeCategoryIds(categoryId, req.body.categoryIds ?? req.body.extraCategoryIds);
     const primaryCatId = normalizedCatIds[0] || categoryId;
     const extraCategoryIds = JSON.stringify(normalizedCatIds.length ? normalizedCatIds : [primaryCatId]);
@@ -922,14 +751,18 @@ router.post('/products', async (req, res, next) => {
         PackagingType, PriceBox, PriceCard, DiscountPercent,
         Price, OldPrice, DepositAmount, DepositPercent, ExpectedDelivery, EditionNote,
         PreOrderDeadline, StockBox, StockCard, Stock, ImageUrl, CardImageUrl, Description, Status,
-        IsFeatured, IsNew, IsActive, display_order, CreatedAt, UpdatedAt
+        IsFeatured, IsNew, IsActive, display_order,
+        ribbon_label, ribbon_color, brand_logo_key, spec_attributes,
+        CreatedAt, UpdatedAt
       )
       VALUES (
         @sku, @carNumber, @name, @slug, @categoryId, @extraCategoryIds, @brand, @scale,
         @packagingType, @priceBox, @priceCard, @discountPercent,
         @price, @oldPrice, @depositAmount, @depositPercent, @expectedDelivery, @editionNote,
         @preOrderDeadline, @stockBox, @stockCard, @stock, @imageUrl, @cardImageUrl, @description, @status,
-        @isFeatured, @isNew, TRUE, @displayOrder, NOW(), NOW()
+        @isFeatured, @isNew, TRUE, @displayOrder,
+        @ribbonLabel, @ribbonColor, @brandLogoKey, @specAttributes::jsonb,
+        NOW(), NOW()
       )
       RETURNING ProductId
     `, {
@@ -937,7 +770,11 @@ router.post('/products', async (req, res, next) => {
       packagingType, priceBox, priceCard, discountPercent,
       price: mainPrice, oldPrice: mainOldPrice, depositAmount, depositPercent, expectedDelivery,
       editionNote, preOrderDeadline, stockBox, stockCard, stock, imageUrl, cardImageUrl, description,
-      status, isFeatured, isNew, displayOrder
+      status, isFeatured, isNew, displayOrder,
+      ribbonLabel: meta.ribbonLabel,
+      ribbonColor: meta.ribbonColor,
+      brandLogoKey: meta.brandLogoKey,
+      specAttributes: JSON.stringify(meta.specAttributes)
     });
 
     const newId = Number(insertRes.recordset[0].ProductId ?? insertRes.recordset[0].productid);
@@ -1322,6 +1159,7 @@ router.put('/products/:id', async (req, res, next) => {
     }
 
     await productService.ensureProductImagesSchema();
+    const meta = extractProductMetaInput(req.body, existing);
     const exExtraCats = existing.ExtraCategoryIds ?? existing.extracategoryids ?? null;
     let normalizedCatIds;
     if (req.body.categoryIds !== undefined || req.body.extraCategoryIds !== undefined) {
@@ -1365,6 +1203,10 @@ router.put('/products/:id', async (req, res, next) => {
         Status = @status,
         IsFeatured = @isFeatured,
         IsNew = @isNew,
+        ribbon_label = @ribbonLabel,
+        ribbon_color = @ribbonColor,
+        brand_logo_key = @brandLogoKey,
+        spec_attributes = @specAttributes::jsonb,
         UpdatedAt = NOW()
       WHERE ProductId = @productId
     `, {
@@ -1374,7 +1216,11 @@ router.put('/products/:id', async (req, res, next) => {
       depositPercent,
       expectedDelivery,
       editionNote, preOrderDeadline, stockBox, stockCard, stock, imageUrl, cardImageUrl, description,
-      status, isFeatured, isNew
+      status, isFeatured, isNew,
+      ribbonLabel: meta.ribbonLabel,
+      ribbonColor: meta.ribbonColor,
+      brandLogoKey: meta.brandLogoKey,
+      specAttributes: JSON.stringify(meta.specAttributes)
     });
 
     if (gallery.hasExplicitGallery) {
@@ -1463,14 +1309,18 @@ router.post('/products/:id/clone', async (req, res, next) => {
         PackagingType, PriceBox, PriceCard, DiscountPercent,
         Price, OldPrice, DepositAmount, DepositPercent, EditionNote,
         PreOrderDeadline, StockBox, StockCard, Stock, ImageUrl, Description, Status,
-        IsFeatured, IsNew, IsActive, display_order, CreatedAt, UpdatedAt
+        IsFeatured, IsNew, IsActive, display_order,
+        ribbon_label, ribbon_color, brand_logo_key, spec_attributes,
+        CreatedAt, UpdatedAt
       )
       VALUES (
         @sku, @carNumber, @name, @slug, @categoryId, @brand, @scale,
         @packagingType, @priceBox, @priceCard, @discountPercent,
         @price, @oldPrice, @depositAmount, @depositPercent, @editionNote,
         @preOrderDeadline, @stockBox, @stockCard, @stock, @imageUrl, @description, @status,
-        FALSE, TRUE, TRUE, @displayOrder, NOW(), NOW()
+        FALSE, TRUE, TRUE, @displayOrder,
+        @ribbonLabel, @ribbonColor, @brandLogoKey, @specAttributes::jsonb,
+        NOW(), NOW()
       )
       RETURNING ProductId
     `, {
@@ -1497,7 +1347,11 @@ router.post('/products/:id/clone', async (req, res, next) => {
       imageUrl: orig.imageUrl,
       description: orig.description,
       status: orig.status,
-      displayOrder: cloneDisplayOrder
+      displayOrder: cloneDisplayOrder,
+      ribbonLabel: orig.ribbonLabel || null,
+      ribbonColor: orig.ribbonColor || null,
+      brandLogoKey: orig.brandLogoKey || null,
+      specAttributes: JSON.stringify(orig.specAttributes || [])
     });
 
     const newId = Number(insertRes.recordset[0].ProductId ?? insertRes.recordset[0].productid);
@@ -2877,6 +2731,137 @@ router.put('/settings', requireSuperAdmin, async (req, res, next) => {
       summary: `Cập nhật thiết lập cửa hàng (${Object.keys(req.body || {}).join(', ') || 'store'})`
     });
     return ok(res, updated, 'Đã cập nhật thiết lập cửa hàng thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// 6B. CHỦ ĐỀ GIAO DIỆN (KÈM CHATBOX) & MENU / BANNER CMS
+// =====================================================================
+router.get('/settings/appearance', async (req, res, next) => {
+  try {
+    const all = await settingsService.getAll();
+    return ok(res, {
+      store_theme_config: all.store_theme_config,
+      store_menu_config: all.store_menu_config
+    }, 'Lấy cấu hình giao diện & menu CMS thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/settings/appearance', async (req, res, next) => {
+  try {
+    const isReset = Boolean(req.body?.reset) || String(req.body?.action || '').toLowerCase() === 'reset';
+    const updated = await settingsService.updateAppearance(req.body);
+    aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: isReset ? 'RESET_THEME_DEFAULT' : 'UPDATE_APPEARANCE',
+      targetType: 'appearance',
+      targetId: updated.store_theme_config?.theme_key || 'default',
+      summary: isReset
+        ? 'Khôi phục giao diện Storefront & Chatbox về mặc định (default)'
+        : `Cập nhật giao diện/menu CMS (theme=${updated.store_theme_config?.theme_key}, effects=${updated.store_theme_config?.enable_effects}, theme_chatbot=${updated.store_theme_config?.theme_chatbot})`
+    });
+    return ok(res, updated, isReset ? 'Đã khôi phục giao diện & Chatbox về mặc định!' : 'Cập nhật giao diện & menu CMS thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// 6C. QUẢN LÝ QUẢNG CÁO THEO THỨ TỰ & THỜI HẠN (store_ads)
+// =====================================================================
+router.get('/ads', async (req, res, next) => {
+  try {
+    const ads = await adService.listAdminAds();
+    return ok(res, ads, 'Lấy danh sách quảng cáo thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/ads', async (req, res, next) => {
+  try {
+    const body = { ...(req.body || {}) };
+    const rawImg = body.image_url ?? body.imageUrl;
+    if (rawImg) {
+      const persisted = await persistImageIfBase64(rawImg, 'ad');
+      body.image_url = persisted || rawImg;
+    }
+    const createdAd = await adService.createAd(body);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_AD',
+      targetType: 'store_ad',
+      targetId: String(createdAd?.id || ''),
+      summary: `Tạo quảng cáo "${createdAd?.title}" (sort=${createdAd?.sort_order}, end=${createdAd?.end_at_vn || 'không giới hạn'})`
+    });
+    return created(res, createdAd, 'Tạo quảng cáo thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/ads/reorder', async (req, res, next) => {
+  try {
+    const orderedIds = req.body?.orderedIds || req.body?.ordered_ids || req.body?.ids;
+    const ads = await adService.reorderAds(orderedIds);
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'REORDER_ADS',
+      targetType: 'store_ad',
+      targetId: 'reorder',
+      summary: `Sắp xếp thứ tự ${ads.length} quảng cáo`
+    });
+    return ok(res, ads, 'Cập nhật thứ tự quảng cáo thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/ads/:id', async (req, res, next) => {
+  try {
+    const body = { ...(req.body || {}) };
+    const rawImg = body.image_url ?? body.imageUrl;
+    if (rawImg !== undefined && rawImg) {
+      const persisted = await persistImageIfBase64(rawImg, `ad_${req.params.id}`);
+      body.image_url = persisted || rawImg;
+    }
+    const updatedAd = await adService.updateAd(req.params.id, body);
+    if (!updatedAd) throw notFound('Không tìm thấy quảng cáo');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_AD',
+      targetType: 'store_ad',
+      targetId: String(updatedAd.id),
+      summary: `Cập nhật quảng cáo #${updatedAd.id} "${updatedAd.title}" (active=${updatedAd.is_active})`
+    });
+    return ok(res, updatedAd, 'Cập nhật quảng cáo thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/ads/:id', async (req, res, next) => {
+  try {
+    const deletedAd = await adService.deleteAd(req.params.id);
+    if (!deletedAd) throw notFound('Không tìm thấy quảng cáo để xóa');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_AD',
+      targetType: 'store_ad',
+      targetId: String(req.params.id),
+      summary: `Xóa quảng cáo #${req.params.id} "${deletedAd.title || ''}"`
+    });
+    return ok(res, { id: Number(req.params.id) }, 'Đã xóa quảng cáo thành công!');
   } catch (error) {
     next(error);
   }

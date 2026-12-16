@@ -34,10 +34,13 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261216_01">
-  <link rel="stylesheet" href="css/chat.css?v=20261216_01">
+  <link rel="stylesheet" href="css/style.css?v=20261216_02">
+  <link rel="stylesheet" href="css/chat.css?v=20261216_02">
 </head>
 <body>
+
+  <!-- Seasonal ambient effects layer (empty by default) -->
+  <div id="seasonalEffectsLayer" class="seasonal-effects-layer" aria-hidden="true"></div>
 
   <!-- Slim Top Loading Progress Bar (YouTube/GitHub-style) -->
   <div id="siteTopProgressBar" class="site-top-progress-bar"></div>
@@ -2584,6 +2587,8 @@
         <path d="M24 53C24 50.5 29 49 36 49C43 49 48 50.5 48 53V58C48 60 46 61 43 61H29C26 61 24 60 24 58V53Z" fill="#ffffff" stroke="#fecdd3" stroke-width="2"/>
         <!-- Nơ đỏ / Trái tim năng lượng trước ngực -->
         <circle cx="36" cy="55" r="3" fill="#ff2a5f"/>
+        <!-- Seasonal Theme Costume Overlay (Empty on default) -->
+        <g id="aiRobotLauncherCostume"></g>
       </svg>
     </div>
 
@@ -2612,6 +2617,7 @@
             <ellipse cx="20.5" cy="39" rx="3.5" ry="2" fill="#fb7185" opacity="0.9"/>
             <ellipse cx="51.5" cy="39" rx="3.5" ry="2" fill="#fb7185" opacity="0.9"/>
             <path d="M32.5 37.5C33.8 40 38.2 40 39.5 37.5" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+            <g id="aiRobotHeaderCostume"></g>
           </svg>
         </div>
         <div class="ai-chat-titles">
@@ -2668,10 +2674,10 @@
       </div>
     </div>
 
-    <!-- Guest retention notice (auto-hidden when logged in) -->
+    <!-- AI Disclaimer Footer -->
     <div class="ai-chat-retention-bar" id="aiChatRetentionBar">
-      <i class="fa-regular fa-clock"></i>
-      <span id="aiChatRetentionText">Lịch sử chat khách vãng lai được lưu 7 ngày • Đăng nhập để lưu vĩnh viễn</span>
+      <i class="fa-solid fa-circle-info"></i>
+      <span id="aiChatRetentionText">Thông tin do AI tư vấn chỉ mang tính tham khảo và có thể có sai sót.</span>
     </div>
 
     <!-- Input footer -->
@@ -2727,12 +2733,30 @@
     </div>
   </div>
 
+  <!-- SEQUENTIAL STOREFRONT AD POPUP -->
+  <div class="store-ad-popup-overlay" id="storeAdPopupOverlay" role="dialog" aria-modal="true" aria-label="Thông báo khuyến mãi" style="display:none;">
+    <div class="store-ad-popup-card">
+      <button type="button" class="store-ad-close-btn" id="storeAdCloseBtn" onclick="closeCurrentStoreAd()" aria-label="Đóng quảng cáo">✕</button>
+      <span class="store-ad-counter-badge" id="storeAdCounterBadge">1 / 1</span>
+      <a id="storeAdImageLink" href="#catalog" class="store-ad-media-link" onclick="handleStoreAdLinkClick(event)">
+        <img id="storeAdPopupImg" src="image/hero-banner.jpg" alt="Quảng cáo" class="store-ad-popup-img">
+      </a>
+      <div class="store-ad-popup-footer">
+        <div id="storeAdPopupTitle" class="store-ad-popup-title"></div>
+        <label class="store-ad-dismiss-label">
+          <input type="checkbox" id="storeAdDismiss24h">
+          <span>Không hiển thị lại trong 24h tới</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATIONS CONTAINER -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261216_01"></script>
-  <script src="js/vnAddressSelector.js?v=20261216_01"></script>
-  <script src="js/app.js?v=20261216_01"></script>
+  <script src="js/api.js?v=20261216_02"></script>
+  <script src="js/vnAddressSelector.js?v=20261216_02"></script>
+  <script src="js/app.js?v=20261216_02"></script>
 </body>
 </html>

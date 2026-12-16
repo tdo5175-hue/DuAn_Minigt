@@ -375,6 +375,7 @@ async function getStoreData(force = false) {
                p.DepositAmount, p.DepositPercent, p.ImageUrl,
                p.Status, p.Stock, p.StockBox, p.StockCard, c.Name AS CategoryName,
                p.ReleaseDate, p.ExpectedDelivery, p.EditionNote, p.Description, p.IsFeatured, p.IsNew,
+               p.ribbon_label, p.ribbon_color, p.brand_logo_key, p.spec_attributes,
                COALESCE((
                  SELECT SUM(oi.Quantity)::int
                  FROM OrderItems oi
@@ -464,6 +465,16 @@ async function getStoreData(force = false) {
         ExpectedDelivery: r.ExpectedDelivery ?? r.expecteddelivery ?? (releaseDate ? `Tháng ${new Date(releaseDate).getMonth() + 1}/${new Date(releaseDate).getFullYear()}` : SHOP.preorderDeadline),
         EditionNote: stripHtmlCompact(r.EditionNote ?? r.editionnote ?? '', 120),
         Description: stripHtmlCompact(r.Description ?? r.description ?? '', 190),
+        RibbonLabel: String(r.ribbon_label ?? r.RibbonLabel ?? '').trim() || null,
+        BrandLogoKey: String(r.brand_logo_key ?? r.BrandLogoKey ?? '').trim() || null,
+        SpecAttributes: (() => {
+          const rawSpec = r.spec_attributes ?? r.SpecAttributes;
+          if (Array.isArray(rawSpec)) return rawSpec;
+          if (typeof rawSpec === 'string' && rawSpec.trim()) {
+            try { const p = JSON.parse(rawSpec); return Array.isArray(p) ? p : []; } catch (_) {}
+          }
+          return [];
+        })(),
         IsFeatured: Boolean(r.IsFeatured ?? r.isfeatured),
         IsNew: Boolean(r.IsNew ?? r.isnew),
         SoldCount: Number(r.SoldCount ?? r.soldcount ?? 0)
@@ -550,6 +561,9 @@ function toLiveCardPayload(p) {
     releaseDate: p.ReleaseDate || null,
     expectedDelivery: p.ExpectedDelivery || null,
     editionNote: p.EditionNote || '',
+    ribbonLabel: p.RibbonLabel || null,
+    brandLogoKey: p.BrandLogoKey || null,
+    specAttributes: Array.isArray(p.SpecAttributes) ? p.SpecAttributes : [],
     soldCount: p.SoldCount || 0
   };
 }
@@ -1539,12 +1553,12 @@ function productDetail(p) {
 
 function listLine(p) {
   if (p.PackagingType === 'box_only') {
-    return `• **[${p.Sku}] ${p.Name}**\n   Box **${formatVnd(p.PriceBox)}** — ${statusTag(p)}`;
+    return `• **[${p.Sku}] ${p.Name}** — Box **${formatVnd(p.PriceBox)}** (${statusTag(p)})`;
   }
   if (p.PackagingType === 'card_only') {
-    return `• **[${p.Sku}] ${p.Name}**\n   Card **${formatVnd(p.PriceCard)}** — ${statusTag(p)}`;
+    return `• **[${p.Sku}] ${p.Name}** — Card **${formatVnd(p.PriceCard)}** (${statusTag(p)})`;
   }
-  return `• **[${p.Sku}] ${p.Name}**\n   Box **${formatVnd(p.PriceBox)}** · Card **${formatVnd(p.PriceCard)}** — ${statusTag(p)}`;
+  return `• **[${p.Sku}] ${p.Name}** — Box **${formatVnd(p.PriceBox)}** · Card **${formatVnd(p.PriceCard)}** (${statusTag(p)})`;
 }
 
 function findSimilar(p, products, n = 2) {
@@ -2215,13 +2229,12 @@ function answerList(list, ctx, products, fromMemory, coupons) {
       { matchedProducts: list.slice(0, 3).map(x => x.Sku) }
     );
   }
-  const shown = filtered.slice(0, 6);
+  const shown = filtered.slice(0, 4);
   const more = filtered.length - shown.length;
-  let head = fromMemory ? 'Dạ thông tin các mẫu xe vừa nhắc tới ạ:' : `Dạ Bé Bot tìm được **${filtered.length} mẫu** khớp chuẩn yêu cầu của anh/chị ạ:`;
-  if (ctx.price) head = `Dạ có **${filtered.length} mẫu** ${describeRange(ctx.price)} (bản ${packName(ctx.pref || 'box')}) ạ:`;
-  let msg = `${head}\n\n${shown.map(listLine).join('\n\n')}`;
-  if (more > 0) msg += `\n\n…và **${more} mẫu** khác nữa ạ.`;
-  msg += '\n\n👉 Bấm vào **mã xe màu đỏ** hoặc **thẻ xe bên dưới** để xem ảnh chi tiết, hoặc nhắn _"so sánh cái 1 và cái 2"_ nhé! ✨';
+  let head = fromMemory ? 'Thông tin các mẫu xe vừa nhắc tới:' : `Tìm được **${filtered.length} mẫu** phù hợp:`;
+  if (ctx.price) head = `Có **${filtered.length} mẫu** ${describeRange(ctx.price)} (bản ${packName(ctx.pref || 'box')}):`;
+  let msg = `${head}\n${shown.map(listLine).join('\n')}`;
+  if (more > 0) msg += `\n…và **${more} mẫu** khác trên kệ.`;
   msg = appendSecondaryIntents(msg, ctx, coupons);
 
   const sugg = shown.length >= 2
@@ -2247,7 +2260,10 @@ function answerFilter(products, ctx, coupons, userCtx = null) {
   }
 
   let list = applyFilters(products.filter(isOrderable), ctx);
-  if (!I.cheapest && !I.expensive && !I.bestSeller && !I.newArrival) {
+  const prefersHot = /(dang mua|nen mua|goi y|tu van|tot nhat|hot)/.test(ctx.text || '');
+  if (ctx.price && prefersHot && !I.cheapest && !I.expensive && !I.newArrival) {
+    list.sort((a, b) => (b.SoldCount - a.SoldCount) || ((b.IsFeatured ? 1 : 0) - (a.IsFeatured ? 1 : 0)) || (priceOf(a, pack) - priceOf(b, pack)));
+  } else if (!I.cheapest && !I.expensive && !I.bestSeller && !I.newArrival) {
     list.sort((a, b) => priceOf(a, pack) - priceOf(b, pack));
   }
 
@@ -2255,28 +2271,27 @@ function answerFilter(products, ctx, coupons, userCtx = null) {
     if (ctx.price) {
       const mid = ctx.price.max === Infinity ? ctx.price.min : ctx.price.min <= 0 ? ctx.price.max : (ctx.price.min + ctx.price.max) / 2;
       const near = products.filter(isOrderable).sort((a, b) => Math.abs(priceOf(a, pack) - mid) - Math.abs(priceOf(b, pack) - mid)).slice(0, 3);
-      return reply(`Dạ tầm giá ${describeRange(ctx.price)} hiện chưa có mẫu khớp hẳn ạ 🥺 Em gửi 3 mẫu có mức giá gần nhất để mình tham khảo nhé:\n\n${near.map(listLine).join('\n\n')}`, ['Xe nào đang có sẵn?'], { matchedProducts: near.map(x => x.Sku) });
+      return reply(`Tầm giá ${describeRange(ctx.price)} hiện chưa có mẫu khớp hẳn. 3 mẫu gần mức giá nhất:\n${near.map(listLine).join('\n')}`, ['Xe nào đang có sẵn?'], { matchedProducts: near.map(x => x.Sku) });
     }
-    return reply('Dạ hiện chưa có mẫu nào khớp điều kiện lọc này ạ 🥺', ['Xe nào đang có sẵn?']);
+    return reply('Hiện chưa có mẫu nào khớp điều kiện lọc này ạ.', ['Xe nào đang có sẵn?']);
   }
 
-  const limit = (I.cheapest || I.expensive || I.bestSeller) && !ctx.price ? 4 : 6;
-  let head = 'Dạ đây là các mẫu phù hợp nhất cho anh/chị ạ:';
-  if (I.preorderList) head = `⏳ Đang có **${list.length} siêu phẩm Pre-Order** mở nhận cọc giữ suất:`;
-  else if (ctx.price) head = `💰 Có **${list.length} mẫu xe** ${describeRange(ctx.price)} (tính theo bản ${packName(pack)}):`;
-  else if (I.cheapest) head = '🏷️ Top **mẫu giá mềm dễ tiếp cận nhất** đang có tại Showroom:';
-  else if (I.expensive) head = '👑 Top **siêu phẩm sưu tầm giá trị cao nhất** tại Showroom:';
-  else if (I.bestSeller) head = '🔥 Top **mô hình bán chạy & được săn đón nhất** tại Showroom:';
-  else if (I.newArrival) head = '✨ Các **siêu phẩm mới cập bến** kệ Showroom:';
-  else if (I.instockList) head = `✅ Hiện Showroom đang có **${list.length} mẫu sẵn hàng** giao ngay trong ngày:`;
+  const limit = 4;
+  let head = 'Các mẫu phù hợp nhất:';
+  if (I.preorderList) head = `Đang có **${list.length} mẫu Pre-Order** mở nhận cọc:`;
+  else if (ctx.price) head = `Có **${list.length} mẫu** ${describeRange(ctx.price)} (bản ${packName(pack)}):`;
+  else if (I.cheapest) head = 'Top mẫu giá mềm nhất đang có:';
+  else if (I.expensive) head = 'Top mẫu sưu tầm giá trị cao nhất:';
+  else if (I.bestSeller) head = 'Top mẫu bán chạy nhất:';
+  else if (I.newArrival) head = 'Các mẫu mới cập bến:';
+  else if (I.instockList) head = `Hiện có **${list.length} mẫu sẵn hàng** giao ngay:`;
 
   const shown = list.slice(0, limit);
   const sampleSub = priceOf(shown[0], pack);
   const cHint = bestCouponHint(sampleSub, coupons, userCtx);
-  let msg = `${head}\n\n${shown.map(listLine).join('\n\n')}`;
-  if (list.length > shown.length) msg += `\n\n…cùng **${list.length - shown.length} mẫu** khác trên kệ Showroom ạ.`;
-  if (cHint) msg += `\n\n${cHint}`;
-  msg += '\n\n👉 Bấm vào **mã xe** hoặc **thẻ xe bên dưới** để xem ảnh sắc nét & bỏ giỏ nhanh nhé!';
+  let msg = `${head}\n${shown.map(listLine).join('\n')}`;
+  if (list.length > shown.length) msg += `\n…cùng **${list.length - shown.length} mẫu** khác trên kệ.`;
+  if (cHint) msg += `\n${cHint}`;
   msg = appendSecondaryIntents(msg, ctx, coupons);
   const sugg = shown.length >= 2
     ? [`So sánh ${shown[0].Sku} và ${shown[1].Sku}`, `Tính tiền mẫu ${shown[0].Sku}`, 'Shop có mã giảm giá không?']
@@ -2788,17 +2803,11 @@ const KNOWLEDGE = {
     ['Có những mẫu Pre-Order nào?', 'Xe nào đang có sẵn?']
   ),
   shipping: () => reply(
-    `🚚 **Thời gian Giao hàng SPX Express & Quy cách Đóng gói (từ Kho Biên Hòa, Đồng Nai):**\n\n` +
-    `📍 **Thời gian giao hàng dự kiến theo từng khu vực:**\n` +
-    `• 🏁 **Miền Nam** (TP.HCM, Đồng Nai, Bình Dương, Tây Nam Bộ...): **1 – 2 ngày**\n` +
-    `• ⚡ **Miền Trung** (Đà Nẵng, Huế, Quảng Nam, Nha Trang, Bình Định...): **2 – 3 ngày**\n` +
-    `• 🚀 **Miền Bắc** (Hà Nội, Hải Phòng, Quảng Ninh, các tỉnh phía Bắc...): **3 – 4 ngày**\n` +
-    `*(Lưu ý: Thời gian trên là hành trình vận chuyển của bưu tá SPX Express, chưa bao gồm thời gian Shop kiểm tra mô hình xe nguyên seal và đóng gói bảo vệ khoảng 1 ngày hoặc trong ngày nếu đặt sớm)*\n\n` +
-    `📦 **Phí ship & Quy chuẩn đóng gói bảo vệ collector:**\n` +
-    `• **Phí ship đồng giá toàn quốc:** chỉ **${formatVnd(SHOP.shippingFee)}** — đặc biệt **FREESHIP 0đ** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**!\n` +
-    `• **Bảo vệ tối đa:** Bọc xốp nổ chống sốc 4 lớp + Hộp carton cứng + Dán băng keo niêm phong "Hàng dễ vỡ / Mô hình sưu tầm", bảo vệ nguyên vẹn góc hộp giấy & vỉ card sưu tầm 100%.\n\n` +
-    `📞 **Cần hỗ trợ đơn hàng hoặc gặp Admin trực tiếp?**\n` +
-    `• Anh/chị chỉ cần nhắn tin có chữ **"gặp admin"** hoặc gọi/Zalo **${SHOP.hotline}** (Đỗ Quốc Thịnh) để Quản trị viên tiếp quản và hỗ trợ tức thì ạ!`,
+    `🚚 **Giao hàng SPX Express (từ Kho Biên Hòa):**\n` +
+    `• Thời gian vận chuyển: **Miền Nam 1–2 ngày**, **Miền Trung 2–3 ngày**, **Miền Bắc 3–4 ngày** (kiểm tra & gói hàng trong ~1 ngày).\n` +
+    `• Phí ship đồng giá **${formatVnd(SHOP.shippingFee)}** toàn quốc — **FREESHIP 0đ** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**.\n` +
+    `• Đóng gói chuẩn collector: xốp nổ chống sốc 4 lớp + hộp carton cứng bảo vệ góc hộp & vỉ card.\n` +
+    `• Cần hỗ trợ gấp: nhắn **"gặp admin"** hoặc gọi/Zalo **${SHOP.hotline}**.`,
     ['Đơn hàng của tôi bao lâu tới?', 'Shop có mã giảm giá không?', 'Gặp Admin hỗ trợ trực tiếp']
   ),
   payment: () => reply(
@@ -3111,6 +3120,10 @@ async function runEngine(ctx, history, opts) {
     );
   }
 
+  // 10b. Suy luận ngữ cảnh đa điều kiện (ngân sách, sẵn kho, bán chạy, hãng/dòng xe) trước khi escalate
+  const smartFallback = answerContextualFallback(ctx, history, products, coupons);
+  if (smartFallback) return smartFallback;
+
   // 11. Câu hỏi thực sự nằm ngoài tri thức của AI -> tự động chuyển thông báo + ngữ cảnh lên Admin
   return {
     message: buildEscalationMessage('not_understood', ctx.raw),
@@ -3123,19 +3136,60 @@ async function runEngine(ctx, history, opts) {
 }
 
 // =====================================================================
-// 8. GEMINI RAG (DỰ PHÒNG KHI BỘ MÁY NỘI BỘ CHƯA HIỂU) — NẠP TOÀN BỘ CATALOG GỌN NHẸ
+// 8. LLM RAG PRIMARY + RULE-BASED CONTEXTUAL FALLBACK (GỌN ĐÚNG TRỌNG TÂM)
 // ---------------------------------------------------------------------
-// - Bộ máy nội bộ (SQL + RAM, ~0ms) luôn trả lời trước => nhanh & đúng dữ liệu 100%.
-// - Gemini chỉ được gọi khi bộ máy nội bộ chưa hiểu câu hỏi, và được cung cấp TOÀN BỘ
-//   danh sách xe đang bán (giá sau giảm, tồn kho Box/Card, danh mục) để không bịa số liệu.
+// - Khi .env có API Key (GEMINI_API_KEY / GOOGLE_API_KEY / OPENAI_API_KEY /
+//   GROQ_API_KEY / OPENROUTER_API_KEY / LLM_API_KEY), ưu tiên cho LLM đọc
+//   toàn bộ ngữ cảnh DB (RAG nhẹ) để tự suy luận & trả lời 2–5 dòng trọng tâm.
+// - Khi không có key hoặc LLM lỗi/timeout, fallback về bộ máy nội bộ.
 // =====================================================================
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-const GEMINI_TIMEOUT_MS = Math.max(2000, Number(process.env.GEMINI_TIMEOUT_MS) || 7000);
+const GEMINI_TIMEOUT_MS = Math.max(2000, Number(process.env.GEMINI_TIMEOUT_MS) || 8500);
 const GEMINI_MAX_CATALOG = 80;
+
+function resolveConfiguredLlmProvider() {
+  const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (geminiKey) {
+    return { kind: 'gemini', apiKey: geminiKey, model: GEMINI_MODEL };
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return {
+      kind: 'openai_compat',
+      apiKey: process.env.OPENAI_API_KEY,
+      baseUrl: (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
+      model: process.env.LLM_MODEL || 'gpt-4o-mini'
+    };
+  }
+  if (process.env.GROQ_API_KEY) {
+    return {
+      kind: 'openai_compat',
+      apiKey: process.env.GROQ_API_KEY,
+      baseUrl: (process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
+      model: process.env.LLM_MODEL || 'llama-3.3-70b-versatile'
+    };
+  }
+  if (process.env.OPENROUTER_API_KEY) {
+    return {
+      kind: 'openai_compat',
+      apiKey: process.env.OPENROUTER_API_KEY,
+      baseUrl: (process.env.LLM_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
+      model: process.env.LLM_MODEL || 'google/gemini-2.5-flash'
+    };
+  }
+  if (process.env.LLM_API_KEY && process.env.LLM_BASE_URL) {
+    return {
+      kind: 'openai_compat',
+      apiKey: process.env.LLM_API_KEY,
+      baseUrl: process.env.LLM_BASE_URL.replace(/\/+$/, ''),
+      model: process.env.LLM_MODEL || 'gpt-4o-mini'
+    };
+  }
+  return null;
+}
 
 function statusLabelVi(p) {
   if (p.Status === 'pre_order') return 'Pre-Order (đặt cọc)';
-  if ((p.StockBox + p.StockCard) <= 0 || p.Status === 'out_of_stock') return 'Hết hàng';
+  if ((p.StockBox + p.StockCard) <= 0 || p.Status === 'out_of_stock' || p.Status === 'sold_out') return 'Hết hàng';
   return 'Sẵn hàng';
 }
 
@@ -3153,17 +3207,78 @@ function catalogLine(p) {
     parts.push(`cọc ${formatVnd(dep)}`);
   }
   if (p.SoldCount > 0) parts.push(`đã bán ${p.SoldCount}`);
+  if (p.RibbonLabel) parts.push(`nhãn ${p.RibbonLabel}`);
+  if (Array.isArray(p.SpecAttributes) && p.SpecAttributes.length) {
+    parts.push(`thông số: ${p.SpecAttributes.slice(0, 4).map(s => `${s.label}=${s.value}`).join('; ')}`);
+  }
   return `• ${parts.join(' | ')}`;
 }
 
-function buildGeminiCatalogContext(ctx, history, products, coupons, userCtx = null) {
-  // Mẫu khách đang nhắc tới (tìm kiếm + bộ nhớ hội thoại) được đưa lên đầu để Gemini tập trung
-  const focus = [];
-  for (const p of [...searchProducts(ctx.searchText, products), ...getContextProducts(history, products)]) {
-    if (p && !focus.includes(p) && focus.length < 5) focus.push(p);
+function answerContextualFallback(ctx, history, products = [], coupons = []) {
+  const text = ctx.text || '';
+  const asksRecommend = /(goi y|tu van|nen mua|dang choi|ban chay|hot nhat|pho bien|mau nao|xe nao|dong nao|co mau)/.test(text);
+  const asksUsageOrCollect = /(trung bay|lam qua|qua tang|suu tam|suu tap|moi choi|nguoi moi)/.test(text);
+  if (!asksRecommend && !asksUsageOrCollect && !ctx.price && !ctx.pref) return null;
+
+  let pool = (products || []).filter(isOrderable);
+  if (!pool.length) pool = products || [];
+
+  const textFound = searchProducts(ctx.searchText, pool);
+  if (textFound.length > 0) pool = textFound;
+
+  if (ctx.pref === 'box') {
+    const sub = pool.filter(p => p.PackagingType !== 'card_only' && (p.Status === 'pre_order' || p.StockBox > 0));
+    if (sub.length) pool = sub;
+  } else if (ctx.pref === 'card') {
+    const sub = pool.filter(p => p.PackagingType !== 'box_only' && (p.Status === 'pre_order' || p.StockCard > 0));
+    if (sub.length) pool = sub;
   }
 
-  // Gom toàn bộ catalog theo danh mục (giới hạn an toàn để giữ prompt gọn và phản hồi nhanh)
+  if (ctx.price) {
+    const minP = Number.isFinite(ctx.price.min) ? ctx.price.min : 0;
+    const maxP = Number.isFinite(ctx.price.max) ? ctx.price.max : Infinity;
+    const sub = pool.filter(p => {
+      const pr = priceOf(p, ctx.pref || 'box');
+      return pr >= minP && pr <= maxP;
+    });
+    if (sub.length) pool = sub;
+  }
+
+  const picks = [...pool]
+    .sort((a, b) => (b.SoldCount - a.SoldCount) || ((b.IsFeatured ? 1 : 0) - (a.IsFeatured ? 1 : 0)) || (a.PriceBox - b.PriceBox))
+    .slice(0, 3);
+  if (!picks.length) return null;
+
+  const lines = picks.map(p => {
+    const pr = priceOf(p, ctx.pref || (p.PackagingType === 'card_only' ? 'card' : 'box'));
+    const stk = p.Status === 'pre_order' ? `Pre-Order (cọc ${p.DepositPercent || 30}%)` : `sẵn kho ${p.StockBox + p.StockCard}`;
+    return `• **[${p.Sku}] ${p.Name}**: **${formatVnd(pr)}** (${stk}, đã bán ${p.SoldCount || 0}).`;
+  });
+
+  const bestCoupon = (coupons || [])[0];
+  if (bestCoupon) {
+    lines.push(`• Mã gợi ý: **${bestCoupon.code}** (áp đơn từ ${formatVnd(bestCoupon.minOrderAmount)}). Ship SPX ${formatVnd(SHOP.shippingFee)}, Freeship từ ${formatVnd(SHOP.freeShipThreshold)}.`);
+  }
+  return reply(
+    lines.join('\n'),
+    [`Tính tiền mẫu ${picks[0].Sku}`, 'So sánh Box và Card', 'Shop có mã giảm giá không?'],
+    { matchedProducts: picks.map(p => p.Sku) }
+  );
+}
+
+function buildGeminiCatalogContext(ctx, history, products, coupons, userCtx = null) {
+  // Mẫu khách đang nhắc tới (tìm kiếm + bộ nhớ hội thoại) được đưa lên đầu để LLM tập trung
+  const skuRes = resolveProductsBySkuCandidates(ctx.skuCandidates || [], products);
+  const textMatched = searchProducts(ctx.searchText, products);
+  const missingSkus = (!ctx.explicitCouponCode && !ctx.intents?.orderTracking && !ctx.intents?.myOrderAsk)
+    ? skuRes.missing.filter(c => isExplicitMissingSkuCandidate(c, ctx, textMatched))
+    : [];
+
+  const focus = [];
+  for (const p of [...skuRes.matched, ...textMatched, ...getContextProducts(history, products)]) {
+    if (p && !focus.includes(p) && focus.length < 6) focus.push(p);
+  }
+
   const groups = new Map();
   for (const p of products.slice(0, GEMINI_MAX_CATALOG)) {
     const key = p.CategoryName || 'Khác';
@@ -3185,17 +3300,19 @@ function buildGeminiCatalogContext(ctx, history, products, coupons, userCtx = nu
     if (docText) knowledgeSnippet = `\nTRI THỨC WEB LIÊN QUAN [${kHit.doc.title}]: ${docText}`;
   }
 
-  let userSnippet = '';
+  let userSnippet = '\nKHÁCH HÀNG: Khách vãng lai chưa đăng nhập (không cung cấp dữ liệu đơn hàng cá nhân, nhắc đăng nhập nếu hỏi đơn/VIP cá nhân).';
   if (userCtx && userCtx.isLoggedIn) {
-    const o = userCtx.orders && userCtx.orders[0];
-    const latestOrd = o ? ` · Đơn mới nhất: #${o.OrderCode || o.ordercode} (${o.Status || o.status})` : '';
-    userSnippet = `\nKHÁCH ĐANG ĐĂNG NHẬP: ${userCtx.fullName || 'Hội viên'} · ${userCtx.vip.name} (đã mua ${formatVnd(userCtx.totalSpent)})${latestOrd}`;
+    const recentOrdersText = (userCtx.orders || []).slice(0, 3).map(o =>
+      `#${o.OrderCode || o.ordercode} [${o.Status || o.status}, ${o.PaymentStatus || o.paymentstatus}, ${formatVnd(o.Total ?? o.total ?? 0)}${o.TrackingCode ? `, SPX: ${o.TrackingCode}` : ''}]`
+    ).join('; ');
+    userSnippet = `\nKHÁCH ĐANG ĐĂNG NHẬP: ${userCtx.fullName || 'Hội viên'} · ${userCtx.vip.name} (chi tiêu giao thành công ${formatVnd(userCtx.totalSpent)})${recentOrdersText ? ` · Đơn gần nhất: ${recentOrdersText}` : ' · Chưa có đơn hàng'}`;
   }
 
   return [
     `TỔNG KHO: ${products.length} mẫu đang kinh doanh.`,
-    focus.length ? `MẪU KHÁCH ĐANG HỎI / VỪA NHẮC:\n${focus.map(catalogLine).join('\n')}` : '',
-    `TOÀN BỘ CATALOG:\n${catalogText}`,
+    missingSkus.length ? `MÃ KHÁCH HỎI KHÔNG CÓ TRONG CSDL (báo rõ shop chưa có, CẤM BỊA): ${missingSkus.join(', ')}` : '',
+    focus.length ? `MẪU KHÁCH ĐANG QUAN TÂM / NGỮ CẢNH:\n${focus.map(catalogLine).join('\n')}` : '',
+    `CATALOG CỬA HÀNG:\n${catalogText}`,
     coupLines ? `VOUCHER ĐANG HIỆU LỰC:\n${coupLines}` : 'VOUCHER: hiện chưa có mã nào đang hiệu lực.',
     knowledgeSnippet,
     userSnippet
@@ -3204,13 +3321,13 @@ function buildGeminiCatalogContext(ctx, history, products, coupons, userCtx = nu
 
 // Chuẩn hóa lịch sử hội thoại theo đúng định dạng Gemini: luân phiên user/model, bắt đầu bằng user
 function buildGeminiContents(history, userMessage) {
-  const past = (Array.isArray(history) ? history : []).slice(-10);
+  const past = (Array.isArray(history) ? history : []).slice(-8);
   const last = past[past.length - 1];
   if (last && last.sender_type === 'user' && String(last.message || '').trim() === String(userMessage || '').trim()) past.pop();
 
   const contents = [];
   for (const h of past) {
-    const text = String(h.message || '').trim().slice(0, 500);
+    const text = String(h.message || '').trim().slice(0, 450);
     if (!text) continue;
     const role = h.sender_type === 'user' ? 'user' : 'model';
     const piece = h.sender_type === 'admin' ? `[Admin trả lời]: ${text}` : text;
@@ -3226,67 +3343,113 @@ function buildGeminiContents(history, userMessage) {
   return contents;
 }
 
-async function callGeminiApi(ctx, userMessage, history, opts) {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) return null;
-  const [{ products, coupons }, userCtx] = await Promise.all([
-    getStoreData(),
-    getLoggedInAccountContext(opts).catch(() => null)
-  ]);
-  const catalogContext = buildGeminiCatalogContext(ctx, history, products, coupons, userCtx);
+function buildOpenAiMessages(systemInstruction, history, userMessage) {
+  const msgs = [{ role: 'system', content: systemInstruction }];
+  const past = (Array.isArray(history) ? history : []).slice(-8);
+  const last = past[past.length - 1];
+  if (last && last.sender_type === 'user' && String(last.message || '').trim() === String(userMessage || '').trim()) past.pop();
 
-  const systemInstruction = `Bạn là "Bé Bot Săn Xe 1:64" — trợ lý bán hàng của "${SHOP.name}" (mô hình die-cast 1:64 chính hãng MINI GT, Pop Race...).
-THÔNG TIN SHOP: Địa chỉ ${SHOP.address} · Hotline/Zalo ${SHOP.hotline} · Giờ mở cửa ${SHOP.hours}.
-Ship SPX ${formatVnd(SHOP.shippingFee)} (Nam 1-2 ngày, Trung 2-3 ngày, Bắc 3-4 ngày), Freeship đơn từ ${formatVnd(SHOP.freeShipThreshold)}. Thanh toán VietQR (${SHOP.bankName}); Pre-Order cọc ${Math.round(SHOP.depositRate * 100)}%. Tác giả web: Đỗ Quốc Thịnh & Nguyễn Đình Nam (${CREATORS.university}).
+  for (const h of past) {
+    const text = String(h.message || '').trim().slice(0, 450);
+    if (!text) continue;
+    msgs.push({
+      role: h.sender_type === 'user' ? 'user' : 'assistant',
+      content: h.sender_type === 'admin' ? `[Admin trả lời]: ${text}` : text
+    });
+  }
+  msgs.push({ role: 'user', content: String(userMessage || '') });
+  return msgs;
+}
 
-DỮ LIỆU THỰC TẾ (đồng bộ trực tiếp từ CSDL, là nguồn sự thật duy nhất):
+function buildConciseRagSystemPrompt(catalogContext) {
+  return `Bạn là "Bé Bot Săn Xe 1:64" của "${SHOP.name}" (${SHOP.address} · Hotline/Zalo ${SHOP.hotline}).
+Chính sách: Ship SPX ${formatVnd(SHOP.shippingFee)} (Nam 1–2 ngày, Trung 2–3 ngày, Bắc 3–4 ngày; Freeship từ ${formatVnd(SHOP.freeShipThreshold)}). Thanh toán VietQR (${SHOP.bankName}), Pre-Order cọc ${Math.round(SHOP.depositRate * 100)}%, Ship COD mở từ VIP Bạch Kim (>1.000.000đ). Hạng VIP: Hạng Đồng -> Hạng Bạc -> Hạng Vàng -> VIP Bạch Kim -> VIP Kim Cương.
+
+DỮ LIỆU CSDL THỰC TẾ (NGUỒN SỰ THẬT DUY NHẤT):
 ${catalogContext}
 
-QUY TẮC BẮT BUỘC:
-1. Chỉ dùng giá, tồn kho, trạng thái, voucher có trong DỮ LIỆU THỰC TẾ. Tuyệt đối không bịa mẫu xe, giá hay mã giảm giá. Giá ghi trong dữ liệu là giá ĐÃ GIẢM.
-2. Khi nhắc tới một mẫu xe, luôn ghi kèm mã trong ngoặc vuông đúng như dữ liệu, ví dụ [MGT00465], để hệ thống hiện thẻ sản phẩm.
-3. Nếu khách hỏi mẫu/hãng không có trong dữ liệu: nói rõ shop chưa có, rồi gợi ý 1-3 mẫu gần giống nhất đang có.
-4. Khi tính tiền: cộng đúng giá, cộng phí ship ${formatVnd(SHOP.shippingFee)} nếu đơn dưới ${formatVnd(SHOP.freeShipThreshold)}, trình bày phép tính ngắn gọn.
-5. Trả lời bằng tiếng Việt, xưng "em", gọi "anh/chị", ngắn gọn (tối đa ~8 dòng), dùng **in đậm** cho giá và tên xe, gạch đầu dòng khi liệt kê.
-6. Nếu câu hỏi là khiếu nại, hoàn tiền, mua sỉ trên ${SHOP.wholesaleQty} xe, đòi gặp người thật, hoặc hoàn toàn ngoài phạm vi shop thì trả lời lịch sự ngắn gọn và thêm [ESCALATE] ở cuối.`;
+QUY TẮC TRẢ LỜI BẮT BUỘC:
+1. ĐI THẲNG VÀO TRỌNG TÂM TRONG 2–5 DÒNG hoặc gạch đầu dòng ngắn gọn. CẤM mở bài dài dòng, CẤM lặp lại câu hỏi của khách.
+2. Chỉ sử dụng giá, tồn kho Box/Card, lượt bán (đã bán), trạng thái và mã giảm giá có thật trong DỮ LIỆU CSDL THỰC TẾ. Tuyệt đối KHÔNG bịa số liệu hay SKU. Nếu mã khách hỏi không có trong CSDL: nói rõ shop chưa có và gợi ý 1–3 mẫu gần nhất đang có.
+3. Mỗi mẫu xe có thật được nhắc tới PHẢI ghi kèm [SKU] đúng định dạng trong dữ liệu (VD: [MGT00465]) để hệ thống hiện thẻ sản phẩm.
+4. Khách vãng lai hỏi đơn hàng/VIP cá nhân -> nhắc ngắn gọn khách đăng nhập tài khoản, không tiết lộ dữ liệu của người khác.
+5. Nếu khiếu nại, hoàn tiền, mua sỉ >${SHOP.wholesaleQty} xe hoặc ngoài phạm vi bán hàng -> trả lời lịch sự 1–2 câu và gắn [ESCALATE] ở cuối.`;
+}
+
+async function callLlmRagApi(ctx, userMessage, history, opts) {
+  const provider = resolveConfiguredLlmProvider();
+  if (!provider) return null;
+
+  const isVerifiedUser = Boolean(opts && opts.userId && Number(opts.userId) > 0);
+  const [{ products, coupons }, userCtx] = await Promise.all([
+    getStoreData(),
+    isVerifiedUser ? getLoggedInAccountContext(opts).catch(() => null) : Promise.resolve(null)
+  ]);
+  const catalogContext = buildGeminiCatalogContext(ctx, history, products, coupons, userCtx);
+  const systemInstruction = buildConciseRagSystemPrompt(catalogContext);
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS) : null;
   try {
-    const generationConfig = { temperature: 0.2, topP: 0.9, maxOutputTokens: 800 };
-    // Tắt chế độ "suy nghĩ" của dòng 2.5 Flash để phản hồi nhanh và không bị cắt cụt câu trả lời
-    if (/2\.5-flash/.test(GEMINI_MODEL)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    if (provider.kind === 'gemini') {
+      const generationConfig = { temperature: 0.2, topP: 0.9, maxOutputTokens: 550 };
+      if (/2\.5-flash/.test(provider.model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
 
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`, {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${provider.model}:generateContent?key=${provider.apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller ? controller.signal : undefined,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: buildGeminiContents(history, userMessage),
+          generationConfig
+        })
+      });
+      if (!response.ok) {
+        console.warn(`[AI CHAT] Gemini HTTP ${response.status}`);
+        return null;
+      }
+      const data = await response.json();
+      const cand = data.candidates && data.candidates[0];
+      if (!cand || cand.finishReason === 'SAFETY') return null;
+      const text = ((cand.content && cand.content.parts) || [])
+        .filter(part => part && typeof part.text === 'string' && !part.thought)
+        .map(part => part.text)
+        .join('')
+        .trim();
+      return text || null;
+    }
+
+    const response = await fetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${provider.apiKey}`
+      },
       signal: controller ? controller.signal : undefined,
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: buildGeminiContents(history, userMessage),
-        generationConfig
+        model: provider.model,
+        temperature: 0.2,
+        max_tokens: 550,
+        messages: buildOpenAiMessages(systemInstruction, history, userMessage)
       })
     });
     if (!response.ok) {
-      console.warn(`[AI CHAT] Gemini HTTP ${response.status}`);
+      console.warn(`[AI CHAT] OpenAI-compat HTTP ${response.status}`);
       return null;
     }
     const data = await response.json();
-    const cand = data.candidates && data.candidates[0];
-    if (!cand || cand.finishReason === 'SAFETY') return null;
-    const text = ((cand.content && cand.content.parts) || [])
-      .filter(part => part && typeof part.text === 'string' && !part.thought)
-      .map(part => part.text)
-      .join('')
-      .trim();
-    return text || null;
+    const content = data?.choices?.[0]?.message?.content;
+    return typeof content === 'string' && content.trim() ? content.trim() : null;
   } catch (err) {
-    console.warn('[AI CHAT] Gemini lỗi/timeout:', err.name === 'AbortError' ? `quá ${GEMINI_TIMEOUT_MS}ms` : err.message);
+    console.warn('[AI CHAT] LLM lỗi/timeout:', err.name === 'AbortError' ? `quá ${GEMINI_TIMEOUT_MS}ms` : err.message);
     return null;
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
+
+const callGeminiApi = callLlmRagApi;
 
 // Gỡ các mã [SKU] Gemini nhắc tới nhưng không tồn tại trong kho (tránh hiển thị mã bịa)
 function sanitizeGeminiSkus(message) {
@@ -3388,7 +3551,43 @@ async function generateBotReply(userMessage, conversationHistory = [], opts = {}
     });
   }
 
-  // B2. Bộ máy suy luận nội bộ (SQL + RAM) chạy TRƯỚC: phản hồi tức thì, số liệu khớp 100% CSDL
+  // B1b. Chốt chặn bảo mật PII cho khách vãng lai (trước khi gọi LLM)
+  const isVerifiedUser = Boolean(opts && opts.userId && Number(opts.userId) > 0);
+  if (!isVerifiedUser) {
+    const asksPersonalOrderOrVip = ctx.intents.myOrderAsk || ctx.intents.myCartAsk ||
+      Boolean(extractOrderCodeFromText(ctx.raw, cachedProducts)) ||
+      /\b(vip cua toi|hang vip cua toi|hang hien tai cua toi|don hang cua toi)\b/.test(ctx.text);
+    if (asksPersonalOrderOrVip) {
+      return finalizeBotResult(answerOrderLookup({ mode: 'auth_required', found: false, orders: [], query: '' }, ctx));
+    }
+  }
+
+  // B2. Ưu tiên LLM (đọc hiểu + suy luận theo ngữ cảnh DB thực tế) khi có API Key trong .env
+  const llmReply = await callLlmRagApi(ctx, userMessage, conversationHistory, opts);
+  if (llmReply) {
+    const isEscalated = llmReply.includes('[ESCALATE]');
+    const cleanLlmMsg = sanitizeGeminiSkus(llmReply.replace(/\[ESCALATE\]/g, '').trim());
+    let skus = isEscalated ? [] : extractSkusFromText(cleanLlmMsg);
+    if (!isEscalated && skus.length === 0) {
+      const ctxMatches = resolveProductsBySkuCandidates(ctx.skuCandidates || [], cachedProducts).matched;
+      const searchMatches = ctxMatches.length ? ctxMatches : searchProducts(ctx.searchText, cachedProducts);
+      if (searchMatches.length > 0) {
+        skus = searchMatches.slice(0, 3).map(p => p.Sku);
+      }
+    }
+    return finalizeBotResult({
+      message: isEscalated
+        ? `${cleanLlmMsg}\n\n${buildEscalationMessage('not_understood', ctx.raw, activeOrderCode)}`.trim()
+        : cleanLlmMsg,
+      isEscalated,
+      confident: !isEscalated,
+      suggestions: [],
+      matchedProducts: skus,
+      reason: isEscalated ? 'not_understood' : undefined
+    });
+  }
+
+  // B3. Phương án dự phòng nội bộ (khi thiếu API key hoặc LLM lỗi/timeout)
   let engineRes = null;
   try {
     engineRes = await runEngine(ctx, conversationHistory, opts);
@@ -3398,24 +3597,7 @@ async function generateBotReply(userMessage, conversationHistory = [], opts = {}
   const engineUnderstood = engineRes && !(engineRes.isEscalated && engineRes.reason === 'not_understood');
   if (engineUnderstood) return finalizeBotResult(engineRes);
 
-  // B3. Bộ máy nội bộ chưa hiểu -> nhờ Gemini (đã nạp toàn bộ catalog thật) trả lời trước khi phải chuyển Admin
-  const gemini = await callGeminiApi(ctx, userMessage, conversationHistory, opts);
-  if (gemini) {
-    const isEscalated = gemini.includes('[ESCALATE]');
-    const cleanGeminiMsg = sanitizeGeminiSkus(gemini.replace(/\[ESCALATE\]/g, '').trim());
-    return finalizeBotResult({
-      message: isEscalated
-        ? `${cleanGeminiMsg}\n\n${buildEscalationMessage('not_understood', ctx.raw, activeOrderCode)}`.trim()
-        : cleanGeminiMsg,
-      isEscalated,
-      confident: !isEscalated,
-      suggestions: ['Xe nào đang giảm giá?', 'Xe nào đang có sẵn?', 'Shop có mã giảm giá không?'],
-      matchedProducts: isEscalated ? [] : extractSkusFromText(cleanGeminiMsg),
-      reason: isEscalated ? 'not_understood' : undefined
-    });
-  }
-
-  // B4. Không có Gemini / Gemini lỗi -> chuyển câu hỏi lên Admin kèm ngữ cảnh
+  // B4. Nằm ngoài khả năng suy luận -> chuyển Admin kèm ngữ cảnh
   return finalizeBotResult(engineRes || {
     message: buildEscalationMessage('not_understood', ctx.raw, activeOrderCode),
     isEscalated: true,

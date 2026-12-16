@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261216_01">
+  <link rel="stylesheet" href="css/admin.css?v=20261216_02">
   <script>
     (function() {
       try {
@@ -71,13 +71,17 @@
         <i class="fa-solid fa-envelope-open-text"></i>
         <span class="nav-label" data-i18n="nav_subscribers">Đăng ký bản tin</span>
       </button>
+      <button class="nav-item" id="nav-ads" onclick="switchTab('ads')">
+        <i class="fa-solid fa-rectangle-ad"></i>
+        <span class="nav-label" data-i18n="nav_ads">Quảng cáo Popup</span>
+      </button>
       <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
         <i class="fa-solid fa-sliders"></i>
         <span class="nav-label" data-i18n="nav_settings">Thiết lập Store</span>
       </button>
       <button class="nav-item" id="nav-audit-logs" onclick="switchTab('audit-logs')" style="display:none;">
         <i class="fa-solid fa-shield-halved"></i>
-        <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký Hộp đen</span>
+        <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký Hoạt Động</span>
       </button>
       <button class="nav-item" id="nav-about" onclick="switchTab('about')" style="border:1px dashed rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:#fde68a; margin-top:6px;">
         <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i>
@@ -150,12 +154,6 @@
             </div>
           </div>
         </div>
-        <button type="button" class="btn-admin btn-admin-outline" style="border-color:#f59e0b; color:#b45309; background:#fffbeb;" onclick="switchTab('about')">
-          <i class="fa-solid fa-user-graduate"></i> <span data-i18n="topbar_authors">Nhóm Tác Giả</span>
-        </button>
-        <a href="../index.html" class="btn-admin btn-admin-outline" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
-          <i class="fa-solid fa-store"></i> <span data-i18n="topbar_view_store">Xem Cửa Hàng</span>
-        </a>
         <div class="server-status-pill" id="serverStatusPill" title="Trạng thái máy chủ" data-i18n-title="topbar_server_pill_tip">
           <span class="dot"></span>
           <span id="serverStatusText" data-i18n="topbar_connecting">Đang kết nối...</span>
@@ -205,29 +203,67 @@
 
       <!-- PANE 1: TỔNG QUAN (DASHBOARD) -->
       <section class="tab-pane active" id="pane-dashboard">
+        <!-- ANALYTICS TOOLBAR: TIME FILTER, CSV EXPORT & SWAGGER API -->
+        <div class="dashboard-analytics-toolbar" id="dashboardAnalyticsToolbar">
+          <div class="dash-range-pills" id="dashRangePills">
+            <button type="button" class="dash-range-btn" data-dash-range="today" onclick="setDashboardRange('today')" data-i18n="dash_range_today">Hôm nay</button>
+            <button type="button" class="dash-range-btn active" data-dash-range="7d" onclick="setDashboardRange('7d')" data-i18n="dash_range_7d">7 ngày</button>
+            <button type="button" class="dash-range-btn" data-dash-range="30d" onclick="setDashboardRange('30d')" data-i18n="dash_range_30d">30 ngày</button>
+            <button type="button" class="dash-range-btn" data-dash-range="12m" onclick="setDashboardRange('12m')" data-i18n="dash_range_12m">12 tháng</button>
+            <button type="button" class="dash-range-btn" data-dash-range="custom" onclick="setDashboardRange('custom')" data-i18n="dash_range_custom">Từ ngày – Đến ngày</button>
+          </div>
+          <div class="dash-custom-dates" id="dashCustomDateWrap" style="display:none;">
+            <input type="date" id="dashRangeFrom" class="form-control dash-date-input" aria-label="Từ ngày">
+            <span class="dash-date-sep">–</span>
+            <input type="date" id="dashRangeTo" class="form-control dash-date-input" aria-label="Đến ngày">
+            <button type="button" class="btn-admin btn-admin-primary" style="padding:5px 11px; font-size:12px;" onclick="applyCustomDashboardRange()" data-i18n="btn_apply">Áp dụng</button>
+          </div>
+          <div class="dash-toolbar-actions">
+            <span class="dash-active-range-badge" id="dashActiveRangeLabel">7 ngày (UTC+7)</span>
+            <button type="button" class="btn-admin btn-admin-outline" id="btnDashExportAnalyticsCsv" onclick="exportAnalyticsReportCsv()" style="display:none;">
+              <i class="fa-solid fa-file-excel" style="color:#059669;"></i> <span data-i18n="dash_btn_export_csv">Xuất Excel (CSV)</span>
+            </button>
+            <a href="/api-docs" target="_blank" rel="noopener noreferrer" class="btn-admin btn-admin-outline" id="btnDashOpenSwagger" style="display:none; text-decoration:none;">
+              <i class="fa-solid fa-code" style="color:#2563eb;"></i> <span>Swagger API</span>
+            </a>
+          </div>
+        </div>
+
         <!-- 4 PRIMARY KPI CARDS -->
         <div class="kpi-grid-4" id="dashboardKpiGrid">
-          <div class="stat-card kpi-card-primary" id="kpiCardRevenue">
+          <div class="stat-card kpi-card-primary kpi-has-tooltip" id="kpiCardRevenue" title="Bóc tách doanh thu thực thu (tiền hàng, ship, cọc)">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_net_revenue">Tổng Doanh Thu Thực Tế</div>
+              <div class="stat-label-row">
+                <span class="stat-label" data-i18n="dash_kpi_net_revenue">Doanh Thu Thực Thu</span>
+                <span class="kpi-growth-badge is-flat" id="statRevenueGrowth">0%</span>
+              </div>
               <div class="stat-val" id="statRevenue">0đ</div>
-              <div class="stat-sub-meta" id="statRevenueSub" data-i18n="kpi_revenue_desc">Đơn hoàn tất &amp; cọc đã thu</div>
+              <div class="stat-sub-meta" id="statRevenueSub" data-i18n="kpi_revenue_desc">Tiền hàng 0đ • Ship 0đ • Cọc 0đ</div>
+              <div class="kpi-fin-tooltip" id="statRevenueTooltip">
+                <div><span data-i18n="kpi_tt_goods">Tiền hàng thực thu:</span> <strong id="ttNetGoodsRev">0đ</strong></div>
+                <div><span data-i18n="kpi_tt_ship">Phí ship thu hộ:</span> <strong id="ttShipRev">0đ</strong></div>
+                <div><span data-i18n="kpi_tt_deposit">Cọc Pre-Order giữ:</span> <strong id="ttDepositRev">0đ</strong></div>
+                <div><span data-i18n="kpi_tt_aov">Giá trị đơn TB (AOV):</span> <strong id="ttAovRev">0đ</strong></div>
+              </div>
             </div>
             <div class="stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-sack-dollar"></i></div>
           </div>
 
           <div class="stat-card kpi-card-primary kpi-clickable" onclick="setOrderTab('PENDING'); switchTab('orders');" title="Nhấn để xem các đơn chờ duyệt" data-i18n-title="dash_kpi_pending_title">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_pending_orders">Đơn Hàng Mới (Chờ Duyệt)</div>
+              <div class="stat-label-row">
+                <span class="stat-label" data-i18n="dash_kpi_pending_orders">Đơn Hàng Mới (Chờ Duyệt)</span>
+                <span class="kpi-growth-badge is-flat" id="statOrdersGrowth">0%</span>
+              </div>
               <div class="stat-val" id="statPendingOrders" style="color:#d97706;">0</div>
-              <div class="stat-sub-meta" data-i18n="dash_kpi_pending_hint">Nhấn để lọc đơn PENDING ➔</div>
+              <div class="stat-sub-meta" data-i18n="dash_kpi_pending_hint">Nhấn để lọc đơn chờ duyệt ➔</div>
             </div>
             <div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-bell-concierge"></i></div>
           </div>
 
           <div class="stat-card kpi-card-primary kpi-clickable" id="kpiCardCustomers" onclick="handleCustomerKpiClick()">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_customers">Tổng Khách Hàng</div>
+              <div class="stat-label" data-i18n="dash_kpi_customers">Khách Hàng Thành Viên</div>
               <div class="stat-val" id="statCustomers">0</div>
               <div class="stat-sub-meta" data-i18n="kpi_customers_desc">Thành viên &amp; Khách mua</div>
             </div>
@@ -236,38 +272,41 @@
 
           <div class="stat-card kpi-card-primary">
             <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_completion_rate">Tỉ Lệ Hoàn Thành</div>
+              <div class="stat-label-row">
+                <span class="stat-label" data-i18n="dash_kpi_completion_rate">Hoàn Thành Đơn Đã Chốt</span>
+                <span class="kpi-cancel-pill" id="statCancelRateBadge">Hủy 0%</span>
+              </div>
               <div class="stat-val" id="statCompletionRate" style="color:#0284c7;">0%</div>
-              <div class="stat-sub-meta" id="statCompletionSub" data-i18n="dash_completed_init">0 / 0 đơn giao thành công</div>
+              <div class="stat-sub-meta" id="statCompletionSub" data-i18n="dash_completed_init">0 / 0 đơn đã chốt</div>
             </div>
             <div class="stat-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fa-solid fa-chart-line"></i></div>
           </div>
         </div>
 
-        <!-- COMPACT SECONDARY METRICS STRIP (Preserves all existing KPIs cleanly) -->
+        <!-- COMPACT SECONDARY METRICS STRIP -->
         <div class="kpi-secondary-strip" id="dashboardSecondaryStrip">
-          <div class="kpi-mini-pill" id="kpiMiniDeposit">
+          <div class="kpi-mini-pill kpi-clickable" id="kpiMiniDeposit" onclick="setOrderTab('PRE_ORDER'); switchTab('orders');" title="Nhấn để xem đơn Pre-Order">
             <i class="fa-solid fa-money-bill-transfer" style="color:#2563eb;"></i>
             <div>
               <span class="kpi-mini-lbl" data-i18n="dash_kpi_deposit">Tiền Cọc Pre-Order</span>
               <strong class="kpi-mini-val" id="statDeposits">0đ</strong>
             </div>
           </div>
-          <div class="kpi-mini-pill">
+          <div class="kpi-mini-pill kpi-clickable" onclick="setOrderTab('ALL'); switchTab('orders');">
             <i class="fa-solid fa-boxes-packing" style="color:#dc2626;"></i>
             <div>
               <span class="kpi-mini-lbl" data-i18n="dash_kpi_total_orders">Tổng Số Đơn Hàng</span>
               <strong class="kpi-mini-val" id="statOrders">0</strong>
             </div>
           </div>
-          <div class="kpi-mini-pill">
+          <div class="kpi-mini-pill kpi-clickable" id="kpiMiniLowStock" onclick="jumpToLowStockProducts()" title="Nhấn để lọc các mẫu xe sắp hết hàng">
             <i class="fa-solid fa-car" style="color:#d97706;"></i>
             <div>
               <span class="kpi-mini-lbl" data-i18n="dash_kpi_models_in_stock">Mô Hình Đang Bán</span>
               <strong class="kpi-mini-val"><span id="statProducts">0</span> <small id="statLowStockNotice" data-i18n="dash_low_stock_init" style="font-size:11px; color:#d97706; font-weight:600; margin-left:4px;">0 mẫu sắp hết</small></strong>
             </div>
           </div>
-          <div class="kpi-mini-pill">
+          <div class="kpi-mini-pill kpi-clickable" onclick="switchTab('subscribers')">
             <i class="fa-solid fa-envelope-open-text" style="color:#4338ca;"></i>
             <div>
               <span class="kpi-mini-lbl" data-i18n="dash_kpi_subscribers">Đăng Ký Bản Tin</span>
@@ -291,16 +330,38 @@
                 <span class="legend-dot revenue"><i class="dot-swatch"></i> <span data-i18n="dash_chart_legend_rev">Doanh thu (VNĐ)</span></span>
                 <span class="legend-dot orders"><i class="dot-swatch"></i> <span data-i18n="dash_chart_legend_ord">Số đơn hàng</span></span>
               </div>
-              <div class="chart-period-switcher" id="dashboardChartPeriodSwitcher">
-                <button type="button" class="chart-period-btn active" data-period="7d" onclick="setDashboardChartPeriod('7d')" data-i18n="chart_period_7d">7 ngày</button>
-                <button type="button" class="chart-period-btn" data-period="30d" onclick="setDashboardChartPeriod('30d')" data-i18n="chart_period_30d">30 ngày</button>
-                <button type="button" class="chart-period-btn" data-period="12m" onclick="setDashboardChartPeriod('12m')" data-i18n="chart_period_12m">12 tháng</button>
-              </div>
             </div>
           </div>
           <div class="dashboard-chart-canvas-wrap">
             <canvas id="dashboardRevenueChart" height="270"></canvas>
             <div id="dashboardChartTooltip" class="dashboard-chart-tooltip" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- BREAKDOWN DONUT CHARTS: ORDER STATUS & PAYMENT METHODS -->
+        <div class="dashboard-breakdown-grid" id="dashboardBreakdownGrid">
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title"><i class="fa-solid fa-chart-pie" style="color:#0284c7;"></i> <span data-i18n="dash_status_breakdown_title">Phân Bổ Trạng Thái Đơn Hàng</span></h2>
+            </div>
+            <div class="donut-chart-layout">
+              <div class="donut-canvas-wrap">
+                <canvas id="dashboardStatusDonutCanvas" width="170" height="170"></canvas>
+              </div>
+              <div class="donut-legend-list" id="dashboardStatusLegend"></div>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title"><i class="fa-solid fa-wallet" style="color:#059669;"></i> <span data-i18n="dash_payment_breakdown_title">Phương Thức Thanh Toán (PayOS vs COD)</span></h2>
+            </div>
+            <div class="donut-chart-layout">
+              <div class="donut-canvas-wrap">
+                <canvas id="dashboardPaymentDonutCanvas" width="170" height="170"></canvas>
+              </div>
+              <div class="donut-legend-list" id="dashboardPaymentLegend"></div>
+            </div>
           </div>
         </div>
 
@@ -317,7 +378,7 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 2fr 1fr; gap: 1.5rem;" class="dashboard-split-grid">
+        <div style="display:grid; grid-template-columns: 1.75fr 1fr; gap: 1.5rem; align-items:start;" class="dashboard-split-grid">
           <!-- Recent Orders with Quick Status Filters -->
           <div class="admin-card">
             <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
@@ -351,13 +412,25 @@
             </div>
           </div>
 
-          <!-- Best Sellers -->
-          <div class="admin-card">
-            <div class="admin-card-header">
-              <h2 class="admin-card-title"><i class="fa-solid fa-fire" style="color:#ef4444;"></i> <span data-i18n="dash_best_sellers">Bán Chạy Nhất</span></h2>
+          <!-- Right Column: Top 5 Best Sellers + Low Stock Warnings -->
+          <div class="dashboard-right-stack">
+            <div class="admin-card">
+              <div class="admin-card-header">
+                <h2 class="admin-card-title"><i class="fa-solid fa-fire" style="color:#ef4444;"></i> <span data-i18n="dash_best_sellers">Top 5 Xe Bán Chạy Nhất</span></h2>
+              </div>
+              <div id="bestSellersContainer" class="best-sellers-list">
+                <!-- Rendered by JS -->
+              </div>
             </div>
-            <div id="bestSellersContainer" class="best-sellers-list">
-              <!-- Rendered by JS -->
+
+            <div class="admin-card" id="lowStockAlertsCard">
+              <div class="admin-card-header">
+                <h2 class="admin-card-title"><i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i> <span data-i18n="dash_low_stock_title">Cảnh Báo Xe Sắp Hết Hàng</span></h2>
+                <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 9px; font-size:11.5px;" onclick="jumpToLowStockProducts()" data-i18n="dash_btn_view_low_stock">Lọc kho ➔</button>
+              </div>
+              <div id="lowStockAlertsContainer" class="best-sellers-list">
+                <!-- Rendered by JS -->
+              </div>
             </div>
           </div>
         </div>
@@ -612,7 +685,7 @@
               </select>
               <button class="btn-admin btn-admin-outline" onclick="loadUsers()"><i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span></button>
               <button type="button" class="btn-admin btn-admin-primary" id="btnOpenCreateUserModal" onclick="openCreateUserModal()">
-                <i class="fa-solid fa-user-plus"></i> <span data-i18n="users_btn_create">+ Tạo tài khoản</span>
+                <i class="fa-solid fa-user-plus"></i> <span data-i18n="users_btn_create">Tạo tài khoản</span>
               </button>
             </div>
           </div>
@@ -984,13 +1057,37 @@
         </div>
       </section>
 
-      <!-- PANE 6: CẤU HÌNH CỬA HÀNG (SETTINGS) -->
-      <section class="tab-pane" id="pane-settings" style="display: none;">
+      <!-- PANE 5B: QUẢN LÝ QUẢNG CÁO POPUP (STORE_ADS) -->
+      <section class="tab-pane" id="pane-ads" style="display: none;">
         <div class="admin-card">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-rectangle-ad" style="color:var(--admin-primary);"></i> <span data-i18n="ads_title">Quản Lý Quảng Cáo Popup Storefront</span></h2>
+              <p style="font-size:12px; color:#64748b; margin:2px 0 0;" data-i18n="ads_subtitle">Khách hàng xem tuần tự từ Quảng cáo 1 ➔ 2 ➔ 3 và có thể tắt toàn bộ trong 24h.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-admin btn-admin-outline" onclick="loadAdminAds()">
+                <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
+              </button>
+              <button type="button" class="btn-admin btn-admin-primary" onclick="openAdModal()">
+                <i class="fa-solid fa-plus"></i> <span data-i18n="ads_btn_add">Thêm Quảng Cáo</span>
+              </button>
+            </div>
+          </div>
+          <div id="adminAdsListContainer" class="admin-ads-list">
+            <div style="text-align:center; padding:2rem; color:#64748b;">Đang tải danh sách quảng cáo...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANE 6: CẤU HÌNH CỬA HÀNG, CHỦ ĐỀ GIAO DIỆN & MENU (SETTINGS) -->
+      <section class="tab-pane" id="pane-settings" style="display: none;">
+        <!-- CARD 1: THÔNG TIN CỬA HÀNG & VIETQR -->
+        <div class="admin-card" style="margin-bottom:1.25rem;">
           <div class="admin-card-header">
-            <h2 class="admin-card-title"><i class="fa-solid fa-sliders"></i> <span data-i18n="settings_title">Cấu Hình Cửa Hàng & Thanh Toán VietQR</span></h2>
-            <button class="btn-admin btn-admin-primary" onclick="saveStoreSettings(event)">
-              <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="settings_btn_save">Lưu Tất Cả Thiết Lập</span>
+            <h2 class="admin-card-title"><i class="fa-solid fa-sliders"></i> <span data-i18n="settings_title">Cấu Hình Cửa Hàng &amp; Thanh Toán VietQR</span></h2>
+            <button type="button" class="btn-admin btn-admin-primary" onclick="saveStoreSettings(event)">
+              <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="settings_btn_save">Lưu Cấu Hình Cửa Hàng</span>
             </button>
           </div>
 
@@ -1060,13 +1157,105 @@
               </div>
 
             </div>
+          </form>
+        </div>
 
-            <div style="margin-top:1.5rem; text-align:right;">
-              <button type="submit" class="btn-admin btn-admin-primary">
-                <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="settings_btn_save">Lưu Tất Cả Thiết Lập</span>
+        <!-- CARD 2: CHỦ ĐỀ GIAO DIỆN THEO DỊP & ĐỒNG BỘ CHATBOX AI -->
+        <div class="admin-card" style="margin-bottom:1.25rem;" id="adminThemesCmsCard">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-palette" style="color:#e10600;"></i> <span data-i18n="cms_theme_title">Chủ Đề Giao Diện Storefront &amp; Trang Phục Bé Bot AI</span></h2>
+              <p style="font-size:12px; color:#64748b; margin:2px 0 0;" data-i18n="cms_theme_subtitle">Chuyển đổi chủ đề theo sự kiện, bật/tắt hiệu ứng rơi nhẹ và đồng bộ trang phục Chatbox AI 1:64.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-admin btn-admin-outline" style="border-color:#dc2626; color:#dc2626;" onclick="resetStoreThemeToDefault()">
+                <i class="fa-solid fa-rotate-left"></i> <span data-i18n="cms_btn_reset_default">Khôi phục Giao diện Mặc định</span>
+              </button>
+              <button type="button" class="btn-admin btn-admin-primary" onclick="saveStoreAppearance()">
+                <i class="fa-solid fa-check"></i> <span data-i18n="cms_btn_save_theme">Lưu Chủ Đề</span>
               </button>
             </div>
-          </form>
+          </div>
+
+          <div class="theme-options-bar">
+            <label class="theme-switch-pill">
+              <input type="checkbox" id="themeEnableEffectsToggle">
+              <span data-i18n="cms_opt_effects">Bật hiệu ứng rơi nhẹ theo chủ đề (tuyết / hoa mai)</span>
+            </label>
+            <label class="theme-switch-pill">
+              <input type="checkbox" id="themeChatbotSyncToggle" checked>
+              <span data-i18n="cms_opt_chatbot">Đồng bộ khung Chatbox AI &amp; trang phục Bé Bot 1:64</span>
+            </label>
+          </div>
+
+          <div class="admin-theme-cards-grid" id="adminThemeCardsGrid"></div>
+        </div>
+
+        <!-- CARD 3: CHỈNH SỬA MENU, BANNER & 3 MẪU BỐ CỤC -->
+        <div class="admin-card" id="adminMenuLayoutCmsCard">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-bars-staggered" style="color:#0284c7;"></i> <span data-i18n="cms_menu_title">Chỉnh Sửa Menu, Banner &amp; Bố Cục Trang Chủ</span></h2>
+              <p style="font-size:12px; color:#64748b; margin:2px 0 0;" data-i18n="cms_menu_subtitle">Chọn 1 trong 3 mẫu bố cục Storefront, chỉnh banner hero và tùy biến thanh menu.</p>
+            </div>
+            <button type="button" class="btn-admin btn-admin-primary" onclick="saveStoreAppearance()">
+              <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="cms_btn_save_menu">Lưu Menu &amp; Bố Cục</span>
+            </button>
+          </div>
+
+          <div style="margin-bottom:1rem;">
+            <label class="form-label" data-i18n="cms_layout_presets_lbl">Mẫu bố cục trang chủ (Layout Presets)</label>
+            <div class="admin-layout-presets-grid" id="adminLayoutPresetsGrid">
+              <button type="button" class="layout-preset-card active" data-preset="classic_showroom" onclick="selectLayoutPreset('classic_showroom')">
+                <strong>Showroom Chuẩn (Hero ➔ Catalogue)</strong>
+                <small>Banner chính trên cùng, đồng hồ Pre-Order, rồi tới Catalogue sản phẩm.</small>
+              </button>
+              <button type="button" class="layout-preset-card" data-preset="catalog_first" onclick="selectLayoutPreset('catalog_first')">
+                <strong>Mua Nhanh (Catalogue Lên Đầu)</strong>
+                <small>Đưa lưới sản phẩm Catalogue lên ngay dưới banner để khách chọn mua nhanh.</small>
+              </button>
+              <button type="button" class="layout-preset-card" data-preset="motorsport_spotlight" onclick="selectLayoutPreset('motorsport_spotlight')">
+                <strong>Motorsport Spotlight (LBWK &amp; GT3 Trước)</strong>
+                <small>Ưu tiên khu trưng bày Liberty Walk LBWK &amp; IMSA GT3 trước danh mục chung.</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-form-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem;">
+            <div class="form-group">
+              <label class="form-label" data-i18n="cms_banner_title">Tiêu đề Banner Trang Chủ</label>
+              <input type="text" id="cmsHeroTitle" class="form-control" placeholder="MINI GT STORE BIÊN HÒA">
+            </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="cms_banner_cta_lbl">Chữ nút CTA &amp; Liên kết</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="cmsHeroCtaLabel" class="form-control" placeholder="Khám phá Showroom">
+                <input type="text" id="cmsHeroCtaLink" class="form-control" placeholder="#catalog" style="max-width:140px;">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="cms_banner_subtitle">Mô tả phụ Banner</label>
+              <input type="text" id="cmsHeroSubtitle" class="form-control" placeholder="Mô hình xe Die-cast 1:64 chính hãng...">
+            </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="cms_banner_image">Ảnh nền Banner (Slide 1)</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="cmsHeroImageUrl" class="form-control" placeholder="image/hero-banner.jpg">
+                <input type="file" id="cmsHeroImageFile" accept="image/*" style="display:none;" onchange="handleCmsHeroImageUpload(this)">
+                <button type="button" class="btn-admin btn-admin-outline" onclick="document.getElementById('cmsHeroImageFile').click()" style="white-space:nowrap;">
+                  <i class="fa-solid fa-upload"></i> Tải ảnh
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <label class="form-label" style="margin:0;" data-i18n="cms_menu_items_lbl">Danh sách mục Menu Điều Hướng</label>
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 10px; font-size:12px;" onclick="addCmsMenuItem()">+ Thêm mục menu</button>
+            </div>
+            <div id="cmsMenuItemsContainer" class="cms-menu-items-list"></div>
+          </div>
         </div>
       </section>
 
@@ -1261,34 +1450,36 @@
        3. MODALS
        ===================================================================== -->
 
-  <!-- PRODUCT MODAL (ADD / EDIT) -->
+  <!-- PRODUCT MODAL (ADD / EDIT - 2 COLUMNS WITH LIVE PREVIEW) -->
   <div class="modal-overlay" id="productModal">
-    <div class="modal-card" style="max-width: 860px;">
+    <div class="modal-card admin-prod-modal-card" style="max-width: 1180px; width: 96%;">
       <button class="modal-close" onclick="closeAdminModal('productModal')">✕</button>
       <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 1rem;" id="productModalTitle" data-i18n="prod_modal_add_title">Thêm Mô Hình Mới</h3>
       
       <form id="productForm" onsubmit="saveProduct(event)" novalidate>
         <input type="hidden" id="editProductId">
 
+        <div class="admin-prod-modal-layout">
+          <div class="admin-prod-form-col">
         <div class="form-grid">
           <div class="form-group">
             <label class="form-label" data-i18n="prod_modal_sku">Mã SKU *</label>
-            <input type="text" id="prodSku" class="form-control" placeholder="MGT01413" required>
+            <input type="text" id="prodSku" class="form-control" placeholder="MGT01413" oninput="updateAdminProductLivePreview()" required>
           </div>
 
           <div class="form-group">
             <label class="form-label" data-i18n="prod_modal_car_number">Số xe (Car # / Serial)</label>
-            <input type="text" id="prodCarNumber" class="form-control" placeholder="1413 / S026">
+            <input type="text" id="prodCarNumber" class="form-control" placeholder="1413 / S026" oninput="updateAdminProductLivePreview()">
           </div>
 
           <div class="form-group form-full">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
               <label class="form-label" style="margin:0;" data-i18n="prod_modal_category">Danh mục *</label>
               <button type="button" class="btn-admin btn-admin-outline" style="padding:2px 8px; font-size:11px;" onclick="toggleAddCategoryInline()">
-                <i class="fa-solid fa-plus"></i> <span data-i18n="prod_modal_btn_new_cat">Tạo danh mục mới</span>
+                <i class="fa-solid fa-folder-plus"></i> <span data-i18n="prod_modal_btn_new_cat">Tạo danh mục mới</span>
               </button>
             </div>
-            <select id="prodCategory" class="form-control" required>
+            <select id="prodCategory" class="form-control" onchange="updateAdminProductLivePreview()" required>
               <option value="1">Liberty Walk LBWK</option>
               <option value="2">Formula 1 Racing</option>
               <option value="3">IMSA &amp; GT3 Racing</option>
@@ -1315,12 +1506,12 @@
 
           <div class="form-group form-full">
             <label class="form-label" data-i18n="prod_modal_name">Tên mô hình đầy đủ *</label>
-            <input type="text" id="prodName" class="form-control" placeholder="Aston Martin AMR24 #18 Lance Stroll F1 Las Vegas GP" data-i18n-placeholder="prod_modal_name_placeholder" required>
+            <input type="text" id="prodName" class="form-control" placeholder="Aston Martin AMR24 #18 Lance Stroll F1 Las Vegas GP" data-i18n-placeholder="prod_modal_name_placeholder" oninput="updateAdminProductLivePreview()" required>
           </div>
 
           <div class="form-group">
             <label class="form-label" data-i18n="prod_modal_brand">Thương hiệu *</label>
-            <select id="prodBrand" class="form-control" onchange="handleBrandChange()" required>
+            <select id="prodBrand" class="form-control" onchange="handleBrandChange(); updateAdminProductLivePreview();" required>
               <option value="MINI GT">MINI GT (TSM-Model)</option>
               <option value="Pop Race">Pop Race</option>
               <option value="Kaido House">Kaido House (Jun Imai)</option>
@@ -1334,13 +1525,13 @@
               <option value="custom" data-i18n="prod_modal_brand_custom">-- Thương hiệu khác (Nhập tay) --</option>
             </select>
             <div id="brandCustomWrapper" style="display:none; margin-top:6px;">
-              <input type="text" id="prodBrandCustom" class="form-control" placeholder="Nhập tên thương hiệu khác (ví dụ: GCD, CM Model, Schuco...)" data-i18n-placeholder="prod_modal_brand_custom_placeholder">
+              <input type="text" id="prodBrandCustom" class="form-control" placeholder="Nhập tên thương hiệu khác (ví dụ: GCD, CM Model, Schuco...)" data-i18n-placeholder="prod_modal_brand_custom_placeholder" oninput="updateAdminProductLivePreview()">
             </div>
           </div>
 
           <div class="form-group">
             <label class="form-label" data-i18n="prod_modal_scale">Tỉ lệ</label>
-            <input type="text" id="prodScale" class="form-control" value="1:64">
+            <input type="text" id="prodScale" class="form-control" value="1:64" oninput="updateAdminProductLivePreview()">
           </div>
 
           <!-- KHỐI CẤU HÌNH QUY CÁCH BOX & CARD (BLISTER) + GIẢM GIÁ % TRỰC TIẾP -->
@@ -1348,7 +1539,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #e2e8f0;">
               <div>
                 <label class="form-label" style="margin:0; font-size:13px; font-weight:800; color:#0f172a;">
-                  <i class="fa-solid fa-boxes-stacked" style="color:#e10600; margin-right:5px;"></i> <span data-i18n="prod_modal_pkg_config_title">Cấu hình Giá Bản Box &amp; Bản Card (Blister) + Khuyến mãi %</span>
+                  <i class="fa-solid fa-boxes-stacked" style="color:#e10600; margin-right:5px;"></i> <span data-i18n="prod_modal_pkg_config_title">Cấu hình Giá Bản Box &amp; Bản Card (Blister) • Khuyến mãi %</span>
                 </label>
                 <div style="font-size:11px; color:#64748b; margin-top:2px;" data-i18n-html="prod_modal_pkg_config_desc_html">
                   Linh hoạt: Bản <strong>Box</strong> và Bản <strong>Card</strong> có thể để giá bằng nhau hoặc Card cộng thêm chênh lệch tùy theo bạn cấu hình.
@@ -1447,31 +1638,74 @@
             </div>
           </div>
 
-          <div class="form-grid">
-            <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" data-i18n="prod_modal_edition">Ghi chú phiên bản (Edition Note)</label>
-              <input type="text" id="prodEdition" class="form-control" placeholder="VD: LB★WORKS (LBWK), Chase 1/24..." data-i18n-placeholder="prod_modal_edition_placeholder">
-              <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; align-items:center;">
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LHD Edition'">LHD</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='RHD Edition'">RHD</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Box & Card'">Box &amp; Card</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LB★WORKS (LBWK)'">LBWK</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Chase 1/24 (Bản hiếm)'">Chase 1/24</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Special Edition'">Special</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Die-Cast Metal'">Diecast</button>
-                <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Nguyên Seal Nhà Máy'" data-i18n="prod_modal_tag_sealed">Nguyên Seal</button>
-                <button type="button" class="mini-preset-chip" onclick="openCustomEditionNotePrompt()" style="background:#eff6ff; color:#2563eb; font-weight:700; border-color:#bfdbfe;" data-i18n="prod_modal_btn_add_tag">+ Thêm nhãn...</button>
+          <div class="form-group">
+            <label class="form-label" data-i18n="prod_modal_edition">Ghi chú phiên bản (Edition Note)</label>
+            <input type="text" id="prodEdition" class="form-control" placeholder="VD: LB★WORKS (LBWK), Chase 1/24..." data-i18n-placeholder="prod_modal_edition_placeholder" oninput="updateAdminProductLivePreview()">
+            <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; align-items:center;">
+              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LHD Edition'; updateAdminProductLivePreview();">LHD</button>
+              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='RHD Edition'; updateAdminProductLivePreview();">RHD</button>
+              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Box & Card'; updateAdminProductLivePreview();">Box &amp; Card</button>
+              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LB★WORKS (LBWK)'; updateAdminProductLivePreview();">LBWK</button>
+              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Chase 1/24 (Bản hiếm)'; updateAdminProductLivePreview();">Chase 1/24</button>
+              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Nguyên Seal Nhà Máy'; updateAdminProductLivePreview();" data-i18n="prod_modal_tag_sealed">Nguyên Seal</button>
+              <button type="button" class="mini-preset-chip" onclick="openCustomEditionNotePrompt()" style="background:#eff6ff; color:#2563eb; font-weight:700; border-color:#bfdbfe;" data-i18n="prod_modal_btn_add_tag">Nhập nhãn riêng...</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" data-i18n="prod_modal_status">Tình trạng mở bán *</label>
+            <select id="prodStatus" class="form-control" onchange="handleProductStatusChange(); updateAdminProductLivePreview();">
+              <option value="in_stock" data-i18n="prod_modal_status_instock">Có sẵn giao ngay</option>
+              <option value="pre_order" data-i18n="prod_modal_status_preorder">Pre-Order (Đang mở cọc)</option>
+              <option value="sold_out" data-i18n="prod_modal_status_soldout">Hết hàng (Sold Out)</option>
+            </select>
+          </div>
+
+          <!-- KHỐI CỜ DẢI GÓC PHẢI (RIBBON) & LOGO HÃNG/DÒNG XE -->
+          <div class="form-group form-full admin-prod-visual-box">
+            <div class="form-grid" style="margin-bottom:0;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" data-i18n="prod_modal_ribbon_lbl">Cờ dải góc phải (Ribbon)</label>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input type="text" id="prodRibbonLabel" class="form-control" maxlength="24" placeholder="VD: Mới về, F1 Edition, Secret Chase..." oninput="updateAdminProductLivePreview()">
+                  <input type="color" id="prodRibbonColor" value="#e10600" title="Chọn màu cờ dải" style="width:38px; height:36px; padding:2px; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer; background:#fff;" oninput="updateAdminProductLivePreview()">
+                </div>
+                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:6px;">
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('', '#e10600')">Tự động</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Mới về', '#0284c7')">Mới về</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Bán chạy', '#e10600')">Bán chạy</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Pre-Order', '#7c3aed')">Pre-Order</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Bản Giới Hạn', '#0f172a')">Bản Giới Hạn</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('F1 Edition', '#1d4ed8')">F1 Edition</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('LBWK Exclusive', '#d97706')">LBWK Exclusive</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Secret Chase', '#6d28d9')">Secret Chase</button>
+                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Giảm sâu', '#dc2626')">Giảm sâu</button>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" data-i18n="prod_modal_logo_lbl">Logo hãng / dòng xe gắn bên phải ảnh</label>
+                <input type="hidden" id="prodBrandLogoKey" value="">
+                <div class="admin-logo-picker-grid" id="prodBrandLogoPickerGrid"></div>
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                  <input type="text" id="prodBrandLogoUrl" class="form-control" placeholder="Hoặc dán URL logo tùy chỉnh..." oninput="syncCustomBrandLogoUrl(this.value)">
+                  <input type="file" id="prodBrandLogoFile" accept="image/*" style="display:none;" onchange="handleProdBrandLogoUpload(this)">
+                  <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap; padding:5px 10px; font-size:11.5px;" onclick="document.getElementById('prodBrandLogoFile').click()">
+                    <i class="fa-solid fa-upload"></i> Tải logo
+                  </button>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label" data-i18n="prod_modal_status">Tình trạng mở bán *</label>
-              <select id="prodStatus" class="form-control" onchange="handleProductStatusChange()">
-                <option value="in_stock" data-i18n="prod_modal_status_instock">Có sẵn giao ngay</option>
-                <option value="pre_order" data-i18n="prod_modal_status_preorder">Pre-Order (Đang mở cọc)</option>
-                <option value="sold_out" data-i18n="prod_modal_status_soldout">Hết hàng (Sold Out)</option>
-              </select>
+          <!-- KHỐI THÔNG SỐ & GHI CHÚ SẢN PHẨM CÓ SẴN 4 DÒNG (XÓA ĐƯỢC) -->
+          <div class="form-group form-full admin-prod-spec-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <label class="form-label" style="margin:0;" data-i18n="prod_modal_specs_title">Thông số &amp; Thuộc tính sản phẩm</label>
+              <span style="font-size:11px; color:#64748b;">Bấm × để xóa dòng không dùng</span>
             </div>
+            <div id="prodSpecRowsContainer" class="prod-spec-rows-container"></div>
+            <button type="button" id="btnAddProdSpecRow" class="btn-admin btn-admin-outline" style="margin-top:8px; padding:5px 12px; font-size:12px;" onclick="addProdSpecRow()">+ Thêm dòng thuộc tính</button>
           </div>
 
           <!-- KHỐI CẤU HÌNH DÀNH RIÊNG CHO SẢN PHẨM PRE-ORDER (CHỈ HIỂN THỊ KHI CHỌN PRE-ORDER) -->
@@ -1576,7 +1810,7 @@
                   <span id="prodImagesCountBadge" class="admin-img-count-pill" data-i18n="prod_modal_images_zero">0 ảnh</span>
                 </label>
                 <div style="font-size:11.5px; color:#64748b; margin-top:2px;" data-i18n-html="prod_modal_images_desc_html">
-                  <strong>Ảnh 1</strong> hiển thị chính ở trên &bull; <strong>Ảnh 2, 3, 4, 5...</strong> nằm hàng bên dưới &bull; Bấm ô <strong>[+]</strong> để thêm ảnh tiếp theo hoặc chọn nhiều ảnh cùng lúc.
+                  <strong>Ảnh 1</strong> là ảnh bìa chính &bull; <strong>Ảnh 2, 3, 4...</strong> hiển thị ở hàng bên dưới.
                 </div>
               </div>
               <button type="button" id="btnRemoveProdImage" class="btn-admin btn-admin-outline" style="font-size:11.5px; padding:5px 10px; color:#dc2626; border-color:#fca5a5; display:none;" onclick="clearProductImage()" title="Xóa toàn bộ danh sách ảnh" data-i18n-title="prod_modal_clear_images_tip">
@@ -1597,12 +1831,12 @@
               <div class="admin-url-add-group">
                 <input type="text" id="prodImageUrlAddInput" class="form-control" placeholder="Dán đường dẫn ảnh (VD: image/rexy.jpg hoặc https://...)" data-i18n-placeholder="prod_modal_img_url_placeholder" onkeydown="if(event.key==='Enter'){event.preventDefault(); if(window.addProductImageFromUrlInput)window.addProductImageFromUrlInput();}">
                 <button type="button" class="btn-admin btn-admin-primary" style="white-space:nowrap; padding:7px 12px; font-size:12px;" onclick="if(window.addProductImageFromUrlInput)window.addProductImageFromUrlInput()">
-                  <i class="fa-solid fa-plus"></i> <span data-i18n="prod_modal_add_url">Thêm URL</span>
+                  <span data-i18n="prod_modal_add_url">Thêm URL</span>
                 </button>
               </div>
 
               <select id="prodImagePresetSelect" class="form-control" style="max-width:195px; font-size:12px;" onchange="if(window.addProductImageFromPreset)window.addProductImageFromPreset(this)">
-                <option value="" data-i18n="prod_modal_select_preset">-- + Thêm từ ảnh có sẵn --</option>
+                <option value="" data-i18n="prod_modal_select_preset">-- Chọn từ ảnh có sẵn --</option>
                 <option value="image/roxy_rexy_minigt.webp">Bộ 3 AO Racing (Rexy/Roxy)</option>
                 <option value="image/hero-banner.jpg">Banner chính</option>
                 <option value="image/aston-amr24-stroll.png">AMR24 Stroll</option>
@@ -1654,8 +1888,24 @@
 
           <div class="form-group form-full">
             <label class="form-label" data-i18n="prod_modal_desc">Mô tả chi tiết sản phẩm</label>
-            <textarea id="prodDesc" class="form-control" rows="3" placeholder="Chi tiết xe, bản quyền hãng, quy cách đóng gói..." data-i18n-placeholder="prod_modal_desc_placeholder"></textarea>
+            <textarea id="prodDesc" class="form-control" rows="3" placeholder="Chi tiết xe, bản quyền hãng, quy cách đóng gói..." data-i18n-placeholder="prod_modal_desc_placeholder" oninput="updateAdminProductLivePreview()"></textarea>
           </div>
+        </div>
+          </div>
+
+          <!-- CỘT PHẢI: XEM TRƯỚC THẺ SẢN PHẨM (LIVE PREVIEW) -->
+          <aside class="admin-prod-preview-col">
+            <div class="admin-live-preview-shell">
+              <div class="admin-live-preview-head">
+                <span><i class="fa-solid fa-eye" style="color:#e10600;"></i> <strong data-i18n="prod_modal_live_preview">Xem trước Thẻ Sản Phẩm</strong></span>
+                <div class="admin-lp-pack-toggle">
+                  <button type="button" class="lp-pack-btn active" id="lpPackBoxBtn" onclick="setAdminLivePreviewPack('box')">Box</button>
+                  <button type="button" class="lp-pack-btn" id="lpPackCardBtn" onclick="setAdminLivePreviewPack('card')">Card</button>
+                </div>
+              </div>
+              <div id="adminProductLivePreviewMount" class="admin-live-preview-mount"></div>
+            </div>
+          </aside>
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 1rem;">
@@ -1663,6 +1913,71 @@
           <button type="submit" id="btnSaveProduct" class="btn-admin btn-admin-primary">
             <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="prod_modal_btn_save">Lưu Mô Hình</span>
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AD POPUP MODAL (CREATE / EDIT) -->
+  <div class="modal-overlay" id="adModal" style="z-index: 1210;">
+    <div class="modal-card" style="max-width: 560px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('adModal')">✕</button>
+      <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 1rem;" id="adModalTitle" data-i18n="ad_modal_add_title">Thêm Quảng Cáo Popup</h3>
+      <form id="adForm" onsubmit="saveAdminAd(event)" novalidate>
+        <input type="hidden" id="editAdId" value="">
+        <div class="form-grid">
+          <div class="form-group form-full">
+            <label class="form-label" for="adTitleInput" data-i18n="ad_modal_title_lbl">Tiêu đề quảng cáo *</label>
+            <input type="text" id="adTitleInput" class="form-control" placeholder="VD: Khai xuân mở cọc MINI GT 2027..." required>
+          </div>
+          <div class="form-group form-full">
+            <label class="form-label" for="adImageUrlInput" data-i18n="ad_modal_img_lbl">Ảnh quảng cáo (URL hoặc tải từ máy) *</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="adImageUrlInput" class="form-control" placeholder="image/hero-banner.jpg hoặc https://..." oninput="updateAdPreviewImg()" required>
+              <input type="file" id="adImageFileInput" accept="image/*" style="display:none;" onchange="handleAdImageUpload(this)">
+              <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap;" onclick="document.getElementById('adImageFileInput').click()">
+                <i class="fa-solid fa-upload"></i> Tải ảnh
+              </button>
+            </div>
+            <img id="adModalImgPreview" src="../image/hero-banner.jpg" alt="Preview" style="margin-top:8px; max-height:130px; border-radius:8px; border:1px solid #e2e8f0; object-fit:contain; display:none;">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="adLinkUrlInput" data-i18n="ad_modal_link_lbl">Link khi bấm ảnh</label>
+            <input type="text" id="adLinkUrlInput" class="form-control" placeholder="#catalog hoặc https://...">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="adSortOrderInput" data-i18n="ad_modal_sort_lbl">Thứ tự hiện</label>
+            <input type="number" id="adSortOrderInput" class="form-control" min="1" value="1">
+          </div>
+          <div class="form-group form-full">
+            <label class="form-label" data-i18n="ad_modal_duration_lbl">Thời hạn hiển thị</label>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(7)">7 ngày</button>
+              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(15)">15 ngày</button>
+              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(30)">30 ngày</button>
+              <button type="button" class="mini-preset-chip" onclick="applyAdDurationDays(0)">Không giới hạn</button>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div>
+                <small style="color:#64748b;">Từ ngày</small>
+                <input type="date" id="adStartDateInput" class="form-control">
+              </div>
+              <div>
+                <small style="color:#64748b;">Đến ngày</small>
+                <input type="date" id="adEndDateInput" class="form-control">
+              </div>
+            </div>
+          </div>
+          <div class="form-group form-full">
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; cursor:pointer;">
+              <input type="checkbox" id="adIsActiveCheckbox" checked style="width:16px; height:16px;">
+              <span data-i18n="ad_modal_active_lbl">Bật hiển thị quảng cáo</span>
+            </label>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('adModal')" data-i18n="btn_cancel">Hủy</button>
+          <button type="submit" id="btnSaveAd" class="btn-admin btn-admin-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu Quảng Cáo</button>
         </div>
       </form>
     </div>
@@ -2218,7 +2533,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261216_01"></script>
-  <script src="js/admin.js?v=20261216_01"></script>
+  <script src="../js/api.js?v=20261216_02"></script>
+  <script src="js/admin.js?v=20261216_02"></script>
 </body>
 </html>

@@ -617,6 +617,14 @@ function applyStoreSettingsUI() {
       setupCountdown();
     }
   }
+
+  // 7. Đồng bộ Chủ đề Giao diện + Trang phục Bé Bot & Menu/Bố cục CMS
+  if (typeof applySeasonalTheme === 'function') {
+    applySeasonalTheme(storeSettings.store_theme_config || { theme_key: 'default', enable_effects: false, theme_chatbot: true });
+  }
+  if (typeof applyStoreMenuAndLayout === 'function' && storeSettings.store_menu_config) {
+    applyStoreMenuAndLayout(storeSettings.store_menu_config);
+  }
 }
 
 // Khởi tạo wishlist (phân lập theo từng tài khoản hội viên; khách chưa đăng nhập mặc định rỗng)
@@ -3101,6 +3109,26 @@ function getCardPriceSubHintText(pricing, activePack, isPreOrder, depPct, curren
   return isEn ? 'Official Sealed Box' : 'Hộp nguyên seal chính hãng';
 }
 
+const STORE_BRAND_LOGO_SVGS = {
+  f1: '<svg width="24" height="11" viewBox="0 0 60 24" fill="none"><path d="M4 20L16 6h28l-6 6H20l-6 8H4z" fill="#e10600"/><path d="M44 6h12L46 20h-9l7-14z" fill="#e10600"/></svg>',
+  lbwk: '<svg width="28" height="12" viewBox="0 0 68 20"><rect width="68" height="20" rx="4" fill="#0f172a"/><text x="34" y="14" text-anchor="middle" fill="#fde047" font-size="11" font-weight="900" font-family="Inter,sans-serif">LB★WK</text></svg>',
+  imsa: '<svg width="28" height="12" viewBox="0 0 68 20"><rect width="68" height="20" rx="4" fill="#059669"/><text x="34" y="14" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="900" font-family="Inter,sans-serif">IMSA</text></svg>',
+  porsche: '<svg width="15" height="17" viewBox="0 0 24 28"><path d="M3 2h18v14c0 6-9 10-9 10S3 22 3 16V2z" fill="#f59e0b" stroke="#0f172a" stroke-width="2"/><path d="M12 2v24M3 13h18" stroke="#dc2626" stroke-width="2.2"/></svg>',
+  poprace: '<svg width="30" height="12" viewBox="0 0 74 20"><rect width="74" height="20" rx="4" fill="#dc2626"/><text x="37" y="14" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="900" font-family="Inter,sans-serif">POPRACE</text></svg>',
+  fast_furious: '<svg width="26" height="12" viewBox="0 0 64 20"><rect width="64" height="20" rx="4" fill="#1e293b"/><text x="32" y="14" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="900" font-family="Inter,sans-serif">F&amp;F</text></svg>',
+  chase: '<svg width="28" height="12" viewBox="0 0 68 20"><rect width="68" height="20" rx="4" fill="#6d28d9"/><text x="34" y="14" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="900" font-family="Inter,sans-serif">CHASE</text></svg>'
+};
+
+function renderBrandLogoBadgeHTML(brandLogoKey) {
+  const k = String(brandLogoKey || '').trim();
+  if (!k) return '';
+  if (STORE_BRAND_LOGO_SVGS[k]) {
+    return `<span class="card-brand-logo-badge" title="${escapeHtml(k.toUpperCase())}">${STORE_BRAND_LOGO_SVGS[k]}</span>`;
+  }
+  const url = resolveStorefrontImageUrl(k);
+  return `<span class="card-brand-logo-badge"><img src="${escapeHtml(url)}" alt="Logo" loading="lazy" onerror="this.parentElement.style.display='none'"></span>`;
+}
+
 function createProductCardHTML(p, idx = 0) {
   const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
   const pId = p.ProductId || p.id;
@@ -3152,8 +3180,13 @@ function createProductCardHTML(p, idx = 0) {
     ribbonTag = { text: 'CHASE 1/24', type: 'chase' };
   }
 
-  const ribbonHtml = ribbonTag ? `<span class="card-top-ribbon ribbon-${ribbonTag.type}">${ribbonTag.text}</span>` : '';
-  const wishRibbonClass = ribbonTag ? 'has-ribbon' : '';
+  const customRibbonLabel = String(p.ribbonLabel || p.ribbon_label || '').trim();
+  const customRibbonColor = String(p.ribbonColor || p.ribbon_color || '').trim() || '#e10600';
+  const ribbonHtml = customRibbonLabel
+    ? `<span class="card-top-ribbon ribbon-custom" style="background:${escapeHtml(customRibbonColor)} !important; color:#ffffff !important;">${escapeHtml(customRibbonLabel)}</span>`
+    : (ribbonTag ? `<span class="card-top-ribbon ribbon-${ribbonTag.type}">${ribbonTag.text}</span>` : '');
+  const wishRibbonClass = (customRibbonLabel || ribbonTag) ? 'has-ribbon' : '';
+  const brandLogoHtml = renderBrandLogoBadgeHTML(p.brandLogoKey || p.brand_logo_key || '');
   const rawCarNum = String(p.CarNumber || p.carNumber || '').trim();
   const carNum = rawCarNum || (pSku ? String(pSku).replace(/^(MGTS00|MGT00|MGT0|MGT|PR640|PR64|KH64|TH6400)/i, '').replace(/^0+/, '') : '') || '64';
   const isWish = isInWishlist(pId);
@@ -3270,6 +3303,7 @@ function createProductCardHTML(p, idx = 0) {
           <i class="${isWish ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
         </button>
         <img class="card-image" src="${escapeHtml(pImg)}" alt="${escapeHtml(pName)}" loading="lazy" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+        ${brandLogoHtml}
         <span class="card-car-num" onclick="openQuickView(${pId})" title="${isEn ? `Release #${escapeHtml(String(carNum))} (${escapeHtml(pSku)})` : `Mã số xe #${escapeHtml(String(carNum))} (${escapeHtml(pSku)})`}" style="cursor:pointer;"><span class="play-icon">▶</span> ${escapeHtml(String(carNum))}</span>
         ${galleryImages.length > 1 ? `<span class="card-photo-count-pill" onclick="openQuickView(${pId})" title="${isEn ? `${galleryImages.length} product photos` : `${galleryImages.length} ảnh chi tiết`}" style="cursor:pointer;"><i class="fa-regular fa-images"></i> ${galleryImages.length}</span>` : ''}
         <span class="card-scale-pill">${activePack === 'card' ? 'CARD BLISTER' : 'BOX SEAL'}</span>
@@ -5643,6 +5677,12 @@ async function openQuickView(productId) {
               <span class="qv-spec-val">${escapeHtml(pEdition)}</span>
             </div>
           ` : ''}
+          ${(Array.isArray(p.specAttributes) ? p.specAttributes : []).map(sp => `
+            <div class="qv-spec-item">
+              <span class="qv-spec-label">${escapeHtml(sp.label || '')}</span>
+              <span class="qv-spec-val">${escapeHtml(sp.value || '')}</span>
+            </div>
+          `).join('')}
         </div>
       </div>
     </div>
@@ -13227,8 +13267,16 @@ function initCustomerRealtimeOrderWatcher() {
       }
     }
 
-    if (detail.type === 'SETTINGS_UPDATED') {
-      if (typeof loadStoreSettings === 'function') loadStoreSettings();
+    if (detail.type === 'SETTINGS_UPDATED' || detail.type === 'APPEARANCE_UPDATED') {
+      if (detail.payload?.store_theme_config || detail.payload?.store_menu_config) {
+        storeSettings = Object.assign(storeSettings, detail.payload);
+        applyStoreSettingsUI();
+      } else if (typeof loadStoreSettings === 'function') {
+        loadStoreSettings();
+      }
+    }
+    if (detail.type === 'ADS_UPDATED') {
+      if (typeof initStoreSequentialAds === 'function') initStoreSequentialAds();
     }
     if (detail.type === 'PRODUCTS_UPDATED') {
       if (!isSelfOrigin) scheduleCustomerProductsReload();
@@ -13389,28 +13437,23 @@ function initSearchTypewriter(input) {
   const isTouchOrMobile = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (isTouchOrMobile) {
     const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
-    input.setAttribute('placeholder', isEn ? 'Search model, SKU, brand...' : 'Tìm theo tên xe, SKU, hãng...');
+    input.setAttribute('placeholder', isEn ? 'Search SKU, model...' : 'Tìm tên xe, mã MGT...');
     return;
   }
 
   const phrasesVi = [
-    'Tìm theo tên xe, SKU, hãng...',
-    'Tìm Porsche 911 GT3 R Rexy #80...',
-    'Tìm Nissan Silvia S15 LB★WORKS...',
-    'Tìm Oracle Red Bull Racing RB19...',
-    'Tìm Scania Transporter Box Set...',
-    'Tìm Pop Race Secret Chase 1:64...',
-    'Tìm Lamborghini Huracán Sterrato...'
+    'Tìm tên xe, mã MGT...',
+    'Tìm Rexy #80, Roxy...',
+    'Tìm S15 LBWK, GT3...',
+    'Tìm xe đua F1, Chase...',
+    'Tìm Pop Race 1:64...'
   ];
 
   const phrasesEn = [
-    'Search by model, SKU, brand...',
-    'Search Porsche 911 GT3 R Rexy #80...',
-    'Search Nissan Silvia S15 LB★WORKS...',
-    'Search Oracle Red Bull Racing RB19...',
-    'Search Scania Transporter Box Set...',
-    'Search Pop Race Secret Chase 1:64...',
-    'Search Lamborghini Huracán Sterrato...'
+    'Search SKU, model...',
+    'Search Rexy #80, GT3...',
+    'Search S15 LBWK, F1...',
+    'Search Pop Race 1:64...'
   ];
 
   let phraseIdx = 0;
@@ -14388,8 +14431,8 @@ const I18N_TRANSLATIONS = {
     nav_hub: '1:64 Collector Hub',
     btnSignIn: 'Sign In',
     btn_signin: 'Sign In',
-    search_placeholder: 'Search SKU, model name (LBWK, GT3, F1, Rexy)...',
-    searchPlaceholder: 'Search SKU, model name (LBWK, GT3, F1, Rexy)...',
+    search_placeholder: 'Search SKU, model...',
+    searchPlaceholder: 'Search SKU, model...',
     settings_title: '<i class="fa-solid fa-sliders"></i> Display Settings',
     settings_theme: 'Theme',
     settings_lang: 'Language',
@@ -14644,8 +14687,8 @@ const I18N_TRANSLATIONS = {
     nav_hub: 'Tiện ích 1:64',
     btnSignIn: 'Đăng nhập',
     btn_signin: 'Đăng nhập',
-    search_placeholder: 'Tìm theo tên xe, hãng...',
-    searchPlaceholder: 'Tìm mã MGT, tên xe (LBWK, F1, Porsche, Rexy)...',
+    search_placeholder: 'Tìm tên xe, mã MGT...',
+    searchPlaceholder: 'Tìm tên xe, mã MGT...',
     settings_title: '<i class="fa-solid fa-sliders"></i> Cài Đặt Hiển Thị',
     settings_theme: 'Giao diện',
     settings_lang: 'Ngôn ngữ',
@@ -15059,22 +15102,255 @@ function syncChatRetentionBar() {
   const bar = document.getElementById('aiChatRetentionBar');
   const txt = document.getElementById('aiChatRetentionText');
   if (!bar) return;
-  const isAuth = typeof isCustomerAuthenticated === 'function' && isCustomerAuthenticated();
-  bar.classList.toggle('is-hidden', isAuth);
+  bar.classList.remove('is-hidden');
   if (txt) {
     const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
     txt.textContent = isEn
-      ? 'Guest chat history is kept for 7 days • Sign in to save permanently'
-      : 'Lịch sử chat khách vãng lai được lưu 7 ngày • Đăng nhập để lưu vĩnh viễn';
+      ? 'AI-generated advice is for reference only and may contain inaccuracies.'
+      : 'Thông tin do AI tư vấn chỉ mang tính tham khảo và có thể có sai sót.';
   }
 }
 window.syncChatRetentionBar = syncChatRetentionBar;
+
+// =====================================================================
+// SEQUENTIAL STOREFRONT POPUP ADS & 24H DISMISS (010)
+// =====================================================================
+const ADS_DISMISS_STORAGE_KEY = 'minigt_ads_dismiss_until';
+let activeStoreAdsQueue = [];
+let activeStoreAdIndex = 0;
+
+function renderCurrentStoreAd() {
+  const overlay = document.getElementById('storeAdPopupOverlay');
+  if (!overlay) return;
+  const ad = activeStoreAdsQueue[activeStoreAdIndex];
+  if (!ad) {
+    overlay.style.display = 'none';
+    return;
+  }
+  const img = document.getElementById('storeAdPopupImg');
+  const titleEl = document.getElementById('storeAdPopupTitle');
+  const linkEl = document.getElementById('storeAdImageLink');
+  const counterEl = document.getElementById('storeAdCounterBadge');
+  const cbEl = document.getElementById('storeAdDismiss24h');
+  if (img) img.src = resolveStorefrontImageUrl(ad.image_url || 'image/hero-banner.jpg');
+  if (titleEl) titleEl.textContent = ad.title || '';
+  if (linkEl) linkEl.href = ad.link_url || '#catalog';
+  if (counterEl) counterEl.textContent = `${activeStoreAdIndex + 1} / ${activeStoreAdsQueue.length}`;
+  if (cbEl) cbEl.checked = false;
+  overlay.style.display = 'flex';
+}
+
+function closeCurrentStoreAd() {
+  const overlay = document.getElementById('storeAdPopupOverlay');
+  const cbEl = document.getElementById('storeAdDismiss24h');
+  if (cbEl && cbEl.checked) {
+    try { localStorage.setItem(ADS_DISMISS_STORAGE_KEY, String(Date.now() + 24 * 60 * 60 * 1000)); } catch (_) {}
+    activeStoreAdsQueue = [];
+    if (overlay) overlay.style.display = 'none';
+    return;
+  }
+  activeStoreAdIndex += 1;
+  if (activeStoreAdIndex < activeStoreAdsQueue.length) {
+    renderCurrentStoreAd();
+  } else {
+    if (overlay) overlay.style.display = 'none';
+  }
+}
+window.closeCurrentStoreAd = closeCurrentStoreAd;
+
+function handleStoreAdLinkClick(ev) {
+  const ad = activeStoreAdsQueue[activeStoreAdIndex];
+  const overlay = document.getElementById('storeAdPopupOverlay');
+  if (overlay) overlay.style.display = 'none';
+  const href = String(ad?.link_url || '').trim();
+  if (!href || href.startsWith('#')) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    const targetId = (href || '#catalog').replace(/^#/, '');
+    if (typeof scrollToSection === 'function') scrollToSection(ev, targetId);
+  }
+}
+window.handleStoreAdLinkClick = handleStoreAdLinkClick;
+
+async function initStoreSequentialAds() {
+  try {
+    const dismissUntil = Number(localStorage.getItem(ADS_DISMISS_STORAGE_KEY) || 0);
+    if (dismissUntil > Date.now()) {
+      const ov = document.getElementById('storeAdPopupOverlay');
+      if (ov) ov.style.display = 'none';
+      return;
+    }
+    const res = await api.get('/api/ads/active');
+    const ads = (res && res.success && Array.isArray(res.data)) ? res.data : [];
+    if (!ads.length) {
+      const ov = document.getElementById('storeAdPopupOverlay');
+      if (ov) ov.style.display = 'none';
+      return;
+    }
+    activeStoreAdsQueue = ads;
+    activeStoreAdIndex = 0;
+    renderCurrentStoreAd();
+  } catch (_) {}
+}
+window.initStoreSequentialAds = initStoreSequentialAds;
+
+// =====================================================================
+// SEASONAL THEME ENGINE, AMBIENT EFFECTS, BÉ BOT COSTUMES & MENU/LAYOUT CMS
+// =====================================================================
+const ROBOT_COSTUMES = {
+  christmas: {
+    launcher: '<path d="M18 17C20 4 32 1 48 9L45 17Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/><rect x="15" y="14" width="38" height="5" rx="2.5" fill="#ffffff"/><circle cx="50" cy="9" r="3.5" fill="#ffffff"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/><rect x="24" y="48" width="24" height="4.5" rx="2" fill="#dc2626"/>',
+    header: '<path d="M18 17C20 4 32 1 48 9L45 17Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/><rect x="15" y="14" width="38" height="5" rx="2.5" fill="#ffffff"/><circle cx="50" cy="9" r="3.5" fill="#ffffff"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/>'
+  },
+  tet: {
+    launcher: '<rect x="18" y="8" width="36" height="9" rx="4.5" fill="#dc2626" stroke="#facc15" stroke-width="1.8"/><circle cx="36" cy="12.5" r="2.6" fill="#facc15"/><circle cx="56" cy="18" r="3" fill="#fde047"/><circle cx="60" cy="22" r="2" fill="#facc15"/><rect x="24" y="49" width="24" height="10" rx="3" fill="#dc2626" stroke="#facc15" stroke-width="1.4"/>',
+    header: '<rect x="18" y="8" width="36" height="9" rx="4.5" fill="#dc2626" stroke="#facc15" stroke-width="1.8"/><circle cx="36" cy="12.5" r="2.6" fill="#facc15"/><circle cx="56" cy="18" r="3" fill="#fde047"/>'
+  },
+  f1_racing: {
+    launcher: '<path d="M13 24C13 13 59 13 59 24H13Z" fill="#e10600" stroke="#ffffff" stroke-width="1.6"/><rect x="17" y="18" width="38" height="4" rx="2" fill="#0f172a"/><rect x="22" y="19" width="6" height="2" fill="#ffffff"/><rect x="34" y="19" width="6" height="2" fill="#ffffff"/><rect x="46" y="19" width="6" height="2" fill="#ffffff"/>',
+    header: '<path d="M13 24C13 13 59 13 59 24H13Z" fill="#e10600" stroke="#ffffff" stroke-width="1.6"/><rect x="17" y="18" width="38" height="4" rx="2" fill="#0f172a"/>'
+  },
+  halloween: {
+    launcher: '<path d="M12 18H60L52 14L36 2L20 14Z" fill="#3b0764" stroke="#f97316" stroke-width="1.6"/><circle cx="56" cy="52" r="4" fill="#f97316"/>',
+    header: '<path d="M12 18H60L52 14L36 2L20 14Z" fill="#3b0764" stroke="#f97316" stroke-width="1.6"/>'
+  },
+  black_friday: {
+    launcher: '<rect x="19" y="28" width="15" height="9" rx="3" fill="#09090b" stroke="#facc15" stroke-width="1.8"/><rect x="38" y="28" width="15" height="9" rx="3" fill="#09090b" stroke="#facc15" stroke-width="1.8"/><line x1="34" y1="32" x2="38" y2="32" stroke="#facc15" stroke-width="1.8"/>',
+    header: '<rect x="19" y="28" width="15" height="9" rx="3" fill="#09090b" stroke="#facc15" stroke-width="1.8"/><rect x="38" y="28" width="15" height="9" rx="3" fill="#09090b" stroke="#facc15" stroke-width="1.8"/>'
+  }
+};
+
+function renderSeasonalParticles(themeKey, enableEffects) {
+  const layer = document.getElementById('seasonalEffectsLayer');
+  if (!layer) return;
+  if (!enableEffects || themeKey === 'default' || !['christmas', 'tet'].includes(themeKey)) {
+    layer.classList.remove('is-active');
+    layer.innerHTML = '';
+    return;
+  }
+  const isMob = window.innerWidth <= 768;
+  const count = isMob ? 8 : 14;
+  const svgSnow = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1"/></svg>';
+  const svgMai = '<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5" fill="#facc15"/><circle cx="17" cy="11" r="3.5" fill="#facc15"/><circle cx="15" cy="16.5" r="3.5" fill="#facc15"/><circle cx="9" cy="16.5" r="3.5" fill="#facc15"/><circle cx="7" cy="11" r="3.5" fill="#facc15"/><circle cx="12" cy="12" r="2.2" fill="#dc2626"/></svg>';
+  const shape = themeKey === 'tet' ? svgMai : svgSnow;
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const left = Math.round(((i + 0.5) / count) * 96 + (i % 3));
+    const dur = (8 + (i % 5) * 1.8).toFixed(1);
+    const delay = (i * 0.7).toFixed(1);
+    parts.push(`<div class="seasonal-particle" style="left:${left}%; animation-duration:${dur}s; animation-delay:-${delay}s; filter:drop-shadow(0 1px 2px rgba(0,0,0,0.25));">${shape}</div>`);
+  }
+  layer.innerHTML = parts.join('');
+  layer.classList.add('is-active');
+}
+
+function applySeasonalTheme(cfg = {}) {
+  const themeKey = String(cfg.theme_key || 'default').toLowerCase();
+  const enableEffects = Boolean(cfg.enable_effects) && themeKey !== 'default';
+  const themeChatbot = cfg.theme_chatbot !== false && themeKey !== 'default';
+
+  const root = document.documentElement;
+  if (themeKey === 'default') {
+    root.removeAttribute('data-seasonal-theme');
+  } else {
+    root.setAttribute('data-seasonal-theme', themeKey);
+  }
+
+  // Hoa mai & Bánh chưng accent in announcement bar when Tet active
+  document.querySelectorAll('.tet-corner-ornament').forEach(el => el.remove());
+  if (themeKey === 'tet') {
+    const ann = document.querySelector('.announcement-ticker');
+    if (ann) {
+      const orn = document.createElement('span');
+      orn.className = 'tet-corner-ornament';
+      orn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2" fill="#fde047"/><circle cx="17" cy="11" r="3.2" fill="#fde047"/><circle cx="15" cy="16.5" r="3.2" fill="#fde047"/><circle cx="9" cy="16.5" r="3.2" fill="#fde047"/><circle cx="7" cy="11" r="3.2" fill="#fde047"/><circle cx="12" cy="12" r="2" fill="#dc2626"/></svg><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="#15803d" stroke="#fde047" stroke-width="1.5"/><path d="M12 3v18M3 12h18" stroke="#fde047" stroke-width="1.4"/></svg>';
+      ann.appendChild(orn);
+    }
+  }
+
+  renderSeasonalParticles(themeKey, enableEffects);
+
+  const chatWin = document.getElementById('aiChatWindow');
+  const chatLauncher = document.getElementById('aiChatLauncher');
+  const lCostume = document.getElementById('aiRobotLauncherCostume');
+  const hCostume = document.getElementById('aiRobotHeaderCostume');
+  if (themeChatbot && ROBOT_COSTUMES[themeKey]) {
+    if (chatWin) chatWin.setAttribute('data-chatbot-theme', themeKey);
+    if (chatLauncher) chatLauncher.setAttribute('data-chatbot-theme', themeKey);
+    if (lCostume) lCostume.innerHTML = ROBOT_COSTUMES[themeKey].launcher;
+    if (hCostume) hCostume.innerHTML = ROBOT_COSTUMES[themeKey].header;
+  } else {
+    if (chatWin) chatWin.removeAttribute('data-chatbot-theme');
+    if (chatLauncher) chatLauncher.removeAttribute('data-chatbot-theme');
+    if (lCostume) lCostume.innerHTML = '';
+    if (hCostume) hCostume.innerHTML = '';
+  }
+}
+window.applySeasonalTheme = applySeasonalTheme;
+
+function applyStoreMenuAndLayout(menuCfg = {}) {
+  const main = document.querySelector('main');
+  const hero = document.querySelector('main > .hero-section');
+  const preStrip = document.getElementById('preorder-strip');
+  const marquee = document.querySelector('main > .collector-marquee-section');
+  const catalog = document.getElementById('catalog');
+  const lbwk = document.getElementById('lbwk-zone');
+  if (main && hero && catalog && lbwk) {
+    const preset = String(menuCfg.layout_preset || 'classic_showroom');
+    const anchor = marquee || preStrip || hero;
+    if (preset === 'catalog_first') {
+      anchor.insertAdjacentElement('afterend', catalog);
+      catalog.insertAdjacentElement('afterend', lbwk);
+    } else if (preset === 'motorsport_spotlight') {
+      anchor.insertAdjacentElement('afterend', lbwk);
+      lbwk.insertAdjacentElement('afterend', catalog);
+    } else {
+      anchor.insertAdjacentElement('afterend', catalog);
+      catalog.insertAdjacentElement('afterend', lbwk);
+    }
+  }
+
+  const hb = menuCfg.hero_banner;
+  if (hb && hb.image_url) {
+    const slide1Img = document.querySelector('.hero-slide[data-slide-index="0"] .hero-img-main');
+    if (slide1Img) slide1Img.src = resolveStorefrontImageUrl(hb.image_url);
+  }
+  const fleetTitle = document.querySelector('.hero-fleet-mobile-bar .fleet-mobile-title');
+  if (hb && hb.title && fleetTitle) fleetTitle.textContent = hb.title;
+
+  if (Array.isArray(menuCfg.items) && menuCfg.items.length) {
+    const navUl = document.querySelector('ul.header-nav');
+    if (navUl) {
+      navUl.querySelectorAll('li[data-cms-custom="1"]').forEach(el => el.remove());
+      const builtIns = Array.from(navUl.children);
+      const idToIdx = { home: 0, preorder: 1, lbwk: 2, f1: 3, chase: 4, utility: 5 };
+      menuCfg.items.forEach(item => {
+        if (idToIdx[item.id] !== undefined && builtIns[idToIdx[item.id]]) {
+          const li = builtIns[idToIdx[item.id]];
+          li.style.display = item.visible === false ? 'none' : '';
+          const span = li.querySelector('a.header-nav-link > span:first-child') || li.querySelector('a.header-nav-link');
+          if (span && item.label && !span.classList.contains('badge-hot-tag')) {
+            const firstTxt = li.querySelector('[data-i18n]');
+            if (firstTxt && item.label) firstTxt.textContent = item.label;
+          }
+        } else if (item.visible !== false && item.label) {
+          const li = document.createElement('li');
+          li.setAttribute('data-cms-custom', '1');
+          const ext = /^https?:\/\//i.test(item.href || '');
+          li.innerHTML = `<a href="${escapeHtml(item.href || '#catalog')}" class="header-nav-link" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''}><span>${escapeHtml(item.label)}</span>${item.badge ? ` <span class="badge-hot-tag">${escapeHtml(item.badge)}</span>` : ''}</a>`;
+          navUl.appendChild(li);
+        }
+      });
+    }
+  }
+}
+window.applyStoreMenuAndLayout = applyStoreMenuAndLayout;
 
 document.addEventListener('DOMContentLoaded', () => {
   applyThemeMode(currentThemeMode, false);
   applySiteLanguage(currentSiteLang, false);
   syncChatRetentionBar();
   loadStoreSettings();
+  initStoreSequentialAds();
   setupScrollEffects();
   setupScrollReveal();
   setupShortcuts();

@@ -1269,6 +1269,21 @@
     const displayOrder = (rawDisplayOrder !== undefined && rawDisplayOrder !== null && rawDisplayOrder !== '' && Number.isFinite(Number(rawDisplayOrder)))
       ? Number(rawDisplayOrder)
       : null;
+    const ribbonLabel = String(raw.ribbonLabel ?? raw.ribbon_label ?? raw.RibbonLabel ?? '').trim().slice(0, 40);
+    const ribbonColor = String(raw.ribbonColor ?? raw.ribbon_color ?? raw.RibbonColor ?? '').trim().slice(0, 30);
+    const brandLogoKey = String(raw.brandLogoKey ?? raw.brand_logo_key ?? raw.BrandLogoKey ?? '').trim().slice(0, 500);
+    let rawSpecs = raw.specAttributes ?? raw.spec_attributes ?? raw.SpecAttributes ?? [];
+    if (typeof rawSpecs === 'string' && rawSpecs.trim()) {
+      try { rawSpecs = JSON.parse(rawSpecs); } catch (_) { rawSpecs = []; }
+    }
+    const specAttributes = (Array.isArray(rawSpecs) ? rawSpecs : [])
+      .filter(it => it && typeof it === 'object')
+      .map(it => ({
+        label: String(it.label ?? it.name ?? '').trim().slice(0, 60),
+        value: String(it.value ?? it.val ?? '').trim().slice(0, 160)
+      }))
+      .filter(it => it.label || it.value)
+      .slice(0, 20);
     const carNumber = raw.carNumber || raw.CarNumber || sku.replace(/\D/g, '').replace(/^0+/, '') || '64';
 
     const normalized = {
@@ -1322,6 +1337,14 @@
       ExpectedDelivery: expectedDelivery,
       editionNote,
       EditionNote: editionNote,
+      ribbonLabel,
+      ribbon_label: ribbonLabel,
+      ribbonColor,
+      ribbon_color: ribbonColor,
+      brandLogoKey,
+      brand_logo_key: brandLogoKey,
+      specAttributes,
+      spec_attributes: specAttributes,
       preOrderDeadline,
       PreOrderDeadline: preOrderDeadline,
       stockBox,

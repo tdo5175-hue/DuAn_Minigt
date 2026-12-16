@@ -13,11 +13,14 @@ const productRoutes = require('./routes/products');
 const orderRoutes = require('./routes/orders');
 const newsletterRoutes = require('./routes/newsletter');
 const settingsRoutes = require('./routes/settings');
+const adRoutes = require('./routes/ads');
 const adminRoutes = require('./routes/admin');
 const couponRoutes = require('./routes/coupons');
 const chatRoutes = require('./routes/chat');
 const notificationRoutes = require('./routes/notifications');
 const notificationService = require('./services/notificationService');
+const adService = require('./services/adService');
+const { mountSwagger } = require('./config/swagger');
 const { autoCancelExpiredUnpaidOrders } = require('./services/orderService');
 
 const app = express();
@@ -77,11 +80,13 @@ app.get('/admin', (req, res) => {
 });
 
 // 4. API Routes (Hỗ trợ cả tiền tố /api và không có /api để tương thích 100% với Vercel Serverless)
+mountSwagger(app);
 app.use(['/api/auth', '/auth'], authRoutes);
 app.use(['/api/products', '/products'], productRoutes);
 app.use(['/api/orders', '/orders'], orderRoutes);
 app.use(['/api/newsletter', '/newsletter'], newsletterRoutes);
 app.use(['/api/settings', '/settings'], settingsRoutes);
+app.use(['/api/ads', '/ads'], adRoutes);
 app.use(['/api/notifications', '/notifications'], notificationRoutes.customerRouter);
 app.use(['/api/admin/notifications', '/admin/notifications'], notificationRoutes.adminRouter);
 app.use(['/api/admin', '/admin'], adminRoutes);
@@ -246,6 +251,9 @@ async function startServer() {
       `);
       await notificationService.ensureNotificationSchema().catch((nErr) => {
         console.warn('Cảnh báo khởi tạo bảng notifications:', nErr.message);
+      });
+      await adService.ensureAdsSchema().catch((aErr) => {
+        console.warn('Cảnh báo khởi tạo bảng store_ads:', aErr.message);
       });
     } catch (dbErr) { console.warn('Cảnh báo DB khởi động:', dbErr.message); }
     app.listen(PORT, '0.0.0.0', () => {

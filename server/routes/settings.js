@@ -7,8 +7,9 @@ const router = express.Router();
 const settingsService = require('../services/settingsService');
 const { ok } = require('../utils/http');
 
-router.get('/', async (req, res, next) => {
+router.get(['/', '/public'], async (req, res, next) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     const settings = await settingsService.getPublic();
     return ok(res, settings, 'Lấy cấu hình cửa hàng thành công');
   } catch (err) {

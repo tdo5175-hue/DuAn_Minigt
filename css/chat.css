@@ -1378,3 +1378,64 @@ body.dark-mode .ai-inline-sugg-pill:hover {
   color: #fecaca;
 }
 
+/* =====================================================================
+   SEASONAL CHATBOX & BÉ BOT 1:64 THEMING (010 CMS)
+   ===================================================================== */
+.ai-chat-window[data-chatbot-theme="christmas"] .ai-chat-header {
+  background: linear-gradient(135deg, #14532d 0%, #b91c1c 100%) !important;
+  color: #ffffff !important;
+  border-bottom: 3px dashed rgba(255, 255, 255, 0.78) !important;
+}
+.ai-chat-window[data-chatbot-theme="christmas"] .ai-chat-titles h4,
+.ai-chat-window[data-chatbot-theme="christmas"] .ai-chat-status {
+  color: #ffffff !important;
+}
+.ai-chat-launcher[data-chatbot-theme="christmas"] {
+  border-color: #16a34a !important;
+  background: linear-gradient(145deg, #ffffff 0%, #dcfce7 100%) !important;
+}
+
+.ai-chat-window[data-chatbot-theme="tet"] .ai-chat-header {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 55%, #b45309 100%) !important;
+  color: #fef08a !important;
+  border-bottom: 2px solid #facc15 !important;
+}
+.ai-chat-window[data-chatbot-theme="tet"] .ai-chat-titles h4,
+.ai-chat-window[data-chatbot-theme="tet"] .ai-chat-status {
+  color: #fef9c3 !important;
+}
+.ai-chat-launcher[data-chatbot-theme="tet"] {
+  border-color: #eab308 !important;
+  background: linear-gradient(145deg, #fef2f2 0%, #fef08a 100%) !important;
+}
+
+.ai-chat-window[data-chatbot-theme="f1_racing"] .ai-chat-header {
+  background: linear-gradient(135deg, #0f172a 0%, #e10600 100%) !important;
+  color: #ffffff !important;
+  border-bottom: 3px solid #f8fafc !important;
+}
+.ai-chat-window[data-chatbot-theme="f1_racing"] .ai-chat-titles h4,
+.ai-chat-window[data-chatbot-theme="f1_racing"] .ai-chat-status {
+  color: #f8fafc !important;
+}
+
+.ai-chat-window[data-chatbot-theme="halloween"] .ai-chat-header {
+  background: linear-gradient(135deg, #18181b 0%, #7e22ce 60%, #ea580c 100%) !important;
+  color: #ffedd5 !important;
+}
+.ai-chat-window[data-chatbot-theme="halloween"] .ai-chat-titles h4,
+.ai-chat-window[data-chatbot-theme="halloween"] .ai-chat-status {
+  color: #ffedd5 !important;
+}
+
+.ai-chat-window[data-chatbot-theme="black_friday"] .ai-chat-header {
+  background: linear-gradient(135deg, #09090b 0%, #27272a 100%) !important;
+  color: #facc15 !important;
+  border-bottom: 2px solid #eab308 !important;
+}
+.ai-chat-window[data-chatbot-theme="black_friday"] .ai-chat-titles h4,
+.ai-chat-window[data-chatbot-theme="black_friday"] .ai-chat-status {
+  color: #fde047 !important;
+}
+
+

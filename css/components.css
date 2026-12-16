@@ -221,9 +221,9 @@
 
 /* Search Bar */
 .header-search {
-  flex: 1 1 210px;
-  min-width: 170px;
-  max-width: 290px;
+  flex: 1 1 230px;
+  min-width: 190px;
+  max-width: 315px;
   position: relative;
   margin: 0 2px;
 }
@@ -237,12 +237,13 @@
 
 .search-input-wrapper input {
   width: 100%;
-  padding: 0.58rem 1.1rem 0.58rem 2.2rem;
+  padding: 0.58rem 0.95rem 0.58rem 2.2rem;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: var(--radius-full);
   font-size: 12.5px;
   color: var(--color-navy);
+  text-overflow: ellipsis;
   transition: all var(--transition-fast);
 }
 
@@ -13251,6 +13252,217 @@ body.dark-mode .order-summary-metric .metric-val {
 body.dark-mode .order-code-chip {
   background: #1e293b;
 }
+
+/* =====================================================================
+   PRODUCT CARD BRAND LOGO BADGE, SEQUENTIAL ADS POPUP & SEASONAL EFFECTS
+   ===================================================================== */
+.card-brand-logo-badge {
+  position: absolute !important;
+  right: 10px !important;
+  bottom: 36px !important;
+  z-index: 12 !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 7px !important;
+  padding: 3px 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) !important;
+  pointer-events: none;
+}
+
+.card-brand-logo-badge img {
+  height: 15px;
+  max-width: 44px;
+  object-fit: contain;
+  display: block;
+}
+
+[data-theme="dark"] .card-brand-logo-badge,
+body.dark-mode .card-brand-logo-badge {
+  background: rgba(15, 23, 42, 0.92) !important;
+  border-color: #334155 !important;
+}
+
+/* Sequential Store Ad Popup */
+.store-ad-popup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12800;
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.store-ad-popup-card {
+  position: relative;
+  width: 100%;
+  max-width: 470px;
+  background: var(--bg-surface, #ffffff);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.store-ad-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.store-ad-close-btn:hover {
+  background: #e10600;
+}
+
+.store-ad-counter-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  background: rgba(15, 23, 42, 0.74);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+}
+
+.store-ad-media-link {
+  display: block;
+  background: #0f172a;
+}
+
+.store-ad-popup-img {
+  width: 100%;
+  max-height: 410px;
+  object-fit: cover;
+  display: block;
+}
+
+.store-ad-popup-footer {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.store-ad-popup-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary, #0f172a);
+}
+
+.store-ad-dismiss-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary, #475569);
+  cursor: pointer;
+  user-select: none;
+}
+
+.store-ad-dismiss-label input {
+  width: 15px;
+  height: 15px;
+  accent-color: #e10600;
+  cursor: pointer;
+}
+
+/* Seasonal Ambient Falling Effects (Sparse, non-blocking) */
+.seasonal-effects-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99980;
+  overflow: hidden;
+  display: none;
+}
+
+.seasonal-effects-layer.is-active {
+  display: block;
+}
+
+.seasonal-particle {
+  position: absolute;
+  top: -32px;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  animation: seasonalParticleFall linear infinite;
+}
+
+@keyframes seasonalParticleFall {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(26px, 102vh, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+[data-seasonal-theme="christmas"] .announcement-bar {
+  background: linear-gradient(90deg, #14532d 0%, #991b1b 50%, #14532d 100%);
+  color: #ffffff;
+}
+
+[data-seasonal-theme="tet"] .announcement-bar {
+  background: linear-gradient(90deg, #991b1b 0%, #b45309 50%, #991b1b 100%);
+  color: #fef08a;
+  border-bottom: 2px solid #facc15;
+}
+
+[data-seasonal-theme="f1_racing"] .announcement-bar {
+  background: linear-gradient(90deg, #0f172a 0%, #e10600 50%, #0f172a 100%);
+  color: #ffffff;
+}
+
+[data-seasonal-theme="halloween"] .announcement-bar {
+  background: linear-gradient(90deg, #18181b 0%, #7e22ce 55%, #ea580c 100%);
+  color: #ffedd5;
+}
+
+[data-seasonal-theme="black_friday"] .announcement-bar {
+  background: linear-gradient(90deg, #09090b 0%, #27272a 50%, #09090b 100%);
+  color: #facc15;
+  border-bottom: 2px solid #eab308;
+}
+
+.tet-corner-ornament {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
 
 
 

@@ -163,3 +163,36 @@ body.dark-mode {
   --shadow-card-hover: 0 18px 38px rgba(0, 0, 0, 0.65), 0 0 22px rgba(225, 6, 0, 0.2);
 }
 
+/* =====================================================================
+   SEASONAL THEMES (010 CMS — CLEAN RESET WHEN ATTRIBUTE REMOVED)
+   ===================================================================== */
+[data-seasonal-theme="christmas"] {
+  --color-primary: #b91c1c;
+  --color-primary-hover: #991b1b;
+  --color-primary-light: #fef2f2;
+  --color-accent-green: #15803d;
+}
+
+[data-seasonal-theme="tet"] {
+  --color-primary: #dc2626;
+  --color-primary-hover: #b91c1c;
+  --color-accent-gold: #eab308;
+}
+
+[data-seasonal-theme="f1_racing"] {
+  --color-primary: #e10600;
+  --color-primary-hover: #b80500;
+}
+
+[data-seasonal-theme="halloween"] {
+  --color-primary: #ea580c;
+  --color-primary-hover: #c2410c;
+  --color-accent-gold: #a855f7;
+}
+
+[data-seasonal-theme="black_friday"] {
+  --color-primary: #ca8a04;
+  --color-primary-hover: #a16207;
+  --color-accent-gold: #facc15;
+}
+

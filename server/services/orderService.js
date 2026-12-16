@@ -1818,13 +1818,13 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
   if (dateRange && dateRange !== 'ALL' && dateRange !== 'all') {
     const dr = String(dateRange).toLowerCase();
     if (dr === 'today') {
-      where.push("o.CreatedAt >= CURRENT_DATE");
+      where.push("(o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date");
     } else if (dr === 'yesterday') {
-      where.push("o.CreatedAt >= (CURRENT_DATE - INTERVAL '1 day') AND o.CreatedAt < CURRENT_DATE");
+      where.push("(o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 1)");
     } else if (dr === 'last_7_days' || dr === '7days') {
-      where.push("o.CreatedAt >= (CURRENT_DATE - INTERVAL '7 days')");
+      where.push("(o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 6)");
     } else if (dr === 'last_30_days' || dr === '30days') {
-      where.push("o.CreatedAt >= (CURRENT_DATE - INTERVAL '30 days')");
+      where.push("(o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 29)");
     }
   }
 

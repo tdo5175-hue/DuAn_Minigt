@@ -11,6 +11,13 @@ async function ensureProductImagesSchema() {
     await db.query('ALTER TABLE ProductImages ALTER COLUMN ImageUrl TYPE TEXT;');
     await db.query('ALTER TABLE Products ADD COLUMN IF NOT EXISTS CardImageUrl TEXT;');
     await db.query('ALTER TABLE Products ADD COLUMN IF NOT EXISTS ExtraCategoryIds TEXT;');
+    await db.query(`
+      ALTER TABLE Products
+        ADD COLUMN IF NOT EXISTS ribbon_label TEXT NULL,
+        ADD COLUMN IF NOT EXISTS ribbon_color TEXT NULL,
+        ADD COLUMN IF NOT EXISTS brand_logo_key TEXT NULL,
+        ADD COLUMN IF NOT EXISTS spec_attributes JSONB NOT NULL DEFAULT '[]'::jsonb;
+    `);
   } catch (_) {
     // Bỏ qua nếu đã tồn tại hoặc quyền đọc-only
   }
@@ -81,6 +88,22 @@ function calcDiscountedPrice(basePrice, discountPercent) {
   const disc = Math.min(80, Math.max(0, Number(discountPercent || 0)));
   if (disc <= 0) return base;
   return Math.round(((base * (100 - disc)) / 100) / 1000) * 1000;
+}
+
+function normalizeSpecAttributes(raw) {
+  let arr = raw;
+  if (typeof arr === 'string' && arr.trim()) {
+    try { arr = JSON.parse(arr); } catch (_) { arr = []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter(item => item && typeof item === 'object')
+    .slice(0, 25)
+    .map(item => ({
+      label: String(item.label ?? item.name ?? '').trim().slice(0, 80),
+      value: String(item.value ?? '').trim().slice(0, 250)
+    }))
+    .filter(item => item.label && item.value);
 }
 
 function mapProduct(row) {
@@ -187,6 +210,14 @@ function mapProduct(row) {
   const createdAt = row.CreatedAt ?? row.createdat;
   const updatedAt = row.UpdatedAt ?? row.updatedat;
 
+  const rawRibbonLabel = row.ribbon_label ?? row.RibbonLabel ?? null;
+  const ribbonLabel = rawRibbonLabel ? String(rawRibbonLabel).trim() || null : null;
+  const rawRibbonColor = row.ribbon_color ?? row.RibbonColor ?? null;
+  const ribbonColor = rawRibbonColor ? String(rawRibbonColor).trim() || null : null;
+  const rawBrandLogoKey = row.brand_logo_key ?? row.BrandLogoKey ?? null;
+  const brandLogoKey = rawBrandLogoKey ? String(rawBrandLogoKey).trim() || null : null;
+  const specAttributes = normalizeSpecAttributes(row.spec_attributes ?? row.SpecAttributes);
+
   return {
     id: pId,
     sku,
@@ -229,6 +260,14 @@ function mapProduct(row) {
     isNew,
     isActive,
     displayOrder,
+    ribbonLabel,
+    ribbon_label: ribbonLabel,
+    ribbonColor,
+    ribbon_color: ribbonColor,
+    brandLogoKey,
+    brand_logo_key: brandLogoKey,
+    specAttributes,
+    spec_attributes: specAttributes,
     categoryId,
     categoryIds,
     categoryName,
@@ -281,6 +320,10 @@ function mapProduct(row) {
     IsNew: isNew,
     IsActive: isActive,
     DisplayOrder: displayOrder,
+    RibbonLabel: ribbonLabel,
+    RibbonColor: ribbonColor,
+    BrandLogoKey: brandLogoKey,
+    SpecAttributes: specAttributes,
     CategoryId: categoryId,
     CategoryIds: categoryIds,
     ExtraCategoryIds: JSON.stringify(categoryIds),
@@ -298,7 +341,9 @@ const SELECT_PRODUCT = `
     p.Price, p.OldPrice, p.DepositAmount, p.DepositPercent, p.EditionNote,
     p.PreOrderDeadline, p.StockBox, p.StockCard, p.Stock, p.ImageUrl, p.CardImageUrl, p.ExtraCategoryIds, p.Description, p.Status,
     p.ReleaseDate, p.ExpectedDelivery,
-    p.IsFeatured, p.IsNew, p.IsActive, p.display_order, p.CreatedAt, p.UpdatedAt,
+    p.IsFeatured, p.IsNew, p.IsActive, p.display_order,
+    p.ribbon_label, p.ribbon_color, p.brand_logo_key, p.spec_attributes,
+    p.CreatedAt, p.UpdatedAt,
     c.CategoryId, c.Name AS CategoryName, c.Slug AS CategorySlug,
     COALESCE(sold_stats.SoldCount, 0) AS SoldCount,
     COALESCE(sold_stats.SoldBox, 0) AS SoldBox,
@@ -557,6 +602,7 @@ module.exports = {
   ensureProductImagesSchema,
   normalizeCategoryIds,
   normalizeImagesArray,
+  normalizeSpecAttributes,
   mapProduct,
   calcDiscountedPrice,
   listProducts,

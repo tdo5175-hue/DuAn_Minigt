@@ -70,6 +70,7 @@
     "nav_coupons": "Mã giảm giá & Voucher",
     "nav_chat": "Hỗ trợ & AI Chat",
     "nav_subscribers": "Đăng ký Bản tin",
+    "nav_ads": "Quảng cáo Popup",
     "nav_settings": "Cài đặt cửa hàng",
     "nav_about": "Giới thiệu Đề tài & Tác giả",
     "sidebar_view_store": "Xem Store",
@@ -162,7 +163,7 @@
     "prod_modal_brand_custom": "-- Thương hiệu khác (Nhập tay) --",
     "prod_modal_brand_custom_placeholder": "Nhập tên thương hiệu khác (ví dụ: GCD, CM Model, Schuco...)",
     "prod_modal_scale": "Tỉ lệ",
-    "prod_modal_pkg_config_title": "Cấu hình Giá Bản Box & Bản Card (Blister) + Khuyến mãi %",
+    "prod_modal_pkg_config_title": "Cấu hình Giá Bản Box & Bản Card (Blister) • Khuyến mãi %",
     "prod_modal_pkg_config_desc": "Linh hoạt: Bản Box và Bản Card có thể để giá bằng nhau hoặc Card cộng thêm chênh lệch tùy theo bạn cấu hình.",
     "prod_modal_discount_none": "Không giảm giá (0%)",
     "prod_modal_discount_sale": "Giảm giá trực tiếp (%)",
@@ -194,12 +195,12 @@
     "prod_modal_stock_box": "Tồn kho thực tế Bản BOX (Hộp giấy)",
     "prod_modal_stock_card": "Tồn kho thực tế Bản CARD (Vỉ Blister)",
     "prod_modal_images_title": "Bộ sưu tập hình ảnh sản phẩm (Thêm nhiều ảnh)",
-    "prod_modal_images_desc": "Ảnh 1 hiển thị chính ở trên • Ảnh 2, 3, 4, 5... nằm hàng bên dưới • Bấm ô [+] để thêm ảnh tiếp theo hoặc chọn nhiều ảnh cùng lúc.",
+    "prod_modal_images_desc": "Ảnh 1 là ảnh bìa chính • Ảnh 2, 3, 4... hiển thị ở hàng bên dưới.",
     "prod_modal_btn_clear_images": "Xóa tất cả ảnh",
     "prod_modal_pick_images": "Chọn nhiều ảnh từ máy...",
     "prod_modal_img_url_placeholder": "Dán đường dẫn ảnh (VD: image/rexy.jpg hoặc https://...)",
     "prod_modal_add_url": "Thêm URL",
-    "prod_modal_select_preset": "-- + Thêm từ ảnh có sẵn --",
+    "prod_modal_select_preset": "-- Chọn từ ảnh có sẵn --",
     "prod_modal_featured": "Đánh dấu Mô hình Nổi Bật (Featured)",
     "prod_modal_new_release": "Đánh dấu Hàng Mới Về (New Release)",
     "prod_modal_desc": "Mô tả chi tiết sản phẩm",
@@ -755,7 +756,7 @@
     "prod_modal_discount_zero": "Đang để: 0%",
     "prod_modal_edition_placeholder": "VD: LB★WORKS (LBWK), Chase 1/24...",
     "prod_modal_tag_sealed": "Nguyên Seal",
-    "prod_modal_btn_add_tag": "+ Thêm nhãn...",
+    "prod_modal_btn_add_tag": "Nhập nhãn riêng...",
     "month_01": "Tháng 01", "month_02": "Tháng 02", "month_03": "Tháng 03", "month_04": "Tháng 04",
     "month_05": "Tháng 05", "month_06": "Tháng 06", "month_07": "Tháng 07", "month_08": "Tháng 08",
     "month_09": "Tháng 09", "month_10": "Tháng 10", "month_11": "Tháng 11", "month_12": "Tháng 12",
@@ -766,7 +767,7 @@
     "prod_modal_stock_box_na": "Bản Box: Không áp dụng (0)",
     "prod_modal_stock_card_na": "Bản Card: Không áp dụng (0)",
     "prod_modal_images_zero": "0 ảnh",
-    "prod_modal_images_desc_html": "<strong>Ảnh 1</strong> hiển thị chính ở trên &bull; <strong>Ảnh 2, 3, 4, 5...</strong> nằm hàng bên dưới &bull; Bấm ô <strong>[+]</strong> để thêm ảnh tiếp theo hoặc chọn nhiều ảnh cùng lúc.",
+    "prod_modal_images_desc_html": "<strong>Ảnh 1</strong> là ảnh bìa chính &bull; <strong>Ảnh 2, 3, 4...</strong> hiển thị ở hàng bên dưới.",
     "prod_modal_clear_images_tip": "Xóa toàn bộ danh sách ảnh",
     "prod_modal_pick_images_tip": "Mở thư mục máy tính chọn một hoặc nhiều ảnh cùng lúc",
     "cancel_modal_notice_html": "<strong>Lưu ý:</strong> Đơn hàng này đã thu tiền trước đó. Sau khi xác nhận hủy, hệ thống sẽ tự động chuyển trạng thái thanh toán sang <strong>CHỜ HOÀN TIỀN (REFUND_PENDING)</strong> để kế toán hoàn trả cho khách.",
@@ -824,7 +825,7 @@
     "users_filter_role_all": "-- Tất cả vai trò --",
     "users_filter_role_admin": "Quản trị (Admin)",
     "users_filter_role_customer": "Khách hàng",
-    "users_btn_create": "+ Tạo tài khoản",
+    "users_btn_create": "Tạo tài khoản",
     "badge_super_admin_fixed": "Super Admin (Cố định)",
     "btn_change_pin": "Đổi PIN",
     "pin_status_has": "Đã có PIN",
@@ -900,7 +901,39 @@
     "audit_load_error": "Không thể tải nhật ký hoạt động",
     "audit_pagination_total": "Tổng cộng",
     "audit_pagination_records": "bản ghi",
-    "pagination_page": "Trang"
+    "pagination_page": "Trang",
+    "dash_range_today": "Hôm nay",
+    "dash_range_7d": "7 ngày",
+    "dash_range_30d": "30 ngày",
+    "dash_range_12m": "12 tháng",
+    "dash_range_custom": "Từ ngày – Đến ngày",
+    "btn_apply": "Áp dụng",
+    "dash_btn_export_csv": "Xuất Excel (CSV)",
+    "dash_kpi_net_revenue": "Doanh Thu Thực Thu",
+    "dash_kpi_completion_rate": "Hoàn Thành Đơn Đã Chốt",
+    "dash_kpi_customers": "Khách Hàng Thành Viên",
+    "dash_status_breakdown_title": "Phân Bổ Trạng Thái Đơn Hàng",
+    "dash_payment_breakdown_title": "Phương Thức Thanh Toán (PayOS vs COD)",
+    "dash_low_stock_title": "Cảnh Báo Xe Sắp Hết Hàng",
+    "dash_btn_view_low_stock": "Lọc kho ➔",
+    "ads_title": "Quản Lý Quảng Cáo Popup Storefront",
+    "ads_subtitle": "Khách hàng xem tuần tự từ Quảng cáo 1 ➔ 2 ➔ 3 và có thể tắt toàn bộ trong 24h.",
+    "ads_btn_add": "Thêm Quảng Cáo",
+    "cms_theme_title": "Chủ Đề Giao Diện Storefront & Trang Phục Bé Bot AI",
+    "cms_btn_reset_default": "Khôi phục Giao diện Mặc định",
+    "cms_btn_save_theme": "Lưu Chủ Đề",
+    "cms_menu_title": "Chỉnh Sửa Menu, Banner & Bố Cục Trang Chủ",
+    "cms_btn_save_menu": "Lưu Menu & Bố Cục",
+    "prod_modal_live_preview": "Xem trước Thẻ Sản Phẩm",
+    "prod_modal_ribbon_lbl": "Cờ dải góc phải (Ribbon)",
+    "prod_modal_logo_lbl": "Logo hãng / dòng xe gắn bên phải ảnh",
+    "prod_modal_specs_title": "Thông số & Thuộc tính sản phẩm",
+    "kpi_tt_goods": "Tiền hàng thực thu:",
+    "kpi_tt_ship": "Phí ship thu hộ:",
+    "kpi_tt_deposit": "Cọc Pre-Order giữ:",
+    "kpi_tt_aov": "Giá trị đơn TB (AOV):",
+    "dash_low_stock_ok": "✓ Tồn kho ổn định, chưa có mẫu nào dưới ngưỡng cảnh báo.",
+    "dash_low_stock_edit": "Sửa kho"
 },
   en: {
     "sidebar_brand_title": "MINI GT BIEN HOA",
@@ -912,6 +945,7 @@
     "nav_coupons": "VIP Coupons & Vouchers",
     "nav_chat": "Support & AI Chat",
     "nav_subscribers": "Newsletter CRM",
+    "nav_ads": "Popup Ads",
     "nav_settings": "Store Settings",
     "nav_about": "Project & Authors",
     "sidebar_view_store": "View Store",
@@ -1004,7 +1038,7 @@
     "prod_modal_brand_custom": "-- Custom Brand (Manual entry) --",
     "prod_modal_brand_custom_placeholder": "Enter custom brand name (e.g. GCD, CM Model, Schuco...)",
     "prod_modal_scale": "Scale",
-    "prod_modal_pkg_config_title": "Pricing for Box & Card (Blister) + Discount %",
+    "prod_modal_pkg_config_title": "Pricing for Box & Card (Blister) • Discount %",
     "prod_modal_pkg_config_desc": "Flexible: Box and Card editions can have equal or differential prices.",
     "prod_modal_discount_none": "No discount (0%)",
     "prod_modal_discount_sale": "Direct discount (%)",
@@ -1036,12 +1070,12 @@
     "prod_modal_stock_box": "Physical Stock: BOX (Paper Box)",
     "prod_modal_stock_card": "Physical Stock: CARD (Blister Pack)",
     "prod_modal_images_title": "Product Image Gallery (Multi-image)",
-    "prod_modal_images_desc": "Image 1 is primary. Images 2, 3, 4, 5... appear in thumbnail row below. Click [+] or select multiple files.",
+    "prod_modal_images_desc": "Image 1 is primary. Images 2, 3, 4... appear in thumbnail row below.",
     "prod_modal_btn_clear_images": "Clear All Images",
     "prod_modal_pick_images": "Choose Files from Computer...",
     "prod_modal_img_url_placeholder": "Paste image URL (e.g. image/rexy.jpg or https://...)",
     "prod_modal_add_url": "Add URL",
-    "prod_modal_select_preset": "-- + Add From Preset Images --",
+    "prod_modal_select_preset": "-- Select Preset Image --",
     "prod_modal_featured": "Mark as Featured Model",
     "prod_modal_new_release": "Mark as New Release",
     "prod_modal_desc": "Detailed Product Description",
@@ -1597,7 +1631,7 @@
     "prod_modal_discount_zero": "Current: 0%",
     "prod_modal_edition_placeholder": "E.g.: LB★WORKS (LBWK), Chase 1/24...",
     "prod_modal_tag_sealed": "Factory Sealed",
-    "prod_modal_btn_add_tag": "+ Add tag...",
+    "prod_modal_btn_add_tag": "Custom tag...",
     "month_01": "Month 01", "month_02": "Month 02", "month_03": "Month 03", "month_04": "Month 04",
     "month_05": "Month 05", "month_06": "Month 06", "month_07": "Month 07", "month_08": "Month 08",
     "month_09": "Month 09", "month_10": "Month 10", "month_11": "Month 11", "month_12": "Month 12",
@@ -1608,7 +1642,7 @@
     "prod_modal_stock_box_na": "Box Edition: N/A (0)",
     "prod_modal_stock_card_na": "Card Edition: N/A (0)",
     "prod_modal_images_zero": "0 images",
-    "prod_modal_images_desc_html": "<strong>Image 1</strong> is primary above &bull; <strong>Images 2, 3, 4, 5...</strong> appear below &bull; Click <strong>[+]</strong> to add more or select multiple files.",
+    "prod_modal_images_desc_html": "<strong>Image 1</strong> is primary &bull; <strong>Images 2, 3, 4...</strong> appear below.",
     "prod_modal_clear_images_tip": "Clear all images",
     "prod_modal_pick_images_tip": "Open folder to select one or multiple images",
     "cancel_modal_notice_html": "<strong>Notice:</strong> This order had prior payments. Upon cancellation, payment status will automatically change to <strong>REFUND_PENDING</strong> for accounting reconciliation.",
@@ -1666,7 +1700,7 @@
     "users_filter_role_all": "-- All Roles --",
     "users_filter_role_admin": "Admin",
     "users_filter_role_customer": "Customer",
-    "users_btn_create": "+ Create Account",
+    "users_btn_create": "Create Account",
     "badge_super_admin_fixed": "Super Admin (Cố định)",
     "btn_change_pin": "Change PIN",
     "pin_status_has": "PIN Set",
@@ -1742,7 +1776,39 @@
     "audit_load_error": "Failed to load audit logs",
     "audit_pagination_total": "Total",
     "audit_pagination_records": "records",
-    "pagination_page": "Page"
+    "pagination_page": "Page",
+    "dash_range_today": "Today",
+    "dash_range_7d": "7 days",
+    "dash_range_30d": "30 days",
+    "dash_range_12m": "12 months",
+    "dash_range_custom": "Custom Range",
+    "btn_apply": "Apply",
+    "dash_btn_export_csv": "Export Excel (CSV)",
+    "dash_kpi_net_revenue": "Collected Revenue",
+    "dash_kpi_completion_rate": "Resolved Completion Rate",
+    "dash_kpi_customers": "Registered Customers",
+    "dash_status_breakdown_title": "Order Status Breakdown",
+    "dash_payment_breakdown_title": "Payment Methods (PayOS vs COD)",
+    "dash_low_stock_title": "Low Stock Alerts",
+    "dash_btn_view_low_stock": "Filter Stock ➔",
+    "ads_title": "Storefront Popup Ads Manager",
+    "ads_subtitle": "Visitors see ads sequentially (1 ➔ 2 ➔ 3) with a 24h dismiss option.",
+    "ads_btn_add": "Add Popup Ad",
+    "cms_theme_title": "Storefront Themes & AI Chatbot Costumes",
+    "cms_btn_reset_default": "Restore Default Theme",
+    "cms_btn_save_theme": "Save Theme",
+    "cms_menu_title": "Navigation Menu, Hero Banner & Layout Presets",
+    "cms_btn_save_menu": "Save Menu & Layout",
+    "prod_modal_live_preview": "Live Product Card Preview",
+    "prod_modal_ribbon_lbl": "Top-Right Corner Ribbon",
+    "prod_modal_logo_lbl": "Right-Side Brand / Series Logo",
+    "prod_modal_specs_title": "Product Specs & Attributes",
+    "kpi_tt_goods": "Net Goods Rev:",
+    "kpi_tt_ship": "Shipping Fee:",
+    "kpi_tt_deposit": "Pre-Order Deposits:",
+    "kpi_tt_aov": "Avg Order Value (AOV):",
+    "dash_low_stock_ok": "✓ Stock levels are healthy, no low-stock items.",
+    "dash_low_stock_edit": "Edit Stock"
 }
 };
 
@@ -2984,6 +3050,8 @@
     superShow(document.getElementById('kpiCardRevenue'), isSuper);
     superShow(document.getElementById('kpiMiniDeposit'), isSuper);
     superShow(document.getElementById('dashboardRevenueChartCard'), isSuper);
+    superShow(document.getElementById('btnDashExportAnalyticsCsv'), isSuper);
+    superShow(document.getElementById('btnDashOpenSwagger'), isSuper);
     superShow(document.getElementById('btnExportOrdersCsv'), isSuper);
     superShow(document.getElementById('recentOrdersTotalCol'), isSuper);
 
@@ -3011,6 +3079,8 @@
 
   function handleCustomerKpiClick() {
     if (!isCurrentSuperAdmin()) return;
+    const roleFilter = document.getElementById('userRoleFilter');
+    if (roleFilter) roleFilter.value = 'customer';
     switchTab('users');
   }
 
@@ -3483,6 +3553,7 @@
       coupons: t('coupons_title', 'Quản Lý Mã Giảm Giá & Voucher VIP'),
       chat: t('chat_title', 'Hỗ Trợ Khách Hàng & AI Chatbot'),
       subscribers: t('subscribers_title', 'Danh Sách Khách Hàng Nhận Bản Tin'),
+      ads: t('ads_title', 'Quản Lý Quảng Cáo Popup Storefront'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
       'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
@@ -3502,7 +3573,11 @@
     else if (tabId === 'coupons') loadCoupons();
     else if (tabId === 'chat') loadAdminChats(true);
     else if (tabId === 'subscribers') loadSubscribers();
-    else if (tabId === 'settings') loadStoreSettings();
+    else if (tabId === 'ads') loadAdminAds();
+    else if (tabId === 'settings') {
+      loadStoreSettings();
+      loadStoreAppearance();
+    }
     else if (tabId === 'audit-logs') loadAuditLogs();
   }
 
@@ -3523,23 +3598,109 @@
   }
 
   // =====================================================================
-  // 4. TAB 1: DASHBOARD (4 PRIMARY KPIs, CANVAS CHART, QUICK FILTERS)
+  // 4. TAB 1: DASHBOARD (ANALYTICS 010, DONUT CHARTS, TOP 5 & LOW STOCK)
   // =====================================================================
   let currentDashboardPeriod = '7d';
+  let currentDashboardFrom = '';
+  let currentDashboardTo = '';
   let currentDashboardOrderFilter = 'ALL';
   let cachedDashboardChartSeries = null;
+  let cachedDashboardTimeseries = [];
+  let cachedLowStockItems = [];
+  let cachedStatusBreakdown = [];
+  let cachedPaymentBreakdown = [];
   let _chartHitZones = [];
   let _chartResizeBound = false;
 
-  function setDashboardChartPeriod(period) {
-    const p = ['7d', '30d', '12m'].includes(String(period)) ? String(period) : '7d';
-    currentDashboardPeriod = p;
-    document.querySelectorAll('#dashboardChartPeriodSwitcher .chart-period-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.period === p);
+  function setDashboardRange(range) {
+    const r = ['today', '7d', '30d', '12m', 'custom'].includes(String(range)) ? String(range) : '7d';
+    currentDashboardPeriod = r;
+    document.querySelectorAll('#dashRangePills .dash-range-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.dashRange === r);
     });
-    loadDashboard(p);
+    const customWrap = document.getElementById('dashCustomDateWrap');
+    if (customWrap) customWrap.style.display = r === 'custom' ? 'inline-flex' : 'none';
+    if (r === 'custom') {
+      const fromEl = document.getElementById('dashRangeFrom');
+      const toEl = document.getElementById('dashRangeTo');
+      const todayIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      if (toEl && !toEl.value) toEl.value = todayIso;
+      if (fromEl && !fromEl.value) {
+        const d = new Date(Date.now() + 7 * 3600 * 1000 - 6 * 86400000);
+        fromEl.value = d.toISOString().slice(0, 10);
+      }
+      return;
+    }
+    loadDashboard(r);
+  }
+  window.setDashboardRange = setDashboardRange;
+
+  function setDashboardChartPeriod(period) {
+    setDashboardRange(period);
   }
   window.setDashboardChartPeriod = setDashboardChartPeriod;
+
+  function applyCustomDashboardRange() {
+    const fromVal = document.getElementById('dashRangeFrom')?.value || '';
+    const toVal = document.getElementById('dashRangeTo')?.value || '';
+    if (!fromVal || !toVal) {
+      adminToast('Vui lòng chọn đầy đủ Từ ngày và Đến ngày!', 'warning');
+      return;
+    }
+    if (fromVal > toVal) {
+      adminToast('Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc!', 'warning');
+      return;
+    }
+    currentDashboardFrom = fromVal;
+    currentDashboardTo = toVal;
+    currentDashboardPeriod = 'custom';
+    loadDashboard('custom');
+  }
+  window.applyCustomDashboardRange = applyCustomDashboardRange;
+
+  function jumpToLowStockProducts() {
+    const stockFilter = document.getElementById('prodStockFilter');
+    if (stockFilter) stockFilter.value = 'low_stock';
+    productFilter.stock = 'low_stock';
+    productFilter.page = 1;
+    switchTab('products');
+  }
+  window.jumpToLowStockProducts = jumpToLowStockProducts;
+
+  async function exportAnalyticsReportCsv() {
+    if (!isCurrentSuperAdmin()) {
+      adminToast(t('err_super_admin_only', 'Chỉ Super Admin mới được xuất báo cáo!'), 'error');
+      return;
+    }
+    const params = { range: currentDashboardPeriod || '7d' };
+    if (params.range === 'custom' && currentDashboardFrom && currentDashboardTo) {
+      params.from = currentDashboardFrom;
+      params.to = currentDashboardTo;
+    }
+    const qs = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+    const url = api.resolveUrl(`/api/admin/analytics/export?${qs}`);
+    const token = api.getToken('/api/admin/analytics/export');
+    try {
+      const resp = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.message || `HTTP ${resp.status}`);
+      }
+      const blob = await resp.blob();
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = `minigt-analytics-${params.range}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(dlUrl), 1000);
+      adminToast('Đã xuất báo cáo thống kê Excel (CSV UTF-8)!', 'success');
+    } catch (err) {
+      adminToast('Không thể xuất CSV: ' + err.message, 'error');
+    }
+  }
+  window.exportAnalyticsReportCsv = exportAnalyticsReportCsv;
 
   function setDashboardOrderStatusFilter(status) {
     currentDashboardOrderFilter = String(status || 'ALL').toUpperCase();
@@ -3558,19 +3719,23 @@
     return String(Math.round(n));
   }
 
-  function renderDashboardChart(series) {
+  function renderDashboardChart(series, timeseries = []) {
     cachedDashboardChartSeries = series || cachedDashboardChartSeries;
+    if (Array.isArray(timeseries) && timeseries.length) cachedDashboardTimeseries = timeseries;
     const canvas = document.getElementById('dashboardRevenueChart');
     const tooltip = document.getElementById('dashboardChartTooltip');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const tsList = Array.isArray(cachedDashboardTimeseries) && cachedDashboardTimeseries.length ? cachedDashboardTimeseries : null;
     const data = cachedDashboardChartSeries || { period: currentDashboardPeriod, labels: [], revenue: [], orders: [], deliveredOrders: [] };
-    const labels = Array.isArray(data.labels) ? data.labels : [];
-    const revenues = Array.isArray(data.revenue) ? data.revenue.map(Number) : [];
-    const orders = Array.isArray(data.orders) ? data.orders.map(Number) : [];
-    const delivered = Array.isArray(data.deliveredOrders) ? data.deliveredOrders.map(Number) : [];
+    const labels = tsList ? tsList.map(r => r.label) : (Array.isArray(data.labels) ? data.labels : []);
+    const revenues = tsList ? tsList.map(r => Number(r.revenue || 0)) : (Array.isArray(data.revenue) ? data.revenue.map(Number) : []);
+    const productRevs = tsList ? tsList.map(r => Number(r.product_revenue || 0)) : (Array.isArray(data.product_revenue) ? data.product_revenue.map(Number) : []);
+    const orders = tsList ? tsList.map(r => Number(r.order_count || 0)) : (Array.isArray(data.orders) ? data.orders.map(Number) : []);
+    const delivered = tsList ? tsList.map(r => Number(r.completed_count || 0)) : (Array.isArray(data.deliveredOrders) ? data.deliveredOrders.map(Number) : []);
+    const cancelled = tsList ? tsList.map(r => Number(r.cancelled_count || 0)) : labels.map(() => 0);
 
     const wrap = canvas.parentElement;
     const cssWidth = Math.max(300, (wrap && wrap.clientWidth) ? wrap.clientWidth : 640);
@@ -3608,7 +3773,6 @@
     const maxRev = Math.max(100000, ...revenues);
     const maxOrd = Math.max(2, ...orders);
 
-    // Gridlines + Left (VND) & Right (Orders) axes
     const steps = 4;
     ctx.font = '600 10.5px Inter, sans-serif';
     for (let i = 0; i <= steps; i++) {
@@ -3633,7 +3797,6 @@
     const barW = Math.max(4, Math.min(34, slotW * 0.56));
     _chartHitZones = [];
 
-    // Draw Revenue Bars
     const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
     grad.addColorStop(0, '#e10600');
     grad.addColorStop(1, isDark ? 'rgba(225, 6, 0, 0.32)' : 'rgba(251, 113, 133, 0.65)');
@@ -3642,8 +3805,10 @@
 
     for (let i = 0; i < n; i++) {
       const rev = revenues[i] || 0;
+      const prodRev = productRevs[i] || 0;
       const ord = orders[i] || 0;
       const deliv = delivered[i] || 0;
+      const canc = cancelled[i] || 0;
       const cx = pad.left + slotW * (i + 0.5);
       const barH = (rev / maxRev) * plotH;
       const bx = cx - barW / 2;
@@ -3676,13 +3841,14 @@
         right: pad.left + slotW * (i + 1),
         label: labels[i],
         revenue: rev,
+        productRevenue: prodRev,
         orders: ord,
         deliveredOrders: deliv,
+        cancelledOrders: canc,
         orderY: pad.top + plotH - (ord / maxOrd) * plotH
       });
     }
 
-    // Draw Orders Line
     ctx.strokeStyle = lineColor;
     ctx.lineWidth = 2.25;
     ctx.beginPath();
@@ -3692,7 +3858,6 @@
     });
     ctx.stroke();
 
-    // Draw Orders Markers
     _chartHitZones.forEach((pt) => {
       ctx.beginPath();
       ctx.arc(pt.cx, pt.orderY, n > 20 ? 2.8 : 3.8, 0, Math.PI * 2);
@@ -3719,14 +3884,15 @@
         tooltip.innerHTML = `
           <div style="font-weight:800; color:#fbbf24; margin-bottom:3px;">${escapeHtml(String(hit.label))}</div>
           <div>${escapeHtml(t('dash_chart_legend_rev', 'Doanh thu'))}: <strong>${formatVND(hit.revenue)}</strong></div>
+          <div>${escapeHtml(getAdminLang() === 'en' ? 'Goods' : 'Tiền hàng')}: <strong>${formatVND(hit.productRevenue)}</strong></div>
           <div>${escapeHtml(t('dash_chart_legend_ord', 'Số đơn hàng'))}: <strong>${hit.orders}</strong></div>
-          <div>${escapeHtml(t('dash_chart_legend_deliv', 'Giao thành công'))}: <strong>${hit.deliveredOrders}</strong></div>
+          <div>${escapeHtml(t('dash_chart_legend_deliv', 'Hoàn tất'))}: <strong>${hit.deliveredOrders}</strong> • ${escapeHtml(getAdminLang() === 'en' ? 'Cancel' : 'Hủy')}: <strong>${hit.cancelledOrders}</strong></div>
         `;
         tooltip.style.display = 'block';
-        const tipW = tooltip.offsetWidth || 165;
+        const tipW = tooltip.offsetWidth || 180;
         const leftPos = Math.min(Math.max(8, hit.cx - tipW / 2), Math.max(8, rect.width - tipW - 8));
         tooltip.style.left = leftPos + 'px';
-        tooltip.style.top = Math.max(6, Math.min(hit.orderY - 12, rect.height - 96)) + 'px';
+        tooltip.style.top = Math.max(6, Math.min(hit.orderY - 12, rect.height - 110)) + 'px';
       });
       canvas.addEventListener('mouseleave', () => {
         if (tooltip) tooltip.style.display = 'none';
@@ -3737,32 +3903,180 @@
       _chartResizeBound = true;
       window.addEventListener('resize', debounce(() => {
         if (activeTab === 'dashboard' && cachedDashboardChartSeries) {
-          renderDashboardChart(cachedDashboardChartSeries);
+          renderDashboardChart(cachedDashboardChartSeries, cachedDashboardTimeseries);
         }
       }, 180));
     }
   }
 
+  function renderDonutChartCanvas(canvasId, segments, centerText = '') {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const size = 170;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, size, size);
+
+    const total = segments.reduce((s, x) => s + (Number(x.value) || 0), 0);
+    const cx = size / 2;
+    const cy = size / 2;
+    const radius = 64;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+    if (total <= 0) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = isDark ? '#334155' : '#e2e8f0';
+      ctx.lineWidth = 22;
+      ctx.stroke();
+    } else {
+      let startAngle = -Math.PI / 2;
+      segments.forEach(seg => {
+        const val = Number(seg.value) || 0;
+        if (val <= 0) return;
+        const slice = (val / total) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startAngle, startAngle + slice);
+        ctx.strokeStyle = seg.color;
+        ctx.lineWidth = 22;
+        ctx.stroke();
+        startAngle += slice;
+      });
+    }
+
+    ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+    ctx.font = '800 18px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(centerText || total), cx, cy - 4);
+    ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
+    ctx.font = '600 10.5px Inter, sans-serif';
+    ctx.fillText(getAdminLang() === 'en' ? 'Orders' : 'Đơn hàng', cx, cy + 14);
+    ctx.restore();
+  }
+
+  function renderDashboardBreakdownDonuts(statusList = [], paymentList = [], rangeTotalOrders = 0) {
+    const statusPalette = {
+      PENDING: { color: '#d97706', label: t('order_status_pending', 'Chờ duyệt') },
+      CONFIRMED: { color: '#2563eb', label: t('order_status_confirmed', 'Đã duyệt') },
+      PREPARING: { color: '#7c3aed', label: t('order_status_preparing', 'Đang đóng gói') },
+      SHIPPING: { color: '#ea580c', label: t('order_status_shipping', 'Đang giao SPX') },
+      DELIVERED: { color: '#059669', label: t('order_status_delivered', 'Hoàn tất') },
+      CANCELLED: { color: '#dc2626', label: t('order_status_cancelled', 'Đã hủy') }
+    };
+    const stSegs = (statusList || []).map(s => ({
+      key: s.status,
+      label: statusPalette[s.status]?.label || s.status,
+      color: statusPalette[s.status]?.color || '#64748b',
+      value: Number(s.count || 0),
+      pct: Number(s.pct || 0)
+    }));
+    renderDonutChartCanvas('dashboardStatusDonutCanvas', stSegs, rangeTotalOrders);
+    const stLegend = document.getElementById('dashboardStatusLegend');
+    if (stLegend) {
+      stLegend.innerHTML = stSegs.map(seg => `
+        <div class="donut-legend-item is-clickable" onclick="setOrderTab('${seg.key}'); switchTab('orders');">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="donut-swatch" style="background:${seg.color};"></span>
+            <span style="font-weight:700;">${escapeHtml(seg.label)}</span>
+          </div>
+          <div><strong>${seg.value}</strong> <small style="color:#64748b;">(${seg.pct}%)</small></div>
+        </div>
+      `).join('');
+    }
+
+    const isEn = getAdminLang() === 'en';
+    const payPalette = {
+      PAYOS_QR: { color: '#0284c7', label: 'PayOS VietQR' },
+      COD: { color: '#059669', label: 'Ship COD' },
+      DEPOSIT: { color: '#7c3aed', label: isEn ? 'Pre-Order Deposit' : 'Cọc Pre-Order' },
+      BANK_TRANSFER: { color: '#f59e0b', label: isEn ? 'Bank Transfer' : 'Chuyển khoản' }
+    };
+    const isSuper = isCurrentSuperAdmin();
+    const paySegs = (paymentList || []).map(p => ({
+      key: p.method,
+      label: payPalette[p.method]?.label || p.method,
+      color: payPalette[p.method]?.color || '#64748b',
+      value: Number(p.count || 0),
+      pct: Number(p.pct || 0),
+      revenue: isSuper && p.revenue != null ? Number(p.revenue) : null
+    }));
+    renderDonutChartCanvas('dashboardPaymentDonutCanvas', paySegs, rangeTotalOrders);
+    const payLegend = document.getElementById('dashboardPaymentLegend');
+    if (payLegend) {
+      payLegend.innerHTML = paySegs.length
+        ? paySegs.map(seg => `
+          <div class="donut-legend-item">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="donut-swatch" style="background:${seg.color};"></span>
+              <span style="font-weight:700;">${escapeHtml(seg.label)}</span>
+            </div>
+            <div style="text-align:right;">
+              <strong>${seg.value}</strong> <small style="color:#64748b;">(${seg.pct}%)</small>
+              ${seg.revenue != null ? `<div style="font-size:10.5px; color:#059669; font-weight:700;">${formatVND(seg.revenue)}</div>` : ''}
+            </div>
+          </div>
+        `).join('')
+        : `<div style="font-size:12px; color:#64748b;">${escapeHtml(t('no_sales_data', 'Chưa có dữ liệu trong kỳ lọc'))}</div>`;
+    }
+  }
+
+  function setGrowthBadge(el, pct) {
+    if (!el) return;
+    const val = Number(pct || 0);
+    el.className = `kpi-growth-badge ${val > 0 ? 'is-up' : (val < 0 ? 'is-down' : 'is-flat')}`;
+    el.textContent = `${val > 0 ? '+' : ''}${val}%`;
+  }
+
   async function loadDashboard(period = currentDashboardPeriod) {
     startProgressBar();
-    const targetPeriod = ['7d', '30d', '12m'].includes(String(period)) ? String(period) : '7d';
+    const targetPeriod = ['today', '7d', '30d', '12m', 'custom'].includes(String(period)) ? String(period) : '7d';
     currentDashboardPeriod = targetPeriod;
     try {
-      const res = await api.get('/api/admin/dashboard', { period: targetPeriod });
+      const reqParams = { range: targetPeriod };
+      if (targetPeriod === 'custom' && currentDashboardFrom && currentDashboardTo) {
+        reqParams.from = currentDashboardFrom;
+        reqParams.to = currentDashboardTo;
+      }
+      const res = await api.get('/api/admin/analytics', reqParams);
       if (!res.success || !res.data) return;
 
-      const { stats, recentOrders, bestSellers, chartSeries } = res.data;
+      const {
+        stats, recentOrders, bestSellers, chartSeries,
+        range_meta: rangeMeta, financial, growth_pct: growthPct,
+        order_kpis: orderKpis, timeseries, status_breakdown: statusBreakdown,
+        payment_breakdown: paymentBreakdown, top_products: topProducts,
+        low_stock_items: lowStockItems
+      } = res.data;
+
       cachedDashboardStats = stats;
       cachedRecentOrders = recentOrders || [];
-      cachedBestSellers = bestSellers || [];
+      cachedBestSellers = (Array.isArray(topProducts) && topProducts.length) ? topProducts : (bestSellers || []);
+      cachedLowStockItems = Array.isArray(lowStockItems) ? lowStockItems : [];
+      cachedStatusBreakdown = Array.isArray(statusBreakdown) ? statusBreakdown : [];
+      cachedPaymentBreakdown = Array.isArray(paymentBreakdown) ? paymentBreakdown : [];
       if (chartSeries) cachedDashboardChartSeries = chartSeries;
+      if (Array.isArray(timeseries)) cachedDashboardTimeseries = timeseries;
 
-      // 1. Cập nhật 4 thẻ KPI chính + dải thông số phụ
+      const rangeLbl = document.getElementById('dashActiveRangeLabel');
+      if (rangeLbl && rangeMeta) {
+        rangeLbl.textContent = `${rangeMeta.startDate} → ${rangeMeta.endDate} (UTC+7)`;
+      }
+
       const revEl = document.getElementById('statRevenue');
+      const revSubEl = document.getElementById('statRevenueSub');
       const pendingEl = document.getElementById('statPendingOrders');
       const custEl = document.getElementById('statCustomers');
       const compRateEl = document.getElementById('statCompletionRate');
       const compSubEl = document.getElementById('statCompletionSub');
+      const cancelBadgeEl = document.getElementById('statCancelRateBadge');
 
       const depEl = document.getElementById('statDeposits');
       const ordEl = document.getElementById('statOrders');
@@ -3771,36 +4085,59 @@
       const lowStockNotice = document.getElementById('statLowStockNotice');
 
       const totalOrdersCount = Number(stats.totalOrders || 0);
-      const deliveredCount = Number(stats.deliveredOrders || 0);
-      const completionRate = stats.completionRate != null
-        ? Number(stats.completionRate)
-        : (totalOrdersCount > 0 ? Number(((deliveredCount / totalOrdersCount) * 100).toFixed(1)) : 0);
+      const okpi = orderKpis || {};
+      const resolvedRate = okpi.completion_rate_resolved != null
+        ? Number(okpi.completion_rate_resolved)
+        : Number(stats.nonCancelledCompletionRate ?? stats.completionRate ?? 0);
+      const cancelRate = okpi.cancel_rate != null ? Number(okpi.cancel_rate) : 0;
 
+      const isEn = getAdminLang() === 'en';
       const isSuper = isCurrentSuperAdmin();
-      if (isSuper) {
-        if (revEl) revEl.textContent = formatVND(stats.totalRevenue || 0);
-        if (depEl) depEl.textContent = formatVND(stats.totalDeposits || 0);
+      if (isSuper && financial) {
+        if (revEl) revEl.textContent = formatVND(financial.total_collected_revenue || 0);
+        if (revSubEl) {
+          revSubEl.textContent = isEn
+            ? `Goods ${formatCompactVND(financial.net_product_revenue)} • Ship ${formatCompactVND(financial.shipping_revenue)} • Dep ${formatCompactVND(financial.preorder_deposit_collected)}`
+            : `Tiền hàng ${formatCompactVND(financial.net_product_revenue)}đ • Ship ${formatCompactVND(financial.shipping_revenue)}đ • Cọc ${formatCompactVND(financial.preorder_deposit_collected)}đ`;
+        }
+        const ttG = document.getElementById('ttNetGoodsRev');
+        const ttS = document.getElementById('ttShipRev');
+        const ttD = document.getElementById('ttDepositRev');
+        const ttA = document.getElementById('ttAovRev');
+        if (ttG) ttG.textContent = formatVND(financial.net_product_revenue || 0);
+        if (ttS) ttS.textContent = formatVND(financial.shipping_revenue || 0);
+        if (ttD) ttD.textContent = formatVND(financial.preorder_deposit_collected || 0);
+        if (ttA) ttA.textContent = formatVND(financial.aov || 0);
+        if (depEl) depEl.textContent = formatVND(financial.preorder_deposit_collected ?? stats.totalDeposits ?? 0);
+        setGrowthBadge(document.getElementById('statRevenueGrowth'), growthPct?.revenue);
       }
+
+      setGrowthBadge(document.getElementById('statOrdersGrowth'), growthPct?.orders);
       if (pendingEl) pendingEl.textContent = String(stats.pendingOrders || 0);
       if (custEl) custEl.textContent = String(stats.totalCustomers || 0);
-      if (compRateEl) compRateEl.textContent = `${completionRate}%`;
+      if (compRateEl) compRateEl.textContent = `${resolvedRate}%`;
       if (compSubEl) {
-        compSubEl.textContent = `${deliveredCount} / ${totalOrdersCount} ${t('dash_completed_orders_unit', 'đơn giao thành công')}`;
+        const compCnt = okpi.completed_count ?? stats.deliveredOrders ?? 0;
+        const cancCnt = okpi.cancelled_count ?? stats.cancelledOrders ?? 0;
+        compSubEl.textContent = isEn
+          ? `${compCnt} completed / ${compCnt + cancCnt} resolved`
+          : `${compCnt} hoàn tất / ${compCnt + cancCnt} đơn đã chốt`;
       }
+      if (cancelBadgeEl) cancelBadgeEl.textContent = `${getAdminLang() === 'en' ? 'Cancel' : 'Hủy'} ${cancelRate}%`;
 
-      if (ordEl) ordEl.textContent = String(totalOrdersCount);
+      if (ordEl) ordEl.textContent = String(okpi.total_orders ?? totalOrdersCount);
       if (prodEl) prodEl.textContent = String(stats.totalProducts || 0);
       if (subEl) subEl.textContent = String(stats.totalSubscribers || 0);
 
       if (lowStockNotice) {
         const lang = localStorage.getItem('minigt_lang') || 'vi';
+        const lowCnt = Array.isArray(lowStockItems) ? lowStockItems.length : Number(stats.lowStockProducts || 0);
         lowStockNotice.textContent = lang === 'en'
-          ? `(${stats.lowStockProducts} low ≤5)`
-          : `(${stats.lowStockProducts} sắp hết ≤5)`;
-        lowStockNotice.style.color = stats.lowStockProducts > 0 ? '#dc2626' : '#059669';
+          ? `(${lowCnt} low ≤5)`
+          : `(${lowCnt} sắp hết)`;
+        lowStockNotice.style.color = lowCnt > 0 ? '#dc2626' : '#059669';
       }
 
-      // Cập nhật badge số đơn chờ duyệt trên sidebar
       const sidebarPending = document.getElementById('sidebarPendingCount');
       if (sidebarPending) {
         if (stats.pendingOrders > 0) {
@@ -3811,19 +4148,14 @@
         }
       }
 
-      // 2. Biểu đồ doanh thu & đơn hàng theo thời gian (chỉ Super Admin)
       if (isSuper) {
-        renderDashboardChart(cachedDashboardChartSeries);
+        renderDashboardChart(cachedDashboardChartSeries, cachedDashboardTimeseries);
       }
-
-      // 3. Dải nút đếm trạng thái đơn hàng
+      renderDashboardBreakdownDonuts(statusBreakdown || [], paymentBreakdown || [], okpi.total_orders ?? totalOrdersCount);
       renderDashboardStatusPills(stats);
-
-      // 4. Đơn hàng gần đây (kèm quick filter)
       renderRecentOrdersTable(cachedRecentOrders);
-
-      // 5. Bán chạy nhất
       renderBestSellersList(cachedBestSellers);
+      renderLowStockAlerts(lowStockItems || []);
     } catch (err) {
       console.warn('Backend chưa khởi động hoặc chưa có dữ liệu thống kê:', err.message);
     } finally {
@@ -3914,8 +4246,15 @@
     }
 
     const isEn = (localStorage.getItem('minigt_lang') || 'vi') === 'en';
-    container.innerHTML = items.map((it, idx) => `
-      <div style="display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--admin-border);">
+    const isSuper = isCurrentSuperAdmin();
+    container.innerHTML = items.slice(0, 5).map((it, idx) => {
+      const pid = Number(it.productId || it.id || 0);
+      const soldCnt = Number(it.quantity_sold ?? it.unitsSold ?? it.soldCount ?? 0);
+      const revHtml = isSuper && it.revenue != null
+        ? ` | ${isEn ? 'Rev' : 'DT'}: <strong style="color:#059669;">${formatVND(it.revenue)}</strong>`
+        : '';
+      return `
+      <div style="display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--admin-border); cursor:pointer;" onclick="openEditProductModal(${pid})">
         <span style="font-weight:800; font-size:14px; width:22px; color:${idx === 0 ? '#e10600' : '#64748b'};">#${idx + 1}</span>
         <img src="${resolveAdminImageUrl(it.image || it.imageUrl)}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="${escapeHtml(it.name)}" style="width:48px; height:48px; object-fit:contain; border-radius:6px; background:#f8fafc; border:1px solid #e2e8f0;">
         <div style="flex:1; min-width:0;">
@@ -3923,15 +4262,40 @@
             ${escapeHtml(it.name)}
           </div>
           <div style="font-size:11px; color:var(--admin-text-muted);">
-            SKU: <span style="font-family:monospace; font-weight:600;">${escapeHtml(it.sku)}</span> | ${isEn ? 'Price' : 'Giá'}: <strong>${formatVND(it.price)}</strong>
+            SKU: <span style="font-family:monospace; font-weight:600;">${escapeHtml(it.sku)}</span>${revHtml}
           </div>
         </div>
         <div style="text-align:right;">
           <span style="background:#fef2f2; color:#dc2626; font-size:11px; font-weight:800; padding:2px 8px; border-radius:4px;">
-            ${isEn ? 'Sold' : 'Đã bán'} ${it.unitsSold}
+            ${isEn ? 'Sold' : 'Đã bán'} ${soldCnt}
           </span>
           <div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:2px;">${isEn ? 'Stock' : 'Kho'}: ${it.stock}</div>
         </div>
+      </div>
+    `;
+    }).join('');
+  }
+
+  function renderLowStockAlerts(items = []) {
+    const container = document.getElementById('lowStockAlertsContainer');
+    if (!container) return;
+    if (!items || !items.length) {
+      container.innerHTML = `<div style="text-align:center; padding:1rem; color:#059669; font-size:12.5px;">${escapeHtml(t('dash_low_stock_ok', '✓ Tồn kho ổn định, chưa có mẫu nào dưới ngưỡng cảnh báo.'))}</div>`;
+      return;
+    }
+    const editStockLbl = escapeHtml(t('dash_low_stock_edit', 'Sửa kho'));
+    container.innerHTML = items.slice(0, 8).map(it => `
+      <div class="low-stock-row">
+        <img src="${resolveAdminImageUrl(it.imageUrl)}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="" style="width:42px; height:42px; object-fit:contain; border-radius:6px; border:1px solid #e2e8f0; background:#fff;">
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
+          <div style="font-size:11px; color:#64748b;">
+            <span style="font-family:monospace; font-weight:700;">#${escapeHtml(it.sku)}</span> &bull; Box: <strong>${it.stockBox}</strong> | Card: <strong>${it.stockCard}</strong>
+          </div>
+        </div>
+        <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11px; color:#d97706; border-color:#fcd34d;" onclick="openEditProductModal(${Number(it.productId)})" data-i18n="dash_low_stock_edit">
+          ${editStockLbl}
+        </button>
       </div>
     `).join('');
   }
@@ -4342,6 +4706,7 @@
         </div>
       `;
     }
+    if (typeof updateAdminProductLivePreview === 'function') updateAdminProductLivePreview();
   }
 
   function autoCalcProductDeposit(rate = 0.3) {
@@ -4776,11 +5141,202 @@
     if (legacyInput) legacyInput.value = amt;
   }
 
+  const ADMIN_BRAND_LOGO_SVGS = {
+    f1: { label: 'F1 Formula 1', svg: '<svg width="26" height="12" viewBox="0 0 60 24" fill="none"><path d="M4 20L16 6h28l-6 6H20l-6 8H4z" fill="#e10600"/><path d="M44 6h12L46 20h-9l7-14z" fill="#e10600"/></svg>' },
+    lbwk: { label: 'LBWK', svg: '<svg width="30" height="12" viewBox="0 0 68 20"><rect width="68" height="20" rx="4" fill="#0f172a"/><text x="34" y="14" text-anchor="middle" fill="#fde047" font-size="11" font-weight="900" font-family="Inter,sans-serif">LB★WK</text></svg>' },
+    imsa: { label: 'IMSA GT3', svg: '<svg width="30" height="12" viewBox="0 0 68 20"><rect width="68" height="20" rx="4" fill="#059669"/><text x="34" y="14" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="900" font-family="Inter,sans-serif">IMSA</text></svg>' },
+    porsche: { label: 'Porsche', svg: '<svg width="16" height="18" viewBox="0 0 24 28"><path d="M3 2h18v14c0 6-9 10-9 10S3 22 3 16V2z" fill="#f59e0b" stroke="#0f172a" stroke-width="2"/><path d="M12 2v24M3 13h18" stroke="#dc2626" stroke-width="2.2"/></svg>' },
+    poprace: { label: 'Pop Race', svg: '<svg width="32" height="12" viewBox="0 0 74 20"><rect width="74" height="20" rx="4" fill="#dc2626"/><text x="37" y="14" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="900" font-family="Inter,sans-serif">POPRACE</text></svg>' },
+    fast_furious: { label: 'Fast & Furious', svg: '<svg width="28" height="12" viewBox="0 0 64 20"><rect width="64" height="20" rx="4" fill="#1e293b"/><text x="32" y="14" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="900" font-family="Inter,sans-serif">F&amp;F</text></svg>' }
+  };
+
+  let prodSpecRowsState = [];
+  let adminLivePreviewPack = 'box';
+
+  function renderAdminBrandLogoBadge(logoKey) {
+    const k = String(logoKey || '').trim();
+    if (!k) return '';
+    if (ADMIN_BRAND_LOGO_SVGS[k]) return ADMIN_BRAND_LOGO_SVGS[k].svg;
+    return `<img src="${escapeHtml(resolveAdminImageUrl(k))}" alt="Logo" style="height:16px; max-width:44px; object-fit:contain;" onerror="this.style.display='none'">`;
+  }
+
+  function renderBrandLogoPicker(selectedKey = '') {
+    const mount = document.getElementById('prodBrandLogoPickerGrid');
+    const hidden = document.getElementById('prodBrandLogoKey');
+    const urlInput = document.getElementById('prodBrandLogoUrl');
+    const val = String(selectedKey || '').trim();
+    if (hidden) hidden.value = val;
+    if (urlInput) urlInput.value = (val && !ADMIN_BRAND_LOGO_SVGS[val]) ? val : '';
+    if (!mount) return;
+    const opts = [
+      { key: '', label: 'Không gắn', svg: '' },
+      ...Object.entries(ADMIN_BRAND_LOGO_SVGS).map(([k, v]) => ({ key: k, label: v.label, svg: v.svg }))
+    ];
+    mount.innerHTML = opts.map(o => `
+      <button type="button" class="admin-logo-opt-btn ${val === o.key ? 'active' : ''}" onclick="selectProdBrandLogo('${escapeHtml(o.key)}')">
+        ${o.svg}<span>${escapeHtml(o.label)}</span>
+      </button>
+    `).join('');
+  }
+
+  function selectProdBrandLogo(key) {
+    renderBrandLogoPicker(key);
+    updateAdminProductLivePreview();
+  }
+  window.selectProdBrandLogo = selectProdBrandLogo;
+
+  function syncCustomBrandLogoUrl(url) {
+    const clean = String(url || '').trim();
+    const hidden = document.getElementById('prodBrandLogoKey');
+    if (hidden) hidden.value = clean;
+    document.querySelectorAll('#prodBrandLogoPickerGrid .admin-logo-opt-btn').forEach(b => b.classList.remove('active'));
+    updateAdminProductLivePreview();
+  }
+  window.syncCustomBrandLogoUrl = syncCustomBrandLogoUrl;
+
+  async function handleProdBrandLogoUpload(inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    try {
+      const base64 = await readFileAsDataUrl(file);
+      const res = await api.post('/api/admin/upload-product-image', { filename: `logo_${file.name}`, data: base64 });
+      if (!res?.success || !res.data?.url) throw new Error(res?.message || 'Upload failed');
+      renderBrandLogoPicker(res.data.url);
+      updateAdminProductLivePreview();
+      adminToast('Đã tải logo hãng lên thành công!', 'success');
+    } catch (err) {
+      adminToast('Lỗi tải logo: ' + err.message, 'error');
+    } finally {
+      inputEl.value = '';
+    }
+  }
+  window.handleProdBrandLogoUpload = handleProdBrandLogoUpload;
+
+  function setProdRibbonPreset(label, color) {
+    const lEl = document.getElementById('prodRibbonLabel');
+    const cEl = document.getElementById('prodRibbonColor');
+    if (lEl) lEl.value = label || '';
+    if (cEl && color) cEl.value = color;
+    updateAdminProductLivePreview();
+  }
+  window.setProdRibbonPreset = setProdRibbonPreset;
+
+  function buildDefaultSpecRows(brandVal = 'MINI GT', scaleVal = '1:64', colorVal = 'Nguyên bản hãng', packType = 'both') {
+    const packLabel = packType === 'box_only' ? 'Box (Hộp giấy)' : (packType === 'card_only' ? 'Card (Vỉ Blister)' : 'Box & Card Blister');
+    return [
+      { label: 'Hãng', value: brandVal || 'MINI GT' },
+      { label: 'Tỷ lệ', value: scaleVal || '1:64' },
+      { label: 'Màu sắc', value: colorVal || 'Nguyên bản hãng' },
+      { label: 'Dạng đóng gói', value: packLabel }
+    ];
+  }
+
+  function renderProdSpecRows() {
+    const container = document.getElementById('prodSpecRowsContainer');
+    if (!container) return;
+    container.innerHTML = prodSpecRowsState.map((row, idx) => `
+      <div class="prod-spec-row">
+        <input type="text" class="form-control" value="${escapeHtml(row.label || '')}" placeholder="Tên thông số" oninput="updateProdSpecRow(${idx}, 'label', this.value)">
+        <input type="text" class="form-control" value="${escapeHtml(row.value || '')}" placeholder="Giá trị" oninput="updateProdSpecRow(${idx}, 'value', this.value)">
+        <button type="button" class="btn-remove-spec-row" title="Xóa dòng" onclick="removeProdSpecRow(${idx})">×</button>
+      </div>
+    `).join('');
+  }
+
+  function updateProdSpecRow(idx, field, val) {
+    if (!prodSpecRowsState[idx]) return;
+    prodSpecRowsState[idx][field] = String(val || '');
+    updateAdminProductLivePreview();
+  }
+  window.updateProdSpecRow = updateProdSpecRow;
+
+  function addProdSpecRow() {
+    if (prodSpecRowsState.length >= 20) return;
+    prodSpecRowsState.push({ label: '', value: '' });
+    renderProdSpecRows();
+    updateAdminProductLivePreview();
+  }
+  window.addProdSpecRow = addProdSpecRow;
+
+  function removeProdSpecRow(idx) {
+    prodSpecRowsState.splice(idx, 1);
+    renderProdSpecRows();
+    updateAdminProductLivePreview();
+  }
+  window.removeProdSpecRow = removeProdSpecRow;
+
+  function collectProdSpecAttributes() {
+    return prodSpecRowsState
+      .map(r => ({ label: String(r.label || '').trim().slice(0, 60), value: String(r.value || '').trim().slice(0, 160) }))
+      .filter(r => r.label || r.value);
+  }
+
+  function setAdminLivePreviewPack(pack) {
+    adminLivePreviewPack = pack === 'card' ? 'card' : 'box';
+    document.getElementById('lpPackBoxBtn')?.classList.toggle('active', adminLivePreviewPack === 'box');
+    document.getElementById('lpPackCardBtn')?.classList.toggle('active', adminLivePreviewPack === 'card');
+    updateAdminProductLivePreview();
+  }
+  window.setAdminLivePreviewPack = setAdminLivePreviewPack;
+
+  function updateAdminProductLivePreview() {
+    const mount = document.getElementById('adminProductLivePreviewMount');
+    if (!mount) return;
+    const sku = document.getElementById('prodSku')?.value.trim() || 'MGT01413';
+    const carNum = document.getElementById('prodCarNumber')?.value.trim() || sku.replace(/\D/g, '') || '64';
+    const name = document.getElementById('prodName')?.value.trim() || 'Tên mô hình xe 1:64';
+    const packType = document.getElementById('prodPackagingType')?.value || 'both';
+    const status = document.getElementById('prodStatus')?.value || 'in_stock';
+    const priceBox = parseFloat(document.getElementById('prodPriceBox')?.value) || 0;
+    const priceCard = parseFloat(document.getElementById('prodPriceCard')?.value) || 0;
+    const rawPct = parseInt(document.getElementById('prodDiscountPercent')?.value, 10) || 0;
+    const pct = (typeof productDiscountMode !== 'undefined' && productDiscountMode === 'sale' && rawPct > 0) ? Math.min(80, rawPct) : 0;
+
+    const useCard = packType === 'card_only' || (packType === 'both' && adminLivePreviewPack === 'card');
+    const baseP = useCard ? (priceCard || priceBox) : (priceBox || priceCard);
+    const finalP = pct > 0 ? Math.round((baseP * (100 - pct) / 100) / 1000) * 1000 : baseP;
+    const activeImg = (currentProductGallery && currentProductGallery[adminGalleryActiveIdx]) || (currentProductGallery && currentProductGallery[0]) || 'image/hero-banner.jpg';
+    const ribbonText = document.getElementById('prodRibbonLabel')?.value.trim() || '';
+    const ribbonColor = document.getElementById('prodRibbonColor')?.value || '#e10600';
+    const logoKey = document.getElementById('prodBrandLogoKey')?.value.trim() || '';
+    const logoHtml = renderAdminBrandLogoBadge(logoKey);
+    const specs = collectProdSpecAttributes().slice(0, 3);
+
+    const tlBadge = status === 'sold_out' ? 'HẾT HÀNG' : (pct > 0 ? `-${pct}%` : (status === 'pre_order' ? 'PRE-ORDER' : 'SẴN HÀNG'));
+    mount.innerHTML = `
+      <div class="lp-card">
+        <div class="lp-img-box">
+          <span class="lp-status-tl" style="background:${status === 'pre_order' ? '#7c3aed' : (status === 'sold_out' ? '#64748b' : '#e10600')}">${escapeHtml(tlBadge)}</span>
+          ${ribbonText ? `<span class="lp-ribbon" style="background:${escapeHtml(ribbonColor)};">${escapeHtml(ribbonText)}</span>` : ''}
+          <img src="${escapeHtml(resolveAdminImageUrl(activeImg))}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="Preview">
+          ${logoHtml ? `<span class="lp-brand-logo-badge">${logoHtml}</span>` : ''}
+          <span class="lp-car-pill"><span style="color:#dc2626;">▶</span> ${escapeHtml(carNum)}</span>
+          <span class="lp-pack-pill">${useCard ? 'CARD BLISTER' : 'BOX SEAL'}</span>
+        </div>
+        <div class="lp-body">
+          <div class="lp-sku-row">
+            <span>#${escapeHtml(sku)}</span>
+            <span style="color:${status === 'sold_out' ? '#dc2626' : '#059669'};">${status === 'pre_order' ? 'Pre-Order' : (status === 'sold_out' ? 'Hết hàng' : 'Sẵn hàng')}</span>
+          </div>
+          <h4 class="lp-title">${escapeHtml(name)}</h4>
+          <div class="lp-specs-mini">
+            ${specs.map(s => `<span class="lp-spec-chip">${escapeHtml(s.label)}: <strong>${escapeHtml(s.value)}</strong></span>`).join('')}
+          </div>
+          <div class="lp-price-row">
+            <span class="lp-price-main">${finalP > 0 ? formatVND(finalP) : '0đ'}</span>
+            ${pct > 0 && baseP > finalP ? `<span class="lp-price-old">${formatVND(baseP)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  window.updateAdminProductLivePreview = updateAdminProductLivePreview;
+
   function openAddProductModal() {
     const form = document.getElementById('productForm');
     if (form) form.reset();
     document.getElementById('editProductId').value = '';
-    document.getElementById('productModalTitle').textContent = t('prod_modal_add_title', 'Thêm Mô Hình Xe Mới (Cấu hình Box & Card)');
+    document.getElementById('productModalTitle').textContent = t('prod_modal_add_title', 'Thêm Mô Hình Xe Mới');
     const carEl = document.getElementById('prodCarNumber');
     if (carEl) carEl.value = '';
 
@@ -4805,6 +5361,10 @@
 
     const editionEl = document.getElementById('prodEdition');
     if (editionEl) editionEl.value = '';
+    setProdRibbonPreset('', '#e10600');
+    renderBrandLogoPicker('');
+    prodSpecRowsState = buildDefaultSpecRows('MINI GT', '1:64', 'Nguyên bản hãng', 'both');
+    renderProdSpecRows();
 
     setProductDiscountMode('none');
     handleProductPriceInput();
@@ -4831,6 +5391,7 @@
     currentProductCardImage = '';
     adminGalleryActiveIdx = 0;
     renderAdminProductGallery();
+    setAdminLivePreviewPack('box');
     document.getElementById('productModal').classList.add('active');
   }
 
@@ -4976,6 +5537,15 @@
       document.getElementById('prodIsFeatured').checked = !!(p.isFeatured ?? p.IsFeatured);
       document.getElementById('prodIsNew').checked = !!(p.isNew ?? p.IsNew);
 
+      setProdRibbonPreset(p.ribbonLabel || p.ribbon_label || '', p.ribbonColor || p.ribbon_color || '#e10600');
+      renderBrandLogoPicker(p.brandLogoKey || p.brand_logo_key || '');
+      const existingSpecs = Array.isArray(p.specAttributes) ? p.specAttributes : [];
+      prodSpecRowsState = existingSpecs.length
+        ? existingSpecs.map(s => ({ label: s.label || '', value: s.value || '' }))
+        : buildDefaultSpecRows(brandVal, p.scale || '1:64', p.editionNote || 'Nguyên bản hãng', p.packagingType || 'both');
+      renderProdSpecRows();
+      setAdminLivePreviewPack((p.packagingType || 'both') === 'card_only' ? 'card' : 'box');
+
       document.getElementById('productModal').classList.add('active');
     } catch (err) {
       adminToast('Không thể tải chi tiết sản phẩm: ' + err.message, 'error');
@@ -5073,13 +5643,7 @@
             <div style="text-align:center; color:#94a3b8; font-size:12px;">
               <i class="fa-solid fa-cloud-arrow-up" style="font-size:30px; margin-bottom:6px; display:block; color:#cbd5e1;"></i>
               Chưa chọn ảnh cho mô hình<br>
-              <span style="font-size:11px; color:#2563eb; font-weight:700;">+ Bấm để tải ảnh lên</span>
-            </div>
-          </div>
-          <div class="admin-preview-subrow">
-            <div class="admin-preview-subslot empty" onclick="openProductImagePicker(event)" title="Thêm ảnh từ máy">
-              <i class="fa-solid fa-plus"></i>
-              <span>Thêm ảnh</span>
+              <span style="font-size:11px; color:#2563eb; font-weight:700;">Bấm để tải ảnh lên</span>
             </div>
           </div>
         `;
@@ -5196,6 +5760,7 @@
         }).join('');
       }
     }
+    if (typeof updateAdminProductLivePreview === 'function') updateAdminProductLivePreview();
   }
 
   function setGalleryImageAsCard(idx) {
@@ -5676,7 +6241,11 @@
         cardImageUrl: (packagingType !== 'box_only' && currentProductCardImage) ? currentProductCardImage : null,
         description: document.getElementById('prodDesc').value.trim(),
         isFeatured: document.getElementById('prodIsFeatured').checked,
-        isNew: document.getElementById('prodIsNew').checked
+        isNew: document.getElementById('prodIsNew').checked,
+        ribbon_label: document.getElementById('prodRibbonLabel')?.value.trim() || '',
+        ribbon_color: document.getElementById('prodRibbonColor')?.value || '',
+        brand_logo_key: document.getElementById('prodBrandLogoKey')?.value.trim() || '',
+        spec_attributes: collectProdSpecAttributes()
       };
 
       let res;
@@ -9138,6 +9707,407 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }
   }
 
+  // =====================================================================
+  // 9B. QUẢN LÝ QUẢNG CÁO POPUP (STORE_ADS)
+  // =====================================================================
+  let cachedAdminAds = [];
+
+  async function loadAdminAds() {
+    const container = document.getElementById('adminAdsListContainer');
+    if (container) container.innerHTML = '<div style="text-align:center; padding:2rem; color:#64748b;"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải quảng cáo...</div>';
+    try {
+      const res = await api.get('/api/admin/ads');
+      cachedAdminAds = (res && res.success && Array.isArray(res.data)) ? res.data : [];
+      renderAdminAdsList();
+    } catch (err) {
+      if (container) container.innerHTML = `<div style="text-align:center; padding:2rem; color:#dc2626;">${escapeHtml(err.message)}</div>`;
+    }
+  }
+  window.loadAdminAds = loadAdminAds;
+
+  function renderAdminAdsList() {
+    const container = document.getElementById('adminAdsListContainer');
+    if (!container) return;
+    if (!cachedAdminAds.length) {
+      container.innerHTML = '<div style="text-align:center; padding:2.5rem; color:#64748b;">Chưa có quảng cáo popup nào. Bấm <strong>Thêm Quảng Cáo</strong> để tạo.</div>';
+      return;
+    }
+    container.innerHTML = cachedAdminAds.map((ad, idx) => {
+      const statusBadge = ad.is_currently_live
+        ? '<span class="status-badge" style="background:#ecfdf5; color:#047857;">Đang hiển thị</span>'
+        : (!ad.is_active
+          ? '<span class="status-badge" style="background:#f1f5f9; color:#64748b;">Đang tắt</span>'
+          : '<span class="status-badge" style="background:#fee2e2; color:#b91c1c;">Hết hạn / Chưa tới lịch</span>');
+      return `
+        <div class="admin-ad-card-row">
+          <strong style="font-size:13px; min-width:88px; color:#e10600;">Quảng cáo ${idx + 1}</strong>
+          <img class="admin-ad-thumb" src="${escapeHtml(resolveAdminImageUrl(ad.image_url))}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="">
+          <div class="admin-ad-info">
+            <div style="font-weight:800; font-size:13.5px; margin-bottom:3px;">${escapeHtml(ad.title)} ${statusBadge}</div>
+            <div style="font-size:11.5px; color:#64748b;">
+              Link: <code>${escapeHtml(ad.link_url || '(Không gắn link)')}</code> &bull;
+              Thời hạn: <strong>${escapeHtml(ad.start_at_vn || 'Ngay')}</strong> → <strong>${escapeHtml(ad.end_at_vn || 'Không giới hạn')}</strong>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" ${idx === 0 ? 'disabled' : ''} onclick="moveAdminAd(${idx}, -1)"><i class="fa-solid fa-arrow-up"></i></button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" ${idx === cachedAdminAds.length - 1 ? 'disabled' : ''} onclick="moveAdminAd(${idx}, 1)"><i class="fa-solid fa-arrow-down"></i></button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px;" onclick="toggleAdminAdActive(${ad.id}, ${!ad.is_active})">${ad.is_active ? 'Tắt' : 'Bật'}</button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px;" onclick="openAdModal(${ad.id})"><i class="fa-solid fa-pen"></i> Sửa</button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px; color:#dc2626; border-color:#fecaca;" onclick="deleteAdminAd(${ad.id})"><i class="fa-solid fa-trash-can"></i></button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function updateAdPreviewImg() {
+    const url = document.getElementById('adImageUrlInput')?.value.trim() || '';
+    const img = document.getElementById('adModalImgPreview');
+    if (!img) return;
+    if (url) {
+      img.src = resolveAdminImageUrl(url);
+      img.style.display = 'block';
+    } else {
+      img.style.display = 'none';
+    }
+  }
+  window.updateAdPreviewImg = updateAdPreviewImg;
+
+  function applyAdDurationDays(days) {
+    const startEl = document.getElementById('adStartDateInput');
+    const endEl = document.getElementById('adEndDateInput');
+    const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    if (startEl && !startEl.value) startEl.value = todayVn;
+    if (!endEl) return;
+    if (!days || days <= 0) {
+      endEl.value = '';
+      return;
+    }
+    const baseMs = new Date(`${startEl?.value || todayVn}T00:00:00Z`).getTime();
+    endEl.value = new Date(baseMs + days * 86400000).toISOString().slice(0, 10);
+  }
+  window.applyAdDurationDays = applyAdDurationDays;
+
+  async function handleAdImageUpload(inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    try {
+      const base64 = await readFileAsDataUrl(file);
+      const res = await api.post('/api/admin/upload-product-image', { filename: `ad_${file.name}`, data: base64 });
+      if (!res?.success || !res.data?.url) throw new Error(res?.message || 'Upload failed');
+      const urlEl = document.getElementById('adImageUrlInput');
+      if (urlEl) urlEl.value = res.data.url;
+      updateAdPreviewImg();
+      adminToast('Đã tải ảnh quảng cáo thành công!', 'success');
+    } catch (err) {
+      adminToast('Lỗi tải ảnh quảng cáo: ' + err.message, 'error');
+    } finally {
+      inputEl.value = '';
+    }
+  }
+  window.handleAdImageUpload = handleAdImageUpload;
+
+  function openAdModal(adId = null) {
+    const ad = adId ? cachedAdminAds.find(a => Number(a.id) === Number(adId)) : null;
+    document.getElementById('editAdId').value = ad ? String(ad.id) : '';
+    document.getElementById('adModalTitle').textContent = ad ? `Chỉnh Sửa Quảng Cáo #${ad.id}` : 'Thêm Quảng Cáo Popup';
+    document.getElementById('adTitleInput').value = ad?.title || '';
+    document.getElementById('adImageUrlInput').value = ad?.image_url || '';
+    document.getElementById('adLinkUrlInput').value = ad?.link_url || '#catalog';
+    document.getElementById('adSortOrderInput').value = String(ad?.sort_order || (cachedAdminAds.length + 1));
+    document.getElementById('adStartDateInput').value = ad?.start_at_vn ? ad.start_at_vn.slice(0, 10) : '';
+    document.getElementById('adEndDateInput').value = ad?.end_at_vn ? ad.end_at_vn.slice(0, 10) : '';
+    document.getElementById('adIsActiveCheckbox').checked = ad ? Boolean(ad.is_active) : true;
+    updateAdPreviewImg();
+    document.getElementById('adModal').classList.add('active');
+  }
+  window.openAdModal = openAdModal;
+
+  async function saveAdminAd(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const id = document.getElementById('editAdId')?.value.trim();
+    const title = document.getElementById('adTitleInput')?.value.trim();
+    const imageUrl = document.getElementById('adImageUrlInput')?.value.trim();
+    const linkUrl = document.getElementById('adLinkUrlInput')?.value.trim() || '';
+    const sortOrder = parseInt(document.getElementById('adSortOrderInput')?.value, 10) || 1;
+    const startAt = document.getElementById('adStartDateInput')?.value || null;
+    const endAt = document.getElementById('adEndDateInput')?.value || null;
+    const isActive = Boolean(document.getElementById('adIsActiveCheckbox')?.checked);
+    if (!title || !imageUrl) {
+      adminToast('Vui lòng nhập tiêu đề và ảnh quảng cáo!', 'error');
+      return;
+    }
+    const payload = { title, image_url: imageUrl, link_url: linkUrl, sort_order: sortOrder, start_at: startAt, end_at: endAt, is_active: isActive };
+    try {
+      const res = id
+        ? await api.put(`/api/admin/ads/${id}`, payload)
+        : await api.post('/api/admin/ads', payload);
+      if (res && res.success === false) throw new Error(res.message || 'Lỗi lưu quảng cáo');
+      closeAdminModal('adModal');
+      if (api?.emitRealtimeSync) api.emitRealtimeSync('ADS_UPDATED', {});
+      adminToast('Đã lưu quảng cáo thành công!', 'success');
+      loadAdminAds();
+    } catch (err) {
+      adminToast('Lỗi lưu quảng cáo: ' + err.message, 'error');
+    }
+  }
+  window.saveAdminAd = saveAdminAd;
+
+  async function toggleAdminAdActive(id, nextActive) {
+    try {
+      await api.put(`/api/admin/ads/${id}`, { is_active: Boolean(nextActive) });
+      if (api?.emitRealtimeSync) api.emitRealtimeSync('ADS_UPDATED', {});
+      loadAdminAds();
+    } catch (err) {
+      adminToast('Lỗi cập nhật quảng cáo: ' + err.message, 'error');
+    }
+  }
+  window.toggleAdminAdActive = toggleAdminAdActive;
+
+  async function moveAdminAd(idx, delta) {
+    const to = idx + delta;
+    if (to < 0 || to >= cachedAdminAds.length) return;
+    const list = [...cachedAdminAds];
+    const [moved] = list.splice(idx, 1);
+    list.splice(to, 0, moved);
+    try {
+      await api.put('/api/admin/ads/reorder', { orderedIds: list.map(a => a.id) });
+      if (api?.emitRealtimeSync) api.emitRealtimeSync('ADS_UPDATED', {});
+      loadAdminAds();
+    } catch (err) {
+      adminToast('Lỗi sắp xếp quảng cáo: ' + err.message, 'error');
+    }
+  }
+  window.moveAdminAd = moveAdminAd;
+
+  async function deleteAdminAd(id) {
+    await adminConfirm({
+      title: 'Xóa quảng cáo popup?',
+      message: 'Bạn có chắc muốn xóa quảng cáo này?',
+      type: 'danger',
+      confirmText: 'Xóa',
+      onConfirm: async () => {
+        await api.delete(`/api/admin/ads/${id}`);
+        if (api?.emitRealtimeSync) api.emitRealtimeSync('ADS_UPDATED', {});
+        adminToast('Đã xóa quảng cáo!', 'info');
+        loadAdminAds();
+      }
+    });
+  }
+  window.deleteAdminAd = deleteAdminAd;
+
+  // =====================================================================
+  // 9C. CHỦ ĐỀ GIAO DIỆN (6 THEMES + RESET DEFAULT) & MENU/BANNER CMS
+  // =====================================================================
+  const ADMIN_THEME_CATALOG = [
+    { key: 'default', name: 'Mặc định (Chuẩn Showroom)', desc: 'Tông trắng – đỏ MINI GT chuẩn, Bé Bot nguyên bản, không hiệu ứng rơi.', colors: ['#ffffff', '#e10600', '#0b132b'], botHint: 'Bé Bot gốc' },
+    { key: 'christmas', name: 'Merry Christmas (Giáng Sinh)', desc: 'Xanh thông – đỏ ấm – tuyết rơi nhẹ, Bé Bot đội mũ Noel & râu trắng.', colors: ['#14532d', '#dc2626', '#f8fafc'], botHint: 'Mũ Noel + Râu' },
+    { key: 'tet', name: 'Tết Nguyên Đán (Việt Nam)', desc: 'Đỏ – vàng kim, hoa mai & bánh chưng, Bé Bot mặc áo Tết khăn đóng.', colors: ['#b91c1c', '#facc15', '#fef2f2'], botHint: 'Áo Tết + Hoa mai' },
+    { key: 'f1_racing', name: 'F1 Grand Prix (Đường đua)', desc: 'Carbon đen – đỏ tốc độ – cờ caro, Bé Bot đội mũ bảo hiểm F1.', colors: ['#0f172a', '#e10600', '#f1f5f9'], botHint: 'Mũ đua F1' },
+    { key: 'halloween', name: 'Halloween (Skeleton Edition)', desc: 'Đen – cam bí ngô – tím, Bé Bot đội mũ phù thủy.', colors: ['#18181b', '#f97316', '#7e22ce'], botHint: 'Mũ phù thủy' },
+    { key: 'black_friday', name: 'Black Friday (Siêu Sale)', desc: 'Đen tuyền – vàng nổi bật, Bé Bot đeo kính râm & thẻ Sale.', colors: ['#09090b', '#eab308', '#fef08a'], botHint: 'Kính râm + Sale' }
+  ];
+
+  let adminAppearanceState = {
+    store_theme_config: { theme_key: 'default', enable_effects: false, theme_chatbot: true },
+    store_menu_config: { layout_preset: 'classic_showroom', items: [], hero_banner: {} }
+  };
+
+  async function loadStoreAppearance() {
+    if (!isCurrentSuperAdmin()) return;
+    try {
+      const res = await api.get('/api/admin/settings/appearance');
+      if (!res?.success || !res.data) return;
+      adminAppearanceState = {
+        store_theme_config: res.data.store_theme_config || { theme_key: 'default', enable_effects: false, theme_chatbot: true },
+        store_menu_config: res.data.store_menu_config || { layout_preset: 'classic_showroom', items: [], hero_banner: {} }
+      };
+      renderAdminAppearanceUI();
+    } catch (err) {
+      console.warn('Không thể tải Appearance CMS:', err.message);
+    }
+  }
+  window.loadStoreAppearance = loadStoreAppearance;
+
+  function renderAdminAppearanceUI() {
+    const themeCfg = adminAppearanceState.store_theme_config || {};
+    const activeKey = themeCfg.theme_key || 'default';
+    const effToggle = document.getElementById('themeEnableEffectsToggle');
+    const botToggle = document.getElementById('themeChatbotSyncToggle');
+    if (effToggle) effToggle.checked = Boolean(themeCfg.enable_effects);
+    if (botToggle) botToggle.checked = themeCfg.theme_chatbot !== false;
+
+    const cardsMount = document.getElementById('adminThemeCardsGrid');
+    if (cardsMount) {
+      cardsMount.innerHTML = ADMIN_THEME_CATALOG.map(th => `
+        <button type="button" class="admin-theme-card ${activeKey === th.key ? 'active' : ''}" data-theme-key="${th.key}" onclick="selectAdminThemeCard('${th.key}')">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+            <div class="theme-swatch-row">${th.colors.map(c => `<span class="theme-swatch-dot" style="background:${c};"></span>`).join('')}</div>
+            <span style="font-size:10.5px; font-weight:700; color:#0284c7; background:#eff6ff; padding:2px 7px; border-radius:99px;">${escapeHtml(th.botHint)}</span>
+          </div>
+          <div style="font-weight:800; font-size:13px; margin-bottom:3px;">${escapeHtml(th.name)}</div>
+          <div style="font-size:11.5px; color:#64748b; line-height:1.4;">${escapeHtml(th.desc)}</div>
+        </button>
+      `).join('');
+    }
+
+    const menuCfg = adminAppearanceState.store_menu_config || {};
+    const preset = menuCfg.layout_preset || 'classic_showroom';
+    document.querySelectorAll('#adminLayoutPresetsGrid .layout-preset-card').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.preset === preset);
+    });
+    const hb = menuCfg.hero_banner || {};
+    const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    setV('cmsHeroTitle', hb.title);
+    setV('cmsHeroSubtitle', hb.subtitle);
+    setV('cmsHeroImageUrl', hb.image_url);
+    setV('cmsHeroCtaLabel', hb.cta_label);
+    setV('cmsHeroCtaLink', hb.cta_link);
+    renderCmsMenuItems();
+  }
+
+  function selectAdminThemeCard(key) {
+    adminAppearanceState.store_theme_config.theme_key = key;
+    const effToggle = document.getElementById('themeEnableEffectsToggle');
+    const shouldEff = key === 'christmas' || key === 'tet';
+    adminAppearanceState.store_theme_config.enable_effects = shouldEff;
+    if (effToggle) effToggle.checked = shouldEff;
+    renderAdminAppearanceUI();
+  }
+  window.selectAdminThemeCard = selectAdminThemeCard;
+
+  function selectLayoutPreset(preset) {
+    adminAppearanceState.store_menu_config.layout_preset = preset;
+    renderAdminAppearanceUI();
+  }
+  window.selectLayoutPreset = selectLayoutPreset;
+
+  function renderCmsMenuItems() {
+    const mount = document.getElementById('cmsMenuItemsContainer');
+    if (!mount) return;
+    const items = Array.isArray(adminAppearanceState.store_menu_config?.items) ? adminAppearanceState.store_menu_config.items : [];
+    mount.innerHTML = items.map((it, idx) => `
+      <div class="cms-menu-row">
+        <input type="text" class="form-control" value="${escapeHtml(it.label || '')}" placeholder="Tên mục menu" oninput="updateCmsMenuField(${idx}, 'label', this.value)">
+        <input type="text" class="form-control" value="${escapeHtml(it.href || '')}" placeholder="#catalog hoặc URL" oninput="updateCmsMenuField(${idx}, 'href', this.value)">
+        <input type="text" class="form-control" value="${escapeHtml(it.badge || '')}" placeholder="Badge" oninput="updateCmsMenuField(${idx}, 'badge', this.value)">
+        <label style="display:flex; align-items:center; gap:4px; font-size:11.5px; white-space:nowrap;">
+          <input type="checkbox" ${it.visible !== false ? 'checked' : ''} onchange="updateCmsMenuField(${idx}, 'visible', this.checked)"> Hiện
+        </label>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px;" ${idx === 0 ? 'disabled' : ''} onclick="moveCmsMenuItem(${idx}, -1)">▲</button>
+          <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px;" ${idx === items.length - 1 ? 'disabled' : ''} onclick="moveCmsMenuItem(${idx}, 1)">▼</button>
+        </div>
+        <button type="button" class="btn-remove-spec-row" onclick="removeCmsMenuItem(${idx})">×</button>
+      </div>
+    `).join('');
+  }
+
+  function updateCmsMenuField(idx, field, val) {
+    const items = adminAppearanceState.store_menu_config?.items;
+    if (!items || !items[idx]) return;
+    items[idx][field] = field === 'visible' ? Boolean(val) : String(val || '');
+  }
+  window.updateCmsMenuField = updateCmsMenuField;
+
+  function addCmsMenuItem() {
+    if (!Array.isArray(adminAppearanceState.store_menu_config.items)) adminAppearanceState.store_menu_config.items = [];
+    adminAppearanceState.store_menu_config.items.push({
+      id: `custom_${Date.now()}`,
+      label: 'Mục mới',
+      href: '#catalog',
+      badge: '',
+      visible: true,
+      order: adminAppearanceState.store_menu_config.items.length + 1
+    });
+    renderCmsMenuItems();
+  }
+  window.addCmsMenuItem = addCmsMenuItem;
+
+  function removeCmsMenuItem(idx) {
+    adminAppearanceState.store_menu_config.items.splice(idx, 1);
+    renderCmsMenuItems();
+  }
+  window.removeCmsMenuItem = removeCmsMenuItem;
+
+  function moveCmsMenuItem(idx, delta) {
+    const items = adminAppearanceState.store_menu_config.items;
+    const to = idx + delta;
+    if (to < 0 || to >= items.length) return;
+    const [m] = items.splice(idx, 1);
+    items.splice(to, 0, m);
+    items.forEach((it, i) => { it.order = i + 1; });
+    renderCmsMenuItems();
+  }
+  window.moveCmsMenuItem = moveCmsMenuItem;
+
+  async function handleCmsHeroImageUpload(inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    try {
+      const base64 = await readFileAsDataUrl(file);
+      const res = await api.post('/api/admin/upload-product-image', { filename: `hero_${file.name}`, data: base64 });
+      if (!res?.success || !res.data?.url) throw new Error(res?.message || 'Upload failed');
+      const el = document.getElementById('cmsHeroImageUrl');
+      if (el) el.value = res.data.url;
+      adminToast('Đã tải ảnh banner thành công!', 'success');
+    } catch (err) {
+      adminToast('Lỗi tải ảnh banner: ' + err.message, 'error');
+    } finally {
+      inputEl.value = '';
+    }
+  }
+  window.handleCmsHeroImageUpload = handleCmsHeroImageUpload;
+
+  async function saveStoreAppearance() {
+    const effToggle = document.getElementById('themeEnableEffectsToggle');
+    const botToggle = document.getElementById('themeChatbotSyncToggle');
+    const payload = {
+      store_theme_config: {
+        theme_key: adminAppearanceState.store_theme_config?.theme_key || 'default',
+        enable_effects: Boolean(effToggle?.checked),
+        theme_chatbot: botToggle ? Boolean(botToggle.checked) : true
+      },
+      store_menu_config: {
+        layout_preset: adminAppearanceState.store_menu_config?.layout_preset || 'classic_showroom',
+        items: (adminAppearanceState.store_menu_config?.items || []).map((it, i) => ({ ...it, order: i + 1 })),
+        hero_banner: {
+          title: document.getElementById('cmsHeroTitle')?.value.trim() || '',
+          subtitle: document.getElementById('cmsHeroSubtitle')?.value.trim() || '',
+          image_url: document.getElementById('cmsHeroImageUrl')?.value.trim() || 'image/hero-banner.jpg',
+          cta_label: document.getElementById('cmsHeroCtaLabel')?.value.trim() || '',
+          cta_link: document.getElementById('cmsHeroCtaLink')?.value.trim() || '#catalog'
+        }
+      }
+    };
+    try {
+      const res = await api.put('/api/admin/settings/appearance', payload);
+      if (!res?.success) throw new Error(res?.message || 'Lỗi lưu giao diện');
+      adminAppearanceState = res.data;
+      renderAdminAppearanceUI();
+      if (api?.emitRealtimeSync) api.emitRealtimeSync('APPEARANCE_UPDATED', res.data);
+      adminToast('Đã lưu Chủ đề, Menu & Bố cục và đồng bộ ra Storefront!', 'success');
+    } catch (err) {
+      adminToast('Lỗi lưu giao diện: ' + err.message, 'error');
+    }
+  }
+  window.saveStoreAppearance = saveStoreAppearance;
+
+  async function resetStoreThemeToDefault() {
+    try {
+      const res = await api.put('/api/admin/settings/appearance', { reset: true });
+      if (!res?.success) throw new Error(res?.message || 'Reset failed');
+      adminAppearanceState = res.data;
+      renderAdminAppearanceUI();
+      if (api?.emitRealtimeSync) api.emitRealtimeSync('APPEARANCE_UPDATED', res.data);
+      adminToast('Đã khôi phục Giao diện & Chatbox AI về Mặc định chuẩn!', 'success');
+    } catch (err) {
+      adminToast('Lỗi khôi phục mặc định: ' + err.message, 'error');
+    }
+  }
+  window.resetStoreThemeToDefault = resetStoreThemeToDefault;
+
   function closeAdminModal(modalId) {
     if (modalId === 'adminLoginModal' || modalId === 'adminPinGateModal') return;
     const modal = document.getElementById(modalId);
@@ -9197,9 +10167,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             : `(${cachedDashboardStats.lowStockProducts || 0} sắp hết ≤5)`;
         }
       }
-      if (isCurrentSuperAdmin() && cachedDashboardChartSeries) renderDashboardChart(cachedDashboardChartSeries);
+      if (isCurrentSuperAdmin() && cachedDashboardChartSeries) renderDashboardChart(cachedDashboardChartSeries, cachedDashboardTimeseries);
+      renderDashboardBreakdownDonuts(cachedStatusBreakdown, cachedPaymentBreakdown, Number(cachedDashboardStats?.totalOrders || 0));
       if (cachedRecentOrders && cachedRecentOrders.length) renderRecentOrdersTable(cachedRecentOrders);
       if (cachedBestSellers && cachedBestSellers.length) renderBestSellersList(cachedBestSellers);
+      renderLowStockAlerts(cachedLowStockItems);
     } else if (activeTab === 'orders') {
       if (cachedOrders && cachedOrders.length) renderOrdersTable(cachedOrders);
     } else if (activeTab === 'products') {
@@ -9341,6 +10313,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       coupons: t('coupons_title', 'Quản Lý Mã Giảm Giá & Voucher VIP'),
       chat: t('chat_title', 'Hỗ Trợ Khách Hàng & AI Chatbot'),
       subscribers: t('subscribers_title', 'Danh Sách Khách Hàng Nhận Bản Tin'),
+      ads: t('ads_title', 'Quản Lý Quảng Cáo Popup Storefront'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
       'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')

@@ -59,7 +59,8 @@ function runMigrationScriptTwice() {
   const migrations = [
     '006_sync_notifications_chat_pin.js',
     '007_address_vip_display_order.js',
-    '009_super_admin_pin_audit.js'
+    '009_super_admin_pin_audit.js',
+    '010_ads_themes_cms_product_meta.js'
   ];
   for (const file of migrations) {
     const migPath = path.join(ROOT_DIR, 'server', 'migrations', file);
@@ -89,6 +90,8 @@ async function runTests() {
     createdConvIds: [],
     createdNotifIds: [],
     createdCouponIds: [],
+    createdAdIds: [],
+    restoredAppearance: null,
     preTestMaxAuditId: null,
     restoredAdminNotifs: [],
     backedUpAdminNotifs: false,
@@ -196,16 +199,16 @@ async function runTests() {
 
     const adminHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'admin', 'index.html'), 'utf8');
     const storeHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-    assert.ok(adminHtmlText.includes('css/admin.css?v=20261216_01'), 'admin/index.html must include css/admin.css?v=20261216_01');
-    assert.ok(adminHtmlText.includes('../js/api.js?v=20261216_01'), 'admin/index.html must include ../js/api.js?v=20261216_01');
-    assert.ok(adminHtmlText.includes('js/admin.js?v=20261216_01'), 'admin/index.html must include js/admin.js?v=20261216_01');
-    assert.ok(storeHtmlText.includes('js/api.js?v=20261216_01'), 'index.html must include js/api.js?v=20261216_01');
-    assert.ok(storeHtmlText.includes('js/app.js?v=20261216_01'), 'index.html must include js/app.js?v=20261216_01');
+    assert.ok(adminHtmlText.includes('css/admin.css?v=20261216_02'), 'admin/index.html must include css/admin.css?v=20261216_02');
+    assert.ok(adminHtmlText.includes('../js/api.js?v=20261216_02'), 'admin/index.html must include ../js/api.js?v=20261216_02');
+    assert.ok(adminHtmlText.includes('js/admin.js?v=20261216_02'), 'admin/index.html must include js/admin.js?v=20261216_02');
+    assert.ok(storeHtmlText.includes('js/api.js?v=20261216_02'), 'index.html must include js/api.js?v=20261216_02');
+    assert.ok(storeHtmlText.includes('js/app.js?v=20261216_02'), 'index.html must include js/app.js?v=20261216_02');
 
     // Snapshot max audit log ID before test mutations so cleanup removes only synthetic audit logs
     const maxAuditRes = await db.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM admin_audit_logs');
     state.preTestMaxAuditId = Number(maxAuditRes.recordset?.[0]?.max_id ?? 0);
-    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261216_01 cache-busters verified');
+    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261216_02 cache-busters verified');
 
     const envBaseUrl = String(process.env.TEST_BASE_URL || '').trim().replace(/\/+$/, '');
     if (envBaseUrl) {
@@ -1484,6 +1487,20 @@ async function runTests() {
       }
     }
 
+    // Subordinate calling /api/admin/analytics must get 200 WITHOUT any monetary fields
+    const subAnalyticsRes = await apiReq(baseUrl, 'GET', '/api/admin/analytics?range=7d', { token: subVerifiedToken });
+    assert.strictEqual(subAnalyticsRes.status, 200);
+    const subAd = subAnalyticsRes.body.data;
+    assert.strictEqual(subAd.financial, undefined, 'Subordinate admin must NOT receive financial object');
+    assert.strictEqual(subAd.growth_pct?.revenue, undefined, 'Subordinate admin must NOT receive growth_pct.revenue');
+    for (const pt of (subAd.timeseries || [])) {
+      assert.strictEqual(pt.revenue, undefined, 'Subordinate timeseries must omit revenue');
+      assert.strictEqual(pt.product_revenue, undefined, 'Subordinate timeseries must omit product_revenue');
+    }
+    for (const tp of (subAd.top_products || [])) {
+      assert.strictEqual(tp.revenue, undefined, 'Subordinate top_products must omit revenue');
+    }
+
     // Subordinate MUST get 403 on Super Admin & Financial endpoints
     const subForbiddenEndpoints = [
       ['GET', '/api/admin/users'],
@@ -1499,7 +1516,8 @@ async function runTests() {
       ['GET', '/api/admin/orders/export'],
       ['GET', '/api/admin/revenue'],
       ['GET', '/api/admin/reports/revenue'],
-      ['GET', '/api/admin/financial-report']
+      ['GET', '/api/admin/financial-report'],
+      ['GET', '/api/admin/analytics/export']
     ];
     for (const [m, ep, body] of subForbiddenEndpoints) {
       const fRes = await apiReq(baseUrl, m, ep, { token: subVerifiedToken, body: body || null });
@@ -1655,6 +1673,197 @@ async function runTests() {
     }
     logPass('Immutable Audit Log ("Hộp đen") real-time entries, filters, pagination & zero mutation endpoints verified');
 
+    // =========================================================================
+    // 13. MIGRATION 010: ANALYTICS, SWAGGER, PRODUCT META, TIMED ADS, THEMES & AI CHAT
+    // =========================================================================
+    logStep('13A. Super Admin Analytics (today/7d/30d/custom UTC+7), Subordinate Strip & CSV Export');
+    const vnToday = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const vnFrom = new Date(Date.now() + 7 * 3600 * 1000 - 6 * 86400000).toISOString().slice(0, 10);
+    for (const [rKey, expectedLen] of [['7d', 7], ['30d', 30], ['12m', 12]]) {
+      const aRes = await apiReq(baseUrl, 'GET', `/api/admin/analytics?range=${rKey}`, { token: superAdmin1Token });
+      assert.strictEqual(aRes.status, 200, `Analytics range=${rKey} failed: ${JSON.stringify(aRes.body)}`);
+      const ad = aRes.body.data;
+      assert.strictEqual(ad.range_meta?.timezone, 'Asia/Ho_Chi_Minh');
+      assert.ok(ad.financial && typeof ad.financial.net_product_revenue === 'number', 'Super Admin must get net_product_revenue');
+      assert.strictEqual(
+        Math.round(ad.financial.total_collected_revenue),
+        Math.round(ad.financial.net_product_revenue + ad.financial.shipping_revenue),
+        'total_collected_revenue must equal net_product_revenue + shipping_revenue'
+      );
+      assert.ok(typeof ad.financial.preorder_deposit_collected === 'number' && typeof ad.financial.aov === 'number');
+      assert.ok(ad.growth_pct && typeof ad.growth_pct.revenue === 'number' && typeof ad.growth_pct.orders === 'number');
+      assert.ok(ad.order_kpis && typeof ad.order_kpis.completion_rate_resolved === 'number' && typeof ad.order_kpis.cancel_rate === 'number');
+      assert.strictEqual(ad.timeseries.length, expectedLen, `timeseries length for ${rKey} must be ${expectedLen}`);
+      assert.ok(Array.isArray(ad.status_breakdown) && ad.status_breakdown.length === 6);
+      assert.ok(Array.isArray(ad.payment_breakdown) && Array.isArray(ad.top_products) && Array.isArray(ad.low_stock_items));
+    }
+    const customAnalyticsRes = await apiReq(baseUrl, 'GET', `/api/admin/analytics?range=custom&from=${vnFrom}&to=${vnToday}`, { token: superAdmin1Token });
+    assert.strictEqual(customAnalyticsRes.status, 200);
+    assert.strictEqual(customAnalyticsRes.body.data.timeseries.length, 7, 'Custom 7-day range must return 7 zero-filled day buckets');
+
+    // Super Admin CSV export (UTF-8 BOM + audit log)
+    const expRaw = await fetch(`${baseUrl}/api/admin/analytics/export?range=custom&from=${vnFrom}&to=${vnToday}`, {
+      headers: { Authorization: `Bearer ${superAdmin1Token}` }
+    });
+    assert.strictEqual(expRaw.status, 200, 'Super Admin CSV export must return 200');
+    assert.ok(String(expRaw.headers.get('content-type') || '').includes('text/csv'));
+    const expBuf = Buffer.from(await expRaw.arrayBuffer());
+    assert.ok(expBuf.length >= 3 && expBuf[0] === 0xef && expBuf[1] === 0xbb && expBuf[2] === 0xbf, 'Analytics CSV export must send UTF-8 BOM bytes (EF BB BF)');
+    const expText = expBuf.toString('utf8');
+    assert.ok(expText.includes('BÁO CÁO THỐNG KÊ'), 'CSV must contain Vietnamese header');
+    logPass('Analytics (today/7d/30d/12m/custom VN TZ), Subordinate filtering & Super Admin UTF-8 BOM CSV export verified');
+
+    logStep('13B. Swagger /api-docs & /api-docs.json + DB Audit Verification');
+    const docsHtmlRes = await fetch(`${baseUrl}/api-docs/`);
+    assert.strictEqual(docsHtmlRes.status, 200, 'GET /api-docs/ must return HTTP 200');
+    const docsHtml = await docsHtmlRes.text();
+    assert.ok(/swagger-ui/i.test(docsHtml), '/api-docs/ must serve Swagger UI HTML');
+
+    const docsJsonRes = await apiReq(baseUrl, 'GET', '/api-docs.json');
+    assert.strictEqual(docsJsonRes.status, 200, 'GET /api-docs.json must return HTTP 200');
+    const spec = docsJsonRes.body;
+    assert.strictEqual(spec.openapi, '3.0.3');
+    assert.ok(spec.components?.securitySchemes?.BearerAuth, 'Swagger spec must declare BearerAuth');
+    for (const p of ['/api/auth/login', '/api/products', '/api/orders', '/api/admin/analytics', '/api/admin/analytics/export', '/api/ads/active', '/api/settings/public', '/api/admin/settings/appearance', '/api/coupons/validate', '/api/admin/users']) {
+      assert.ok(spec.paths?.[p], `Swagger OpenAPI spec must document path ${p}`);
+    }
+    logPass('Swagger UI (/api-docs/) and OpenAPI 3.0.3 spec (/api-docs.json) verified');
+
+    logStep('13C. Product Metadata (Ribbon, Brand Logo, Specs), Timed Ads & Appearance Themes');
+    const metaProdRes = await apiReq(baseUrl, 'POST', '/api/admin/products', {
+      token: superAdmin1Token,
+      body: {
+        sku: `MGT010${String(ts).slice(-4)}`,
+        name: `Porsche 911 GT3 RS Meta Test (${ts})`,
+        categoryId,
+        priceBox: 380000,
+        priceCard: 440000,
+        stockBox: 4,
+        stockCard: 2,
+        ribbon_label: 'LIMITED 2026',
+        ribbon_color: '#e10600',
+        brand_logo_key: 'porsche',
+        spec_attributes: [
+          { label: 'Hãng xe', value: 'Porsche' },
+          { label: 'Tỷ lệ', value: '1:64 Diecast' },
+          { label: 'Đóng gói', value: 'Paper Box / Blister Card' }
+        ]
+      }
+    });
+    assert.strictEqual(metaProdRes.status, 201, `Create product w/ meta failed: ${JSON.stringify(metaProdRes.body)}`);
+    const metaPid = Number(metaProdRes.body.data?.id || metaProdRes.body.data?.ProductId);
+    state.createdProductIds.push(metaPid);
+    assert.strictEqual(metaProdRes.body.data.ribbon_label, 'LIMITED 2026');
+    assert.strictEqual(metaProdRes.body.data.brand_logo_key, 'porsche');
+    assert.strictEqual(metaProdRes.body.data.spec_attributes.length, 3);
+
+    const metaProdPub = await apiReq(baseUrl, 'GET', `/api/products/${metaPid}`);
+    assert.strictEqual(metaProdPub.status, 200);
+    assert.strictEqual(metaProdPub.body.data.ribbonLabel, 'LIMITED 2026');
+    assert.strictEqual(metaProdPub.body.data.brandLogoKey, 'porsche');
+    assert.strictEqual(metaProdPub.body.data.specAttributes[0]?.value, 'Porsche');
+
+    const metaProdUpd = await apiReq(baseUrl, 'PUT', `/api/admin/products/${metaPid}`, {
+      token: superAdmin1Token,
+      body: {
+        ribbon_label: 'VIP EXCLUSIVE',
+        spec_attributes: [{ label: 'Hãng xe', value: 'Porsche Motorsport' }]
+      }
+    });
+    assert.strictEqual(metaProdUpd.status, 200);
+    assert.strictEqual(metaProdUpd.body.data.ribbon_label, 'VIP EXCLUSIVE');
+    assert.strictEqual(metaProdUpd.body.data.brand_logo_key, 'porsche', 'Omitted brand_logo_key on PUT must be preserved');
+    assert.strictEqual(metaProdUpd.body.data.spec_attributes[0]?.value, 'Porsche Motorsport');
+
+    // Timed store_ads CRUD & /api/ads/active filtering
+    const activeAdTitle = `E2E Active Ad ${ts}`;
+    const expiredAdTitle = `E2E Expired Ad ${ts}`;
+    const activeAdRes = await apiReq(baseUrl, 'POST', '/api/admin/ads', {
+      token: superAdmin1Token,
+      body: {
+        title: activeAdTitle,
+        image_url: '/image/hero-banner.jpg',
+        link_url: '#catalog',
+        sort_order: 1,
+        duration_days: 7,
+        is_active: true
+      }
+    });
+    assert.strictEqual(activeAdRes.status, 201, `Create active ad failed: ${JSON.stringify(activeAdRes.body)}`);
+    state.createdAdIds.push(Number(activeAdRes.body.data.id));
+
+    const expiredAdRes = await apiReq(baseUrl, 'POST', '/api/admin/ads', {
+      token: superAdmin1Token,
+      body: {
+        title: expiredAdTitle,
+        image_url: '/image/hero-banner.jpg',
+        sort_order: 2,
+        start_at: '2025-01-01',
+        end_at: '2025-01-10',
+        is_active: true
+      }
+    });
+    assert.strictEqual(expiredAdRes.status, 201, `Create expired ad failed: ${JSON.stringify(expiredAdRes.body)}`);
+    state.createdAdIds.push(Number(expiredAdRes.body.data.id));
+
+    const pubAdsRes = await apiReq(baseUrl, 'GET', '/api/ads/active');
+    assert.strictEqual(pubAdsRes.status, 200);
+    const activeTitles = (pubAdsRes.body.data || []).map(a => a.title);
+    assert.ok(activeTitles.includes(activeAdTitle), '/api/ads/active must include active in-window ad');
+    assert.ok(!activeTitles.includes(expiredAdTitle), '/api/ads/active must exclude expired ad');
+
+    // Appearance CMS: save baseline -> christmas -> tet -> default reset
+    const preAppRes = await apiReq(baseUrl, 'GET', '/api/admin/settings/appearance', { token: superAdmin1Token });
+    assert.strictEqual(preAppRes.status, 200);
+    state.restoredAppearance = preAppRes.body.data;
+
+    for (const themeKey of ['christmas', 'tet']) {
+      const appPut = await apiReq(baseUrl, 'PUT', '/api/admin/settings/appearance', {
+        token: superAdmin1Token,
+        body: {
+          store_theme_config: { theme_key: themeKey, enable_effects: true, theme_chatbot: true }
+        }
+      });
+      assert.strictEqual(appPut.status, 200);
+      assert.strictEqual(appPut.body.data.store_theme_config.theme_key, themeKey);
+      const pubSet = await apiReq(baseUrl, 'GET', '/api/settings/public');
+      assert.strictEqual(pubSet.status, 200);
+      assert.strictEqual(pubSet.body.data.store_theme_config.theme_key, themeKey);
+      assert.strictEqual(pubSet.body.data.store_theme_config.theme_chatbot, true);
+    }
+
+    const resetAppRes = await apiReq(baseUrl, 'PUT', '/api/admin/settings/appearance', {
+      token: superAdmin1Token,
+      body: { reset: true }
+    });
+    assert.strictEqual(resetAppRes.status, 200);
+    assert.strictEqual(resetAppRes.body.data.store_theme_config.theme_key, 'default');
+    assert.strictEqual(resetAppRes.body.data.store_theme_config.enable_effects, false);
+
+    // Free-form concise AI chat verification (works whether LLM key is configured or contextual fallback runs)
+    for (const qText of [
+      'gợi ý xe tầm giá dưới 450k có sẵn đáng mua nhất',
+      'ship về tỉnh mất bao lâu và có freeship không?'
+    ]) {
+      const freeChat = await apiReq(baseUrl, 'POST', '/api/chat', {
+        body: { sessionId: `e2e_free_chat_${ts}`, message: qText }
+      });
+      assert.strictEqual(freeChat.status, 200, `Free-form /api/chat failed for "${qText}"`);
+      const fc = freeChat.body.data;
+      if (fc?.conversationId) state.createdConvIds.push(Number(fc.conversationId));
+      const nonEmptyLines = String(fc?.reply || '').split(/\r?\n/).filter(l => l.trim().length > 0);
+      assert.ok(nonEmptyLines.length >= 1 && nonEmptyLines.length <= 10, `AI reply must be concise (got ${nonEmptyLines.length} lines)`);
+      assert.ok(Array.isArray(fc?.recommended_products) && Array.isArray(fc?.suggested_replies) && fc.suggested_replies.length >= 2);
+    }
+
+    // Verify new Admin actions were logged in admin_audit_logs
+    const newAuditCheck = await apiReq(baseUrl, 'GET', '/api/admin/audit-logs?limit=20', { token: superAdmin1Token });
+    const actionsList = (newAuditCheck.body.data || []).map(r => r.action);
+    for (const expAct of ['EXPORT_ANALYTICS', 'CREATE_AD', 'UPDATE_APPEARANCE', 'RESET_THEME_DEFAULT']) {
+      assert.ok(actionsList.includes(expAct), `admin_audit_logs must record ${expAct}`);
+    }
+    logPass('Product Metadata, Timed Ads (/api/ads/active), Themes CMS (christmas->tet->default) & Concise AI Chat verified');
+
     console.log('\n========================================================================');
     console.log('🎉 ALL E2E API & DB ACCEPTANCE TESTS PASSED SUCCESSFULLY!');
     console.log('========================================================================');
@@ -1698,6 +1907,16 @@ async function runTests() {
       if (state.createdCouponIds.length > 0) {
         await db.query('DELETE FROM coupon_usages WHERE coupon_id = ANY(@cids::int[])', { cids: state.createdCouponIds }).catch(() => {});
         await db.query('DELETE FROM Coupons WHERE CouponId = ANY(@cids::int[])', { cids: state.createdCouponIds }).catch(() => {});
+      }
+      if (state.createdAdIds.length > 0) {
+        await db.query('DELETE FROM store_ads WHERE id = ANY(@aids::int[])', { aids: state.createdAdIds }).catch(() => {});
+      }
+      if (state.restoredAppearance) {
+        const settingsSvc = require('../services/settingsService');
+        await settingsSvc.update({
+          store_theme_config: state.restoredAppearance.store_theme_config,
+          store_menu_config: state.restoredAppearance.store_menu_config
+        }).catch(() => {});
       }
       if (state.preTestMaxAuditId !== null) {
         await db.query('DELETE FROM admin_audit_logs WHERE id > @maxId', { maxId: state.preTestMaxAuditId });
