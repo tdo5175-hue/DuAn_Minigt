@@ -12626,6 +12626,633 @@ body.dark-mode .edit-shipping-modal-container .form-input {
   color: #f8fafc;
 }
 
+/* =====================================================================
+   USER DROPDOWN VIP PASS, NOTIFICATION META & COLLECTOR PASS V2
+   ===================================================================== */
+.user-dropdown-header {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.user-dropdown-identity {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border-bottom: none;
+}
+.user-dropdown-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #e2e8f0;
+  flex-shrink: 0;
+}
+.user-dropdown-id-meta {
+  flex: 1;
+  min-width: 0;
+}
+.user-dropdown-name {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: #0f172a;
+  line-height: 1.3;
+}
+.user-dropdown-email {
+  font-size: 11.5px;
+  color: #64748b;
+  word-break: break-all;
+}
+.user-dropdown-vip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.user-dropdown-vip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  border: 1px solid transparent;
+}
+.user-dropdown-vip-perk,
+.user-dropdown-vip-priv {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+.drawer-user-vip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+.user-notif-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.user-notif-view-link {
+  border: none;
+  background: transparent;
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.user-notif-view-link:hover {
+  background: rgba(220, 38, 38, 0.08);
+  text-decoration: underline;
+}
+
+.user-pass-card-v2 {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #281922 100%);
+  border-radius: 16px;
+  padding: 18px 20px;
+  color: #f8fafc;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+}
+.user-pass-id-chip {
+  font-size: 11px;
+  font-weight: 800;
+  font-family: monospace;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.user-pass-body-v2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.user-pass-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.user-pass-inline-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+.user-pass-perk-line {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin-top: 3px;
+  font-weight: 600;
+}
+.user-pass-brand {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.user-pass-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
+.user-pass-milestones {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+.user-pass-milestone {
+  text-align: center;
+  padding: 6px 4px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  line-height: 1.2;
+}
+.user-pass-milestone .milestone-dot {
+  font-size: 11px;
+  opacity: 0.9;
+}
+.user-pass-milestone .milestone-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.user-pass-milestone.is-done,
+.user-pass-milestone.is-reached {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.user-pass-milestone.is-active,
+.user-pass-milestone.is-current {
+  color: #ffffff;
+  background: rgba(225, 6, 0, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.25);
+}
+.user-pass-pending-note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: #fde68a;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .user-pass-milestones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =====================================================================
+   COMPACT MY ORDERS MODAL & ORDER CARDS
+   ===================================================================== */
+.my-orders-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+}
+.my-orders-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.my-orders-tab-pill {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 9999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+}
+.my-orders-tab-pill:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+.my-orders-tab-pill.is-active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+.my-orders-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.my-orders-search-input {
+  flex: 1;
+  font-size: 13px;
+  padding: 7px 11px;
+}
+.my-orders-empty-filter {
+  text-align: center;
+  padding: 2rem 1rem;
+  color: #64748b;
+  font-size: 13px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+}
+
+.customer-order-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+.customer-order-card.has-unread-notif {
+  border-color: #e10600;
+  box-shadow: 0 4px 16px rgba(225, 6, 0, 0.09);
+}
+.order-compact-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.order-compact-header-left,
+.order-compact-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.order-code-chip {
+  font-size: 13.5px;
+  font-weight: 800;
+  font-family: monospace;
+  color: #0f172a;
+  background: #f1f5f9;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.order-spx-mini-chip {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: monospace;
+  color: #c2410c;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  padding: 2px 7px;
+  border-radius: 9999px;
+}
+.order-compact-date {
+  font-size: 11.5px;
+  color: #64748b;
+}
+.order-badge-pill,
+.order-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.order-badge-pill.is-cod { background: #eff6ff; color: #1d4ed8; }
+.order-badge-pill.is-paid { background: #ecfdf5; color: #059669; }
+.order-badge-pill.is-pending-pay { background: #fef3c7; color: #b45309; }
+.order-status-pill.status-pending { background: #fef3c7; color: #b45309; }
+.order-status-pill.status-preorder { background: #ede9fe; color: #6d28d9; }
+.order-status-pill.status-confirmed { background: #dcfce7; color: #15803d; }
+.order-status-pill.status-preparing { background: #e0f2fe; color: #0369a1; }
+.order-status-pill.status-shipping { background: #ffedd5; color: #c2410c; }
+.order-status-pill.status-delivered { background: #dcfce7; color: #166534; }
+.order-status-pill.status-cancelled { background: #fee2e2; color: #991b1b; }
+
+.order-compact-alert {
+  border-radius: 9px;
+  padding: 8px 12px;
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.order-compact-alert.is-info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+}
+.order-compact-alert.is-warn {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #991b1b;
+}
+.order-compact-items {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.order-compact-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+}
+.order-compact-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  padding: 2px;
+  flex-shrink: 0;
+}
+.order-compact-item-info {
+  flex: 1;
+  min-width: 0;
+}
+.order-compact-item-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.order-compact-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
+.order-item-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.order-item-tag.is-preorder { background: #ede9fe; color: #6d28d9; }
+.order-item-tag.is-arrived { background: #dcfce7; color: #166534; }
+.order-compact-qty {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+}
+.order-compact-unit-prices {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.order-price-original {
+  color: #94a3b8;
+  font-size: 11px;
+  text-decoration: line-through;
+}
+.order-price-discounted {
+  color: #334155;
+  font-weight: 700;
+}
+.order-compact-line-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+.order-compact-summary-bar {
+  margin-top: 10px;
+  padding: 9px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.order-compact-summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.order-summary-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.order-summary-metric .metric-label {
+  color: #64748b;
+  font-weight: 600;
+}
+.order-summary-metric .metric-val {
+  color: #0f172a;
+  font-weight: 700;
+}
+.order-summary-metric.is-saved .metric-val {
+  color: #059669;
+}
+.order-compact-grand-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.order-compact-grand-total .grand-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+}
+.order-compact-grand-total .grand-val {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #dc2626;
+}
+.order-compact-footer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.order-compact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.btn-toggle-order-detail {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.btn-toggle-order-detail.is-expanded {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+.order-card-detail-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #cbd5e1;
+}
+.order-detail-grid-2col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.order-detail-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+.order-detail-secondary-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Dark theme overrides */
+[data-theme="dark"] .user-dropdown-identity,
+body.dark-mode .user-dropdown-identity {
+  border-bottom-color: #1e293b;
+}
+[data-theme="dark"] .user-dropdown-name,
+body.dark-mode .user-dropdown-name { color: #f8fafc; }
+[data-theme="dark"] .user-dropdown-email,
+[data-theme="dark"] .user-dropdown-vip-priv,
+body.dark-mode .user-dropdown-email,
+body.dark-mode .user-dropdown-vip-priv { color: #94a3b8; }
+
+[data-theme="dark"] .my-orders-toolbar,
+body.dark-mode .my-orders-toolbar {
+  background: #0f172a;
+  border-color: #1e293b;
+}
+[data-theme="dark"] .my-orders-tab-pill,
+body.dark-mode .my-orders-tab-pill {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .my-orders-tab-pill.is-active,
+body.dark-mode .my-orders-tab-pill.is-active {
+  background: #e10600;
+  border-color: #e10600;
+  color: #ffffff;
+}
+[data-theme="dark"] .customer-order-card,
+[data-theme="dark"] .order-detail-box,
+body.dark-mode .customer-order-card,
+body.dark-mode .order-detail-box {
+  background: #111827;
+  border-color: #1e293b;
+}
+[data-theme="dark"] .order-compact-header,
+[data-theme="dark"] .order-compact-footer,
+body.dark-mode .order-compact-header,
+body.dark-mode .order-compact-footer {
+  border-color: #1e293b;
+}
+[data-theme="dark"] .order-compact-item-row,
+[data-theme="dark"] .order-compact-summary-bar,
+body.dark-mode .order-compact-item-row,
+body.dark-mode .order-compact-summary-bar {
+  background: #0f172a;
+  border-color: #1e293b;
+}
+[data-theme="dark"] .order-code-chip,
+[data-theme="dark"] .order-compact-item-name,
+[data-theme="dark"] .order-price-discounted,
+[data-theme="dark"] .order-compact-line-total,
+[data-theme="dark"] .order-summary-metric .metric-val,
+body.dark-mode .order-code-chip,
+body.dark-mode .order-compact-item-name,
+body.dark-mode .order-price-discounted,
+body.dark-mode .order-compact-line-total,
+body.dark-mode .order-summary-metric .metric-val {
+  color: #f8fafc;
+}
+[data-theme="dark"] .order-code-chip,
+body.dark-mode .order-code-chip {
+  background: #1e293b;
+}
+
+
 
 
 

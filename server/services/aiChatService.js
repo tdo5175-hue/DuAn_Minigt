@@ -600,18 +600,18 @@ function detectRegionEtaFromAddress(address) {
 function computeVipTierFromSpend(totalSpent = 0) {
   const spent = Math.max(0, Number(totalSpent) || 0);
   if (spent > 5000000) {
-    return { level: 5, name: 'VIP 5 — Kim Cương', couponCode: 'VIP5', discountPercent: 10, maxDiscount: 300000, canCod: true, nextName: null, needed: 0 };
+    return { level: 5, name: 'VIP Kim Cương', couponCode: 'VIP5', discountPercent: 10, maxDiscount: 300000, canCod: true, nextName: null, needed: 0 };
   }
   if (spent > 1000000) {
-    return { level: 4, name: 'VIP 4 — Bạch Kim', couponCode: 'VIP4', discountPercent: 7, maxDiscount: 150000, canCod: true, nextName: 'VIP 5 — Kim Cương', needed: 5000001 - spent };
+    return { level: 4, name: 'VIP Bạch Kim', couponCode: 'VIP4', discountPercent: 7, maxDiscount: 150000, canCod: true, nextName: 'VIP Kim Cương', needed: 5000001 - spent };
   }
   if (spent > 500000) {
-    return { level: 3, name: 'VIP 3 — Collector Vàng', couponCode: 'VIP3', discountPercent: 4, maxDiscount: 100000, canCod: false, nextName: 'VIP 4 — Bạch Kim (mở khóa Ship COD)', needed: 1000001 - spent };
+    return { level: 3, name: 'Hạng Vàng', couponCode: 'VIP3', discountPercent: 4, maxDiscount: 100000, canCod: false, nextName: 'VIP Bạch Kim (mở khóa Ship COD)', needed: 1000001 - spent };
   }
   if (spent > 200000) {
-    return { level: 2, name: 'VIP 2 — Collector Bạc', couponCode: 'VIP2', discountPercent: 2, maxDiscount: 50000, canCod: false, nextName: 'VIP 3 — Collector Vàng', needed: 500001 - spent };
+    return { level: 2, name: 'Hạng Bạc', couponCode: 'VIP2', discountPercent: 2, maxDiscount: 50000, canCod: false, nextName: 'Hạng Vàng', needed: 500001 - spent };
   }
-  return { level: 1, name: 'VIP 1 — Tân Thủ 1:64', couponCode: null, discountPercent: 0, maxDiscount: 0, canCod: false, nextName: 'VIP 2 — Collector Bạc', needed: 200001 - spent };
+  return { level: 1, name: 'Hạng Đồng', couponCode: null, discountPercent: 0, maxDiscount: 0, canCod: false, nextName: 'Hạng Bạc', needed: 200001 - spent };
 }
 
 function buildOrderOwnershipFilter(uid, effEmail, effPhone) {
@@ -1661,7 +1661,7 @@ function appendSecondaryIntents(baseMsg, ctx, coupons, skipKeys = {}) {
     extras.push(`🚚 **Vận chuyển:** Giao nhanh **SPX Express** toàn quốc phí chỉ **${formatVnd(SHOP.shippingFee)}** (hộp cứng chống sốc 4 lớp), **FREESHIP 0đ** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**.`);
   }
   if (I.payment && !skipKeys.payment && !baseMsg.includes('VietQR')) {
-    extras.push(`💳 **Thanh toán:** Quét **VietQR tự động** (${SHOP.bankName}) xác nhận trong vài giây, đặt cọc 30% cho xe Pre-Order, hoặc **Ship COD** cho hội viên VIP 4+ (tích lũy trên 1 triệu).`);
+    extras.push(`💳 **Thanh toán:** Quét **VietQR tự động** (${SHOP.bankName}) xác nhận trong vài giây, đặt cọc 30% cho xe Pre-Order, hoặc **Ship COD** cho hội viên VIP Bạch Kim trở lên (tích lũy trên 1 triệu).`);
   }
   if (I.boxcard && !skipKeys.boxcard && !baseMsg.includes('Blister Card')) {
     extras.push('📦 **Box vs Card:** Bản **Box** (hộp giấy) tiết kiệm hơn và dễ mở ngắm xe; bản **Card** (vỉ nhựa ép tranh Art) sang trọng để treo trưng bày & làm quà tặng.');
@@ -2358,11 +2358,11 @@ function answerVipTiers(userCtx = null) {
   return reply(
     personalHeader +
     '👑 **Bảng Hạng Hội Viên VIP & Đặc quyền tại MINI GT STORE BIÊN HÒA:**\n\n' +
-    '• **VIP 1 (0đ – 200k):** Tích điểm hội viên & nhận thông báo suất Pre-Order sớm\n' +
-    '• **VIP 2 — Collector Bạc (trên 200k):** Mã **VIP2** giảm **2%** tổng đơn (tối đa 50k)\n' +
-    '• **VIP 3 — Collector Vàng (trên 500k):** Mã **VIP3** giảm **4%** tổng đơn (tối đa 100k)\n' +
-    '• **VIP 4 — Bạch Kim (trên 1.000.000đ):** Mã **VIP4** giảm **7%** (tối đa 150k) + **Mở khóa đặc quyền Ship COD tiền mặt 100%**\n' +
-    '• **VIP 5 — Kim Cương (trên 5.000.000đ):** Mã **VIP5** giảm kịch trần **10%** (tối đa 300k) + Ưu tiên giữ xe hiếm!\n\n' +
+    '• **Hạng Đồng (0đ – 200k):** Tích điểm hội viên & nhận thông báo suất Pre-Order sớm\n' +
+    '• **Hạng Bạc (trên 200k):** Mã **VIP2** giảm **2%** tổng đơn (tối đa 50k)\n' +
+    '• **Hạng Vàng (trên 500k):** Mã **VIP3** giảm **4%** tổng đơn (tối đa 100k)\n' +
+    '• **VIP Bạch Kim (trên 1.000.000đ):** Mã **VIP4** giảm **7%** (tối đa 150k) + **Mở khóa đặc quyền Ship COD tiền mặt 100%**\n' +
+    '• **VIP Kim Cương (trên 5.000.000đ):** Mã **VIP5** giảm kịch trần **10%** (tối đa 300k) + Ưu tiên giữ xe hiếm!\n\n' +
     '💡 Hệ thống tự động đồng bộ hạng VIP trên mọi thiết bị theo **Tài khoản & Số điện thoại** sau mỗi đơn giao thành công (tính trên tiền hàng, không gồm phí ship) ạ!',
     ['Shop có mã giảm giá không?', 'Kiểm tra đơn hàng của tôi', 'Xe nào đang có sẵn?']
   );
@@ -2776,7 +2776,7 @@ const KNOWLEDGE = {
     '👤 **Hướng dẫn Tài khoản & Hội viên VIP trên Website:**\n\n' +
     '• Bấm biểu tượng **Đăng nhập / Tài khoản** ở góc trên bên phải màn hình để đăng ký hoặc đăng nhập nhanh (hỗ trợ cả **Google** và xác thực **OTP qua Gmail**).\n' +
     '• Nếu quên mật khẩu, chọn **"Quên mật khẩu"** → hệ thống gửi mã OTP 6 số trực tiếp về Gmail để đặt lại mật khẩu mới trong 30 giây.\n' +
-    '• Tích lũy mua sắm trên tài khoản giúp tự động thăng hạng **VIP 1 → VIP 5** (giảm thêm tới **10%** & mở khóa Ship COD từ VIP 4) ạ!',
+    '• Tích lũy mua sắm trên tài khoản giúp tự động thăng hạng **Hạng Đồng → VIP Kim Cương** (giảm thêm tới **10%** & mở khóa Ship COD từ **VIP Bạch Kim**) ạ!',
     ['Đặc quyền hội viên VIP là gì?', 'Xe nào đang có sẵn?']
   ),
   preorder: () => reply(
@@ -2805,7 +2805,7 @@ const KNOWLEDGE = {
     `💳 **Các hình thức thanh toán minh bạch tại ${SHOP.name}:**\n\n` +
     `• **Chuyển khoản VietQR 100% tiền hàng (Khuyên dùng):** Quét mã QR (${SHOP.bankName} — **${SHOP.bankAccountNo}** · **${SHOP.bankAccountName}**) chỉ chuyển **đúng 100% tiền hàng cho Shop**, còn phí vận chuyển **${formatVnd(SHOP.shippingFee)}** anh/chị thanh toán riêng cho bưu tá **SPX Express** khi nhận xe (Freeship 0đ cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**).\n` +
     `• **Đặt cọc ${Math.round(SHOP.depositRate * 100)}% + COD phần còn lại:** Mức cọc **30%** chỉ tính trên **tiền hàng của Shop** (tuyệt đối không tính trên phí ship SPX). Khi nhận xe, anh/chị thanh toán **70% tiền hàng còn lại + ${formatVnd(SHOP.shippingFee)} phí ship** cho bưu tá SPX.\n` +
-    '• **Thanh toán khi nhận hàng (Ship COD 100%):** Đặc quyền mở khóa tự động cho thành viên **VIP 4 trở lên** (đã tích lũy giao thành công từ **1.000.000đ** trên hệ thống) ạ!',
+    '• **Thanh toán khi nhận hàng (Ship COD 100%):** Đặc quyền mở khóa tự động cho thành viên **VIP Bạch Kim trở lên** (đã tích lũy giao thành công từ **1.000.000đ** trên hệ thống) ạ!',
     ['Đặc quyền hội viên VIP là gì?', 'Shop có mã giảm giá không?', 'Hướng dẫn đặt hàng']
   ),
   contact: () => reply(
@@ -2830,7 +2830,7 @@ const KNOWLEDGE = {
       `2️⃣ **Kiểm tra Giỏ hàng & Áp Voucher:** Mở **Giỏ hàng** _(đồng bộ tự động trên cả Laptop & Điện thoại)_ → bấm **Tiến Hành Mua Hàng** → chọn mã giảm giá (${voucherExamples}).\n` +
       `3️⃣ **Chọn Giao nhận & Thanh toán:**\n` +
       `   • Giao tận nơi **SPX Express** (**${formatVnd(SHOP.shippingFee)}**, Freeship từ **${formatVnd(SHOP.freeShipThreshold)}**), **Gom đơn Box Saver (0đ)** hoặc **Nhận tại Showroom (0đ)**.\n` +
-      `   • Quét **VietQR PayOS tự động** (xác nhận đơn ngay trong vài giây), đặt cọc **${Math.round(SHOP.depositRate * 100)}%** cho xe Pre-Order, hoặc **Ship COD 100%** (từ **VIP 4+**).\n` +
+      `   • Quét **VietQR PayOS tự động** (xác nhận đơn ngay trong vài giây), đặt cọc **${Math.round(SHOP.depositRate * 100)}%** cho xe Pre-Order, hoặc **Ship COD 100%** (từ **VIP Bạch Kim** trở lên).\n` +
       '4️⃣ **Theo dõi hành trình:** Biên nhận điện tử gửi ngay về **Gmail**; anh/chị xem mục **Đơn hàng của tôi (Đơn SPX)** hoặc hỏi thẳng Bé Bot _"kiểm tra đơn hàng của tôi"_ bất cứ lúc nào ạ!',
       ['Tính tiền giỏ hàng của tôi', 'Shop có mã giảm giá không?', 'Xe nào đang giảm giá?']
     );

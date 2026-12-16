@@ -655,6 +655,9 @@ async function runUiTests() {
       return {
         menuOpen: Boolean(menu?.classList.contains('active')),
         hasNoticeText: /Bạn có\s+\d+\s+thông báo mới/i.test(txt),
+        hasOldDepositPts: /Điểm cọc/i.test(txt),
+        hasNumericVipLabel: /\bVIP\s+[1-5]\b/i.test(txt),
+        hasNewVipTierLabel: /(Hạng Đồng|Hạng Bạc|Hạng Vàng|VIP Bạch Kim|VIP Kim Cương)/.test(txt),
         initiallyHidden,
         openedAfterClick,
         closedAfterSecondClick,
@@ -663,11 +666,40 @@ async function runUiTests() {
     });
     assert.strictEqual(dropdownNotifCheck.menuOpen, true, 'User dropdown must open on click');
     assert.strictEqual(dropdownNotifCheck.hasNoticeText, true, 'Dropdown must show "Bạn có [X] thông báo mới"');
+    assert.strictEqual(dropdownNotifCheck.hasOldDepositPts, false, 'Dropdown must NOT show removed "Điểm cọc" text');
+    assert.strictEqual(dropdownNotifCheck.hasNumericVipLabel, false, 'Dropdown must NOT show legacy numeric VIP 1..5 label');
+    assert.strictEqual(dropdownNotifCheck.hasNewVipTierLabel, true, 'Dropdown must display new VIP tier label');
     assert.strictEqual(dropdownNotifCheck.initiallyHidden, true, 'Order notification list must stay hidden by default on page load');
     assert.strictEqual(dropdownNotifCheck.openedAfterClick, true, 'Order notification list must open on toggle click');
     assert.strictEqual(dropdownNotifCheck.closedAfterSecondClick, true, 'Order notification list must collapse on second click');
     assert.strictEqual(dropdownNotifCheck.personalPlaceholdersCount, 0, 'No input placeholder may contain personal name/phone');
-    logPass('Default-hidden order notifications, toggle open/close & clean neutral placeholders verified');
+
+    // Click unread notification directly -> disappears immediately and remains dismissed after page reload
+    const dismissedItemCheck = await browser.evaluate(() => {
+      const btn = document.getElementById('btnToggleUserOrderNotifs');
+      const panel = document.getElementById('userNotifCollapsePanel');
+      if (btn && panel && !panel.classList.contains('is-open')) btn.click();
+      const firstNotif = document.querySelector('#userNotifCollapsePanel .user-notif-item.is-unread');
+      if (!firstNotif) return { found: false };
+      firstNotif.click();
+      return {
+        found: true,
+        remainingItems: document.querySelectorAll('#userNotifCollapsePanel .user-notif-item.is-unread').length,
+        badgeExists: Boolean(document.getElementById('userProfileNotifBadge'))
+      };
+    });
+    assert.strictEqual(dismissedItemCheck.found, true, 'Unread notification item must render inside opened #userNotifCollapsePanel');
+    assert.strictEqual(dismissedItemCheck.remainingItems, 0, 'Clicking unread notification item must dismiss it immediately from unread list');
+    await browser.waitFor(() => !document.getElementById('userProfileNotifBadge'), 8000, 'Customer badge disappears after 1-click notification dismiss');
+    await browser.navigate(`${baseUrl}/index.html`);
+    await new Promise(r => setTimeout(r, 700));
+    const persistedAfterReload = await browser.evaluate(() => ({
+      badgeExists: Boolean(document.getElementById('userProfileNotifBadge')),
+      unreadItems: document.querySelectorAll('#userNotifCollapsePanel .user-notif-item.is-unread').length
+    }));
+    assert.strictEqual(persistedAfterReload.badgeExists, false, 'Dismissed notification badge must NOT return after reload');
+    assert.strictEqual(persistedAfterReload.unreadItems, 0, 'Dismissed notification must NOT reappear in panel after reload');
+    logPass('VIP dropdown (no Điểm cọc / numeric VIP), default-hidden panel, 1-click dismiss & reload persistence verified');
 
     // Verify #userProfileModal top-right border-radius, NO #profileCity, and X non-overlap with .user-pass-tier-badge on Desktop & Mobile
     for (const vp of [
@@ -675,8 +707,14 @@ async function runUiTests() {
       { name: 'Mobile', w: 390, h: 844, mobile: true, expectedRadius: '16px' }
     ]) {
       await browser.setViewport(vp.w, vp.h, vp.mobile);
-      const profCheck = await browser.evaluate(() => {
+      await browser.evaluate(() => {
         if (typeof window.openUserProfileModal === 'function') window.openUserProfileModal();
+      });
+      await browser.waitFor(() => {
+        const modal = document.getElementById('userProfileModal');
+        return Boolean(modal && modal.classList.contains('active') && getComputedStyle(modal).visibility === 'visible');
+      }, 6000, `#userProfileModal ${vp.name} visible`);
+      const profCheck = await browser.evaluate(() => {
         const modal = document.getElementById('userProfileModal');
         const box = modal?.querySelector('.user-profile-modal-container');
         const header = modal?.querySelector('.user-profile-modal-header');
@@ -692,12 +730,20 @@ async function runUiTests() {
           !(tRect.right <= cRect.left + 1 || tRect.left >= cRect.right - 1 || tRect.bottom <= cRect.top + 1 || tRect.top >= cRect.bottom - 1)
         );
         const closeFitsInside = Boolean(bRect && cRect && cRect.right <= bRect.right + 2 && cRect.top >= bRect.top - 2);
+        const profTxt = (modal?.textContent || '').replace(/\s+/g, ' ');
+        const milestonesCount = modal ? modal.querySelectorAll('.user-pass-milestone').length : 0;
+        const containerWidth = box ? box.clientWidth : 0;
+        const containerScrollWidth = box ? box.scrollWidth : 0;
         return {
           hasDupCity: Boolean(dupCity),
           hasHeaderClass: Boolean(header),
           radius: r,
           overlaps,
-          closeFitsInside
+          closeFitsInside,
+          milestonesCount,
+          hasNumericVip: /\bVIP\s+[1-5]\b/i.test(profTxt),
+          hasNamedTier: /(Hạng Đồng|Hạng Bạc|Hạng Vàng|VIP Bạch Kim|VIP Kim Cương)/i.test(profTxt),
+          noHorizontalOverflow: containerScrollWidth <= containerWidth + 2
         };
       });
       assert.strictEqual(profCheck.hasDupCity, false, '#profileCity duplicate input must be removed from #userProfileModal');
@@ -705,6 +751,10 @@ async function runUiTests() {
       assert.strictEqual(profCheck.radius, vp.expectedRadius, `#userProfileModal ${vp.name} borderTopRightRadius must be ${vp.expectedRadius}, got ${profCheck.radius}`);
       assert.strictEqual(profCheck.overlaps, false, `#userProfileModal ${vp.name} close button X must NOT overlap .user-pass-tier-badge`);
       assert.strictEqual(profCheck.closeFitsInside, true, `#userProfileModal ${vp.name} close button must sit cleanly inside rounded corner`);
+      assert.strictEqual(profCheck.milestonesCount, 5, `#userProfileModal ${vp.name} Collector Pass must display 5 VIP milestones`);
+      assert.strictEqual(profCheck.hasNumericVip, false, `#userProfileModal ${vp.name} must NOT contain numeric VIP 1..5`);
+      assert.strictEqual(profCheck.hasNamedTier, true, `#userProfileModal ${vp.name} must display named VIP tier`);
+      assert.strictEqual(profCheck.noHorizontalOverflow, true, `#userProfileModal ${vp.name} must have no horizontal overflow`);
     }
     await browser.setViewport(1280, 800, false);
 
@@ -863,6 +913,32 @@ async function runUiTests() {
     await browser.waitFor(`(() => {
       return Boolean(document.getElementById('custOrderCard_${uiOrder.orderCode}'));
     })()`, 10000, `My Orders card #custOrderCard_${uiOrder.orderCode}`);
+
+    const myOrdersUiCheck = await browser.evaluate(`(() => {
+      const tabs = Array.from(document.querySelectorAll('#myOrdersModalContent .my-orders-tab-pill')).map(el => el.dataset.statusFilter);
+      const card = document.getElementById('custOrderCard_${uiOrder.orderCode}');
+      const drawer = document.getElementById('orderDetailDrawer_${uiOrder.orderCode}');
+      const toggleBtn = document.getElementById('btnToggleOrderDetail_${uiOrder.orderCode}');
+      const hasCompactItems = Boolean(card?.querySelector('.order-compact-items'));
+      const hasGrandTotal = Boolean(card?.querySelector('.order-compact-grand-total'));
+      const hiddenByDefault = Boolean(drawer && getComputedStyle(drawer).display === 'none');
+      if (toggleBtn) toggleBtn.click();
+      const visibleAfterExpand = Boolean(drawer && getComputedStyle(drawer).display !== 'none');
+      if (toggleBtn) toggleBtn.click();
+      const hiddenAfterCollapse = Boolean(drawer && getComputedStyle(drawer).display === 'none');
+      return { tabs, hasCompactItems, hasGrandTotal, hiddenByDefault, visibleAfterExpand, hiddenAfterCollapse };
+    })()`);
+    assert.deepStrictEqual(
+      myOrdersUiCheck.tabs,
+      ['ALL', 'PENDING', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED'],
+      'My Orders must display exact 7 aligned status filter tabs'
+    );
+    assert.strictEqual(myOrdersUiCheck.hasCompactItems, true, 'Compact order card must render product summary');
+    assert.strictEqual(myOrdersUiCheck.hasGrandTotal, true, 'Compact order card must render grand total payable');
+    assert.strictEqual(myOrdersUiCheck.hiddenByDefault, true, '#orderDetailDrawer_* must stay hidden by default');
+    assert.strictEqual(myOrdersUiCheck.visibleAfterExpand, true, '#orderDetailDrawer_* must expand when clicking Xem chi tiết');
+    assert.strictEqual(myOrdersUiCheck.hiddenAfterCollapse, true, '#orderDetailDrawer_* must collapse when clicking Thu gọn');
+    logPass('My Orders 7 aligned status tabs & collapsible compact card verified');
 
     const qtyBtnClicked = await browser.evaluate(`(() => {
       const card = document.getElementById('custOrderCard_${uiOrder.orderCode}');

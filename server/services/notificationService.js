@@ -105,6 +105,93 @@ async function createNotification({
   const code = orderCode ? String(orderCode).trim().toUpperCase().slice(0, 50) : null;
   const ev = String(eventType || 'STATUS_CHANGED').trim().toUpperCase().slice(0, 50);
 
+  const metaObj = (metadata && typeof metadata === 'object') ? { ...metadata } : {};
+  const subSig = String(metaObj.toStatus || metaObj.paymentStatus || metaObj.trackingCode || '').trim().toUpperCase();
+  const dedupeKey = [cleanAudience, uid || 0, code || oid || '', ev, subSig].join(':');
+  metaObj.dedupeKey = dedupeKey;
+
+  if (oid || code) {
+    if (ev === 'ORDER_ITEMS_UPDATED') {
+      const existingUpdate = await runQuery(`
+        SELECT *
+        FROM notifications
+        WHERE audience = @audience
+          AND (${cleanAudience === 'customer' ? 'user_id = @uid' : 'user_id IS NULL'})
+          AND is_read = FALSE
+          AND event_type = 'ORDER_ITEMS_UPDATED'
+          AND (
+            (@oid::int IS NOT NULL AND order_id = @oid::int)
+            OR (@code::text IS NOT NULL AND UPPER(order_code) = @code::text)
+          )
+        ORDER BY id DESC
+        LIMIT 1
+      `, { audience: cleanAudience, uid, oid, code });
+
+      if (existingUpdate.recordset && existingUpdate.recordset.length > 0) {
+        const existingId = Number(existingUpdate.recordset[0].id);
+        const updRes = await runQuery(`
+          UPDATE notifications
+          SET title = @title,
+              message = @message,
+              title_en = @titleEn,
+              message_en = @messageEn,
+              metadata = CAST(@meta AS JSONB),
+              created_at = NOW()
+          WHERE id = @id
+          RETURNING *
+        `, {
+          id: existingId,
+          title: String(title || '').slice(0, 255),
+          message: String(message || ''),
+          titleEn: titleEn ? String(titleEn).slice(0, 255) : null,
+          messageEn: messageEn ? String(messageEn) : null,
+          meta: JSON.stringify(metaObj)
+        });
+        return updRes.recordset?.[0] ? mapNotificationRow(updRes.recordset[0]) : mapNotificationRow(existingUpdate.recordset[0]);
+      }
+    } else if (ev === 'CUSTOMER_TRANSFER_REPORTED') {
+      const recentTransfer = await runQuery(`
+        SELECT *
+        FROM notifications
+        WHERE audience = 'admin'
+          AND is_read = FALSE
+          AND event_type = 'CUSTOMER_TRANSFER_REPORTED'
+          AND (
+            (@oid::int IS NOT NULL AND order_id = @oid::int)
+            OR (@code::text IS NOT NULL AND UPPER(order_code) = @code::text)
+          )
+          AND created_at >= NOW() - INTERVAL '120 seconds'
+        ORDER BY id DESC
+        LIMIT 1
+      `, { oid, code });
+
+      if (recentTransfer.recordset && recentTransfer.recordset.length > 0) {
+        return mapNotificationRow(recentTransfer.recordset[0]);
+      }
+    } else {
+      const alwaysOnce = ev === 'ORDER_CREATED' || ev === 'CUSTOMER_CANCELLED';
+      const dupRes = await runQuery(`
+        SELECT *
+        FROM notifications
+        WHERE audience = @audience
+          AND (${cleanAudience === 'customer' ? 'user_id = @uid' : 'user_id IS NULL'})
+          AND event_type = @ev
+          AND (
+            (@oid::int IS NOT NULL AND order_id = @oid::int)
+            OR (@code::text IS NOT NULL AND UPPER(order_code) = @code::text)
+          )
+          AND COALESCE(metadata->>'dedupeKey', '') = @dedupeKey
+          ${alwaysOnce ? '' : "AND created_at >= NOW() - INTERVAL '24 hours'"}
+        ORDER BY id DESC
+        LIMIT 1
+      `, { audience: cleanAudience, uid, ev, oid, code, dedupeKey });
+
+      if (dupRes.recordset && dupRes.recordset.length > 0) {
+        return mapNotificationRow(dupRes.recordset[0]);
+      }
+    }
+  }
+
   const res = await runQuery(`
     INSERT INTO notifications
       (audience, user_id, order_id, order_code, event_type, title, message, title_en, message_en, metadata, is_read, created_at)
@@ -121,7 +208,7 @@ async function createNotification({
     message: String(message || ''),
     titleEn: titleEn ? String(titleEn).slice(0, 255) : null,
     messageEn: messageEn ? String(messageEn) : null,
-    meta: JSON.stringify(metadata && typeof metadata === 'object' ? metadata : {})
+    meta: JSON.stringify(metaObj)
   });
 
   return res.recordset?.[0] ? mapNotificationRow(res.recordset[0]) : null;
@@ -368,10 +455,10 @@ async function notifyOrderCreated(order) {
       orderId,
       orderCode,
       eventType: 'ORDER_CREATED',
-      title: `Đặt hàng thành công #${orderCode}`,
-      message: `Đơn hàng #${orderCode} (${totalStr}) đã được tiếp nhận và giữ suất thành công.`,
-      titleEn: `Order Placed #${orderCode}`,
-      messageEn: `Your order #${orderCode} (${totalStr}) has been created and reserved.`,
+      title: `Đặt đơn #${orderCode} thành công`,
+      message: `Tổng thanh toán ${totalStr} • Đã tiếp nhận & giữ suất.`,
+      titleEn: `Order #${orderCode} Placed`,
+      messageEn: `Total ${totalStr} • Order reserved.`,
       metadata: { total, paymentMethod, status: order.status || 'PENDING' }
     });
   }
@@ -382,9 +469,9 @@ async function notifyOrderCreated(order) {
     orderCode,
     eventType: 'ORDER_CREATED',
     title: `Đơn hàng mới #${orderCode}`,
-    message: `${customerName} vừa đặt đơn #${orderCode} • ${totalStr} (${paymentMethod}).`,
+    message: `${customerName} • ${totalStr} (${paymentMethod}).`,
     titleEn: `New Order #${orderCode}`,
-    messageEn: `${customerName} placed order #${orderCode} • ${totalStr} (${paymentMethod}).`,
+    messageEn: `${customerName} • ${totalStr} (${paymentMethod}).`,
     metadata: { total, customerName, paymentMethod, phone: order.phone || '' }
   });
 }
@@ -405,30 +492,30 @@ async function notifyOrderStatusChanged(order, { fromStatus, toStatus, trackingC
   const stEn = STATUS_LABEL_EN[target] || target;
 
   if (userId) {
-    let title = `Cập nhật đơn #${orderCode}`;
-    let titleEn = `Order Update #${orderCode}`;
-    let message = `Đơn hàng #${orderCode} đã chuyển sang trạng thái: ${stVi}.`;
-    let messageEn = `Order #${orderCode} status changed to: ${stEn}.`;
+    let title = `Đơn #${orderCode}: ${stVi}`;
+    let titleEn = `Order #${orderCode}: ${stEn}`;
+    let message = `Trạng thái mới: ${stVi}. Nhấn để ẩn thông báo.`;
+    let messageEn = `New status: ${stEn}. Click to dismiss.`;
 
     if (isPreOrderArrived) {
       title = `Hàng Pre-Order #${orderCode} đã về kho`;
       titleEn = `Pre-Order #${orderCode} Arrived`;
-      message = `Lô xe Pre-Order của đơn #${orderCode} đã về kho Biên Hòa và đang chuẩn bị đóng gói.`;
-      messageEn = `Pre-order items for #${orderCode} have arrived at our warehouse and are being prepared.`;
+      message = `Lô xe đã cập bến kho Biên Hòa và chuẩn bị đóng gói.`;
+      messageEn = `Pre-order items arrived at warehouse and are being prepared.`;
     } else if (trackingCode) {
       title = `Đơn #${orderCode} đã có mã vận đơn`;
-      titleEn = `Tracking Added for #${orderCode}`;
-      message = `Mã vận đơn ${trackingCarrier || 'SPX Express'}: ${trackingCode}. Trạng thái: ${stVi}.`;
-      messageEn = `Tracking ${trackingCarrier || 'SPX Express'}: ${trackingCode}. Status: ${stEn}.`;
+      titleEn = `Tracking Added #${orderCode}`;
+      message = `${trackingCarrier || 'SPX Express'}: ${trackingCode} • ${stVi}.`;
+      messageEn = `${trackingCarrier || 'SPX Express'}: ${trackingCode} • ${stEn}.`;
     } else if (target === 'CANCELLED') {
-      title = `Đơn #${orderCode} đã bị hủy`;
+      title = `Đơn #${orderCode} đã hủy`;
       titleEn = `Order #${orderCode} Cancelled`;
       message = order.cancelReason
-        ? `Đơn hàng #${orderCode} đã hủy (${order.cancelReason}).`
-        : `Đơn hàng #${orderCode} đã được hủy và hoàn tồn kho.`;
+        ? `Lý do: ${order.cancelReason}.`
+        : `Đơn hàng đã hủy và hoàn tồn kho.`;
       messageEn = order.cancelReason
-        ? `Order #${orderCode} was cancelled (${order.cancelReason}).`
-        : `Order #${orderCode} was cancelled.`;
+        ? `Reason: ${order.cancelReason}.`
+        : `Order cancelled and stock restored.`;
     }
 
     await createNotification({
@@ -482,10 +569,10 @@ async function notifyPaymentUpdated(order, { paymentStatus, isAutoWebhook = fals
       orderId,
       orderCode,
       eventType: 'PAYMENT_UPDATED',
-      title: `Thanh toán đơn #${orderCode}`,
-      message: `Trạng thái thanh toán đơn #${orderCode}: ${payLabelVi}.`,
-      titleEn: `Payment Update #${orderCode}`,
-      messageEn: `Payment status for order #${orderCode}: ${payLabelEn}.`,
+      title: `Thanh toán #${orderCode}: ${payLabelVi}`,
+      message: `Xác nhận ${payLabelVi.toLowerCase()} cho đơn hàng.`,
+      titleEn: `Payment #${orderCode}: ${payLabelEn}`,
+      messageEn: `Payment status updated: ${payLabelEn}.`,
       metadata: { paymentStatus: pst, total: Number(order.total || 0) }
     });
   }

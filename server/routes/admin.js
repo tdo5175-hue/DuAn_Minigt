@@ -249,6 +249,7 @@ function stripMonetaryFieldsFromOrder(ord) {
   if (Array.isArray(copy.items)) {
     const itemMonetaryKeys = [
       'unitPrice', 'UnitPrice', 'lineTotal', 'LineTotal',
+      'originalUnitPrice', 'OriginalUnitPrice', 'originalLineTotal', 'OriginalLineTotal',
       'price', 'Price', 'discount', 'Discount', 'total', 'Total'
     ];
     copy.items = copy.items.map((item) => {
@@ -1817,8 +1818,9 @@ router.put('/orders/:id/tracking', async (req, res, next) => {
       by: req.user ? req.user.userId : null
     });
 
+    const prevTracking = String(o.trackingCode || '').trim().toUpperCase();
     const updated = await orderService.getOrderByCodeOrId(oid);
-    if (updated) {
+    if (updated && (o.status !== nextStatus || prevTracking !== cleanTracking)) {
       await notificationService.notifyOrderStatusChanged(updated, {
         fromStatus: o.status,
         toStatus: nextStatus,

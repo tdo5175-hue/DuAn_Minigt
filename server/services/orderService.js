@@ -339,7 +339,7 @@ async function createOrder(payload, authUser = null) {
       }
 
       if (!isCodEligible) {
-        throw badRequest(`Phương thức "Thanh toán khi nhận hàng (Ship COD 100%)" chỉ dành cho thành viên VIP 4 trở lên (đã tích lũy tiền hàng trên 1.000.000đ để đảm bảo an toàn đơn hàng). Tích lũy hiện tại của bạn: ${new Intl.NumberFormat('vi-VN').format(totalAccumulated)}đ. Vui lòng chọn Đặt cọc 30% hoặc Chuyển khoản VietQR!`);
+        throw badRequest(`Phương thức "Thanh toán khi nhận hàng (Ship COD 100%)" chỉ dành cho thành viên VIP Bạch Kim trở lên (đã tích lũy tiền hàng trên 1.000.000đ để đảm bảo an toàn đơn hàng). Tích lũy hiện tại của bạn: ${new Intl.NumberFormat('vi-VN').format(totalAccumulated)}đ. Vui lòng chọn Đặt cọc 30% hoặc Chuyển khoản VietQR!`);
       }
     }
 
@@ -1287,15 +1287,15 @@ async function autoCancelExpiredUnpaidOrders({ force = false } = {}) {
 function getCustomerVipInfo(totalSpent = 0) {
   const spent = Math.max(0, Number(totalSpent) || 0);
   if (spent <= 200000) {
-    return { level: 1, label: 'VIP 1', tierName: '0 - 200K', color: '#475569', bg: '#f1f5f9', border: '#cbd5e1', icon: 'fa-shield' };
+    return { level: 1, label: 'Hạng Đồng', labelEn: 'Bronze Tier', tierName: '0 - 200K', rangeLabel: '0đ – 200K', color: '#9a3412', bg: '#fff7ed', border: '#fed7aa', icon: 'fa-shield' };
   } else if (spent <= 500000) {
-    return { level: 2, label: 'VIP 2', tierName: '201K - 500K', color: '#0284c7', bg: '#e0f2fe', border: '#bae6fd', icon: 'fa-medal' };
+    return { level: 2, label: 'Hạng Bạc', labelEn: 'Silver Tier', tierName: '201K - 500K', rangeLabel: '201K – 500K', color: '#334155', bg: '#f1f5f9', border: '#cbd5e1', icon: 'fa-medal' };
   } else if (spent <= 1000000) {
-    return { level: 3, label: 'VIP 3', tierName: '501K - 1TR', color: '#d97706', bg: '#fef3c7', border: '#fde68a', icon: 'fa-award' };
+    return { level: 3, label: 'Hạng Vàng', labelEn: 'Gold Tier', tierName: '501K - 1TR', rangeLabel: '501K – 1TR', color: '#b45309', bg: '#fef3c7', border: '#fde68a', icon: 'fa-award' };
   } else if (spent <= 5000000) {
-    return { level: 4, label: 'VIP 4', tierName: '1TR - 5TR', color: '#7c3aed', bg: '#f3e8ff', border: '#ddd6fe', icon: 'fa-gem' };
+    return { level: 4, label: 'VIP Bạch Kim', labelEn: 'Platinum VIP', tierName: '1TR - 5TR', rangeLabel: '1TR – 5TR', color: '#6d28d9', bg: '#f3e8ff', border: '#ddd6fe', icon: 'fa-gem' };
   } else {
-    return { level: 5, label: 'VIP 5', tierName: 'Trên 5TR', color: '#dc2626', bg: '#fee2e2', border: '#fca5a5', icon: 'fa-crown' };
+    return { level: 5, label: 'VIP Kim Cương', labelEn: 'Diamond VIP', tierName: 'Trên 5TR', rangeLabel: 'Từ 5TR', color: '#dc2626', bg: '#fee2e2', border: '#fca5a5', icon: 'fa-crown' };
   }
 }
 
@@ -1448,6 +1448,47 @@ function computeOrderFinancials(o = {}) {
     isPartialDeposit,
     isFullTransfer,
     isCod
+  };
+}
+
+function mapOrderItemRow(i) {
+  const packOpt = String(i.PackagingOption || i.packagingoption || 'box').toLowerCase() === 'card' ? 'card' : 'box';
+  const unitPrice = Number(i.UnitPrice || i.unitprice || 0);
+  const quantity = Number(i.Quantity || i.quantity || 1);
+  const lineTotal = Number(i.LineTotal || i.linetotal || (unitPrice * quantity));
+
+  const pBase = Number(i.ProductBasePrice ?? i.productbaseprice ?? 0);
+  const pBox = Number(i.ProductPriceBox ?? i.productpricebox ?? 0) || pBase;
+  const pOld = Number(i.ProductOldPrice ?? i.productoldprice ?? 0);
+  const pType = String(i.ProductPackagingType ?? i.productpackagingtype ?? 'both').toLowerCase();
+  const pCard = Number(i.ProductPriceCard ?? i.productpricecard ?? 0) || (pType === 'box_only' ? pBox : (pBox > 0 ? pBox + 60000 : 0));
+
+  const rawOriginal = packOpt === 'card'
+    ? Math.max(pCard, 0)
+    : Math.max(pBox, pOld, 0);
+  const originalUnitPrice = rawOriginal > unitPrice ? rawOriginal : unitPrice;
+  const discountPercent = originalUnitPrice > unitPrice
+    ? Math.round(((originalUnitPrice - unitPrice) / originalUnitPrice) * 100)
+    : 0;
+
+  return {
+    orderItemId: i.OrderItemId || i.orderitemid,
+    productId: i.ProductId || i.productid,
+    name: i.ProductName || i.productname,
+    productName: i.ProductName || i.productname,
+    packagingOption: packOpt,
+    packagingLabel: packOpt === 'card' ? 'Bản Card (Vỉ Blister)' : 'Bản Box (Hộp giấy)',
+    unitPrice,
+    originalUnitPrice,
+    discountPercent,
+    quantity,
+    lineTotal,
+    originalLineTotal: originalUnitPrice * quantity,
+    sku: i.Sku || i.sku,
+    productSku: i.Sku || i.sku,
+    imageUrl: i.ImageUrl || i.imageurl,
+    productImage: i.ImageUrl || i.imageurl,
+    orderType: (i.ProductStatus || i.productstatus) === 'pre_order' ? 'PRE_ORDER' : 'IN_STOCK'
   };
 }
 
@@ -1650,7 +1691,10 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
   const [iRes, hRes, sRes] = await Promise.all([
     db.query(`
       SELECT oi.OrderItemId, oi.ProductId, oi.ProductName, oi.PackagingOption, oi.UnitPrice, oi.Quantity, oi.LineTotal,
-             p.Sku, p.ImageUrl, p.Status AS ProductStatus
+             p.Sku, p.ImageUrl, p.Status AS ProductStatus,
+             p.Price AS ProductBasePrice, p.OldPrice AS ProductOldPrice,
+             p.PriceBox AS ProductPriceBox, p.PriceCard AS ProductPriceCard,
+             p.DiscountPercent AS ProductDiscountPercent, p.PackagingType AS ProductPackagingType
       FROM OrderItems oi
       LEFT JOIN Products p ON oi.ProductId = p.ProductId
       WHERE oi.OrderId = @oid
@@ -1667,25 +1711,7 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
 
   o.UserTotalSpent = Number(sRes.recordset[0]?.TotalSpent ?? sRes.recordset[0]?.totalspent ?? 0);
 
-  const items = iRes.recordset.map(i => {
-    const packOpt = i.PackagingOption || i.packagingoption || 'box';
-    return {
-      orderItemId: i.OrderItemId || i.orderitemid,
-      productId: i.ProductId || i.productid,
-      name: i.ProductName || i.productname,
-      productName: i.ProductName || i.productname,
-      packagingOption: packOpt,
-      packagingLabel: packOpt === 'card' ? 'Bản Card (Vỉ Blister)' : 'Bản Box (Hộp giấy)',
-      unitPrice: Number(i.UnitPrice || i.unitprice || 0),
-      quantity: i.Quantity || i.quantity || 1,
-      lineTotal: Number(i.LineTotal || i.linetotal || 0),
-      sku: i.Sku || i.sku,
-      productSku: i.Sku || i.sku,
-      imageUrl: i.ImageUrl || i.imageurl,
-      productImage: i.ImageUrl || i.imageurl,
-      orderType: (i.ProductStatus || i.productstatus) === 'pre_order' ? 'PRE_ORDER' : 'IN_STOCK'
-    };
-  });
+  const items = iRes.recordset.map(mapOrderItemRow);
 
   return mapOrder(o, items, hRes.recordset);
 }
@@ -1868,7 +1894,10 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
   const [itemsRes, transferSignalRes, uSpentRes, pSpentRes] = await Promise.all([
     db.query(`
       SELECT oi.OrderId, oi.OrderItemId, oi.ProductId, oi.ProductName, oi.PackagingOption, oi.UnitPrice, oi.Quantity, oi.LineTotal,
-             p.Sku, p.ImageUrl, p.Status AS ProductStatus
+             p.Sku, p.ImageUrl, p.Status AS ProductStatus,
+             p.Price AS ProductBasePrice, p.OldPrice AS ProductOldPrice,
+             p.PriceBox AS ProductPriceBox, p.PriceCard AS ProductPriceCard,
+             p.DiscountPercent AS ProductDiscountPercent, p.PackagingType AS ProductPackagingType
       FROM OrderItems oi
       LEFT JOIN Products p ON oi.ProductId = p.ProductId
       WHERE oi.OrderId IN (${ids})
@@ -1938,23 +1967,7 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
   for (const row of itemsRes.recordset) {
     const key = String(row.OrderId || row.orderid);
     if (!byOrder.has(key)) byOrder.set(key, []);
-    const packOpt = row.PackagingOption || row.packagingoption || 'box';
-    byOrder.get(key).push({
-      orderItemId: row.OrderItemId || row.orderitemid,
-      productId: row.ProductId || row.productid,
-      name: row.ProductName || row.productname,
-      productName: row.ProductName || row.productname,
-      packagingOption: packOpt,
-      packagingLabel: packOpt === 'card' ? 'Bản Card (Vỉ Blister)' : 'Bản Box (Hộp giấy)',
-      unitPrice: Number(row.UnitPrice || row.unitprice || 0),
-      quantity: row.Quantity || row.quantity || 1,
-      lineTotal: Number(row.LineTotal || row.linetotal || 0),
-      sku: row.Sku || row.sku,
-      productSku: row.Sku || row.sku,
-      imageUrl: row.ImageUrl || row.imageurl,
-      productImage: row.ImageUrl || row.imageurl,
-      orderType: (row.ProductStatus || row.productstatus) === 'pre_order' ? 'PRE_ORDER' : 'IN_STOCK'
-    });
+    byOrder.get(key).push(mapOrderItemRow(row));
   }
 
   const total = Number(cRes.recordset[0]?.Total || cRes.recordset[0]?.total || 0);

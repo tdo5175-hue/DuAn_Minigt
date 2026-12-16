@@ -212,7 +212,7 @@ const DOCS = [
         '💳 **Các lựa chọn thanh toán ở bước Checkout:**\n\n' +
         '• **Chuyển khoản 100% VietQR (PayOS 24/7):** quét mã, hệ thống **tự duyệt đơn ngay**.\n' +
         `• **Đặt cọc ${Math.round(S.depositRate * 100)}% VietQR + COD phần còn lại:** cọc trước qua QR (duyệt tự động), số tiền còn lại trả cho shipper SPX khi nhận xe.\n` +
-        '• **Ship COD 100%:** đặc quyền dành cho hội viên **VIP 4 trở lên**.',
+        '• **Ship COD 100%:** đặc quyền dành cho hội viên **VIP Bạch Kim trở lên**.',
       suggestions: ['Đặc quyền hội viên VIP là gì?', 'Chính sách hoàn cọc thế nào?']
     })
   },

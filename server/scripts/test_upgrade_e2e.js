@@ -196,15 +196,16 @@ async function runTests() {
 
     const adminHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'admin', 'index.html'), 'utf8');
     const storeHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-    assert.ok(adminHtmlText.includes('css/admin.css?v=20261210_02'), 'admin/index.html must include css/admin.css?v=20261210_02');
-    assert.ok(adminHtmlText.includes('../js/api.js?v=20261210_02'), 'admin/index.html must include ../js/api.js?v=20261210_02');
-    assert.ok(adminHtmlText.includes('js/admin.js?v=20261210_02'), 'admin/index.html must include js/admin.js?v=20261210_02');
-    assert.ok(storeHtmlText.includes('js/api.js?v=20261210_02'), 'index.html must include js/api.js?v=20261210_02');
+    assert.ok(adminHtmlText.includes('css/admin.css?v=20261216_01'), 'admin/index.html must include css/admin.css?v=20261216_01');
+    assert.ok(adminHtmlText.includes('../js/api.js?v=20261216_01'), 'admin/index.html must include ../js/api.js?v=20261216_01');
+    assert.ok(adminHtmlText.includes('js/admin.js?v=20261216_01'), 'admin/index.html must include js/admin.js?v=20261216_01');
+    assert.ok(storeHtmlText.includes('js/api.js?v=20261216_01'), 'index.html must include js/api.js?v=20261216_01');
+    assert.ok(storeHtmlText.includes('js/app.js?v=20261216_01'), 'index.html must include js/app.js?v=20261216_01');
 
     // Snapshot max audit log ID before test mutations so cleanup removes only synthetic audit logs
     const maxAuditRes = await db.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM admin_audit_logs');
     state.preTestMaxAuditId = Number(maxAuditRes.recordset?.[0]?.max_id ?? 0);
-    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261210_02 cache-busters verified');
+    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261216_01 cache-busters verified');
 
     const envBaseUrl = String(process.env.TEST_BASE_URL || '').trim().replace(/\/+$/, '');
     if (envBaseUrl) {
@@ -440,6 +441,7 @@ async function runTests() {
     assert.strictEqual(incRes.status, 200, `PATCH qty 1->2 failed: ${JSON.stringify(incRes.body)}`);
     const incOrder = incRes.body.data;
     assert.strictEqual(Number(incOrder.items[0].quantity), 2);
+    assert.ok(Number(incOrder.items[0].originalUnitPrice) >= Number(incOrder.items[0].unitPrice), 'Order item must expose originalUnitPrice >= unitPrice');
     assert.strictEqual(Number(incOrder.items[0].lineTotal), 1200000, 'LineTotal must equal unitPrice * 2');
     assert.strictEqual(Number(incOrder.subtotal), 1200000, 'Subtotal must recalculate to 1,200,000');
 
@@ -693,7 +695,15 @@ async function runTests() {
     const matchedMyOrder = (myOrdersRes.body.data || []).find(o => (o.orderCode || o.OrderCode) === notifOrder.orderCode);
     assert.ok(matchedMyOrder, 'my-orders must include newly created order');
     assert.ok(Number(matchedMyOrder.unreadNotificationCount) >= 1, 'Order object must include unreadNotificationCount >= 1');
-    logPass('Customer notifications & /api/orders/my-orders unread counts verified');
+    assert.ok(Array.isArray(matchedMyOrder.items) && Number(matchedMyOrder.items[0]?.originalUnitPrice) >= Number(matchedMyOrder.items[0]?.unitPrice), 'my-orders items must include originalUnitPrice >= unitPrice');
+
+    // Verify notification deduplication for repeated qty updates on ord1
+    const dedupeCheck = await db.query(
+      `SELECT COUNT(*)::int AS cnt FROM notifications WHERE order_id = @oid AND event_type = 'ORDER_ITEMS_UPDATED' AND audience = 'customer' AND is_read = false`,
+      { oid: ord1Id }
+    );
+    assert.ok(Number(dedupeCheck.recordset[0]?.cnt || 0) <= 1, 'Repeated ORDER_ITEMS_UPDATED events must deduplicate into at most 1 unread row per order');
+    logPass('Customer notifications, DB dedupe, originalUnitPrice & /api/orders/my-orders unread counts verified');
 
     // Customer Device A marks notifications read -> Customer Device B sees 0 unread
     const markCustReadRes = await apiReq(baseUrl, 'POST', '/api/notifications/customer/read', {
@@ -1150,7 +1160,8 @@ async function runTests() {
     assert.strictEqual(authVipChatRes.status, 200);
     const authData = authVipChatRes.body.data;
     if (authData?.conversationId) state.createdConvIds.push(Number(authData.conversationId));
-    assert.ok(/Hạng hiện tại.*VIP\s*5/i.test(authData.reply || ''), 'Authenticated VIP 5 user must receive accurate personal VIP 5 status');
+    assert.ok(/Hạng hiện tại.*VIP Kim Cương/i.test(authData.reply || ''), 'Authenticated VIP Kim Cương user must receive accurate tier label');
+    assert.ok(!/\bVIP\s+[1-5]\b/i.test(authData.reply || ''), 'VIP reply must use Vietnamese tier names instead of numeric VIP 1..5');
     assert.ok(/5[.,]200[.,]000/.test(authData.reply || ''), 'Authenticated VIP 5 user must see accurate 5,200,000 goods-only spend');
     logPass('AI Chatbox (/api/chat & /api/chat/message), recommended_products, suggested_replies, anti-hallucination & Guest PII guard verified');
 

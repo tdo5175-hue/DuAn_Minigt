@@ -535,6 +535,11 @@
     "sort_orders_total_desc": "Giá trị: Cao đến Thấp",
     "sort_orders_total_asc": "Giá trị: Thấp đến Cao",
     "orders_refresh_tooltip": "Tải lại danh sách đơn hàng",
+    "vip1_tier_lbl": "Hạng Đồng",
+    "vip2_tier_lbl": "Hạng Bạc",
+    "vip3_tier_lbl": "Hạng Vàng",
+    "vip4_tier_lbl": "VIP Bạch Kim",
+    "vip5_tier_lbl": "VIP Kim Cương",
     "vip1_disc": "Giảm 0%",
     "vip2_disc": "Giảm 2%",
     "vip3_disc": "Giảm 4%",
@@ -1372,6 +1377,11 @@
     "sort_orders_total_desc": "Total: High to Low",
     "sort_orders_total_asc": "Total: Low to High",
     "orders_refresh_tooltip": "Reload orders list",
+    "vip1_tier_lbl": "Bronze Tier",
+    "vip2_tier_lbl": "Silver Tier",
+    "vip3_tier_lbl": "Gold Tier",
+    "vip4_tier_lbl": "Platinum VIP",
+    "vip5_tier_lbl": "Diamond VIP",
     "vip1_disc": "0% Off",
     "vip2_disc": "2% Off",
     "vip3_disc": "4% Off",
@@ -1782,10 +1792,11 @@
 
   function getCustomerVipInfo(totalSpent = 0) {
     const spent = Math.max(0, Number(totalSpent) || 0);
+    const isEn = typeof getAdminLang === 'function' ? getAdminLang() === 'en' : ((localStorage.getItem('minigt_lang') || 'vi') === 'en');
     if (spent <= 200000) {
       return {
         level: 1,
-        label: 'VIP 1',
+        label: isEn ? 'Bronze Tier' : 'Hạng Đồng',
         tierName: '0 - 200K',
         color: '#475569',
         bg: '#f1f5f9',
@@ -1795,7 +1806,7 @@
     } else if (spent <= 500000) {
       return {
         level: 2,
-        label: 'VIP 2',
+        label: isEn ? 'Silver Tier' : 'Hạng Bạc',
         tierName: '201K - 500K',
         color: '#0284c7',
         bg: '#e0f2fe',
@@ -1805,7 +1816,7 @@
     } else if (spent <= 1000000) {
       return {
         level: 3,
-        label: 'VIP 3',
+        label: isEn ? 'Gold Tier' : 'Hạng Vàng',
         tierName: '501K - 1TR',
         color: '#d97706',
         bg: '#fef3c7',
@@ -1815,7 +1826,7 @@
     } else if (spent <= 5000000) {
       return {
         level: 4,
-        label: 'VIP 4',
+        label: isEn ? 'Platinum VIP' : 'VIP Bạch Kim',
         tierName: '1TR001K - 5TR',
         color: '#7c3aed',
         bg: '#f3e8ff',
@@ -1825,7 +1836,7 @@
     } else {
       return {
         level: 5,
-        label: 'VIP 5',
+        label: isEn ? 'Diamond VIP' : 'VIP Kim Cương',
         tierName: '5TR001K - 10TR+',
         color: '#dc2626',
         bg: '#fee2e2',
@@ -1930,8 +1941,41 @@
   let hasBootedAdminNotifs = false;
   let adminNotifPollTimer = null;
   let isPollingAdminNotifs = false;
+  let pendingAdminNotifResync = false;
   const shownOrderAlertKeys = new Set();
   const adminKnownOrderCodes = new Set();
+
+  function getAdminNotifSessionKeys() {
+    const uid = String(currentAdminUser?.id || currentAdminUser?.userId || currentAdminUser?.email || 'admin').toLowerCase();
+    return {
+      lastIdKey: `minigt_admin_last_notif_id_${uid}`,
+      shownKeysKey: `minigt_admin_shown_alert_keys_v2_${uid}`
+    };
+  }
+
+  function hydrateAdminNotifSessionCache() {
+    try {
+      const { lastIdKey, shownKeysKey } = getAdminNotifSessionKeys();
+      const storedId = Number(sessionStorage.getItem(lastIdKey) || 0);
+      if (storedId > lastKnownAdminNotifId) lastKnownAdminNotifId = storedId;
+      const rawKeys = sessionStorage.getItem(shownKeysKey);
+      if (rawKeys) {
+        const parsed = JSON.parse(rawKeys);
+        if (Array.isArray(parsed)) parsed.forEach(k => shownOrderAlertKeys.add(String(k)));
+      }
+    } catch (_) {}
+  }
+
+  function persistAdminNotifSessionCache(latestId = null) {
+    try {
+      const { lastIdKey, shownKeysKey } = getAdminNotifSessionKeys();
+      if (latestId != null && Number(latestId) > 0) {
+        sessionStorage.setItem(lastIdKey, String(Number(latestId)));
+      }
+      const listKeys = Array.from(shownOrderAlertKeys).slice(-120);
+      sessionStorage.setItem(shownKeysKey, JSON.stringify(listKeys));
+    } catch (_) {}
+  }
 
   function playOrderChimeSound() {
     if (!adminOrderSoundEnabled) return;
@@ -2029,9 +2073,13 @@
 
   function showAdminOrderAlertPopup(notif) {
     if (!notif) return;
-    const dedupeKey = notif.id ? `id:${notif.id}` : `code:${notif.code}:${notif.eventType}`;
-    if (shownOrderAlertKeys.has(dedupeKey)) return;
-    shownOrderAlertKeys.add(dedupeKey);
+    hydrateAdminNotifSessionCache();
+    const idKey = notif.id ? `id:${notif.id}` : null;
+    const semanticKey = `ev:${String(notif.code || '').toUpperCase()}:${String(notif.eventType || '').toUpperCase()}:${Math.round(Number(notif.total || 0))}`;
+    if ((idKey && shownOrderAlertKeys.has(idKey)) || shownOrderAlertKeys.has(semanticKey)) return;
+    if (idKey) shownOrderAlertKeys.add(idKey);
+    shownOrderAlertKeys.add(semanticKey);
+    persistAdminNotifSessionCache();
 
     let container = document.getElementById('adminOrderAlertContainer');
     if (!container) {
@@ -2125,7 +2173,10 @@
     if (!currentAdminUser || !isAdminPinVerified(currentAdminUser) || !api.getToken('/api/admin/notifications')) {
       return;
     }
-    if (isPollingAdminNotifs) return;
+    if (isPollingAdminNotifs) {
+      if (showAlerts) pendingAdminNotifResync = true;
+      return;
+    }
     isPollingAdminNotifs = true;
     try {
       const res = await api.get('/api/admin/notifications', { limit: 40 });
@@ -2135,16 +2186,23 @@
       const dbUnreadCount = Number(payload.unreadCount ?? list.filter(n => !n.read).length);
       const dbLatestId = Number(payload.latestId ?? (list[0]?.id || 0));
 
+      hydrateAdminNotifSessionCache();
       const prevLatestId = lastKnownAdminNotifId;
       adminNotifications = list;
       adminNotifUnreadCount = dbUnreadCount;
 
       if (!hasBootedAdminNotifs || isInitial) {
-        lastKnownAdminNotifId = dbLatestId;
+        lastKnownAdminNotifId = Math.max(prevLatestId, dbLatestId);
         hasBootedAdminNotifs = true;
-        list.forEach(n => { if (n.code) adminKnownOrderCodes.add(n.code); });
+        list.forEach(n => {
+          if (n.code) adminKnownOrderCodes.add(n.code);
+          if (n.id) shownOrderAlertKeys.add(`id:${n.id}`);
+          shownOrderAlertKeys.add(`ev:${String(n.code || '').toUpperCase()}:${String(n.eventType || '').toUpperCase()}:${Math.round(Number(n.total || 0))}`);
+        });
+        persistAdminNotifSessionCache(lastKnownAdminNotifId);
       } else if (dbLatestId > prevLatestId) {
         lastKnownAdminNotifId = dbLatestId;
+        persistAdminNotifSessionCache(dbLatestId);
         const freshItems = list.filter(n => Number(n.id) > prevLatestId && !n.read);
         if (freshItems.length > 0 && showAlerts) {
           freshItems.slice(0, 3).reverse().forEach(n => {
@@ -2161,6 +2219,10 @@
       // Silent fail on transient network blip
     } finally {
       isPollingAdminNotifs = false;
+      if (pendingAdminNotifResync) {
+        pendingAdminNotifResync = false;
+        loadAdminNotificationsFromDb({ isInitial: false, showAlerts: true });
+      }
     }
   }
 
@@ -9395,32 +9457,14 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
         if (detail.type === 'ORDER_CREATED' && detail.payload) {
           const ord = detail.payload;
-          if (ord && ord.code && !adminKnownOrderCodes.has(ord.code)) {
-            adminKnownOrderCodes.add(ord.code);
-            adminToast(`${t('order_alert_new_title', 'ĐƠN HÀNG MỚI!')} #${ord.code} - ${ord.fullName || (ord.customer && ord.customer.fullName) || t('cust_fallback_name', 'Khách hàng')} (${formatVND(ord.totalAmount || ord.total || 0)})`, 'success', t('order_alert_new_title', 'Có Đơn Hàng Mới!'));
-            addAdminNotification(ord, 'ORDER_CREATED');
-          }
-          loadAdminNotificationsFromDb({ showAlerts: true });
+          if (ord && ord.code) adminKnownOrderCodes.add(ord.code);
+          loadAdminNotificationsFromDb({ isInitial: !hasBootedAdminNotifs, showAlerts: true });
           if (!isSelfOrigin) scheduleRealtimeOrdersReload();
         } else if (detail.type === 'PAYOS_PAID' || detail.type === 'ORDER_PAID') {
-          const p = detail.payload;
-          if (p && p.code) {
-            adminToast(`#${p.code} (${formatVND(p.amount || p.total || 0)})`, 'success', t('order_alert_payment_title', 'CẬP NHẬT THANH TOÁN!'));
-            addAdminNotification(p, 'PAYMENT_UPDATED');
-          }
-          loadAdminNotificationsFromDb({ showAlerts: true });
+          loadAdminNotificationsFromDb({ isInitial: !hasBootedAdminNotifs, showAlerts: true });
           if (!isSelfOrigin) scheduleRealtimeOrdersReload();
         } else if ((detail.type === 'CUSTOMER_REPORTED_TRANSFER' || detail.type === 'CUSTOMER_TRANSFER_REPORTED') && detail.payload) {
-          const p = detail.payload;
-          adminToast(`#${p.code || p.orderCode || ''} (${formatVND(p.amount || p.transferAmount || 0)})`, 'info', t('order_alert_transfer_title', 'KHÁCH BÁO ĐÃ CHUYỂN KHOẢN!'));
-          addAdminNotification({
-            code: p.code || p.orderCode,
-            orderId: p.orderId || null,
-            fullName: p.fullName || p.customerName || t('cust_fallback_name', 'Khách hàng'),
-            totalAmount: p.amount || p.transferAmount || 0,
-            paymentMethod: 'BANK_TRANSFER'
-          }, 'CUSTOMER_TRANSFER_REPORTED');
-          loadAdminNotificationsFromDb({ showAlerts: true });
+          loadAdminNotificationsFromDb({ isInitial: !hasBootedAdminNotifs, showAlerts: true });
           if (!isSelfOrigin) scheduleRealtimeOrdersReload();
         } else if (detail.type === 'ORDER_UPDATED' || detail.type === 'ORDERS_UPDATED') {
           if (!isSelfOrigin) {
@@ -9484,18 +9528,21 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         if (res.success && Array.isArray(res.data)) {
           // Chỉ thông báo cho các đơn hàng MỚI TINH thực sự vừa được tạo (dưới 5 phút)
           if (adminKnownOrderCodes.size > 0) {
+            let hasFreshOrderDetected = false;
             res.data.forEach(newest => {
               if (newest && newest.code && !adminKnownOrderCodes.has(newest.code)) {
                 adminKnownOrderCodes.add(newest.code);
                 const orderTimeMs = newest.createdAt ? new Date(newest.createdAt).getTime() : (newest.CreatedAt ? new Date(newest.CreatedAt).getTime() : 0);
                 const isFresh = orderTimeMs > 0 && (Date.now() - orderTimeMs < 5 * 60 * 1000);
                 if (isFresh) {
-                  adminToast(`Đơn hàng mới #${newest.code} - ${newest.fullName || (newest.customer && newest.customer.fullName) || 'Khách hàng'} (${formatVND(newest.totalAmount || newest.total || 0)})!`, 'success', 'Có Đơn Hàng Mới!');
-                  addAdminNotification(newest, 'ORDER_CREATED');
+                  hasFreshOrderDetected = true;
                   if (activeTab === 'dashboard') loadDashboard();
                 }
               }
             });
+            if (hasFreshOrderDetected) {
+              loadAdminNotificationsFromDb({ showAlerts: true });
+            }
           } else {
             res.data.forEach(o => { if (o && o.code) adminKnownOrderCodes.add(o.code); });
           }

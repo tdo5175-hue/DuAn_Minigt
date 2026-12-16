@@ -3,51 +3,51 @@
  */
 const db = require('../config/db');
 
-// Danh sách mã VIP đặc quyền theo yêu cầu:
-// VIP 1 (0 - 200k): 0%
-// VIP 2 (201k - 500k): 2%
-// VIP 3 (501k - 1tr): 4%
-// VIP 4 (1tr001k - 5tr): 7%
-// VIP 5 (trên 5tr): 10% (tối đa 10%)
+// Danh sách mã VIP đặc quyền theo hạng:
+// Hạng Đồng (0 - 200k): 0%
+// Hạng Bạc (201k - 500k): 2%
+// Hạng Vàng (501k - 1tr): 4%
+// VIP Bạch Kim (1tr001k - 5tr): 7%
+// VIP Kim Cương (trên 5tr): 10% (tối đa 10%)
 const VIP_TIER_COUPONS = {
   VIP1: {
     code: 'VIP1',
     requiredLevel: 1,
-    tierName: 'VIP 1 (Hội viên Mới)',
+    tierName: 'Hạng Đồng',
     discountPercent: 0,
-    description: 'Đặc quyền VIP 1: Tích điểm hội viên và quà tặng sinh nhật',
+    description: 'Đặc quyền Hạng Đồng: Tích điểm hội viên và quà tặng sinh nhật',
     maxDiscount: 0
   },
   VIP2: {
     code: 'VIP2',
     requiredLevel: 2,
-    tierName: 'VIP 2 (Collector Bạc)',
+    tierName: 'Hạng Bạc',
     discountPercent: 2,
-    description: 'Đặc quyền VIP 2: Giảm 2% tổng giá trị đơn hàng',
+    description: 'Đặc quyền Hạng Bạc: Giảm 2% tổng giá trị đơn hàng',
     maxDiscount: 50000
   },
   VIP3: {
     code: 'VIP3',
     requiredLevel: 3,
-    tierName: 'VIP 3 (Collector Vàng)',
+    tierName: 'Hạng Vàng',
     discountPercent: 4,
-    description: 'Đặc quyền VIP 3: Giảm 4% tổng giá trị đơn hàng',
+    description: 'Đặc quyền Hạng Vàng: Giảm 4% tổng giá trị đơn hàng',
     maxDiscount: 100000
   },
   VIP4: {
     code: 'VIP4',
     requiredLevel: 4,
-    tierName: 'VIP 4 (VIP Bạch Kim)',
+    tierName: 'VIP Bạch Kim',
     discountPercent: 7,
-    description: 'Đặc quyền VIP 4: Giảm 7% tổng đơn + Mở khóa Ship COD',
+    description: 'Đặc quyền VIP Bạch Kim: Giảm 7% tổng đơn + Mở khóa Ship COD',
     maxDiscount: 150000
   },
   VIP5: {
     code: 'VIP5',
     requiredLevel: 5,
-    tierName: 'VIP 5 (VIP Kim Cương)',
+    tierName: 'VIP Kim Cương',
     discountPercent: 10,
-    description: 'Đặc quyền VIP 5: Giảm 10% kịch trần cao nhất hệ thống',
+    description: 'Đặc quyền VIP Kim Cương: Giảm 10% kịch trần cao nhất hệ thống',
     maxDiscount: 300000
   }
 };
@@ -449,12 +449,13 @@ async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, contex
     if (userLevel < vipCfg.requiredLevel) {
       if (userLevel >= 2) {
         appliedCode = `VIP${userLevel}`;
-        downgradeNote = ` (Hệ thống đã tự động áp dụng mã ${appliedCode} phù hợp với hạng VIP ${userLevel} của bạn)`;
-        vipCfg = VIP_TIER_COUPONS[appliedCode];
+        const curTierCfg = VIP_TIER_COUPONS[appliedCode];
+        downgradeNote = ` (Hệ thống đã tự động áp dụng mã ${appliedCode} phù hợp với ${curTierCfg.tierName} của bạn)`;
+        vipCfg = curTierCfg;
       } else {
         return {
           valid: false,
-          message: `🔒 Mã "${code}" chỉ dành riêng cho thành viên ${vipCfg.tierName} trở lên. Cấp hiện tại của bạn là VIP ${userLevel} (Đã tích lũy: ${new Intl.NumberFormat('vi-VN').format(spent)}đ). Hãy mua thêm để thăng hạng!`
+          message: `🔒 Mã "${code}" chỉ dành riêng cho thành viên ${vipCfg.tierName} trở lên. Cấp hiện tại của bạn là Hạng Đồng (Đã tích lũy: ${new Intl.NumberFormat('vi-VN').format(spent)}đ). Hãy mua thêm để thăng hạng!`
         };
       }
     }
@@ -462,7 +463,7 @@ async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, contex
     if (vipCfg.discountPercent === 0) {
       return {
         valid: false,
-        message: 'Hội viên VIP 1 đang ở cấp chào mừng. Khi tích lũy từ 200.000đ bạn sẽ lên VIP 2 và nhận mã giảm 2%!'
+        message: 'Hội viên Hạng Đồng đang ở cấp khởi đầu. Khi tích lũy từ 200.000đ bạn sẽ lên Hạng Bạc và nhận mã giảm 2%!'
       };
     }
 
