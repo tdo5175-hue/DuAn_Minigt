@@ -123,9 +123,9 @@
 .hero-img-main {
   width: 100%;
   height: auto;
-  min-height: 480px;
-  max-height: 80vh;
-  object-fit: contain;
+  min-height: 0;
+  max-height: none;
+  object-fit: cover;
   object-position: center;
   display: block;
   border-radius: 0;

@@ -5,6 +5,8 @@
 
 /* --- 1. ANNOUNCEMENT TOP BAR --- */
 .announcement-bar {
+  position: relative;
+  z-index: 1001;
   background-color: #0d131f;
   color: var(--color-gray-300);
   font-size: var(--text-xs);
@@ -221,9 +223,9 @@
 
 /* Search Bar */
 .header-search {
-  flex: 1 1 230px;
-  min-width: 190px;
-  max-width: 315px;
+  flex: 1 1 160px;
+  min-width: 120px;
+  max-width: 260px;
   position: relative;
   margin: 0 2px;
 }
@@ -820,6 +822,11 @@ body.dark-mode .btn-mega-action {
   flex-shrink: 0;
 }
 
+#userProfileArea {
+  flex-shrink: 0;
+  position: relative;
+}
+
 .action-btn {
   position: relative;
   display: inline-flex;
@@ -925,6 +932,68 @@ body.dark-mode .btn-mega-action {
   color: var(--color-navy);
   cursor: pointer;
   position: relative;
+  overflow: visible;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.user-header-name {
+  max-width: 125px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1440px) and (min-width: 993px) {
+  .header-container {
+    gap: 0.75rem;
+  }
+  .header-nav {
+    gap: 0.8rem;
+  }
+  .header-nav-link {
+    font-size: 13px;
+  }
+  .brand-logo-img {
+    height: 40px;
+  }
+  .header-search {
+    min-width: 120px;
+    max-width: 205px;
+  }
+}
+
+@media (max-width: 1320px) and (min-width: 993px) {
+  .header-container {
+    gap: 0.55rem;
+  }
+  .header-nav {
+    gap: 0.58rem;
+  }
+  .header-nav-link {
+    font-size: 12.5px;
+    gap: 3px;
+  }
+  .brand-logo-img {
+    height: 36px;
+  }
+  .header-search {
+    min-width: 120px;
+    max-width: 175px;
+  }
+  .action-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+  .btn-login-clean {
+    padding: 0 12px;
+    height: 38px;
+  }
+  .user-header-name {
+    max-width: 105px;
+  }
 }
 
 .user-profile-btn:hover {
@@ -11163,8 +11232,8 @@ body.dark-mode .store-confirm-textarea {
    ===================================================================== */
 .user-notif-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: -4px;
+  right: -4px;
   min-width: 19px;
   height: 19px;
   padding: 0 5px;
@@ -11173,11 +11242,15 @@ body.dark-mode .store-confirm-textarea {
   color: #ffffff !important;
   font-size: 10px;
   font-weight: 900;
-  line-height: 19px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   border: 2px solid #ffffff;
   box-shadow: 0 3px 10px rgba(225, 6, 0, 0.45);
   z-index: 4;
+  pointer-events: none;
 }
 
 .user-notif-inline-notice {
@@ -13564,7 +13637,7 @@ body.dark-mode .card-brand-logo-badge {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 99980;
+  z-index: 1015;
   overflow: hidden;
   display: none;
 }
@@ -13630,7 +13703,7 @@ body.dark-mode .card-brand-logo-badge {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 99981;
+  z-index: 1016;
   display: block;
 }
 
@@ -13666,13 +13739,20 @@ body.dark-mode .card-brand-logo-badge {
   position: absolute;
   left: 0;
   right: 0;
+  top: auto;
   bottom: -15px;
-  height: 24px;
+  width: 100%;
+  height: 18px;
   pointer-events: none;
   user-select: none;
   z-index: 4;
-  overflow: visible;
-  filter: drop-shadow(0 3px 5px rgba(2, 132, 199, 0.42));
+  overflow: hidden;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='hdrSnowTile' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,8 C228,15 224,20 220,10 C208,17 192,5 178,12 C170,18 166,21 162,11 C148,17 132,5 116,12 C108,18 104,21 100,11 C86,17 70,5 54,12 C46,18 42,21 38,11 C24,17 10,6 0,10 Z' fill='url(%23hdrSnowTile)' stroke='%237dd3fc' stroke-width='0.9'/%3E%3C/svg%3E");
+  background-size: 240px 18px;
+  background-repeat: repeat-x;
+  background-position: top left;
+  filter: drop-shadow(0 3px 4px rgba(2, 132, 199, 0.36));
 }
 
 .seasonal-header-lights {
@@ -13739,25 +13819,12 @@ body.dark-mode .card-brand-logo-badge {
   position: relative;
 }
 
-.seasonal-hero-snowcap {
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 28px;
-  pointer-events: none;
-  user-select: none;
-  z-index: 16;
-  overflow: hidden;
-  filter: drop-shadow(0 4px 7px rgba(12, 74, 110, 0.45));
-}
-
 /* Fixed Bottom-Right Interactive Dock (Christmas Tree + Mini Santa / Tet Firework Cannon) */
 .seasonal-bottom-dock {
   position: fixed;
   bottom: 0;
   right: 18px;
-  z-index: 950;
+  z-index: 1025;
   display: flex;
   align-items: flex-end;
   gap: 6px;
@@ -13863,7 +13930,7 @@ body.mobile-drawer-open .seasonal-bottom-dock {
 /* Periodic Flying Santa Sleigh & Reindeer */
 .seasonal-santa-sleigh {
   position: fixed;
-  top: 74px;
+  top: 116px;
   left: -260px;
   z-index: 940;
   pointer-events: none;
@@ -13971,7 +14038,7 @@ body.mobile-drawer-open .seasonal-bottom-dock {
     padding: 2px 7px;
   }
   .seasonal-santa-sleigh {
-    top: 66px;
+    top: 94px;
   }
   .seasonal-santa-sleigh svg {
     width: 170px;
@@ -14025,19 +14092,26 @@ body.mobile-drawer-open .seasonal-bottom-dock {
 }
 [data-seasonal-theme="christmas"] .store-ad-popup-card::before {
   content: "";
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 24px;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: 22px !important;
+  opacity: 1 !important;
+  transform: none !important;
   pointer-events: none;
   z-index: 5;
+  background-color: transparent !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 28' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='adSnow' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,10 C228,17 224,25 220,13 C212,21 198,6 184,15 C176,22 172,27 167,14 C156,21 142,7 126,15 C118,22 114,27 110,14 C96,20 82,6 64,15 C54,21 48,26 44,13 C32,20 18,7 0,12 Z' fill='url(%23adSnow)' stroke='%237dd3fc' stroke-width='1.1'/%3E%3C/svg%3E");
-  background-size: 240px 24px;
-  background-repeat: repeat-x;
+  background-size: 240px 22px;
+  background-repeat: repeat-x !important;
+  background-position: top left !important;
   filter: drop-shadow(0 4px 5px rgba(2, 132, 199, 0.42));
 }
 [data-seasonal-theme="christmas"] .product-card {
+  position: relative !important;
   border-top: 3px solid #7dd3fc !important;
   box-shadow: 0 10px 26px rgba(2, 132, 199, 0.16), inset 0 3px 0 rgba(255, 255, 255, 0.95) !important;
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease !important;
@@ -14045,18 +14119,26 @@ body.mobile-drawer-open .seasonal-bottom-dock {
 [data-seasonal-theme="christmas"] .product-card:hover {
   box-shadow: 0 18px 36px rgba(2, 132, 199, 0.25), 0 0 18px rgba(56, 189, 248, 0.32) !important;
 }
-[data-seasonal-theme="christmas"] .product-card::before {
+[data-seasonal-theme="christmas"] .product-card::before,
+[data-seasonal-theme="christmas"] .product-card:hover::before {
   content: "";
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 20px;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: 20px !important;
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
   pointer-events: none;
-  z-index: 4;
+  z-index: 4 !important;
+  background-color: transparent !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='cSnow' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%23bae6fd'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L200,0 L200,8 C188,16 184,21 180,10 C168,17 152,5 138,13 C130,19 126,22 122,11 C108,16 92,5 76,12 C68,18 64,22 60,11 C46,17 30,5 16,12 C8,15 4,10 0,9 Z' fill='url(%23cSnow)' stroke='%237dd3fc' stroke-width='1.1'/%3E%3C/svg%3E");
   background-size: 200px 20px;
-  background-repeat: repeat-x;
+  background-repeat: repeat-x !important;
+  background-position: top left !important;
   filter: drop-shadow(0 3px 4px rgba(2, 132, 199, 0.36));
 }
 [data-seasonal-theme="christmas"] .product-card:nth-child(3n+1)::after {
@@ -14106,17 +14188,22 @@ body.mobile-drawer-open .seasonal-bottom-dock {
   transform: perspective(700px) rotateX(2deg) rotateY(-2deg) translateY(-4px);
   box-shadow: 0 16px 32px rgba(225, 6, 0, 0.22);
 }
-[data-seasonal-theme="f1_racing"] .product-card::before {
+[data-seasonal-theme="f1_racing"] .product-card::before,
+[data-seasonal-theme="f1_racing"] .product-card:hover::before {
   content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 6px;
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0 !important;
+  bottom: auto !important;
+  width: 100% !important;
+  height: 6px !important;
+  transform: none !important;
+  transition: none !important;
   pointer-events: none;
-  z-index: 4;
+  z-index: 4 !important;
   background: repeating-linear-gradient(90deg, #0f172a 0 8px, #ffffff 8px 16px);
-  opacity: 0.9;
+  opacity: 0.92 !important;
 }
 .seasonal-f1-lights {
   display: inline-flex;
@@ -14151,21 +14238,28 @@ body.mobile-drawer-open .seasonal-bottom-dock {
 }
 [data-seasonal-theme="halloween"] .product-card::before {
   content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 36px;
-  height: 36px;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: 0 !important;
+  width: 36px !important;
+  height: 36px !important;
+  transform: none !important;
   pointer-events: none;
-  z-index: 4;
-  opacity: 0.55;
-  transition: transform 0.25s ease;
+  z-index: 4 !important;
+  opacity: 0.65 !important;
+  transition: transform 0.25s ease !important;
+  background-color: transparent !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M40,0 L0,0 M40,0 L40,40 M40,0 L12,28 M40,0 L26,38 M40,0 L2,14 M30,0 Q26,12 40,14 M20,0 Q16,20 40,24 M10,0 Q8,28 40,34' stroke='%239333ea' stroke-width='1.2' fill='none'/%3E%3Ccircle cx='28' cy='20' r='2.5' fill='%23f97316'/%3E%3C/svg%3E");
   background-size: contain;
-  background-repeat: no-repeat;
+  background-repeat: no-repeat !important;
 }
 [data-seasonal-theme="halloween"] .product-card:hover::before {
-  transform: scale(1.15);
+  left: auto !important;
+  right: 0 !important;
+  opacity: 0.85 !important;
+  transform: scale(1.15) !important;
 }
 
 /* 5. BLACK FRIDAY (Spotlight + Gold Foil VIP + Flash Sale Ribbons) */
@@ -14178,12 +14272,20 @@ body.mobile-drawer-open .seasonal-bottom-dock {
   border-top: 2px solid #eab308;
   box-shadow: 0 10px 26px rgba(202, 138, 4, 0.16);
 }
-[data-seasonal-theme="black_friday"] .product-card:nth-child(4n+1)::before {
+[data-seasonal-theme="black_friday"] .product-card:nth-child(4n+1)::before,
+[data-seasonal-theme="black_friday"] .product-card:nth-child(4n+1):hover::before {
   content: "FLASH SALE";
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  z-index: 4;
+  position: absolute !important;
+  top: 9px !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: 9px !important;
+  width: auto !important;
+  height: auto !important;
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+  z-index: 4 !important;
   pointer-events: none;
   font-size: 9px;
   font-weight: 900;

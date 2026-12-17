@@ -6,9 +6,9 @@
 /* 1. NÚT MỞ CHAT AI CỐ ĐỊNH GÓC TRÁI (CHỈ 1 ICON DUY NHẤT + HIỆU ỨNG CUTE) */
 .ai-chat-launcher {
   position: fixed;
-  bottom: 26px;
-  left: 24px;
-  z-index: 100010;
+  bottom: 18px;
+  left: 16px;
+  z-index: 1030;
   width: 64px;
   height: 64px;
   border-radius: 50%;
@@ -186,10 +186,18 @@
   border-bottom: 1.5px solid #fecdd3;
 }
 
-.ai-chat-launcher.active .ai-launcher-greeting {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-50%) translateX(-8px);
+.ai-chat-launcher.active .ai-launcher-greeting,
+.ai-launcher-greeting.is-auto-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transform: translateY(-50%) translateX(-8px) !important;
+  pointer-events: none !important;
+}
+
+.ai-chat-launcher:not(.active):hover .ai-launcher-greeting.is-auto-hidden {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translateY(-50%) translateX(0) !important;
 }
 
 @keyframes greetingFloat {
@@ -1138,8 +1146,8 @@
 
   .ai-chat-launcher {
     bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
-    right: 10px !important;
-    left: auto !important;
+    left: 14px !important;
+    right: auto !important;
     width: 46px !important;
     height: 46px !important;
     box-shadow: 0 6px 18px rgba(225, 6, 0, 0.22), 0 2px 6px rgba(15, 23, 42, 0.14);

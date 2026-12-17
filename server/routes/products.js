@@ -103,8 +103,44 @@ router.get('/', async (req, res, next) => {
         break;
     }
 
-    const result = await db.query(queryStr, params);
-    const products = result.recordset.map(productService.mapProduct);
+    let result;
+    try {
+      result = await db.query(queryStr, params);
+    } catch (queryErr) {
+      const msg = String(queryErr?.message || '');
+      const isMissingColumn = queryErr?.code === '42703' || /column .* does not exist/i.test(msg);
+      if (!isMissingColumn) throw queryErr;
+
+      await productService.ensureProductImagesSchema();
+      try {
+        result = await db.query(queryStr, params);
+      } catch (_retryErr) {
+        const legacyQuery = `
+          SELECT
+            p.ProductId, p.Sku, p.CarNumber, p.Name, p.Slug, p.Brand, p.Scale,
+            p.PackagingType, p.PriceBox, p.PriceCard, p.DiscountPercent,
+            p.Price, p.OldPrice, p.DepositAmount, p.DepositPercent, p.EditionNote,
+            p.PreOrderDeadline, p.StockBox, p.StockCard, p.Stock, p.ImageUrl, p.Description, p.Status,
+            p.ReleaseDate, p.ExpectedDelivery,
+            p.IsFeatured, p.IsNew, p.IsActive,
+            NULL::INTEGER AS display_order,
+            NULL::TEXT AS ribbon_label,
+            NULL::TEXT AS ribbon_color,
+            NULL::TEXT AS brand_logo_key,
+            '[]'::jsonb AS spec_attributes,
+            p.CreatedAt, p.UpdatedAt,
+            c.CategoryId, c.Name AS CategoryName, c.Slug AS CategorySlug,
+            0 AS SoldCount, 0 AS SoldBox, 0 AS SoldCard,
+            '[]'::json AS ImagesJson
+          FROM Products p
+          INNER JOIN Categories c ON p.CategoryId = c.CategoryId
+          WHERE p.IsActive = TRUE
+          ORDER BY p.ProductId ASC
+        `;
+        result = await db.query(legacyQuery);
+      }
+    }
+    const products = (result.recordset || []).map(productService.mapProduct).filter(Boolean);
 
     return ok(res, products, 'Lấy danh sách sản phẩm thành công', { count: products.length });
   } catch (error) {

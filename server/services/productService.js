@@ -13,6 +13,7 @@ async function ensureProductImagesSchema() {
     await db.query('ALTER TABLE Products ADD COLUMN IF NOT EXISTS ExtraCategoryIds TEXT;');
     await db.query(`
       ALTER TABLE Products
+        ADD COLUMN IF NOT EXISTS display_order INTEGER NULL,
         ADD COLUMN IF NOT EXISTS ribbon_label TEXT NULL,
         ADD COLUMN IF NOT EXISTS ribbon_color TEXT NULL,
         ADD COLUMN IF NOT EXISTS brand_logo_key TEXT NULL,

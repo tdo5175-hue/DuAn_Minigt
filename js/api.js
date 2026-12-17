@@ -35,26 +35,25 @@
 
   const getApiBase = () => {
     if (global.MINIGT_API_BASE) return global.MINIGT_API_BASE.replace(/\/+$/, '');
-    
+
     // 1. Nếu mở trực tiếp trên chính cổng của server Node.js nội bộ (Port 5000)
     if (global.location && String(global.location.port) === '5000') {
       return '';
     }
 
     // 2. Môi trường cục bộ & Điện thoại kết nối qua LAN / Wi-Fi / Hotspot (Live Server 5500, 192.168.x.x, localhost, file:):
-    // Trỏ đúng về hostname của máy chủ chạy Node.js port 5000 để điện thoại truy cập API & AI Chat mượt mà
     if (isLocalEnvironment()) {
       const host = (global.location && global.location.hostname) ? global.location.hostname : '';
       const targetHost = (!host || host === '0.0.0.0' || global.location.protocol === 'file:') ? '127.0.0.1' : host;
       return `http://${targetHost}:5000`;
     }
 
-    // 3. Nếu chạy trên Vercel: sử dụng relative API /api (được proxy sang Render & Supabase qua vercel.json)
-    if (global.location && global.location.hostname && (global.location.hostname.endsWith('vercel.app') || global.location.hostname.includes('vercel'))) {
+    // 3. Mọi domain production (Vercel hoặc domain riêng over HTTP/HTTPS): LUÔN dùng relative same-origin /api/...
+    if (global.location && /^https?:$/i.test(global.location.protocol || '')) {
       return '';
     }
 
-    // 4. Mặc định kết nối tới Backend Cloud chính thức (Vercel Serverless + Supabase PostgreSQL)
+    // 4. Fallback khi chạy ngoài HTTP(S)
     return 'https://projectnhom2.vercel.app';
   };
 
@@ -1060,7 +1059,7 @@
     }
 
     // Nếu ảnh là URL localhost nhưng đang chạy trên môi trường không phải local -> chuyển thành tương đối
-    if (url.startsWith('http://127.0.0.1:5000/') || url.startsWith('http://localhost:5000/')) {
+    if (/^https?:\/\/(?:127\.0\.0\.1|localhost):5000\//i.test(url)) {
       if (!isLocalEnvironment()) {
         return url.replace(/^https?:\/\/[^\/]+/, '');
       }

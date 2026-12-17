@@ -542,7 +542,10 @@ let storeSettings = {
 
 async function loadStoreSettings() {
   try {
-    const res = await api.get('/api/settings');
+    let res = await api.get('/api/settings/public').catch(() => null);
+    if (!res || !res.success || !res.data) {
+      res = await api.get('/api/settings');
+    }
     if (res && res.success && res.data) {
       storeSettings = Object.assign(storeSettings, res.data);
       applyStoreSettingsUI();
@@ -555,75 +558,88 @@ async function loadStoreSettings() {
 function applyStoreSettingsUI() {
   if (!storeSettings) return;
 
-  // 1. Cập nhật thanh thông báo chạy đầu trang (Announcement Ticker)
-  const ticker = document.querySelector('.announcement-ticker span:nth-child(2)');
-  const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
-  if (ticker && storeSettings.announcement) {
-    if (isEn && I18N_TRANSLATIONS && I18N_TRANSLATIONS.en && I18N_TRANSLATIONS.en.topbar_ticker) {
-      ticker.innerHTML = I18N_TRANSLATIONS.en.topbar_ticker;
-    } else {
-      ticker.innerHTML = `${escapeHtml(storeSettings.announcement)} | <i class="fa-regular fa-clock" style="font-size:11px; margin-left:4px;"></i> Hạn chốt cọc: <strong>${escapeHtml(storeSettings.preorder_deadline || 'Tháng 11/2026')}</strong>`;
-    }
-  }
-
-  // 2. Cập nhật tên cửa hàng ở các vị trí hiển thị
-  if (storeSettings.store_name) {
-    document.querySelectorAll('.store-name-dynamic, .store-brand-text').forEach(el => {
-      el.textContent = storeSettings.store_name;
-    });
-  }
-
-  // 3. Cập nhật Hotline / Số điện thoại liên hệ
-  if (storeSettings.store_hotline) {
-    const cleanPhone = String(storeSettings.store_hotline).replace(/\D/g, '');
-    document.querySelectorAll('a.hotline-link, a[href^="tel:"]').forEach(a => {
-      a.href = `tel:${cleanPhone}`;
-      const strong = a.querySelector('strong');
-      if (strong) strong.textContent = storeSettings.store_hotline;
-      else if (!a.querySelector('*')) a.textContent = storeSettings.store_hotline;
-    });
-  }
-
-  // 4. Cập nhật Email liên hệ
-  if (storeSettings.store_email) {
-    document.querySelectorAll('a[href^="mailto:"]').forEach(a => {
-      a.href = `mailto:${storeSettings.store_email}`;
-      const strong = a.querySelector('strong');
-      if (strong) strong.textContent = storeSettings.store_email;
-      else if (!a.querySelector('*')) a.textContent = storeSettings.store_email;
-    });
-  }
-
-  // 5. Cập nhật địa chỉ kho hàng
-  if (storeSettings.store_address) {
-    document.querySelectorAll('.store-address-dynamic').forEach(el => {
-      el.textContent = storeSettings.store_address;
-    });
-  }
-
-  // 6. Cập nhật hạn chốt cọc đợt này & đồng hồ đếm ngược
-  if (storeSettings.preorder_deadline) {
-    const deadlineDisplay = document.getElementById('preorderDeadlineDisplay');
-    const dlStr = String(storeSettings.preorder_deadline).trim();
-    if (deadlineDisplay) {
-      if (isEn) {
-        const engDl = dlStr.replace('Tháng 12/', 'Dec ').replace('Tháng 11/', 'Nov ').replace('Tháng 10/', 'Oct ').replace('Tháng ', 'Batch ');
-        deadlineDisplay.textContent = `Estimated Delivery: ${engDl}`;
+  try {
+    // 1. Cập nhật thanh thông báo chạy đầu trang (Announcement Ticker)
+    const ticker = document.querySelector('.announcement-ticker span:nth-child(2)');
+    const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+    if (ticker && storeSettings.announcement) {
+      if (isEn && I18N_TRANSLATIONS && I18N_TRANSLATIONS.en && I18N_TRANSLATIONS.en.topbar_ticker) {
+        ticker.innerHTML = I18N_TRANSLATIONS.en.topbar_ticker;
       } else {
-        deadlineDisplay.textContent = `Dự kiến giao ${dlStr}`;
+        ticker.innerHTML = `${escapeHtml(storeSettings.announcement)} | <i class="fa-regular fa-clock" style="font-size:11px; margin-left:4px;"></i> Hạn chốt cọc: <strong>${escapeHtml(storeSettings.preorder_deadline || 'Tháng 11/2026')}</strong>`;
       }
     }
-    if (typeof setupCountdown === 'function') {
-      setupCountdown();
+  } catch (_) {}
+
+  try {
+    // 2. Cập nhật tên cửa hàng ở các vị trí hiển thị
+    if (storeSettings.store_name) {
+      document.querySelectorAll('.store-name-dynamic, .store-brand-text').forEach(el => {
+        el.textContent = storeSettings.store_name;
+      });
     }
-  }
+
+    // 3. Cập nhật Hotline / Số điện thoại liên hệ
+    if (storeSettings.store_hotline) {
+      const cleanPhone = String(storeSettings.store_hotline).replace(/\D/g, '');
+      document.querySelectorAll('a.hotline-link, a[href^="tel:"]').forEach(a => {
+        a.href = `tel:${cleanPhone}`;
+        const strong = a.querySelector('strong');
+        if (strong) strong.textContent = storeSettings.store_hotline;
+        else if (!a.querySelector('*')) a.textContent = storeSettings.store_hotline;
+      });
+    }
+
+    // 4. Cập nhật Email liên hệ
+    if (storeSettings.store_email) {
+      document.querySelectorAll('a[href^="mailto:"]').forEach(a => {
+        a.href = `mailto:${storeSettings.store_email}`;
+        const strong = a.querySelector('strong');
+        if (strong) strong.textContent = storeSettings.store_email;
+        else if (!a.querySelector('*')) a.textContent = storeSettings.store_email;
+      });
+    }
+
+    // 5. Cập nhật địa chỉ kho hàng
+    if (storeSettings.store_address) {
+      document.querySelectorAll('.store-address-dynamic').forEach(el => {
+        el.textContent = storeSettings.store_address;
+      });
+    }
+
+    // 6. Cập nhật hạn chốt cọc đợt này & đồng hồ đếm ngược
+    if (storeSettings.preorder_deadline) {
+      const deadlineDisplay = document.getElementById('preorderDeadlineDisplay');
+      const dlStr = String(storeSettings.preorder_deadline).trim();
+      const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+      if (deadlineDisplay) {
+        if (isEn) {
+          const engDl = dlStr.replace('Tháng 12/', 'Dec ').replace('Tháng 11/', 'Nov ').replace('Tháng 10/', 'Oct ').replace('Tháng ', 'Batch ');
+          deadlineDisplay.textContent = `Estimated Delivery: ${engDl}`;
+        } else {
+          deadlineDisplay.textContent = `Dự kiến giao ${dlStr}`;
+        }
+      }
+      if (typeof setupCountdown === 'function') {
+        setupCountdown();
+      }
+    }
+  } catch (_) {}
 
   // 7. Đồng bộ Chủ đề Giao diện + Trang phục Bé Bot & Menu/Bố cục CMS
-  if (typeof applySeasonalTheme === 'function') {
-    applySeasonalTheme(storeSettings.store_theme_config || { theme_key: 'default', enable_effects: false, theme_chatbot: true });
+  try {
+    if (typeof applySeasonalTheme === 'function') {
+      applySeasonalTheme(storeSettings.store_theme_config || { theme_key: 'default', enable_effects: false, theme_chatbot: true });
+    }
+  } catch (err) {
+    console.warn('applySeasonalTheme fallback:', err.message);
   }
-  if (typeof applyStoreMenuAndLayout === 'function' && storeSettings.store_menu_config) {
-    applyStoreMenuAndLayout(storeSettings.store_menu_config);
+  try {
+    if (typeof applyStoreMenuAndLayout === 'function' && storeSettings.store_menu_config) {
+      applyStoreMenuAndLayout(storeSettings.store_menu_config);
+    }
+  } catch (err) {
+    console.warn('applyStoreMenuAndLayout fallback:', err.message);
   }
 }
 
@@ -3962,7 +3978,15 @@ function renderProductsGrid() {
   const endIdx = startIdx + CATALOG_PER_PAGE;
   const pageItems = filtered.slice(startIdx, endIdx);
 
-  container.innerHTML = pageItems.map((p, idx) => createProductCardHTML(p, idx)).join('');
+  container.innerHTML = pageItems.map((p, idx) => {
+    if (!p || typeof p !== 'object') return '';
+    try {
+      return createProductCardHTML(p, idx);
+    } catch (cardErr) {
+      console.warn('Skip malformed product card:', cardErr);
+      return '';
+    }
+  }).join('');
   renderCatalogPagination(totalItems, totalPages);
   refreshScrollReveal();
 }
@@ -15758,7 +15782,7 @@ let lastStoreThemeConfig = { theme_key: 'default', enable_effects: false, theme_
 if (!window.__loyaltyBrowseStartedAt) window.__loyaltyBrowseStartedAt = Date.now();
 
 function getSeasonalThemeOptOut() {
-  if (currentUser && typeof currentUser.disable_seasonal_theme === 'boolean') {
+  if (typeof currentUser?.disable_seasonal_theme === 'boolean') {
     return currentUser.disable_seasonal_theme;
   }
   try {
@@ -16349,7 +16373,7 @@ function renderSeasonalDecorations(themeKey) {
     if (header) {
       const cap = document.createElement('div');
       cap.className = 'seasonal-header-cap';
-      cap.innerHTML = '<svg width="100%" height="24" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hdrSnow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="70%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#7dd3fc"/></linearGradient></defs><path d="M0,0 L1200,0 L1200,9 C1176,17 1168,24 1160,12 C1132,20 1096,6 1062,15 C1046,21 1040,25 1034,13 C998,21 960,5 916,14 C898,21 892,25 886,12 C846,19 804,5 762,14 C746,21 740,25 734,12 C692,20 650,4 606,13 C588,21 582,25 576,13 C534,20 490,6 446,14 C428,21 422,25 416,12 C376,20 332,5 288,14 C272,21 266,25 260,12 C216,20 174,5 128,13 C108,21 102,25 96,12 C64,19 32,7 0,12 Z" fill="url(#hdrSnow)" stroke="#7dd3fc" stroke-width="1.2"/></svg>';
+      cap.setAttribute('aria-hidden', 'true');
       header.appendChild(cap);
 
       const lights = document.createElement('div');
@@ -16358,13 +16382,6 @@ function renderSeasonalDecorations(themeKey) {
       const bulbTotal = window.innerWidth <= 768 ? 12 : 22;
       lights.innerHTML = Array.from({ length: bulbTotal }, (_, idx) => `<span class="seasonal-header-bulb ${bulbColors[idx % bulbColors.length]}"></span>`).join('');
       header.appendChild(lights);
-    }
-
-    if (hero) {
-      const heroSnow = document.createElement('div');
-      heroSnow.className = 'seasonal-hero-snowcap';
-      heroSnow.innerHTML = '<svg width="100%" height="28" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="heroSnowG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="68%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#7dd3fc"/></linearGradient></defs><path d="M0,0 L1200,0 L1200,11 C1168,18 1160,28 1152,14 C1118,22 1082,7 1044,16 C1026,23 1020,28 1014,15 C972,22 932,6 890,15 C870,23 864,28 858,14 C812,21 772,7 726,16 C708,23 702,28 696,15 C654,22 610,6 566,15 C548,23 542,28 536,14 C492,21 448,7 404,16 C386,23 380,28 374,15 C328,22 284,6 240,15 C220,23 214,28 208,14 C164,21 118,7 74,16 C56,23 48,28 42,14 C22,19 10,12 0,13 Z" fill="url(#heroSnowG)" stroke="#7dd3fc" stroke-width="1.3"/></svg>';
-      hero.appendChild(heroSnow);
     }
 
     const sleigh = document.createElement('div');
@@ -16574,48 +16591,74 @@ function applyStoreMenuAndLayout(menuCfg = {}) {
 window.applyStoreMenuAndLayout = applyStoreMenuAndLayout;
 
 document.addEventListener('DOMContentLoaded', () => {
-  applyThemeMode(currentThemeMode, false);
-  applySiteLanguage(currentSiteLang, false);
-  syncChatRetentionBar();
-  loadStoreSettings();
-  initStoreSequentialAds();
-  setupScrollEffects();
-  setupScrollReveal();
-  setupShortcuts();
-  initHeroSlider();
-  initMagneticNavGlider();
-  setupMegaDropdownPositioning();
-  initScrollProgressBar();
-  initInteractiveCounters();
-  initShowroomCounters();
-  init3DParallaxTilt();
+  const runInitSafe = (label, fn) => {
+    try {
+      return fn();
+    } catch (err) {
+      console.warn(`[INIT SAFE:${label}]`, err?.message || err);
+      return null;
+    }
+  };
+
+  runInitSafe('theme', () => applyThemeMode(currentThemeMode, false));
+  runInitSafe('lang', () => applySiteLanguage(currentSiteLang, false));
+  runInitSafe('chatBar', () => syncChatRetentionBar());
+  runInitSafe('settings', () => loadStoreSettings());
+  runInitSafe('ads', () => initStoreSequentialAds());
+  runInitSafe('scrollEffects', () => setupScrollEffects());
+  runInitSafe('scrollReveal', () => setupScrollReveal());
+  runInitSafe('shortcuts', () => setupShortcuts());
+  runInitSafe('heroSlider', () => initHeroSlider());
+  runInitSafe('navGlider', () => initMagneticNavGlider());
+  runInitSafe('megaDropdown', () => setupMegaDropdownPositioning());
+  runInitSafe('scrollProgress', () => initScrollProgressBar());
+  runInitSafe('counters', () => initInteractiveCounters());
+  runInitSafe('showroomCounters', () => initShowroomCounters());
+  runInitSafe('parallax', () => init3DParallaxTilt());
+
   // Hiển thị giao diện ngay lập tức với 0ms trễ từ bộ nhớ đệm sản phẩm chuẩn
   if (Array.isArray(allProducts) && allProducts.length > 0) {
-    try {
+    runInitSafe('cachedGrid', () => {
       renderProductsGrid();
       renderPreOrderQuickRow();
       syncStaticShowcaseProducts();
       updateFilterCounts();
-    } catch (_) {}
+    });
   }
-  loadProducts().then(() => {
-    renderCompareFloatingBar();
-    checkUrlHashProduct();
-  });
-  setupFilterPills();
-  setupCountdown();
-  setupSearch();
-  updateCartBadge();
-  updateWishlistBadge();
-  renderPreOrderQuickRow();
-  updateUserHeaderUI();
+
+  Promise.resolve(runInitSafe('loadProducts', () => loadProducts()))
+    .then(() => {
+      runInitSafe('compareBar', () => renderCompareFloatingBar());
+      runInitSafe('urlHash', () => checkUrlHashProduct());
+    })
+    .catch(() => {});
+
+  runInitSafe('filterPills', () => setupFilterPills());
+  runInitSafe('countdown', () => setupCountdown());
+  runInitSafe('search', () => setupSearch());
+  runInitSafe('cartBadge', () => updateCartBadge());
+  runInitSafe('wishBadge', () => updateWishlistBadge());
+  runInitSafe('preOrderRow', () => renderPreOrderQuickRow());
+  runInitSafe('userHeader', () => updateUserHeaderUI());
+
   if (currentToken) {
     safeFetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${currentToken}` } })
       .then(res => {
+        if (res && res.status === 401) {
+          currentToken = null;
+          currentUser = null;
+          try {
+            localStorage.removeItem('minigt_token');
+            localStorage.removeItem('minigt_user');
+          } catch (_) {}
+          runInitSafe('guestResetHeader', () => updateUserHeaderUI());
+          runInitSafe('guestResetSeasonal', () => applySeasonalTheme(lastStoreThemeConfig));
+          return;
+        }
         if (res && res.success && res.data) {
           const prevUserId = currentUser ? (currentUser.userId || currentUser.id) : null;
           currentUser = Object.assign({}, currentUser || {}, res.data, {
-            hasPassword: Boolean(res.data.hasPassword || (currentUser && currentUser.hasPassword))
+            hasPassword: Boolean(res.data.hasPassword || currentUser?.hasPassword)
           });
           if (typeof res.data.disable_seasonal_theme === 'boolean') {
             try { localStorage.setItem(SEASONAL_OPTOUT_KEY, res.data.disable_seasonal_theme ? '1' : '0'); } catch (_) {}
@@ -16646,10 +16689,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }).catch(() => {});
   }
-  initGoogleIdentityServices();
-  initCustomerRealtimeOrderWatcher();
-  initLiveCollectorActivityPopup();
-  initCuteBotGreetings();
+  runInitSafe('gsi', () => initGoogleIdentityServices());
+  runInitSafe('orderWatcher', () => initCustomerRealtimeOrderWatcher());
+  runInitSafe('livePopup', () => initLiveCollectorActivityPopup());
+  runInitSafe('botGreetings', () => initCuteBotGreetings());
 
   document.addEventListener('keydown', (event) => {
     const lb = document.getElementById('productGalleryLightbox');
@@ -16871,16 +16914,20 @@ function initCuteBotGreetings() {
     'Hỗ trợ Săn Xe 24/7'
   ];
   let gIdx = 0;
+
+  const hideGreetingBubble = () => {
+    greetEl.classList.add('is-auto-hidden');
+  };
+
+  setTimeout(hideGreetingBubble, 5000);
+  window.addEventListener('scroll', () => {
+    if (window.scrollY > 120) hideGreetingBubble();
+  }, { passive: true });
+
   setInterval(() => {
     if (isChatOpen || document.hidden || window.innerWidth <= 768) return;
     gIdx = (gIdx + 1) % greetings.length;
-    greetEl.style.opacity = '0';
-    setTimeout(() => {
-      if (!isChatOpen && !document.hidden) {
-        greetEl.textContent = greetings[gIdx];
-        greetEl.style.opacity = '1';
-      }
-    }, 220);
+    greetEl.textContent = greetings[gIdx];
   }, 5500);
 }
 

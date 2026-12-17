@@ -81,6 +81,16 @@ app.get('/admin', (req, res) => {
   res.sendFile(path.join(rootDir, 'admin', 'index.html'));
 });
 
+// Disable browser/proxy caching for all dynamic API JSON endpoints (excluding cached binary images)
+app.use(['/api', '/auth', '/products', '/orders', '/newsletter', '/settings', '/ads', '/notifications', '/admin', '/coupons', '/chat', '/analytics', '/loyalty', '/categories'], (req, res, next) => {
+  const url = String(req.originalUrl || req.url || '');
+  if (!url.startsWith('/api/images/') && !url.startsWith('/images/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  next();
+});
+
 // 4. API Routes (Hỗ trợ cả tiền tố /api và không có /api để tương thích 100% với Vercel Serverless)
 mountSwagger(app);
 app.use(['/api/auth', '/auth'], authRoutes);

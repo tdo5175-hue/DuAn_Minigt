@@ -156,7 +156,7 @@ let cache = null;
 let cacheAt = 0;
 
 async function getAll(force = false) {
-  if (!force && cache && Date.now() - cacheAt < 60000) return cache;
+  if (!force && cache && Date.now() - cacheAt < 3000) return cache;
   const out = { ...DEFAULT_SETTINGS };
   try {
     const r = await db.query('SELECT SettingKey, SettingValue FROM Settings');
@@ -182,7 +182,7 @@ async function getAll(force = false) {
 }
 
 async function getPublic() {
-  const all = await getAll();
+  const all = await getAll(true);
   const pub = {};
   for (const k of PUBLIC_KEYS) pub[k] = all[k] ?? null;
   return pub;
