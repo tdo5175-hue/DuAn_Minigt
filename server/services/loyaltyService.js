@@ -202,8 +202,24 @@ async function applyPointDeltaInTx(q, { userId, deltaPoints, type, referenceId =
   };
 }
 
+let legacySampleMissionsDisabled = false;
+async function deactivateLegacySampleMissions(qFn = db.query) {
+  if (legacySampleMissionsDisabled) return;
+  try {
+    await qFn(`
+      UPDATE loyalty_missions
+      SET is_active = FALSE, updated_at = NOW()
+      WHERE is_system = FALSE
+        AND is_active = TRUE
+        AND (title ILIKE '%Đinh Mùi%' OR UPPER(code) LIKE 'TEST_%')
+    `);
+    legacySampleMissionsDisabled = true;
+  } catch (_) {}
+}
+
 async function getUserOverview(userId) {
   await ensureRedemptionCols();
+  await deactivateLegacySampleMissions();
   const uid = Number(userId);
   const [userRes, cfg, missionsRes, claimsRes, rewardsRes, txRes, redemptionsRes] = await Promise.all([
     db.query('SELECT UserId, COALESCE(loyalty_points, 0)::int AS loyalty_points FROM Users WHERE UserId = @uid LIMIT 1', { uid }),
@@ -612,6 +628,7 @@ async function redeemReward(userId, payload = {}) {
 
 async function getAdminDashboard() {
   await ensureRedemptionCols();
+  await deactivateLegacySampleMissions();
   const [cfg, topUsersRes, missionsRes, rewardsRes, redemptionsRes] = await Promise.all([
     getConfig(),
     db.query(`

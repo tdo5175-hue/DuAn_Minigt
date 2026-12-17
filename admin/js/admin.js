@@ -820,7 +820,8 @@
     "chat_bot_need_reply": "Bot chưa hiểu • Cần trả lời",
     "chat_escalated_done": "Đã phản hồi",
     "chat_no_messages": "Chưa có tin nhắn nào trong cuộc hội thoại này.",
-    "nav_audit_logs": "Nhật ký Hộp đen",
+    "nav_audit_logs": "Nhật ký hoạt động",
+    "nav_user_insights": "Phân tích quan tâm",
     "users_subtitle": "Quản lý tài khoản Khách hàng, Admin vận hành, mã PIN 6 số và bảo vệ 2 Super Admin cố định",
     "users_filter_role_all": "-- Tất cả vai trò --",
     "users_filter_role_admin": "Quản trị (Admin)",
@@ -855,7 +856,7 @@
     "pin_gate_btn_unlock": "Mở Khóa Quản Trị",
     "pin_gate_not_set": "Tài khoản này chưa được thiết lập mã PIN 6 số. Vui lòng liên hệ Super Admin để cấp PIN trước khi đăng nhập.",
     "pin_gate_unlock_success": "Xác thực mã PIN thành công! Đã mở khóa cổng Quản trị.",
-    "audit_title": "Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)",
+    "audit_title": "Nhật ký hoạt động",
     "audit_subtitle": "Ghi nhận bất biến toàn bộ thao tác đăng nhập, xác thực PIN và chỉnh sửa dữ liệu theo giờ Việt Nam (UTC+7)",
     "audit_btn_reset": "Đặt lại lọc",
     "audit_filter_all_actors": "-- Tất cả tài khoản Admin --",
@@ -1695,7 +1696,8 @@
     "chat_bot_need_reply": "Bot escalated • Needs reply",
     "chat_escalated_done": "Replied",
     "chat_no_messages": "No messages in this conversation yet.",
-    "nav_audit_logs": "Audit Log (Blackbox)",
+    "nav_audit_logs": "Activity Log",
+    "nav_user_insights": "Interest Analytics",
     "users_subtitle": "Manage Customer & Admin accounts, 6-digit PIN security, and fixed Super Admin protection",
     "users_filter_role_all": "-- All Roles --",
     "users_filter_role_admin": "Admin",
@@ -1730,7 +1732,7 @@
     "pin_gate_btn_unlock": "Unlock Admin Portal",
     "pin_gate_not_set": "This account does not have a 6-digit PIN yet. Please contact a Super Admin to set your PIN.",
     "pin_gate_unlock_success": "PIN verified! Admin Portal unlocked.",
-    "audit_title": "System Activity Audit Log (Blackbox)",
+    "audit_title": "Activity Log",
     "audit_subtitle": "Immutable audit trail of logins, PIN checks, and data mutations in Vietnam Time (UTC+7)",
     "audit_btn_reset": "Reset Filters",
     "audit_filter_all_actors": "-- All Admin Actors --",
@@ -3558,8 +3560,8 @@
       subscribers: t('subscribers_title', 'Danh Sách Khách Hàng Nhận Bản Tin'),
       ads: t('ads_title', 'Quản Lý Quảng Cáo Popup Storefront'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
-      'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
-      'user-insights': 'Theo Dõi Hành Vi Khách Hàng (Super Admin)',
+      'audit-logs': t('audit_title', 'Nhật ký hoạt động'),
+      'user-insights': t('nav_user_insights', 'Phân tích quan tâm'),
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
     };
     if (titleEl) titleEl.textContent = titles[tabId] || t('default_title', 'Hệ Thống Quản Trị MINI GT');
@@ -5227,54 +5229,49 @@
   }
   window.setProdRibbonPreset = setProdRibbonPreset;
 
-  function buildDefaultSpecRows(brandVal = 'MINI GT', scaleVal = '1:64', colorVal = 'Nguyên bản hãng', packType = 'both') {
-    const packLabel = packType === 'box_only' ? 'Box (Hộp giấy)' : (packType === 'card_only' ? 'Card (Vỉ Blister)' : 'Box & Card Blister');
+  function buildStandardProductDescTemplate(useCurrentInputs = true) {
+    const rawCar = useCurrentInputs ? (document.getElementById('prodCarNumber')?.value.trim() || '') : '';
+    const rawName = useCurrentInputs ? (document.getElementById('prodName')?.value.trim() || '') : '';
+    const rawSku = useCurrentInputs ? (document.getElementById('prodSku')?.value.trim() || '') : '';
+    const rawBrand = useCurrentInputs ? (document.getElementById('prodBrand')?.value.trim() || '') : '';
+    const brandName = (rawBrand && rawBrand !== 'custom')
+      ? rawBrand
+      : (useCurrentInputs ? (document.getElementById('prodBrandCustom')?.value.trim() || 'MINI GT') : 'MINI GT');
+    const rawScale = useCurrentInputs ? (document.getElementById('prodScale')?.value.trim() || '1:64') : '1:64';
+
+    const carNumText = rawCar || '...';
+    const nameText = rawName || '...';
+    const skuText = rawSku || 'MGT...';
+    const brandLine = brandName === 'MINI GT' ? 'MINI GT (TSM Model)' : brandName;
+
     return [
-      { label: 'Hãng', value: brandVal || 'MINI GT' },
-      { label: 'Tỷ lệ', value: scaleVal || '1:64' },
-      { label: 'Màu sắc', value: colorVal || 'Nguyên bản hãng' },
-      { label: 'Dạng đóng gói', value: packLabel }
-    ];
+      `MINI GT #${carNumText} là mẫu xe mô hình tỷ lệ ${rawScale} mang tên ${nameText} (mã sản phẩm ${skuText}).`,
+      `- Hãng sản xuất: ${brandLine}`,
+      `- Tỷ lệ: ${rawScale}`,
+      `- Màu sắc: ...`,
+      `- Dạng đóng gói: Hộp giấy (Box) hoặc vỉ treo (Blister / Card) tùy đợt phát hành`
+    ].join('\n');
+  }
+
+  function applyStandardProductDescTemplate(useCurrentInputs = true) {
+    const descEl = document.getElementById('prodDesc');
+    if (!descEl) return;
+    descEl.value = buildStandardProductDescTemplate(useCurrentInputs);
+    updateAdminProductLivePreview();
+    descEl.focus();
+  }
+  window.applyStandardProductDescTemplate = applyStandardProductDescTemplate;
+
+  function buildDefaultSpecRows(brandVal = 'MINI GT', scaleVal = '1:64', colorVal = 'Nguyên bản hãng', packType = 'both') {
+    return [];
   }
 
   function renderProdSpecRows() {
-    const container = document.getElementById('prodSpecRowsContainer');
-    if (!container) return;
-    container.innerHTML = prodSpecRowsState.map((row, idx) => `
-      <div class="prod-spec-row">
-        <input type="text" class="form-control" value="${escapeHtml(row.label || '')}" placeholder="Tên thông số" oninput="updateProdSpecRow(${idx}, 'label', this.value)">
-        <input type="text" class="form-control" value="${escapeHtml(row.value || '')}" placeholder="Giá trị" oninput="updateProdSpecRow(${idx}, 'value', this.value)">
-        <button type="button" class="btn-remove-spec-row" title="Xóa dòng" onclick="removeProdSpecRow(${idx})">×</button>
-      </div>
-    `).join('');
+    // Đã gộp gọn thông số vào Mô tả chi tiết sản phẩm
   }
-
-  function updateProdSpecRow(idx, field, val) {
-    if (!prodSpecRowsState[idx]) return;
-    prodSpecRowsState[idx][field] = String(val || '');
-    updateAdminProductLivePreview();
-  }
-  window.updateProdSpecRow = updateProdSpecRow;
-
-  function addProdSpecRow() {
-    if (prodSpecRowsState.length >= 20) return;
-    prodSpecRowsState.push({ label: '', value: '' });
-    renderProdSpecRows();
-    updateAdminProductLivePreview();
-  }
-  window.addProdSpecRow = addProdSpecRow;
-
-  function removeProdSpecRow(idx) {
-    prodSpecRowsState.splice(idx, 1);
-    renderProdSpecRows();
-    updateAdminProductLivePreview();
-  }
-  window.removeProdSpecRow = removeProdSpecRow;
 
   function collectProdSpecAttributes() {
-    return prodSpecRowsState
-      .map(r => ({ label: String(r.label || '').trim().slice(0, 60), value: String(r.value || '').trim().slice(0, 160) }))
-      .filter(r => r.label || r.value);
+    return [];
   }
 
   function setAdminLivePreviewPack(pack) {
@@ -5306,7 +5303,6 @@
     const ribbonColor = document.getElementById('prodRibbonColor')?.value || '#e10600';
     const logoKey = document.getElementById('prodBrandLogoKey')?.value.trim() || '';
     const logoHtml = renderAdminBrandLogoBadge(logoKey);
-    const specs = collectProdSpecAttributes().slice(0, 3);
 
     const tlBadge = status === 'sold_out' ? 'HẾT HÀNG' : (pct > 0 ? `-${pct}%` : (status === 'pre_order' ? 'PRE-ORDER' : 'SẴN HÀNG'));
     mount.innerHTML = `
@@ -5325,9 +5321,6 @@
             <span style="color:${status === 'sold_out' ? '#dc2626' : '#059669'};">${status === 'pre_order' ? 'Pre-Order' : (status === 'sold_out' ? 'Hết hàng' : 'Sẵn hàng')}</span>
           </div>
           <h4 class="lp-title">${escapeHtml(name)}</h4>
-          <div class="lp-specs-mini">
-            ${specs.map(s => `<span class="lp-spec-chip">${escapeHtml(s.label)}: <strong>${escapeHtml(s.value)}</strong></span>`).join('')}
-          </div>
           <div class="lp-price-row">
             <span class="lp-price-main">${finalP > 0 ? formatVND(finalP) : '0đ'}</span>
             ${pct > 0 && baseP > finalP ? `<span class="lp-price-old">${formatVND(baseP)}</span>` : ''}
@@ -5369,8 +5362,9 @@
     if (editionEl) editionEl.value = '';
     setProdRibbonPreset('', '#e10600');
     renderBrandLogoPicker('');
-    prodSpecRowsState = buildDefaultSpecRows('MINI GT', '1:64', 'Nguyên bản hãng', 'both');
-    renderProdSpecRows();
+    prodSpecRowsState = [];
+    const descEl = document.getElementById('prodDesc');
+    if (descEl) descEl.value = buildStandardProductDescTemplate(false);
 
     setProductDiscountMode('none');
     handleProductPriceInput();
@@ -5470,7 +5464,8 @@
       }
       handleProductPriceInput();
 
-      document.getElementById('prodEdition').value = p.editionNote || p.EditionNote || '';
+      const edEl = document.getElementById('prodEdition');
+      if (edEl) edEl.value = p.editionNote || p.EditionNote || '';
       document.getElementById('prodStatus').value = p.status || p.Status || 'in_stock';
 
       // Cấu hình Pre-Order dự kiến hàng về & % cọc
@@ -5546,10 +5541,15 @@
       setProdRibbonPreset(p.ribbonLabel || p.ribbon_label || '', p.ribbonColor || p.ribbon_color || '#e10600');
       renderBrandLogoPicker(p.brandLogoKey || p.brand_logo_key || '');
       const existingSpecs = Array.isArray(p.specAttributes) ? p.specAttributes : [];
-      prodSpecRowsState = existingSpecs.length
-        ? existingSpecs.map(s => ({ label: s.label || '', value: s.value || '' }))
-        : buildDefaultSpecRows(brandVal, p.scale || '1:64', p.editionNote || 'Nguyên bản hãng', p.packagingType || 'both');
-      renderProdSpecRows();
+      prodSpecRowsState = existingSpecs;
+      const existingDesc = String(p.description || p.Description || '').trim();
+      const existingEd = String(p.editionNote || p.EditionNote || '').trim();
+      if (!existingDesc && (existingSpecs.length || existingEd)) {
+        const lines = [];
+        if (existingEd) lines.push(`Phiên bản: ${existingEd}`);
+        existingSpecs.forEach(s => { if (s.label || s.value) lines.push(`- ${s.label}: ${s.value}`); });
+        document.getElementById('prodDesc').value = lines.join('\n');
+      }
       setAdminLivePreviewPack((p.packagingType || 'both') === 'card_only' ? 'card' : 'box');
 
       document.getElementById('productModal').classList.add('active');
@@ -6261,7 +6261,7 @@
         depositAmount,
         depositPercent,
         expectedDelivery,
-        editionNote: document.getElementById('prodEdition').value.trim(),
+        editionNote: document.getElementById('prodEdition')?.value.trim() || '',
         preOrderDeadline: null,
         status: statusVal,
         stock: computedStock,
@@ -6271,13 +6271,13 @@
         image: primaryImage,
         images: allImages,
         cardImageUrl: (packagingType !== 'box_only' && currentProductCardImage) ? currentProductCardImage : null,
-        description: document.getElementById('prodDesc').value.trim(),
+        description: document.getElementById('prodDesc')?.value.trim() || '',
         isFeatured: document.getElementById('prodIsFeatured').checked,
         isNew: document.getElementById('prodIsNew').checked,
         ribbon_label: document.getElementById('prodRibbonLabel')?.value.trim() || '',
         ribbon_color: document.getElementById('prodRibbonColor')?.value || '',
         brand_logo_key: document.getElementById('prodBrandLogoKey')?.value.trim() || '',
-        spec_attributes: collectProdSpecAttributes()
+        spec_attributes: Array.isArray(prodSpecRowsState) ? prodSpecRowsState : []
       };
 
       let res;
@@ -10421,8 +10421,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       subscribers: t('subscribers_title', 'Danh Sách Khách Hàng Nhận Bản Tin'),
       ads: t('ads_title', 'Quản Lý Quảng Cáo Popup Storefront'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
-      'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
-      'user-insights': 'Theo Dõi Hành Vi Khách Hàng (Super Admin)',
+      'audit-logs': t('audit_title', 'Nhật ký hoạt động'),
+      'user-insights': t('nav_user_insights', 'Phân tích quan tâm'),
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
     };
     if (titleEl) titleEl.textContent = titles[activeTab] || t('default_title', 'Hệ Thống Quản Trị MINI GT');

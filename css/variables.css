@@ -170,8 +170,9 @@ body.dark-mode {
   --color-primary: #0284c7;
   --color-primary-hover: #0369a1;
   --color-primary-light: #e0f2fe;
-  --color-accent-green: #0ea5e9;
+  --color-accent-green: #38bdf8;
   --seasonal-ice-bg: #e0f2fe;
+  --seasonal-ice-glow: #38bdf8;
   --seasonal-ice-deep: #0c4a6e;
   --seasonal-ice-edge: #bae6fd;
 }

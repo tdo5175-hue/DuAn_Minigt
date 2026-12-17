@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261217_01">
+  <link rel="stylesheet" href="css/admin.css?v=20261217_02">
   <script>
     (function() {
       try {
@@ -81,11 +81,11 @@
       </button>
       <button class="nav-item" id="nav-audit-logs" onclick="switchTab('audit-logs')" style="display:none;">
         <i class="fa-solid fa-shield-halved"></i>
-        <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký Hoạt Động</span>
+        <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký hoạt động</span>
       </button>
       <button class="nav-item" id="nav-user-insights" onclick="switchTab('user-insights')" style="display:none;">
-        <i class="fa-solid fa-eye"></i>
-        <span class="nav-label">Theo dõi Khách hàng</span>
+        <i class="fa-solid fa-chart-simple"></i>
+        <span class="nav-label" data-i18n="nav_user_insights">Phân tích quan tâm</span>
       </button>
       <button class="nav-item" id="nav-about" onclick="switchTab('about')" style="border:1px dashed rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:#fde68a; margin-top:6px;">
         <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i>
@@ -833,7 +833,7 @@
             <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
               <div>
                 <h2 class="admin-card-title"><i class="fa-solid fa-ranking-star"></i> Bảng Xếp Hạng Điểm Tích Lũy Khách Hàng</h2>
-                <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Kiểm tra lịch sử điểm để phát hiện bất thường và điều chỉnh cộng/trừ điểm trực tiếp (có lưu Hộp Đen).</p>
+                <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Kiểm tra lịch sử điểm để phát hiện bất thường và điều chỉnh cộng/trừ điểm trực tiếp (có lưu nhật ký hoạt động).</p>
               </div>
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                 <input type="text" id="loyaltyLeaderboardSearch" class="form-control" style="width:220px;" placeholder="Tìm tên / email..." oninput="renderAdminLoyaltyLeaderboard()">
@@ -1431,14 +1431,14 @@
         </div>
       </section>
 
-      <!-- PANE 6B: NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG ("HỘP ĐEN" - SUPER ADMIN ONLY) -->
+      <!-- PANE 6B: NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG (SUPER ADMIN ONLY) -->
       <section class="tab-pane" id="pane-audit-logs" style="display: none;">
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
               <h2 class="admin-card-title">
                 <i class="fa-solid fa-shield-halved" style="color:#e10600;"></i>
-                <span data-i18n="audit_title">Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)</span>
+                <span data-i18n="audit_title">Nhật ký hoạt động</span>
               </h2>
               <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="audit_subtitle">
                 Ghi nhận bất biến toàn bộ thao tác đăng nhập, xác thực PIN và chỉnh sửa dữ liệu theo giờ Việt Nam (UTC+7)
@@ -1493,7 +1493,7 @@
         </div>
       </section>
 
-      <!-- PANE 6B: THEO DÕI HÀNH VI KHÁCH HÀNG NHẸ (CHỈ SUPER ADMIN) -->
+      <!-- PANE 6C: PHÂN TÍCH QUAN TÂM KHÁCH HÀNG (CHỈ SUPER ADMIN) -->
       <section class="tab-pane" id="pane-user-insights" style="display: none;">
         <div class="admin-card" style="margin-bottom:16px;">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
@@ -1524,7 +1524,7 @@
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
-              <h2 class="admin-card-title"><i class="fa-solid fa-user-check"></i> Theo Dõi Tài Khoản Khách Hàng</h2>
+              <h2 class="admin-card-title"><i class="fa-solid fa-user-check"></i> Phân Tích Quan Tâm Theo Tài Khoản</h2>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
               <input type="text" id="insightsUserSearchInput" class="form-control" style="width:240px;" placeholder="Tìm tên hoặc email khách hàng..." onkeydown="if(event.key==='Enter'){event.preventDefault();loadUserInsights(1);}">
@@ -1866,21 +1866,9 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label" data-i18n="prod_modal_edition">Ghi chú phiên bản (Edition Note)</label>
-            <input type="text" id="prodEdition" class="form-control" placeholder="VD: LB★WORKS (LBWK), Chase 1/24..." data-i18n-placeholder="prod_modal_edition_placeholder" oninput="updateAdminProductLivePreview()">
-            <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; align-items:center;">
-              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LHD Edition'; updateAdminProductLivePreview();">LHD</button>
-              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='RHD Edition'; updateAdminProductLivePreview();">RHD</button>
-              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Box & Card'; updateAdminProductLivePreview();">Box &amp; Card</button>
-              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='LB★WORKS (LBWK)'; updateAdminProductLivePreview();">LBWK</button>
-              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Chase 1/24 (Bản hiếm)'; updateAdminProductLivePreview();">Chase 1/24</button>
-              <button type="button" class="mini-preset-chip" onclick="document.getElementById('prodEdition').value='Nguyên Seal Nhà Máy'; updateAdminProductLivePreview();" data-i18n="prod_modal_tag_sealed">Nguyên Seal</button>
-              <button type="button" class="mini-preset-chip" onclick="openCustomEditionNotePrompt()" style="background:#eff6ff; color:#2563eb; font-weight:700; border-color:#bfdbfe;" data-i18n="prod_modal_btn_add_tag">Nhập nhãn riêng...</button>
-            </div>
-          </div>
+          <input type="hidden" id="prodEdition" value="">
 
-          <div class="form-group">
+          <div class="form-group form-full">
             <label class="form-label" data-i18n="prod_modal_status">Tình trạng mở bán *</label>
             <select id="prodStatus" class="form-control" onchange="handleProductStatusChange(); updateAdminProductLivePreview();">
               <option value="in_stock" data-i18n="prod_modal_status_instock">Có sẵn giao ngay</option>
@@ -1926,15 +1914,7 @@
             </div>
           </div>
 
-          <!-- KHỐI THÔNG SỐ & GHI CHÚ SẢN PHẨM CÓ SẴN 4 DÒNG (XÓA ĐƯỢC) -->
-          <div class="form-group form-full admin-prod-spec-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <label class="form-label" style="margin:0;" data-i18n="prod_modal_specs_title">Thông số &amp; Thuộc tính sản phẩm</label>
-              <span style="font-size:11px; color:#64748b;">Bấm × để xóa dòng không dùng</span>
-            </div>
-            <div id="prodSpecRowsContainer" class="prod-spec-rows-container"></div>
-            <button type="button" id="btnAddProdSpecRow" class="btn-admin btn-admin-outline" style="margin-top:8px; padding:5px 12px; font-size:12px;" onclick="addProdSpecRow()">+ Thêm dòng thuộc tính</button>
-          </div>
+          <!-- Khối thông số kỹ thuật đã gộp gọn vào Mô tả chi tiết sản phẩm bên dưới -->
 
           <!-- KHỐI CẤU HÌNH DÀNH RIÊNG CHO SẢN PHẨM PRE-ORDER (CHỈ HIỂN THỊ KHI CHỌN PRE-ORDER) -->
           <div class="form-group form-full" id="preOrderConfigCard" style="display:none; background:#f5f3ff; border:1.5px solid #c4b5fd; border-radius:10px; padding:12px 14px; margin-bottom:14px;">
@@ -2115,8 +2095,13 @@
           </div>
 
           <div class="form-group form-full">
-            <label class="form-label" data-i18n="prod_modal_desc">Mô tả chi tiết sản phẩm</label>
-            <textarea id="prodDesc" class="form-control" rows="3" placeholder="Chi tiết xe, bản quyền hãng, quy cách đóng gói..." data-i18n-placeholder="prod_modal_desc_placeholder" oninput="updateAdminProductLivePreview()"></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+              <label class="form-label" for="prodDesc" style="margin:0;" data-i18n="prod_modal_desc">Mô tả chi tiết sản phẩm</label>
+              <button type="button" class="mini-preset-chip" style="background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; font-weight:700;" onclick="applyStandardProductDescTemplate(true)">
+                Tạo mẫu mô tả theo thông tin đang nhập
+              </button>
+            </div>
+            <textarea id="prodDesc" class="form-control" rows="6" placeholder="Chi tiết xe, hãng sản xuất, tỷ lệ, màu sắc, dạng đóng gói..." data-i18n-placeholder="prod_modal_desc_placeholder" oninput="updateAdminProductLivePreview()"></textarea>
           </div>
         </div>
           </div>
@@ -2776,7 +2761,7 @@
           <input type="number" id="adjPtsDelta" class="form-control" required placeholder="VD: 50 hoặc -30">
         </div>
         <div class="form-group">
-          <label class="form-label" for="adjPtsReason">Lý do điều chỉnh (ghi Hộp Đen) *</label>
+          <label class="form-label" for="adjPtsReason">Lý do điều chỉnh (ghi nhật ký hoạt động) *</label>
           <textarea id="adjPtsReason" class="form-control" rows="2" required placeholder="VD: Thưởng sự kiện / Thu hồi điểm gian lận..."></textarea>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
@@ -2920,7 +2905,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261217_01"></script>
-  <script src="js/admin.js?v=20261217_01"></script>
+  <script src="../js/api.js?v=20261217_02"></script>
+  <script src="js/admin.js?v=20261217_02"></script>
 </body>
 </html>
