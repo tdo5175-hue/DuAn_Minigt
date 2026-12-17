@@ -27,17 +27,13 @@
   padding: 0;
 }
 
-/* Slide Base with Multi-Layer Staggered Animations */
+/* Slide Base with Clean Zero-Jank GPU Fade */
 @keyframes heroSlideFadeIn {
   0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
-    filter: blur(2px);
+    opacity: 0.72;
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
   }
 }
 
@@ -74,7 +70,7 @@
 .hero-slide.active {
   display: block;
   opacity: 1;
-  animation: heroSlideFadeIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: heroSlideFadeIn 0.36s ease-out forwards;
 }
 
 .hero-slide.active .hero-lbwk-badge,
@@ -872,7 +868,7 @@
 /* Uniform Fixed Desktop Height Across All 4 Slides (Zero Resize Jump + Crisp Hotspot Fit) */
 @media (min-width: 769px) {
   .hero-slide {
-    height: clamp(480px, 64vh, 560px);
+    height: clamp(540px, 72vh, 620px);
     overflow: hidden;
   }
   .hero-slide.active {

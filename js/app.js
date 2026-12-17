@@ -16185,12 +16185,13 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
       ctx.fill();
       ctx.stroke();
     } else {
-      const grad = ctx.createRadialGradient(-p.r * 0.3, -p.r * 0.3, 0.4, 0, 0, p.r);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(1, 'rgba(125, 211, 252, 0.88)');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
       ctx.beginPath();
       ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-p.r * 0.15, -p.r * 0.15, p.r * 0.68, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -16519,6 +16520,8 @@ document.addEventListener('visibilitychange', () => {
   document.body.classList.toggle('seasonal-paused', paused);
 });
 
+let lastAppliedSeasonalStateKey = '';
+
 function applySeasonalTheme(cfg = {}) {
   lastStoreThemeConfig = Object.assign({ theme_key: 'default', enable_effects: false, theme_chatbot: true }, cfg || {});
   syncSeasonalThemeSwitchUI();
@@ -16527,6 +16530,12 @@ function applySeasonalTheme(cfg = {}) {
   const themeKey = optedOut ? 'default' : String(lastStoreThemeConfig.theme_key || 'default').toLowerCase();
   const enableEffects = !optedOut && Boolean(lastStoreThemeConfig.enable_effects) && themeKey !== 'default';
   const themeChatbot = !optedOut && lastStoreThemeConfig.theme_chatbot !== false && themeKey !== 'default';
+
+  const nextStateKey = `${themeKey}|${enableEffects ? 1 : 0}|${themeChatbot ? 1 : 0}`;
+  if (nextStateKey === lastAppliedSeasonalStateKey) {
+    return;
+  }
+  lastAppliedSeasonalStateKey = nextStateKey;
 
   const root = document.documentElement;
   if (themeKey === 'default') {
@@ -16566,22 +16575,27 @@ function applyStoreMenuAndLayout(menuCfg = {}) {
   if (main && hero && catalog && lbwk) {
     const preset = String(menuCfg.layout_preset || 'classic_showroom');
     const anchor = marquee || preStrip || hero;
-    if (preset === 'catalog_first') {
-      anchor.insertAdjacentElement('afterend', catalog);
-      catalog.insertAdjacentElement('afterend', lbwk);
-    } else if (preset === 'motorsport_spotlight') {
-      anchor.insertAdjacentElement('afterend', lbwk);
-      lbwk.insertAdjacentElement('afterend', catalog);
-    } else {
-      anchor.insertAdjacentElement('afterend', catalog);
-      catalog.insertAdjacentElement('afterend', lbwk);
+    const firstEl = preset === 'motorsport_spotlight' ? lbwk : catalog;
+    const secondEl = preset === 'motorsport_spotlight' ? catalog : lbwk;
+    // Skip DOM re-insertion if sections are already in exact order (prevents full-page white flash/reflow)
+    if (anchor.nextElementSibling !== firstEl) {
+      anchor.insertAdjacentElement('afterend', firstEl);
+    }
+    if (firstEl.nextElementSibling !== secondEl) {
+      firstEl.insertAdjacentElement('afterend', secondEl);
     }
   }
 
   const hb = menuCfg.hero_banner;
   if (hb && hb.image_url) {
     const slide1Img = document.querySelector('.hero-slide[data-slide-index="0"] .hero-img-main');
-    if (slide1Img) slide1Img.src = resolveStorefrontImageUrl(hb.image_url);
+    if (slide1Img) {
+      const nextSrc = resolveStorefrontImageUrl(hb.image_url);
+      const curAttr = slide1Img.getAttribute('src') || '';
+      if (nextSrc && curAttr !== nextSrc && !slide1Img.src.endsWith(nextSrc)) {
+        slide1Img.src = nextSrc;
+      }
+    }
   }
   const fleetTitle = document.querySelector('.hero-fleet-mobile-bar .fleet-mobile-title');
   if (hb && hb.title && fleetTitle) fleetTitle.textContent = hb.title;
