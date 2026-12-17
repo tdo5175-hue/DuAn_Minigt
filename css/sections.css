@@ -881,7 +881,7 @@
     height: auto;
     min-height: clamp(540px, 72vh, 620px);
     max-height: none;
-    background: linear-gradient(180deg, #868e99 0%, #aeb5bf 38%, #d7dce3 72%, #f1f3f6 100%);
+    background: #ffffff;
   }
   [data-theme="dark"] .hero-slide[data-slide-index="0"],
   body.dark-mode .hero-slide[data-slide-index="0"] {
