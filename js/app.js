@@ -15802,8 +15802,8 @@ window.setSeasonalThemePreference = setSeasonalThemePreference;
 
 const ROBOT_COSTUMES = {
   christmas: {
-    launcher: '<defs><linearGradient id="xmHat" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><path d="M18 17C20 4 33 0 50 8L45 17Z" fill="url(#xmHat)" stroke="#ffffff" stroke-width="1.6"/><rect x="14" y="14" width="40" height="5.5" rx="2.8" fill="#ffffff"/><circle cx="51" cy="8.5" r="4" fill="#ffffff" stroke="#bae6fd" stroke-width="1.1"/><path d="M21 44C23 53 49 53 51 44C47 55 25 55 21 44Z" fill="#ffffff"/><rect x="23" y="48" width="26" height="5" rx="2.5" fill="#0284c7"/><rect x="36" y="48" width="7" height="10" rx="2" fill="#38bdf8"/>',
-    header: '<path d="M18 17C20 4 33 0 50 8L45 17Z" fill="#0284c7" stroke="#ffffff" stroke-width="1.5"/><rect x="14" y="14" width="40" height="5" rx="2.5" fill="#ffffff"/><circle cx="51" cy="8.5" r="3.8" fill="#e0f2fe"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/>'
+    launcher: '<defs><linearGradient id="xmHat" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#b91c1c"/></linearGradient></defs><path d="M18 17C20 4 33 0 50 8L45 17Z" fill="url(#xmHat)" stroke="#ffffff" stroke-width="1.6"/><rect x="14" y="14" width="40" height="5.5" rx="2.8" fill="#ffffff" stroke="#bae6fd" stroke-width="0.9"/><circle cx="51" cy="8.5" r="4" fill="#ffffff" stroke="#bae6fd" stroke-width="1.1"/><path d="M21 44C23 53 49 53 51 44C47 55 25 55 21 44Z" fill="#ffffff"/><rect x="23" y="48" width="26" height="5" rx="2.5" fill="#dc2626"/><rect x="36" y="48" width="7" height="10" rx="2" fill="#22c55e" stroke="#facc15" stroke-width="0.8"/>',
+    header: '<path d="M18 17C20 4 33 0 50 8L45 17Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/><rect x="14" y="14" width="40" height="5" rx="2.5" fill="#ffffff"/><circle cx="51" cy="8.5" r="3.8" fill="#e0f2fe"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/>'
   },
   tet: {
     launcher: '<rect x="17" y="7" width="38" height="10" rx="5" fill="#b91c1c" stroke="#facc15" stroke-width="1.8"/><circle cx="36" cy="12" r="2.8" fill="#fde047"/><circle cx="56" cy="18" r="3.2" fill="#fde047"/><circle cx="60" cy="22" r="2.2" fill="#facc15"/><rect x="22" y="48" width="28" height="12" rx="3.5" fill="#dc2626" stroke="#facc15" stroke-width="1.5"/><circle cx="36" cy="54" r="3" fill="#fde047"/><rect x="52" y="42" width="11" height="16" rx="2" fill="#b91c1c" stroke="#fde047" stroke-width="1.3"/><line x1="52" y1="48" x2="63" y2="48" stroke="#fde047" stroke-width="1.2"/>',
@@ -15825,6 +15825,9 @@ const ROBOT_COSTUMES = {
 
 let seasonalCanvasRaf = null;
 let seasonalCanvasBurstParticles = [];
+let seasonalFireworkRockets = [];
+let seasonalSantaBubbleTimer = null;
+const MAX_SEASONAL_BURST_PARTICLES = 420;
 let seasonalPointerPos = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
 
 function stopSeasonalCanvasEngine() {
@@ -15833,11 +15836,22 @@ function stopSeasonalCanvasEngine() {
     seasonalCanvasRaf = null;
   }
   seasonalCanvasBurstParticles = [];
+  seasonalFireworkRockets = [];
   const layer = document.getElementById('seasonalEffectsLayer');
   if (layer) {
     layer.classList.remove('is-active');
     layer.innerHTML = '';
   }
+}
+
+function clearAllSeasonalDecorations() {
+  if (seasonalSantaBubbleTimer) {
+    clearTimeout(seasonalSantaBubbleTimer);
+    seasonalSantaBubbleTimer = null;
+  }
+  document.querySelectorAll(
+    '.seasonal-scene-ornament, .seasonal-header-cap, .seasonal-header-lights, .seasonal-hero-snowcap, .seasonal-bottom-dock, .seasonal-santa-sleigh, .tet-corner-ornament, .seasonal-f1-lights'
+  ).forEach(el => el.remove());
 }
 
 document.addEventListener('pointermove', (ev) => {
@@ -15850,8 +15864,141 @@ document.addEventListener('pointermove', (ev) => {
   seasonalPointerPos.active = true;
 }, { passive: true });
 
+function pushSeasonalBurstParticle(pt) {
+  if (seasonalCanvasBurstParticles.length >= MAX_SEASONAL_BURST_PARTICLES) {
+    seasonalCanvasBurstParticles.shift();
+  }
+  seasonalCanvasBurstParticles.push(pt);
+}
+
+function spawnTetChrysanthemumBurst(bx, by, palette) {
+  const outerCount = 28;
+  const innerCount = 14;
+  for (let i = 0; i < outerCount; i++) {
+    const angle = (Math.PI * 2 * i) / outerCount + (Math.random() - 0.5) * 0.14;
+    const speed = 2.6 + Math.random() * 3.8;
+    pushSeasonalBurstParticle({
+      x: bx,
+      y: by,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: 2.3 + Math.random() * 2.1,
+      color: palette[i % palette.length],
+      life: 1,
+      decay: 0.014 + Math.random() * 0.01,
+      drag: 0.965,
+      gravity: 0.06,
+      twinkle: true
+    });
+  }
+  for (let k = 0; k < innerCount; k++) {
+    const angle = (Math.PI * 2 * k) / innerCount + Math.random() * 0.25;
+    const speed = 1.1 + Math.random() * 1.9;
+    pushSeasonalBurstParticle({
+      x: bx,
+      y: by,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: 1.9 + Math.random() * 1.6,
+      color: k % 2 === 0 ? '#fef08a' : palette[(k + 1) % palette.length],
+      life: 1,
+      decay: 0.018 + Math.random() * 0.012,
+      drag: 0.96,
+      gravity: 0.05,
+      twinkle: true
+    });
+  }
+}
+
+function launchTetRocket(mx, my, w, h) {
+  const palettes = [
+    ['#ef4444', '#facc15', '#fb923c', '#fef08a'],
+    ['#fda4af', '#fde047', '#f43f5e', '#f97316'],
+    ['#34d399', '#facc15', '#c084fc', '#fb7185'],
+    ['#facc15', '#dc2626', '#fb7185', '#38bdf8']
+  ];
+  const g = 0.14;
+  const targetY = h * (0.14 + Math.random() * 0.26);
+  const dy = Math.max(160, my - targetY);
+  const vy = -Math.sqrt(2 * g * dy);
+  const flightFrames = Math.max(18, Math.abs(vy) / g);
+  const targetX = w * (0.18 + Math.random() * 0.6);
+  const vx = (targetX - mx) / flightFrames;
+  seasonalFireworkRockets.push({
+    x: mx,
+    y: my,
+    vx,
+    vy,
+    gravity: g,
+    targetY,
+    palette: palettes[Math.floor(Math.random() * palettes.length)],
+    trail: []
+  });
+}
+
+function fireTetFireworkSalvo(btnEl, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (getSeasonalThemeOptOut()) return;
+
+  renderSeasonalParticles('tet', Boolean(lastStoreThemeConfig.enable_effects), true);
+
+  if (btnEl) {
+    btnEl.classList.remove('is-firing');
+    void btnEl.offsetWidth;
+    btnEl.classList.add('is-firing');
+  }
+
+  const rect = btnEl
+    ? btnEl.getBoundingClientRect()
+    : { left: window.innerWidth - 96, top: window.innerHeight - 96, width: 84, height: 84 };
+  const mx = rect.left + rect.width * 0.22;
+  const my = rect.top + rect.height * 0.2;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  const salvoCount = 1 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < salvoCount; i++) {
+    launchTetRocket(mx, my, w, h);
+  }
+
+  for (let s = 0; s < 12; s++) {
+    const spread = -Math.PI * 0.72 + (Math.random() - 0.5) * 0.85;
+    const spd = 2.4 + Math.random() * 3.8;
+    pushSeasonalBurstParticle({
+      x: mx,
+      y: my,
+      vx: Math.cos(spread) * spd,
+      vy: Math.sin(spread) * spd,
+      size: 2.0 + Math.random() * 2.0,
+      color: s % 2 === 0 ? '#fef08a' : '#fb923c',
+      life: 1,
+      decay: 0.045 + Math.random() * 0.025,
+      drag: 0.94,
+      gravity: 0.08,
+      twinkle: false
+    });
+  }
+}
+window.fireTetFireworkSalvo = fireTetFireworkSalvo;
+
+function interactSeasonalSanta(btnEl, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (btnEl) {
+    btnEl.classList.add('is-waving', 'show-bubble');
+    if (seasonalSantaBubbleTimer) clearTimeout(seasonalSantaBubbleTimer);
+    seasonalSantaBubbleTimer = setTimeout(() => {
+      btnEl.classList.remove('show-bubble', 'is-waving');
+    }, 3200);
+  }
+  triggerSeasonalBurst('christmas', btnEl, ev);
+}
+window.interactSeasonalSanta = interactSeasonalSanta;
+
 function triggerSeasonalBurst(themeKey, el, ev) {
   if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (!getSeasonalThemeOptOut() && themeKey && themeKey !== 'default') {
+    renderSeasonalParticles(themeKey, Boolean(lastStoreThemeConfig.enable_effects), true);
+  }
   if (el) {
     el.classList.remove('is-bursting');
     void el.offsetWidth;
@@ -15870,21 +16017,25 @@ function triggerSeasonalBurst(themeKey, el, ev) {
   }
 
   const colors = themeKey === 'christmas'
-    ? ['#ffffff', '#bae6fd', '#38bdf8', '#fde047']
+    ? ['#ffffff', '#bae6fd', '#38bdf8', '#fde047', '#ef4444']
     : (themeKey === 'tet' ? ['#fde047', '#facc15', '#ef4444', '#fda4af'] : ['#facc15', '#f97316', '#a855f7']);
 
-  for (let i = 0; i < 26; i++) {
-    const angle = (Math.PI * 2 * i) / 26 + Math.random() * 0.3;
+  const burstCount = themeKey === 'christmas' ? 32 : 26;
+  for (let i = 0; i < burstCount; i++) {
+    const angle = (Math.PI * 2 * i) / burstCount + Math.random() * 0.3;
     const speed = 2.2 + Math.random() * 4.8;
-    seasonalCanvasBurstParticles.push({
+    pushSeasonalBurstParticle({
       x: cx,
       y: cy,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 1.8,
+      vy: Math.sin(angle) * speed - 2.0,
       size: 2.5 + Math.random() * 3.5,
       color: colors[i % colors.length],
       life: 1,
-      decay: 0.018 + Math.random() * 0.015
+      decay: 0.017 + Math.random() * 0.014,
+      drag: 0.985,
+      gravity: 0.085,
+      twinkle: themeKey === 'christmas' && i % 3 === 0
     });
   }
 
@@ -15895,10 +16046,22 @@ function triggerSeasonalBurst(themeKey, el, ev) {
 }
 window.triggerSeasonalBurst = triggerSeasonalBurst;
 
-function renderSeasonalParticles(themeKey, enableEffects) {
+function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false) {
+  if (!themeKey || themeKey === 'default') {
+    stopSeasonalCanvasEngine();
+    return;
+  }
+  if (forceBurstOnly && seasonalCanvasRaf && document.getElementById('seasonalInteractiveCanvas')) {
+    return;
+  }
+  if (!enableEffects && !forceBurstOnly) {
+    stopSeasonalCanvasEngine();
+    return;
+  }
+
   stopSeasonalCanvasEngine();
   const layer = document.getElementById('seasonalEffectsLayer');
-  if (!layer || !enableEffects || !themeKey || themeKey === 'default') return;
+  if (!layer) return;
 
   const canvas = document.createElement('canvas');
   canvas.id = 'seasonalInteractiveCanvas';
@@ -15923,16 +16086,18 @@ function renderSeasonalParticles(themeKey, enableEffects) {
   resize();
 
   const isMob = w <= 768;
-  const count = isMob ? 26 : 56;
+  const count = !enableEffects
+    ? 0
+    : (themeKey === 'christmas' ? (isMob ? 36 : 82) : (isMob ? 26 : 56));
   const particles = Array.from({ length: count }, (_, idx) => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    z: 0.4 + Math.random() * 0.9,
-    r: (idx % 3 === 0 ? 5.5 : (idx % 2 === 0 ? 3.5 : 2.2)) * (0.7 + Math.random() * 0.5),
-    vx: (Math.random() - 0.5) * 0.8,
-    vy: 0.7 + Math.random() * 1.4,
+    z: 0.45 + Math.random() * 0.9,
+    r: (idx % 3 === 0 ? 5.8 : (idx % 2 === 0 ? 3.8 : 2.3)) * (0.72 + Math.random() * 0.5),
+    vx: (Math.random() - 0.5) * 0.85,
+    vy: 0.75 + Math.random() * 1.45,
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.03,
+    vrot: (Math.random() - 0.5) * 0.032,
     kind: idx % 3
   }));
 
@@ -15941,9 +16106,9 @@ function renderSeasonalParticles(themeKey, enableEffects) {
     ctx.translate(p.x, p.y);
     ctx.rotate(p.rot);
     if (p.kind === 0) {
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.92)';
-      ctx.lineWidth = 1.3;
-      const arm = p.r * 1.4;
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.95)';
+      ctx.lineWidth = 1.4;
+      const arm = p.r * 1.45;
       for (let a = 0; a < 3; a++) {
         ctx.rotate(Math.PI / 3);
         ctx.beginPath();
@@ -15951,10 +16116,31 @@ function renderSeasonalParticles(themeKey, enableEffects) {
         ctx.lineTo(arm, 0);
         ctx.stroke();
       }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 2) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.9)';
+      ctx.lineWidth = 0.8;
+      const s = p.r * 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s * 0.28, -s * 0.28);
+      ctx.lineTo(s, 0);
+      ctx.lineTo(s * 0.28, s * 0.28);
+      ctx.lineTo(0, s);
+      ctx.lineTo(-s * 0.28, s * 0.28);
+      ctx.lineTo(-s, 0);
+      ctx.lineTo(-s * 0.28, -s * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     } else {
       const grad = ctx.createRadialGradient(-p.r * 0.3, -p.r * 0.3, 0.4, 0, 0, p.r);
       grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(1, p.kind === 1 ? '#bae6fd' : 'rgba(56,189,248,0.85)');
+      grad.addColorStop(1, 'rgba(125, 211, 252, 0.88)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(0, 0, p.r, 0, Math.PI * 2);
@@ -16002,33 +16188,43 @@ function renderSeasonalParticles(themeKey, enableEffects) {
     ctx.clearRect(0, 0, w, h);
     frameCounter += 1;
 
-    // Gentle festive fireworks in Tet mode
-    if (themeKey === 'tet' && frameCounter % 150 === 0 && !isMob) {
-      const fx = w * (0.18 + Math.random() * 0.64);
-      const fy = h * (0.12 + Math.random() * 0.24);
-      for (let i = 0; i < 16; i++) {
-        const ang = (Math.PI * 2 * i) / 16;
-        const spd = 1.6 + Math.random() * 2.4;
-        seasonalCanvasBurstParticles.push({
-          x: fx, y: fy,
-          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-          size: 2.2, color: i % 2 === 0 ? '#fde047' : '#fb7185',
-          life: 1, decay: 0.022
-        });
+    if (themeKey === 'christmas' && enableEffects && frameCounter % 2 === 0) {
+      const sleigh = document.querySelector('.seasonal-santa-sleigh');
+      if (sleigh) {
+        const sRect = sleigh.getBoundingClientRect();
+        if (sRect.right > 0 && sRect.left < w) {
+          pushSeasonalBurstParticle({
+            x: sRect.left + 16 + Math.random() * 16,
+            y: sRect.top + sRect.height * 0.68 + (Math.random() - 0.5) * 10,
+            vx: -0.7 - Math.random() * 0.9,
+            vy: 0.4 + Math.random() * 0.9,
+            size: 1.8 + Math.random() * 2.1,
+            color: frameCounter % 4 === 0 ? '#fde047' : '#bae6fd',
+            life: 1,
+            decay: 0.025 + Math.random() * 0.015,
+            drag: 0.98,
+            gravity: 0.02,
+            twinkle: true
+          });
+        }
       }
+    }
+
+    if (themeKey === 'tet' && enableEffects && frameCounter % 210 === 0 && !isMob && seasonalFireworkRockets.length < 2) {
+      launchTetRocket(w * (0.25 + Math.random() * 0.5), h - 18, w, h);
     }
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      // Cursor wind interaction
       if (seasonalPointerPos.active) {
         const dx = p.x - seasonalPointerPos.x;
         const dy = p.y - seasonalPointerPos.y;
         const distSq = dx * dx + dy * dy;
         if (distSq < 19000 && distSq > 4) {
-          const force = (1 - Math.sqrt(distSq) / 138) * 0.55;
-          p.vx += (dx / Math.sqrt(distSq)) * force + seasonalPointerPos.vx * 0.03;
-          p.vy += (dy / Math.sqrt(distSq)) * force * 0.4;
+          const dist = Math.sqrt(distSq);
+          const force = (1 - dist / 138) * 0.55;
+          p.vx += (dx / dist) * force + seasonalPointerPos.vx * 0.03;
+          p.vy += (dy / dist) * force * 0.4;
         }
       }
 
@@ -16040,7 +16236,7 @@ function renderSeasonalParticles(themeKey, enableEffects) {
       if (p.y > h + 20) {
         p.y = -18;
         p.x = Math.random() * w;
-        p.vy = 0.7 + Math.random() * 1.4;
+        p.vy = 0.75 + Math.random() * 1.45;
       }
       if (p.x > w + 20) p.x = -16;
       if (p.x < -20) p.x = w + 16;
@@ -16078,18 +16274,55 @@ function renderSeasonalParticles(themeKey, enableEffects) {
       }
     }
 
+    for (let rIdx = seasonalFireworkRockets.length - 1; rIdx >= 0; rIdx--) {
+      const r = seasonalFireworkRockets[rIdx];
+      r.trail.push({ x: r.x, y: r.y });
+      if (r.trail.length > 9) r.trail.shift();
+
+      r.x += r.vx;
+      r.y += r.vy;
+      r.vy += r.gravity;
+
+      for (let t = 0; t < r.trail.length; t++) {
+        const pt = r.trail[t];
+        const ratio = (t + 1) / r.trail.length;
+        ctx.save();
+        ctx.globalAlpha = ratio * 0.85;
+        ctx.fillStyle = t % 2 === 0 ? '#fef08a' : '#f97316';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 1.4 + ratio * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (r.vy >= -0.9 || r.y <= r.targetY) {
+        seasonalFireworkRockets.splice(rIdx, 1);
+        spawnTetChrysanthemumBurst(r.x, r.y, r.palette);
+      }
+    }
+
     for (let j = seasonalCanvasBurstParticles.length - 1; j >= 0; j--) {
       const b = seasonalCanvasBurstParticles[j];
+      const drag = b.drag || 1;
+      b.vx *= drag;
+      b.vy *= drag;
       b.x += b.vx;
       b.y += b.vy;
-      b.vy += 0.09;
+      b.vy += b.gravity !== undefined ? b.gravity : 0.09;
       b.life -= b.decay;
       if (b.life <= 0) {
         seasonalCanvasBurstParticles.splice(j, 1);
         continue;
       }
       ctx.save();
-      ctx.globalAlpha = b.life;
+      const twinkleAlpha = b.twinkle ? (0.65 + 0.35 * Math.sin((frameCounter + j) * 0.45)) : 1;
+      ctx.globalAlpha = Math.max(0, b.life * twinkleAlpha);
       ctx.fillStyle = b.color;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
@@ -16106,39 +16339,62 @@ function renderSeasonalParticles(themeKey, enableEffects) {
 }
 
 function renderSeasonalDecorations(themeKey) {
-  document.querySelectorAll('.seasonal-scene-ornament, .seasonal-header-cap, .tet-corner-ornament, .seasonal-f1-lights').forEach(el => el.remove());
+  clearAllSeasonalDecorations();
   if (!themeKey || themeKey === 'default') return;
 
   const header = document.querySelector('.site-header');
   const hero = document.querySelector('.hero-slider-wrap');
-  const footer = document.querySelector('.site-footer');
 
   if (themeKey === 'christmas') {
     if (header) {
       const cap = document.createElement('div');
       cap.className = 'seasonal-header-cap';
-      cap.innerHTML = '<svg width="100%" height="18" viewBox="0 0 1200 20" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hdrSnow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#bae6fd"/></linearGradient></defs><path d="M0,0 L1200,0 L1200,8 C1130,16 1070,4 990,13 C910,19 840,5 760,12 C680,19 610,4 520,13 C430,19 360,5 280,12 C190,18 105,5 0,11 Z" fill="url(#hdrSnow)"/></svg>';
+      cap.innerHTML = '<svg width="100%" height="24" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hdrSnow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="70%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#7dd3fc"/></linearGradient></defs><path d="M0,0 L1200,0 L1200,9 C1176,17 1168,24 1160,12 C1132,20 1096,6 1062,15 C1046,21 1040,25 1034,13 C998,21 960,5 916,14 C898,21 892,25 886,12 C846,19 804,5 762,14 C746,21 740,25 734,12 C692,20 650,4 606,13 C588,21 582,25 576,13 C534,20 490,6 446,14 C428,21 422,25 416,12 C376,20 332,5 288,14 C272,21 266,25 260,12 C216,20 174,5 128,13 C108,21 102,25 96,12 C64,19 32,7 0,12 Z" fill="url(#hdrSnow)" stroke="#7dd3fc" stroke-width="1.2"/></svg>';
       header.appendChild(cap);
+
+      const lights = document.createElement('div');
+      lights.className = 'seasonal-header-lights';
+      const bulbColors = ['is-red', 'is-gold', 'is-green', 'is-ice'];
+      const bulbTotal = window.innerWidth <= 768 ? 12 : 22;
+      lights.innerHTML = Array.from({ length: bulbTotal }, (_, idx) => `<span class="seasonal-header-bulb ${bulbColors[idx % bulbColors.length]}"></span>`).join('');
+      header.appendChild(lights);
     }
-    const treeSvg = '<svg width="96" height="106" viewBox="0 0 96 108" aria-hidden="true"><defs><linearGradient id="tG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#eab308"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="100%" stop-color="#dc2626"/></linearGradient></defs><rect x="42" y="78" width="12" height="14" rx="2" fill="#78350f"/><polygon points="48,10 18,44 78,44" fill="url(#tG)" stroke="#e0f2fe" stroke-width="1.5"/><polygon points="48,28 12,64 84,64" fill="url(#tG)" stroke="#e0f2fe" stroke-width="1.5"/><polygon points="48,46 8,82 88,82" fill="url(#tG)" stroke="#e0f2fe" stroke-width="1.5"/><circle cx="38" cy="36" r="2.6" fill="#fde047"><animate attributeName="opacity" values="1;0.3;1" dur="1.1s" repeatCount="indefinite"/></circle><circle cx="56" cy="40" r="2.6" fill="#f87171"><animate attributeName="opacity" values="0.3;1;0.3" dur="1.3s" repeatCount="indefinite"/></circle><circle cx="32" cy="56" r="2.8" fill="#38bdf8"><animate attributeName="opacity" values="1;0.4;1" dur="0.9s" repeatCount="indefinite"/></circle><circle cx="62" cy="58" r="2.8" fill="#fde047"><animate attributeName="opacity" values="0.4;1;0.4" dur="1.2s" repeatCount="indefinite"/></circle><circle cx="48" cy="70" r="2.8" fill="#fda4af"><animate attributeName="opacity" values="1;0.3;1" dur="1s" repeatCount="indefinite"/></circle><polygon points="48,3 51,9 57,9 52,13 54,19 48,15 42,19 44,13 39,9 45,9" fill="#fde047"/><rect x="14" y="84" width="18" height="16" rx="2.5" fill="url(#g2)" stroke="#ffffff" stroke-width="1"/><rect x="21" y="84" width="4" height="16" fill="#fef08a"/><rect x="64" y="82" width="20" height="18" rx="2.5" fill="url(#g1)" stroke="#ffffff" stroke-width="1"/><rect x="72" y="82" width="4" height="18" fill="#0284c7"/></svg>';
+
     if (hero) {
-      const el = document.createElement('div');
-      el.className = 'seasonal-scene-ornament is-desktop-only is-interactive';
-      el.title = 'Bấm vào hộp quà để bắn tuyết!';
-      el.style.cssText = 'right:16px; bottom:14px; filter:drop-shadow(0 8px 16px rgba(12,74,110,0.4));';
-      el.innerHTML = treeSvg;
-      el.onclick = (e) => triggerSeasonalBurst('christmas', el, e);
-      hero.appendChild(el);
+      const heroSnow = document.createElement('div');
+      heroSnow.className = 'seasonal-hero-snowcap';
+      heroSnow.innerHTML = '<svg width="100%" height="28" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="heroSnowG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="68%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#7dd3fc"/></linearGradient></defs><path d="M0,0 L1200,0 L1200,11 C1168,18 1160,28 1152,14 C1118,22 1082,7 1044,16 C1026,23 1020,28 1014,15 C972,22 932,6 890,15 C870,23 864,28 858,14 C812,21 772,7 726,16 C708,23 702,28 696,15 C654,22 610,6 566,15 C548,23 542,28 536,14 C492,21 448,7 404,16 C386,23 380,28 374,15 C328,22 284,6 240,15 C220,23 214,28 208,14 C164,21 118,7 74,16 C56,23 48,28 42,14 C22,19 10,12 0,13 Z" fill="url(#heroSnowG)" stroke="#7dd3fc" stroke-width="1.3"/></svg>';
+      hero.appendChild(heroSnow);
     }
-    if (footer) {
-      const el = document.createElement('div');
-      el.className = 'seasonal-scene-ornament is-desktop-only is-interactive';
-      el.title = 'Bấm vào cây thông để bắn bông tuyết!';
-      el.style.cssText = 'right:20px; bottom:12px; opacity:0.95; filter:drop-shadow(0 6px 14px rgba(2,132,199,0.35));';
-      el.innerHTML = treeSvg;
-      el.onclick = (e) => triggerSeasonalBurst('christmas', el, e);
-      footer.appendChild(el);
-    }
+
+    const sleigh = document.createElement('div');
+    sleigh.className = 'seasonal-santa-sleigh';
+    sleigh.setAttribute('aria-hidden', 'true');
+    sleigh.innerHTML = '<svg width="240" height="72" viewBox="0 0 240 72" aria-hidden="true"><defs><linearGradient id="slRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><linearGradient id="slGold" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#eab308"/></linearGradient></defs><path d="M12 52 C28 58 64 58 84 48 L90 54 C68 64 26 64 10 56 Z" fill="url(#slGold)"/><path d="M18 34 L34 34 C38 42 54 44 62 34 L76 34 C76 47 64 52 44 52 L22 52 C14 52 14 40 18 34 Z" fill="url(#slRed)" stroke="#facc15" stroke-width="1.5"/><rect x="28" y="24" width="12" height="10" rx="2" fill="#22c55e" stroke="#fef08a" stroke-width="1"/><rect x="41" y="26" width="10" height="8" rx="1.5" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/><circle cx="52" cy="25" r="7" fill="#dc2626"/><circle cx="52" cy="16" r="5" fill="#fed7aa"/><path d="M47 13 C48 7 56 6 61 11 L56 14 Z" fill="#dc2626" stroke="#ffffff" stroke-width="1"/><circle cx="62" cy="11" r="2" fill="#ffffff"/><path d="M48 19 C50 23 55 23 57 19" fill="#ffffff"/><path d="M76 40 Q105 38 134 38 M76 44 Q118 42 178 38" stroke="#facc15" stroke-width="1.2" fill="none" stroke-dasharray="3 2"/><g transform="translate(122,22)"><path d="M12 24 C10 17 20 14 28 16 L34 11 L40 13 L37 18 L34 25 L36 37 L32 37 L30 27 L18 27 L16 37 L12 37 Z" fill="#92400e"/><path d="M35 10 L39 4 M37 7 L41 6 M34 11 L32 5" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round"/><circle cx="40" cy="13.5" r="1.8" fill="#ef4444"/><rect x="27" y="15" width="7" height="3" rx="1" fill="#dc2626"/></g><g transform="translate(172,18)"><path d="M12 24 C10 17 20 14 28 16 L34 11 L40 13 L37 18 L34 25 L36 37 L32 37 L30 27 L18 27 L16 37 L12 37 Z" fill="#b45309"/><path d="M35 10 L39 4 M37 7 L41 6 M34 11 L32 5" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round"/><circle cx="40.5" cy="13.5" r="2.2" fill="#ef4444"/><rect x="27" y="15" width="7" height="3" rx="1" fill="#facc15"/></g></svg>';
+    document.body.appendChild(sleigh);
+
+    const dock = document.createElement('div');
+    dock.className = 'seasonal-bottom-dock is-christmas-dock';
+
+    const santaBtn = document.createElement('button');
+    santaBtn.type = 'button';
+    santaBtn.className = 'seasonal-santa-btn';
+    santaBtn.title = 'Bấm vào Ông Già Noel!';
+    santaBtn.setAttribute('aria-label', 'Ông Già Noel Giáng Sinh');
+    santaBtn.innerHTML = '<span class="seasonal-santa-bubble">Ho Ho Ho! Giáng Sinh An Lành!</span><svg width="68" height="84" viewBox="0 0 72 90" aria-hidden="true"><defs><linearGradient id="stRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><radialGradient id="stFace" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#ffedd5"/><stop offset="100%" stop-color="#fdba74"/></radialGradient></defs><rect x="21" y="74" width="11" height="12" rx="3" fill="#1e293b"/><rect x="40" y="74" width="11" height="12" rx="3" fill="#1e293b"/><ellipse cx="36" cy="58" rx="20" ry="20" fill="url(#stRed)" stroke="#991b1b" stroke-width="1"/><rect x="17" y="55" width="38" height="6" rx="2" fill="#0f172a"/><rect x="31" y="53.5" width="10" height="9" rx="2" fill="#facc15" stroke="#ca8a04" stroke-width="1"/><rect x="33" y="55.5" width="6" height="5" rx="1" fill="#0f172a"/><rect x="20" y="70" width="32" height="6" rx="3" fill="#ffffff" stroke="#bae6fd" stroke-width="0.9"/><g class="santa-arm-wave"><path d="M51 48 C59 42 63 34 62 29" stroke="#dc2626" stroke-width="7.5" stroke-linecap="round" fill="none"/><circle cx="62" cy="27" r="4.5" fill="#ffffff" stroke="#bae6fd" stroke-width="0.9"/></g><path d="M21 48 C14 53 12 59 15 62" stroke="#dc2626" stroke-width="7.5" stroke-linecap="round" fill="none"/><circle cx="15" cy="62" r="4" fill="#ffffff"/><circle cx="36" cy="29" r="12.5" fill="url(#stFace)"/><circle cx="31.5" cy="27.5" r="1.4" fill="#0f172a"/><circle cx="40.5" cy="27.5" r="1.4" fill="#0f172a"/><circle cx="29" cy="31" r="2.2" fill="#fca5a5" opacity="0.7"/><circle cx="43" cy="31" r="2.2" fill="#fca5a5" opacity="0.7"/><circle cx="36" cy="30.5" r="2.3" fill="#ef4444"/><path d="M23 32 C23 48 49 48 49 32 C45 37 27 37 23 32 Z" fill="#ffffff" stroke="#e0f2fe" stroke-width="0.9"/><path d="M23 22 C25 7 42 4 53 13 L48 22 Z" fill="url(#stRed)" stroke="#991b1b" stroke-width="1"/><rect x="21" y="19" width="30" height="5.5" rx="2.7" fill="#ffffff" stroke="#bae6fd" stroke-width="0.8"/><circle cx="55" cy="14" r="4" fill="#ffffff" stroke="#bae6fd" stroke-width="1"/></svg>';
+    santaBtn.onclick = (ev) => interactSeasonalSanta(santaBtn, ev);
+
+    const treeBtn = document.createElement('button');
+    treeBtn.type = 'button';
+    treeBtn.className = 'seasonal-xmas-tree-btn';
+    treeBtn.title = 'Bấm vào Cây Thông Noel để rung đèn & bắn tuyết!';
+    treeBtn.setAttribute('aria-label', 'Cây Thông Noel Giáng Sinh');
+    treeBtn.innerHTML = '<svg width="118" height="148" viewBox="0 0 120 150" aria-hidden="true"><defs><linearGradient id="xmPine1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="55%" stop-color="#15803d"/><stop offset="100%" stop-color="#14532d"/></linearGradient><linearGradient id="xmPine2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#16a34a"/><stop offset="100%" stop-color="#064e3b"/></linearGradient><radialGradient id="xmStarHalo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="rgba(250,204,21,0.75)"/><stop offset="100%" stop-color="rgba(250,204,21,0)"/></radialGradient><linearGradient id="xmTrunk" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#78350f"/><stop offset="60%" stop-color="#92400e"/><stop offset="100%" stop-color="#451a03"/></linearGradient><linearGradient id="xmGiftRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><linearGradient id="xmGiftGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fde047"/><stop offset="100%" stop-color="#ca8a04"/></linearGradient><linearGradient id="xmGiftIce" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><circle cx="60" cy="14" r="14" fill="url(#xmStarHalo)"/><rect x="52" y="114" width="16" height="22" rx="2" fill="url(#xmTrunk)"/><polygon points="60,58 14,116 106,116" fill="url(#xmPine2)" stroke="#14532d" stroke-width="1.2"/><path d="M14,116 Q32,107 46,116 Q60,108 74,116 Q88,107 106,116 L101,111 L19,111 Z" fill="#ffffff" opacity="0.9"/><polygon points="60,36 22,86 98,86" fill="url(#xmPine1)" stroke="#14532d" stroke-width="1.2"/><path d="M22,86 Q36,78 48,86 Q60,79 72,86 Q84,78 98,86 L93,81 L27,81 Z" fill="#ffffff" opacity="0.92"/><polygon points="60,18 32,56 88,56" fill="url(#xmPine1)" stroke="#14532d" stroke-width="1.2"/><path d="M32,56 Q43,49 52,56 Q60,50 68,56 Q77,49 88,56 L84,51 L36,51 Z" fill="#ffffff" opacity="0.95"/><path d="M40,46 Q60,56 80,44" stroke="#facc15" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M28,74 Q60,86 92,72" stroke="#facc15" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M20,102 Q60,115 100,100" stroke="#fde047" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="52" cy="40" r="4" fill="#dc2626" stroke="#fef08a" stroke-width="0.9"/><circle cx="69" cy="47" r="3.8" fill="#38bdf8" stroke="#ffffff" stroke-width="0.9"/><circle cx="43" cy="68" r="4.4" fill="#facc15" stroke="#ffffff" stroke-width="0.9"/><circle cx="64" cy="64" r="4.4" fill="#dc2626" stroke="#fef08a" stroke-width="0.9"/><circle cx="79" cy="76" r="4" fill="#e2e8f0" stroke="#38bdf8" stroke-width="0.9"/><circle cx="35" cy="96" r="4.6" fill="#38bdf8" stroke="#ffffff" stroke-width="0.9"/><circle cx="58" cy="93" r="4.8" fill="#facc15" stroke="#ffffff" stroke-width="0.9"/><circle cx="84" cy="98" r="4.6" fill="#dc2626" stroke="#fef08a" stroke-width="0.9"/><circle cx="46" cy="48" r="2.2" fill="#fef08a"><animate attributeName="opacity" values="1;0.25;1" dur="1s" repeatCount="indefinite"/></circle><circle cx="75" cy="54" r="2.2" fill="#f87171"><animate attributeName="opacity" values="0.25;1;0.25" dur="1.15s" repeatCount="indefinite"/></circle><circle cx="53" cy="77" r="2.4" fill="#38bdf8"><animate attributeName="opacity" values="1;0.3;1" dur="0.95s" repeatCount="indefinite"/></circle><circle cx="71" cy="83" r="2.4" fill="#fde047"><animate attributeName="opacity" values="0.3;1;0.3" dur="1.25s" repeatCount="indefinite"/></circle><circle cx="46" cy="107" r="2.4" fill="#4ade80"><animate attributeName="opacity" values="1;0.25;1" dur="1.05s" repeatCount="indefinite"/></circle><circle cx="72" cy="108" r="2.4" fill="#fb7185"><animate attributeName="opacity" values="0.25;1;0.25" dur="0.9s" repeatCount="indefinite"/></circle><polygon points="60,4 63.5,11 71,12 65.5,17 67,24.5 60,21 53,24.5 54.5,17 49,12 56.5,11" fill="#fde047" stroke="#eab308" stroke-width="1"/><rect x="12" y="122" width="24" height="22" rx="3" fill="url(#xmGiftRed)" stroke="#ffffff" stroke-width="1.1"/><rect x="22" y="122" width="4" height="22" fill="#fef08a"/><rect x="12" y="131" width="24" height="4" fill="#fef08a"/><rect x="38" y="127" width="20" height="17" rx="2.5" fill="url(#xmGiftIce)" stroke="#ffffff" stroke-width="1.1"/><rect x="46" y="127" width="4" height="17" fill="#ffffff"/><rect x="64" y="126" width="22" height="18" rx="3" fill="url(#xmGiftGold)" stroke="#ffffff" stroke-width="1.1"/><rect x="73" y="126" width="4" height="18" fill="#dc2626"/><rect x="88" y="120" width="20" height="24" rx="3" fill="url(#xmGiftRed)" stroke="#ffffff" stroke-width="1.1"/><rect x="96" y="120" width="4" height="24" fill="#22c55e"/></svg>';
+    treeBtn.onclick = (ev) => triggerSeasonalBurst('christmas', treeBtn, ev);
+
+    dock.appendChild(santaBtn);
+    dock.appendChild(treeBtn);
+    document.body.appendChild(dock);
   } else if (themeKey === 'tet') {
     const ann = document.querySelector('.announcement-ticker');
     if (ann) {
@@ -16167,15 +16423,25 @@ function renderSeasonalDecorations(themeKey) {
       el.onclick = (e) => triggerSeasonalBurst('tet', el, e);
       hero.appendChild(el);
     }
-    if (footer) {
-      const el = document.createElement('div');
-      el.className = 'seasonal-scene-ornament is-desktop-only is-interactive';
-      el.title = 'Bấm nhận lời chúc Năm Mới!';
-      el.style.cssText = 'right:20px; bottom:12px;';
-      el.innerHTML = tetComboSvg;
-      el.onclick = (e) => triggerSeasonalBurst('tet', el, e);
-      footer.appendChild(el);
-    }
+
+    const dock = document.createElement('div');
+    dock.className = 'seasonal-bottom-dock is-tet-dock';
+    const wrap = document.createElement('div');
+    wrap.className = 'seasonal-tet-cannon-wrap';
+    wrap.innerHTML = '<span class="tet-cannon-hint">Bấm bắn pháo hoa!</span>';
+
+    const cannonBtn = document.createElement('button');
+    cannonBtn.type = 'button';
+    cannonBtn.className = 'tet-cannon-btn';
+    cannonBtn.title = 'Bấm liên tiếp để bắn pháo hoa Tết!';
+    cannonBtn.setAttribute('aria-label', 'Súng bắn pháo hoa Tết Nguyên Đán');
+    cannonBtn.style.cssText = 'background:transparent;border:none;padding:0;margin:0;cursor:pointer;';
+    cannonBtn.innerHTML = '<svg width="112" height="104" viewBox="0 0 116 108" aria-hidden="true"><defs><linearGradient id="tetBarrel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="55%" stop-color="#b91c1c"/><stop offset="100%" stop-color="#7f1d1d"/></linearGradient><linearGradient id="tetGoldRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs><path d="M52 98 L68 62 L92 66 L96 98 Z" fill="#991b1b" stroke="#facc15" stroke-width="2"/><rect x="44" y="94" width="60" height="10" rx="4" fill="url(#tetGoldRim)" stroke="#7f1d1d" stroke-width="1.4"/><g transform="rotate(-40 62 60)"><rect x="20" y="42" width="76" height="30" rx="8" fill="url(#tetBarrel)" stroke="#facc15" stroke-width="2"/><rect x="16" y="39" width="12" height="36" rx="4" fill="url(#tetGoldRim)" stroke="#7f1d1d" stroke-width="1.2"/><rect x="84" y="43" width="12" height="28" rx="4" fill="url(#tetGoldRim)"/><rect x="44" y="42" width="22" height="30" fill="none" stroke="#fde047" stroke-width="1.3"/><circle cx="55" cy="57" r="3.2" fill="#dc2626" stroke="#fde047" stroke-width="1"/><circle cx="55" cy="51" r="2.6" fill="#fde047"/><circle cx="61" cy="55" r="2.6" fill="#fde047"/><circle cx="59" cy="62" r="2.6" fill="#fde047"/><circle cx="51" cy="62" r="2.6" fill="#fde047"/><circle cx="49" cy="55" r="2.6" fill="#fde047"/></g><path d="M88 76 Q102 68 106 58" stroke="#facc15" stroke-width="2.4" fill="none" stroke-linecap="round"/><g class="tet-fuse-spark"><polygon points="106,48 109,55 116,56 110,60 112,67 106,63 100,67 102,60 96,56 103,55" fill="#fef08a"/><circle cx="106" cy="58" r="3" fill="#f97316"/></g><polygon class="tet-muzzle-flash" points="22,6 28,22 44,18 32,29 42,42 26,35 16,46 18,31 4,25 18,22" fill="#fef08a" stroke="#f97316" stroke-width="1.5"/></svg>';
+    cannonBtn.onclick = (ev) => fireTetFireworkSalvo(cannonBtn, ev);
+
+    wrap.appendChild(cannonBtn);
+    dock.appendChild(wrap);
+    document.body.appendChild(dock);
   } else if (themeKey === 'f1_racing' && hero) {
     const lights = document.createElement('div');
     lights.className = 'seasonal-scene-ornament is-desktop-only seasonal-f1-lights';

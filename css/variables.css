@@ -170,11 +170,15 @@ body.dark-mode {
   --color-primary: #0284c7;
   --color-primary-hover: #0369a1;
   --color-primary-light: #e0f2fe;
-  --color-accent-green: #38bdf8;
+  --color-accent-green: #15803d;
+  --color-accent-gold: #facc15;
   --seasonal-ice-bg: #e0f2fe;
   --seasonal-ice-glow: #38bdf8;
   --seasonal-ice-deep: #0c4a6e;
-  --seasonal-ice-edge: #bae6fd;
+  --seasonal-ice-edge: #7dd3fc;
+  --seasonal-xmas-red: #dc2626;
+  --seasonal-xmas-pine: #15803d;
+  --seasonal-xmas-gold: #facc15;
 }
 
 [data-seasonal-theme="tet"] {

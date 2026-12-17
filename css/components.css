@@ -13666,12 +13666,63 @@ body.dark-mode .card-brand-logo-badge {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -11px;
-  height: 18px;
+  bottom: -15px;
+  height: 24px;
   pointer-events: none;
   user-select: none;
-  z-index: 3;
+  z-index: 4;
+  overflow: visible;
+  filter: drop-shadow(0 3px 5px rgba(2, 132, 199, 0.42));
+}
+
+.seasonal-header-lights {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 14px;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  padding: 0 18px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 5;
   overflow: hidden;
+}
+
+.seasonal-header-bulb {
+  width: 7px;
+  height: 10px;
+  border-radius: 50% 50% 55% 55%;
+  display: inline-block;
+  transform-origin: top center;
+  animation: xmasBulbBlink 1.8s ease-in-out infinite alternate;
+}
+
+.seasonal-header-bulb.is-red {
+  background: radial-gradient(circle at 35% 30%, #fecaca, #dc2626);
+  box-shadow: 0 0 8px rgba(220, 38, 38, 0.9);
+}
+.seasonal-header-bulb.is-gold {
+  background: radial-gradient(circle at 35% 30%, #fef9c3, #eab308);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.95);
+  animation-delay: 0.45s;
+}
+.seasonal-header-bulb.is-green {
+  background: radial-gradient(circle at 35% 30%, #bbf7d0, #16a34a);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.88);
+  animation-delay: 0.9s;
+}
+.seasonal-header-bulb.is-ice {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #38bdf8);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.95);
+  animation-delay: 1.35s;
+}
+
+@keyframes xmasBulbBlink {
+  0% { opacity: 0.55; transform: scale(0.9); filter: brightness(0.9); }
+  100% { opacity: 1; transform: scale(1.12); filter: brightness(1.3); }
 }
 
 /* Sticky Header MUST stay sticky in both Default and ALL Seasonal Themes */
@@ -13688,6 +13739,251 @@ body.dark-mode .card-brand-logo-badge {
   position: relative;
 }
 
+.seasonal-hero-snowcap {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 16;
+  overflow: hidden;
+  filter: drop-shadow(0 4px 7px rgba(12, 74, 110, 0.45));
+}
+
+/* Fixed Bottom-Right Interactive Dock (Christmas Tree + Mini Santa / Tet Firework Cannon) */
+.seasonal-bottom-dock {
+  position: fixed;
+  bottom: 0;
+  right: 18px;
+  z-index: 950;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  user-select: none;
+}
+
+body.checkout-modal-open .seasonal-bottom-dock,
+body.mobile-drawer-open .seasonal-bottom-dock {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+[data-seasonal-theme="christmas"] .back-to-top-btn.visible,
+[data-seasonal-theme="tet"] .back-to-top-btn.visible {
+  bottom: 204px !important;
+  right: 22px !important;
+}
+
+.seasonal-xmas-tree-btn,
+.seasonal-santa-btn,
+.seasonal-tet-cannon-wrap {
+  position: relative;
+  pointer-events: auto;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), filter 0.25s ease;
+}
+
+.seasonal-xmas-tree-btn {
+  filter: drop-shadow(0 8px 18px rgba(12, 74, 110, 0.38));
+}
+.seasonal-xmas-tree-btn:hover {
+  transform: translateY(-3px) scale(1.03);
+}
+.seasonal-xmas-tree-btn.is-bursting {
+  animation: seasonalGiftShake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  filter: drop-shadow(0 0 22px rgba(250, 204, 21, 0.85)) drop-shadow(0 8px 18px rgba(12, 74, 110, 0.45));
+}
+
+.seasonal-santa-btn {
+  margin-right: -12px;
+  z-index: 2;
+  filter: drop-shadow(0 6px 14px rgba(12, 74, 110, 0.35));
+}
+.seasonal-santa-btn .santa-arm-wave {
+  transform-box: fill-box;
+  transform-origin: 18% 78%;
+  transition: transform 0.2s ease;
+}
+.seasonal-santa-btn:hover .santa-arm-wave,
+.seasonal-santa-btn.is-waving .santa-arm-wave {
+  animation: santaWaveHand 0.65s ease-in-out infinite alternate;
+}
+@keyframes santaWaveHand {
+  0% { transform: rotate(-10deg); }
+  100% { transform: rotate(22deg); }
+}
+
+.seasonal-santa-bubble {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  background: linear-gradient(135deg, #ffffff 0%, #e0f2fe 100%);
+  color: #0c4a6e;
+  border: 1.5px solid #38bdf8;
+  border-radius: 12px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px rgba(12, 74, 110, 0.28);
+  opacity: 0;
+  transform: translateY(8px) scale(0.92);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 6;
+}
+.seasonal-santa-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  right: 22px;
+  width: 10px;
+  height: 10px;
+  background: #e0f2fe;
+  border-right: 1.5px solid #38bdf8;
+  border-bottom: 1.5px solid #38bdf8;
+  transform: rotate(45deg);
+}
+.seasonal-santa-btn.show-bubble .seasonal-santa-bubble {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Periodic Flying Santa Sleigh & Reindeer */
+.seasonal-santa-sleigh {
+  position: fixed;
+  top: 74px;
+  left: -260px;
+  z-index: 940;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 8px 16px rgba(12, 74, 110, 0.38));
+  will-change: transform, opacity;
+  animation: santaSleighFly 22s linear infinite;
+}
+@keyframes santaSleighFly {
+  0% { transform: translate3d(-260px, 28px, 0) rotate(-4deg); opacity: 0; }
+  4% { opacity: 1; }
+  25% { transform: translate3d(34vw, -8px, 0) rotate(-2deg); }
+  50% { transform: translate3d(72vw, 18px, 0) rotate(2deg); opacity: 1; }
+  66% { transform: translate3d(calc(100vw + 260px), -14px, 0) rotate(-3deg); opacity: 0; }
+  100% { transform: translate3d(calc(100vw + 260px), -14px, 0); opacity: 0; }
+}
+
+/* Tet Firework Cannon Fixed Bottom-Right */
+.seasonal-tet-cannon-wrap {
+  gap: 3px;
+  filter: drop-shadow(0 8px 18px rgba(127, 29, 29, 0.42));
+}
+.tet-cannon-hint {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+  color: #fef08a;
+  border: 1.5px solid #facc15;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(153, 27, 27, 0.38);
+  animation: tetHintBob 2.2s ease-in-out infinite;
+}
+@keyframes tetHintBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.tet-cannon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: bottom right;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tet-cannon-btn:hover {
+  transform: scale(1.05);
+}
+.tet-cannon-btn.is-firing {
+  animation: tetCannonRecoil 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes tetCannonRecoil {
+  0% { transform: translate(0, 0) scale(1); }
+  30% { transform: translate(8px, 6px) scale(0.95) rotate(5deg); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+.tet-muzzle-flash {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tet-cannon-btn.is-firing .tet-muzzle-flash {
+  animation: tetMuzzleFlash 0.28s ease-out;
+}
+@keyframes tetMuzzleFlash {
+  0% { opacity: 1; transform: scale(0.4); }
+  45% { opacity: 1; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+.tet-fuse-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tetFuseSparkle 0.55s ease-in-out infinite alternate;
+}
+@keyframes tetFuseSparkle {
+  0% { transform: scale(0.8); opacity: 0.75; }
+  100% { transform: scale(1.3); opacity: 1; }
+}
+
+@media (max-width: 768px) {
+  .seasonal-bottom-dock {
+    right: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    gap: 2px;
+  }
+  .seasonal-xmas-tree-btn svg {
+    width: 82px;
+    height: 102px;
+  }
+  .seasonal-santa-btn {
+    margin-right: -10px;
+  }
+  .seasonal-santa-btn svg {
+    width: 54px;
+    height: 68px;
+  }
+  .seasonal-tet-cannon-wrap svg {
+    width: 86px;
+    height: 82px;
+  }
+  .tet-cannon-hint {
+    font-size: 9.5px;
+    padding: 2px 7px;
+  }
+  .seasonal-santa-sleigh {
+    top: 66px;
+  }
+  .seasonal-santa-sleigh svg {
+    width: 170px;
+    height: 52px;
+  }
+  [data-seasonal-theme="christmas"] .back-to-top-btn.visible,
+  [data-seasonal-theme="tet"] .back-to-top-btn.visible {
+    bottom: calc(184px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
+  }
+}
+
 /* High-contrast announcement & Hotline text across all seasonal bars */
 [data-seasonal-theme] .announcement-bar a,
 [data-seasonal-theme] .announcement-links a,
@@ -13700,20 +13996,20 @@ body.dark-mode .card-brand-logo-badge {
 [data-seasonal-theme="christmas"] .announcement-ticker strong,
 [data-seasonal-theme="christmas"] .announcement-links .hotline-link strong {
   color: #ffffff !important;
-  background: rgba(12, 74, 110, 0.35);
+  background: rgba(12, 74, 110, 0.42);
   padding: 1px 6px;
   border-radius: 4px;
 }
 
-/* 1. CHRISTMAS (Ice Blue & Snow White + Aurora Glow + 3D Snow Caps + Hover Snowman) */
+/* 1. CHRISTMAS (Ice Blue & Snow White + Noel Red/Pine/Gold + 3D Puffy Snow Caps & Icicles) */
 [data-seasonal-theme="christmas"] .announcement-bar {
-  background: linear-gradient(90deg, #0c4a6e 0%, #0284c7 48%, #38bdf8 75%, #0c4a6e 100%);
+  background: linear-gradient(90deg, #0c4a6e 0%, #0284c7 45%, #0ea5e9 74%, #b91c1c 100%);
   color: #ffffff;
-  border-bottom: 2px solid #bae6fd;
+  border-bottom: 2px solid #7dd3fc;
 }
 [data-seasonal-theme="christmas"] .site-header {
-  border-bottom: 2px solid #bae6fd;
-  box-shadow: 0 8px 26px rgba(2, 132, 199, 0.16), 0 0 18px rgba(56, 189, 248, 0.22);
+  border-bottom: 2px solid #7dd3fc;
+  box-shadow: 0 8px 28px rgba(2, 132, 199, 0.2), 0 0 22px rgba(56, 189, 248, 0.28);
 }
 [data-seasonal-theme="christmas"] .hero-section::before {
   content: "";
@@ -13721,11 +14017,11 @@ body.dark-mode .card-brand-logo-badge {
   inset: 0;
   pointer-events: none;
   z-index: 2;
-  background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.22), transparent 50%), radial-gradient(circle at 82% 25%, rgba(224, 242, 254, 0.26), transparent 45%);
+  background: radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.24), transparent 48%), radial-gradient(circle at 82% 24%, rgba(220, 38, 38, 0.14), transparent 44%), radial-gradient(circle at 52% 10%, rgba(224, 242, 254, 0.28), transparent 52%);
 }
 [data-seasonal-theme="christmas"] .store-ad-popup-card {
-  border: 2px solid #bae6fd;
-  box-shadow: 0 28px 64px rgba(12, 74, 110, 0.45);
+  border: 2px solid #7dd3fc;
+  box-shadow: 0 28px 64px rgba(12, 74, 110, 0.48), 0 0 22px rgba(56, 189, 248, 0.26);
 }
 [data-seasonal-theme="christmas"] .store-ad-popup-card::before {
   content: "";
@@ -13733,53 +14029,54 @@ body.dark-mode .card-brand-logo-badge {
   top: -1px;
   left: 0;
   right: 0;
-  height: 18px;
+  height: 24px;
   pointer-events: none;
   z-index: 5;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='100%25' stop-color='%23bae6fd'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,9 C222,18 206,5 186,14 C168,20 148,5 126,13 C104,19 86,4 64,13 C42,21 22,6 0,11 Z' fill='url(%23g)'/%3E%3C/svg%3E");
-  background-size: 240px 18px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 28' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='adSnow' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,10 C228,17 224,25 220,13 C212,21 198,6 184,15 C176,22 172,27 167,14 C156,21 142,7 126,15 C118,22 114,27 110,14 C96,20 82,6 64,15 C54,21 48,26 44,13 C32,20 18,7 0,12 Z' fill='url(%23adSnow)' stroke='%237dd3fc' stroke-width='1.1'/%3E%3C/svg%3E");
+  background-size: 240px 24px;
   background-repeat: repeat-x;
-  filter: drop-shadow(0 3px 4px rgba(2, 132, 199, 0.38));
+  filter: drop-shadow(0 4px 5px rgba(2, 132, 199, 0.42));
 }
 [data-seasonal-theme="christmas"] .product-card {
-  border-top: 3px solid #bae6fd;
-  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.12), inset 0 3px 0 rgba(255, 255, 255, 0.92);
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease;
+  border-top: 3px solid #7dd3fc !important;
+  box-shadow: 0 10px 26px rgba(2, 132, 199, 0.16), inset 0 3px 0 rgba(255, 255, 255, 0.95) !important;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease !important;
 }
 [data-seasonal-theme="christmas"] .product-card:hover {
-  box-shadow: 0 18px 34px rgba(2, 132, 199, 0.22), 0 0 16px rgba(56, 189, 248, 0.28);
+  box-shadow: 0 18px 36px rgba(2, 132, 199, 0.25), 0 0 18px rgba(56, 189, 248, 0.32) !important;
 }
 [data-seasonal-theme="christmas"] .product-card::before {
   content: "";
   position: absolute;
-  top: -2px;
+  top: -1px;
   left: 0;
   right: 0;
-  height: 14px;
+  height: 20px;
   pointer-events: none;
   z-index: 4;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 16' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L180,0 L180,7 C164,14 146,4 128,11 C110,15 92,4 74,10 C56,15 38,3 18,9 C8,12 3,7 0,7 Z' fill='%23ffffff' stroke='%23bae6fd' stroke-width='0.9'/%3E%3C/svg%3E");
-  background-size: 180px 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='cSnow' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%23bae6fd'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L200,0 L200,8 C188,16 184,21 180,10 C168,17 152,5 138,13 C130,19 126,22 122,11 C108,16 92,5 76,12 C68,18 64,22 60,11 C46,17 30,5 16,12 C8,15 4,10 0,9 Z' fill='url(%23cSnow)' stroke='%237dd3fc' stroke-width='1.1'/%3E%3C/svg%3E");
+  background-size: 200px 20px;
   background-repeat: repeat-x;
-  filter: drop-shadow(0 2px 3px rgba(2, 132, 199, 0.24));
+  filter: drop-shadow(0 3px 4px rgba(2, 132, 199, 0.36));
 }
 [data-seasonal-theme="christmas"] .product-card:nth-child(3n+1)::after {
   content: "";
   position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 26px;
-  height: 30px;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30px;
+  height: 24px;
   pointer-events: none;
   z-index: 4;
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   background-repeat: no-repeat;
   background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 38'%3E%3Cdefs%3E%3CradialGradient id='s' cx='38%25' cy='32%25' r='68%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='100%25' stop-color='%23bae6fd'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cellipse cx='16' cy='27' rx='9' ry='8.5' fill='url(%23s)' stroke='%230284c7' stroke-width='0.8'/%3E%3Ccircle cx='16' cy='15' r='6.5' fill='url(%23s)' stroke='%230284c7' stroke-width='0.8'/%3E%3Crect x='10' y='8.5' width='12' height='2.2' rx='1' fill='%230284c7'/%3E%3Crect x='12' y='3' width='8' height='6' rx='1' fill='%230c4a6e'/%3E%3Crect x='11' y='20' width='10' height='2.6' rx='1' fill='%23ef4444'/%3E%3Ccircle cx='14' cy='14' r='0.9' fill='%230f172a'/%3E%3Ccircle cx='18' cy='14' r='0.9' fill='%230f172a'/%3E%3Cpolygon points='16,15 21,16.2 16,17' fill='%23f97316'/%3E%3C/svg%3E");
-  filter: drop-shadow(0 3px 4px rgba(12, 74, 110, 0.28));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 28'%3E%3Cdefs%3E%3CradialGradient id='bR' cx='35%25' cy='30%25' r='68%25'%3E%3Cstop offset='0%25' stop-color='%23fecaca'/%3E%3Cstop offset='45%25' stop-color='%23dc2626'/%3E%3Cstop offset='100%25' stop-color='%23991b1b'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M6,5 Q18,12 30,5 L26,11 Q18,7 10,11 Z' fill='%2315803d' stroke='%23065f46' stroke-width='0.7'/%3E%3Crect x='15' y='8' width='6' height='3' rx='1' fill='%23facc15'/%3E%3Ccircle cx='18' cy='18' r='7' fill='url(%23bR)' stroke='%23fef08a' stroke-width='0.9'/%3E%3Ccircle cx='15.5' cy='15.5' r='2' fill='%23ffffff' opacity='0.55'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 3px 4px rgba(12, 74, 110, 0.3));
 }
 [data-seasonal-theme="christmas"] .product-card:nth-child(3n+1):hover::after {
-  transform: rotate(-10deg) translateY(-3px) scale(1.12);
+  transform: translateX(-50%) rotate(-8deg) scale(1.1);
 }
 
 /* 2. TET NGUYEN DAN (Red & Gold + Interactive Lanterns + Bánh Chưng + Mai/Đào) */
