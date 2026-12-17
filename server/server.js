@@ -18,6 +18,8 @@ const adminRoutes = require('./routes/admin');
 const couponRoutes = require('./routes/coupons');
 const chatRoutes = require('./routes/chat');
 const notificationRoutes = require('./routes/notifications');
+const analyticsRoutes = require('./routes/analytics');
+const loyaltyRoutes = require('./routes/loyalty');
 const notificationService = require('./services/notificationService');
 const adService = require('./services/adService');
 const { mountSwagger } = require('./config/swagger');
@@ -92,6 +94,8 @@ app.use(['/api/admin/notifications', '/admin/notifications'], notificationRoutes
 app.use(['/api/admin', '/admin'], adminRoutes);
 app.use(['/api/coupons', '/coupons'], couponRoutes);
 app.use(['/api/chat', '/chat'], chatRoutes);
+app.use(['/api/analytics', '/analytics'], analyticsRoutes);
+app.use(['/api/loyalty', '/loyalty'], loyaltyRoutes);
 
 app.get(['/api/categories', '/categories'], async (req, res, next) => {
   try {

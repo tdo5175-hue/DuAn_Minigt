@@ -10,7 +10,7 @@ async function ensureAdsSchema() {
     _adsSchemaPromise = db.query(`
       CREATE TABLE IF NOT EXISTS store_ads (
         id SERIAL PRIMARY KEY,
-        title TEXT NOT NULL,
+        title TEXT NULL DEFAULT '',
         image_url TEXT NOT NULL,
         link_url TEXT NULL DEFAULT '',
         sort_order INTEGER NOT NULL DEFAULT 1,
@@ -145,14 +145,13 @@ async function listAdminAds() {
 
 async function createAd(payload = {}) {
   await ensureAdsSchema();
-  const title = String(payload.title || '').trim().slice(0, 200);
+  const title = payload.title != null ? String(payload.title).trim().slice(0, 200) : '';
   const imageUrl = String(payload.image_url ?? payload.imageUrl ?? '').trim();
   const linkUrl = String(payload.link_url ?? payload.linkUrl ?? '').trim().slice(0, 500);
   const isActive = payload.is_active !== undefined
     ? Boolean(payload.is_active)
     : (payload.isActive !== undefined ? Boolean(payload.isActive) : true);
 
-  if (!title) throw badRequest('Vui lòng nhập tiêu đề quảng cáo');
   if (!imageUrl) throw badRequest('Vui lòng cung cấp ảnh quảng cáo');
 
   let sortOrder = parseInt(payload.sort_order ?? payload.sortOrder, 10);
@@ -197,7 +196,9 @@ async function updateAd(id, payload = {}) {
   const existing = curRes.recordset?.[0];
   if (!existing) return null;
 
-  const title = payload.title !== undefined ? String(payload.title || '').trim().slice(0, 200) : existing.title;
+  const title = payload.title !== undefined
+    ? (payload.title != null ? String(payload.title).trim().slice(0, 200) : '')
+    : (existing.title || '');
   const imageUrl = (payload.image_url !== undefined || payload.imageUrl !== undefined)
     ? String(payload.image_url ?? payload.imageUrl ?? '').trim()
     : existing.image_url;
@@ -212,7 +213,6 @@ async function updateAd(id, payload = {}) {
     ? Boolean(payload.is_active)
     : (payload.isActive !== undefined ? Boolean(payload.isActive) : Boolean(existing.is_active));
 
-  if (!title) throw badRequest('Tiêu đề quảng cáo không được để trống');
   if (!imageUrl) throw badRequest('Ảnh quảng cáo không được để trống');
 
   const { startAt, endAt, durationDays } = resolveAdWindow(payload, existing);

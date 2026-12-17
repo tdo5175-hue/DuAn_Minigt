@@ -596,6 +596,102 @@ function buildOpenApiSpec(req) {
           ],
           responses: { 200: { description: 'Lịch sử tin nhắn' } }
         }
+      },
+      '/api/auth/preferences': {
+        put: {
+          tags: ['Auth'],
+          summary: 'Lưu tùy chọn tắt/bật chủ đề dịp lễ theo tài khoản',
+          security: authSec,
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { disable_seasonal_theme: { type: 'boolean' } } }
+              }
+            }
+          },
+          responses: { 200: { description: 'Đã cập nhật preferences' } }
+        }
+      },
+      '/api/analytics/track-click': {
+        post: {
+          tags: ['Analytics'],
+          summary: 'Cộng dồn lượt click xem sản phẩm (nhẹ, không lưu raw log)',
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { type: 'object', required: ['product_id'], properties: { product_id: { type: 'integer' } } } } }
+          },
+          responses: { 200: { description: 'Đã ghi nhận' } }
+        }
+      },
+      '/api/admin/user-insights': {
+        get: {
+          tags: ['Analytics'],
+          summary: 'Thống kê hành vi click & top mô hình (Chỉ Super Admin)',
+          security: authSec,
+          parameters: [
+            { name: 'search', in: 'query', schema: { type: 'string' } },
+            { name: 'page', in: 'query', schema: { type: 'integer' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer' } }
+          ],
+          responses: { 200: { description: 'Insights người dùng & top click' }, 403: { description: 'SUPER_ADMIN_REQUIRED' } }
+        }
+      },
+      '/api/loyalty/overview': {
+        get: {
+          tags: ['Auth'],
+          summary: 'Xem điểm tích lũy, nhiệm vụ & danh sách quà đổi',
+          security: authSec,
+          responses: { 200: { description: 'Tổng quan điểm tích lũy' } }
+        }
+      },
+      '/api/loyalty/missions/claim': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Nhận điểm nhiệm vụ (chào mừng lần đầu, đăng nhập ngày, lướt 15s, sự kiện)',
+          security: authSec,
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { type: 'object', properties: { mission_code: { type: 'string' } } } } }
+          },
+          responses: { 200: { description: 'Nhận thưởng thành công' }, 409: { description: 'Đã nhận trong kỳ' } }
+        }
+      },
+      '/api/loyalty/redeem': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Đổi điểm lấy voucher cá nhân hoặc mô hình thật',
+          security: authSec,
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: { type: 'object', required: ['reward_id'], properties: { reward_id: { type: 'integer' } } } } }
+          },
+          responses: { 200: { description: 'Đổi quà thành công' } }
+        }
+      },
+      '/api/admin/loyalty/dashboard': {
+        get: {
+          tags: ['Admin Users'],
+          summary: 'Admin xem cấu hình X điểm, bảng xếp hạng, nhiệm vụ & quà đổi',
+          security: authSec,
+          responses: { 200: { description: 'Loyalty dashboard' } }
+        }
+      },
+      '/api/admin/loyalty/config': {
+        put: {
+          tags: ['Admin Users'],
+          summary: 'Admin chỉnh cấu hình số điểm X cho từng hành động',
+          security: authSec,
+          responses: { 200: { description: 'Đã cập nhật cấu hình' } }
+        }
+      },
+      '/api/admin/loyalty/adjust-points': {
+        post: {
+          tags: ['Admin Users'],
+          summary: 'Admin cộng/trừ điểm trực tiếp cho user kèm lý do',
+          security: authSec,
+          responses: { 200: { description: 'Đã điều chỉnh điểm' } }
+        }
       }
     }
   };

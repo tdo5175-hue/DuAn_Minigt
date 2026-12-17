@@ -160,6 +160,7 @@ function normalizeCouponRow(r) {
     maxDiscount: r.MaxDiscount != null ? Number(r.MaxDiscount) : null,
     usageLimit: Number(r.UsageLimit ?? r.usagelimit ?? 100),
     usedCount: Number(r.UsedCount ?? r.usedcount ?? 0),
+    ownerUserId: (r.owner_user_id ?? r.OwnerUserId) != null ? Number(r.owner_user_id ?? r.OwnerUserId) : null,
     isActive: Boolean(r.IsActive ?? r.isactive ?? true),
     endDate: r.EndDate ? new Date(r.EndDate).toISOString().slice(0, 10) : null,
     createdAt: r.CreatedAt || new Date().toISOString()
@@ -492,6 +493,17 @@ async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, contex
       valid: false,
       message: `Mã giảm giá "${code}" không tồn tại hoặc đã bị hủy! Hệ thống chỉ áp dụng mã do Admin phát hành hoặc mã đặc quyền VIP.`
     };
+  }
+
+  // Nếu mã là voucher cá nhân đổi từ điểm tích lũy -> khóa đúng tài khoản sở hữu
+  if (coupon.ownerUserId) {
+    const callerUid = user ? Number(user.userId || user.id || user.UserId || 0) : 0;
+    if (!callerUid || callerUid !== Number(coupon.ownerUserId)) {
+      return {
+        valid: false,
+        message: `Mã ưu đãi "${code}" là voucher đổi điểm cá nhân, chỉ tài khoản sở hữu mới có thể áp dụng!`
+      };
+    }
   }
 
   if (!coupon.isActive) {

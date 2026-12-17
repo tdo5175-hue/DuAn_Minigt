@@ -67,6 +67,9 @@ function normalizeUser(u) {
     WishlistData: u.WishlistData ?? u.wishlistdata ?? [],
     ProfileMeta: u.ProfileMeta ?? u.profilemeta ?? {},
     StateUpdatedAt: u.StateUpdatedAt ?? u.stateupdatedat ?? null,
+    DisableSeasonalTheme: Boolean(u.disable_seasonal_theme ?? u.DisableSeasonalTheme ?? false),
+    LoyaltyPoints: Math.max(0, Number(u.loyalty_points ?? u.LoyaltyPoints ?? 0)),
+    LastActiveAt: u.last_active_at ?? u.LastActiveAt ?? null,
     CreatedAt: u.CreatedAt ?? u.createdat
   };
 }
@@ -217,6 +220,21 @@ function optionalAuth(req, res, next) {
   return next();
 }
 
+const activityTouchTimestamps = new Map();
+function touchUserActivity(userId) {
+  const uid = Number(userId);
+  if (!Number.isSafeInteger(uid) || uid <= 0) return;
+  const now = Date.now();
+  const prev = activityTouchTimestamps.get(uid) || 0;
+  if (now - prev < 60000) return;
+  activityTouchTimestamps.set(uid, now);
+  if (activityTouchTimestamps.size > 2000) {
+    const firstKey = activityTouchTimestamps.keys().next().value;
+    if (firstKey) activityTouchTimestamps.delete(firstKey);
+  }
+  db.query('UPDATE Users SET last_active_at = NOW() WHERE UserId = @id', { id: uid }).catch(() => {});
+}
+
 async function requireActiveUser(req, res, next) {
   try {
     const user = await loadActiveUser(req.user && req.user.userId);
@@ -239,6 +257,7 @@ async function requireActiveUser(req, res, next) {
     req.dbUser = user;
     req.user.role = user.Role;
     req.user.isSuperAdmin = isSuperAdmin(user);
+    touchUserActivity(user.UserId);
 
     return next();
   } catch (err) {

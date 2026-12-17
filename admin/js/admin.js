@@ -3036,14 +3036,17 @@
 
     superShow(document.getElementById('nav-users'), isSuper);
     superShow(document.getElementById('nav-audit-logs'), isSuper);
+    superShow(document.getElementById('nav-user-insights'), isSuper);
     superShow(document.getElementById('nav-settings'), isSuper);
 
     if (!isSuper) {
       const paneUsers = document.getElementById('pane-users');
       const paneAudit = document.getElementById('pane-audit-logs');
+      const paneInsights = document.getElementById('pane-user-insights');
       const paneSettings = document.getElementById('pane-settings');
       if (paneUsers) paneUsers.style.display = 'none';
       if (paneAudit) paneAudit.style.display = 'none';
+      if (paneInsights) paneInsights.style.display = 'none';
       if (paneSettings) paneSettings.style.display = 'none';
     }
 
@@ -3072,7 +3075,7 @@
       }
     }
 
-    if (!isSuper && ['users', 'audit-logs', 'settings'].includes(activeTab)) {
+    if (!isSuper && ['users', 'audit-logs', 'user-insights', 'settings'].includes(activeTab)) {
       switchTab('dashboard');
     }
   }
@@ -3519,7 +3522,7 @@
   // 3. ĐIỀU HƯỚNG TAB
   // =====================================================================
   function switchTab(tabId) {
-    if (['users', 'audit-logs', 'settings'].includes(tabId) && !isCurrentSuperAdmin()) {
+    if (['users', 'audit-logs', 'user-insights', 'settings'].includes(tabId) && !isCurrentSuperAdmin()) {
       adminToast(t('err_super_admin_only', 'Chức năng này chỉ dành cho Super Admin cố định.'), 'warning');
       tabId = 'dashboard';
     }
@@ -3556,6 +3559,7 @@
       ads: t('ads_title', 'Quản Lý Quảng Cáo Popup Storefront'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
       'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
+      'user-insights': 'Theo Dõi Hành Vi Khách Hàng (Super Admin)',
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
     };
     if (titleEl) titleEl.textContent = titles[tabId] || t('default_title', 'Hệ Thống Quản Trị MINI GT');
@@ -3579,6 +3583,7 @@
       loadStoreAppearance();
     }
     else if (tabId === 'audit-logs') loadAuditLogs();
+    else if (tabId === 'user-insights') loadUserInsights(1);
   }
 
   function toggleSidebar() {
@@ -9214,7 +9219,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         : `<span class="status-badge" style="background:#ecfdf5; color:#059669; font-weight:700;">${t('coupon_type_amt', 'Giảm tiền mặt')}</span>`;
 
       const minOrderText = c.minOrderAmount > 0 ? formatVND(c.minOrderAmount) : `<span style="color:#94a3b8;">${t('coupon_no_min', 'Không yêu cầu')}</span>`;
-      const usageText = `<span style="font-weight:700; color:#0f172a;">${c.usedCount || 0}</span> / ${c.usageLimit || 100}`;
+      const usedNum = Number(c.usedCount || 0);
+      const limitNum = Number(c.usageLimit || 0);
+      const isExhausted = limitNum > 0 && usedNum >= limitNum;
+      const usageText = `<span style="font-weight:700; color:${isExhausted ? '#dc2626' : '#0f172a'};">${usedNum}</span> / ${limitNum || '∞'} ${isExhausted ? '<span class="status-badge" style="background:#fee2e2; color:#dc2626; margin-left:4px;">Đã hết lượt</span>' : ''}`;
+      const sourceTag = c.ownerUserId != null
+        ? '<span class="status-badge" style="background:#fef3c7; color:#b45309; font-size:10.5px; margin-left:4px;">Đổi điểm cá nhân</span>'
+        : '<span class="status-badge" style="background:#e0f2fe; color:#0369a1; font-size:10.5px; margin-left:4px;">Săn công khai</span>';
       
       let expText = `<span style="color:#94a3b8;">${t('coupon_no_exp', 'Vô thời hạn')}</span>`;
       let isExpired = false;
@@ -9233,13 +9244,14 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       return `
         <tr>
           <td>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span style="font-family:monospace; font-size:13px; font-weight:800; background:#fff7ed; color:#ea580c; border:1px solid #fdba74; padding:3px 8px; border-radius:6px; letter-spacing:0.5px;">
                 ${escapeHtml(c.code)}
               </span>
               <button type="button" onclick="copyTextToClipboard('${escapeHtml(c.code)}', 'Đã sao chép mã ${escapeHtml(c.code)}')" style="border:none; background:none; color:#64748b; cursor:pointer; font-size:11px;" title="Sao chép mã">
                 <i class="fa-regular fa-copy"></i>
               </button>
+              ${sourceTag}
             </div>
           </td>
           <td style="max-width:240px;">
@@ -9770,7 +9782,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
           <strong style="font-size:13px; min-width:88px; color:#e10600;">Quảng cáo ${idx + 1}</strong>
           <img class="admin-ad-thumb" src="${escapeHtml(resolveAdminImageUrl(ad.image_url))}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="">
           <div class="admin-ad-info">
-            <div style="font-weight:800; font-size:13.5px; margin-bottom:3px;">${escapeHtml(ad.title)} ${statusBadge}</div>
+            <div style="font-weight:800; font-size:13.5px; margin-bottom:3px;">${ad.title ? escapeHtml(ad.title) : '<span style="color:#64748b; font-weight:600;">(Chỉ hiển thị ảnh)</span>'} ${statusBadge}</div>
             <div style="font-size:11.5px; color:#64748b;">
               Link: <code>${escapeHtml(ad.link_url || '(Không gắn link)')}</code> &bull;
               Thời hạn: <strong>${escapeHtml(ad.start_at_vn || 'Ngay')}</strong> → <strong>${escapeHtml(ad.end_at_vn || 'Không giới hạn')}</strong>
@@ -9907,8 +9919,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const isActive = Boolean(document.getElementById('adIsActiveCheckbox')?.checked);
     const previewImg = document.getElementById('adModalImgPreview');
 
-    if (!title || !imageUrl) {
-      adminToast('Vui lòng nhập tiêu đề và ảnh quảng cáo!', 'error');
+    if (!imageUrl) {
+      adminToast('Vui lòng nhập hoặc tải ảnh quảng cáo!', 'error');
       return;
     }
     if (startAt && endAt && startAt > endAt) {
@@ -10410,6 +10422,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       ads: t('ads_title', 'Quản Lý Quảng Cáo Popup Storefront'),
       settings: t('settings_title', 'Cấu Hình Cửa Hàng & Thanh Toán VietQR'),
       'audit-logs': t('audit_title', 'Nhật Ký Hoạt Động Hệ Thống (Hộp Đen)'),
+      'user-insights': 'Theo Dõi Hành Vi Khách Hàng (Super Admin)',
       about: t('about_title', 'Giới Thiệu Đề Tài & Nhóm Tác Giả Thực Hiện Dự Án')
     };
     if (titleEl) titleEl.textContent = titles[activeTab] || t('default_title', 'Hệ Thống Quản Trị MINI GT');
@@ -12049,5 +12062,487 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.handleDisplayOrderDrop = handleDisplayOrderDrop;
   window.handleDisplayOrderDragEnd = handleDisplayOrderDragEnd;
   window.saveDisplayOrder = saveDisplayOrder;
+
+  // =====================================================================
+  // SUPER ADMIN USER BEHAVIOR INSIGHTS (LIGHTWEIGHT TEXT TABLES - 011)
+  // =====================================================================
+  let insightsUsersPage = 1;
+  async function loadUserInsights(page = 1) {
+    if (!isCurrentSuperAdmin()) return;
+    insightsUsersPage = Math.max(1, Number(page) || 1);
+    const search = document.getElementById('insightsUserSearchInput')?.value.trim() || '';
+    const topBody = document.getElementById('insightsTopProductsTbody');
+    const usersBody = document.getElementById('insightsUsersTbody');
+    if (topBody) topBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:1rem; color:#64748b;">Đang tải dữ liệu...</td></tr>';
+    if (usersBody) usersBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:1rem; color:#64748b;">Đang tải dữ liệu...</td></tr>';
+
+    try {
+      const qs = new URLSearchParams({ page: String(insightsUsersPage), limit: '20', topLimit: '15' });
+      if (search) qs.set('search', search);
+      const res = await api.get(`/api/admin/user-insights?${qs.toString()}`);
+      const d = res?.data || {};
+      const topProducts = Array.isArray(d.top_products) ? d.top_products : [];
+      const users = Array.isArray(d.users) ? d.users : [];
+      const pag = d.pagination || { page: 1, totalPages: 1 };
+
+      if (topBody) {
+        topBody.innerHTML = topProducts.length ? topProducts.map((p, i) => `
+          <tr>
+            <td><strong>#${i + 1}</strong></td>
+            <td><span style="font-family:monospace; color:#e10600; font-weight:700;">#${escapeHtml(p.sku || String(p.product_id))}</span> ${escapeHtml(p.name || 'Mô hình MINI GT')}</td>
+            <td style="text-align:right; font-weight:800;">${Number(p.total_clicks || 0)}</td>
+            <td style="text-align:right;">${Number(p.unique_user_clicks || 0)}</td>
+            <td style="color:#64748b; font-size:12px;">${p.last_clicked_at ? new Date(p.last_clicked_at).toLocaleString('vi-VN') : '-'}</td>
+          </tr>
+        `).join('') : '<tr><td colspan="5" style="text-align:center; padding:1.5rem; color:#64748b;">Chưa có dữ liệu nhấn xem mô hình.</td></tr>';
+      }
+
+      if (usersBody) {
+        usersBody.innerHTML = users.length ? users.map(u => {
+          const topViewed = Array.isArray(u.top_viewed_models) && u.top_viewed_models.length
+            ? u.top_viewed_models.map(m => `${escapeHtml(m.sku || ('#' + m.product_id))} (${Number(m.click_count || 0)}x)`).join(', ')
+            : '<span style="color:#94a3b8;">Chưa xem xe</span>';
+          return `
+            <tr>
+              <td>
+                <strong>${escapeHtml(u.full_name || 'Khách hàng')}</strong>
+                <div style="font-size:11.5px; color:#64748b;">${escapeHtml(u.email || '')}</div>
+              </td>
+              <td><strong>${Number(u.loyalty_points || 0)}</strong> điểm</td>
+              <td style="text-align:right; font-weight:700;">${Number(u.total_clicks || 0)}</td>
+              <td style="font-size:12px;">${topViewed}</td>
+              <td style="color:#64748b; font-size:12px;">${u.last_active_at ? new Date(u.last_active_at).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="5" style="text-align:center; padding:1.5rem; color:#64748b;">Không tìm thấy khách hàng phù hợp.</td></tr>';
+      }
+
+      const pagEl = document.getElementById('insightsUsersPagination');
+      if (pagEl) {
+        const curPage = Number(pag.page || 1);
+        const totalPages = Math.max(1, Number(pag.totalPages || 1));
+        pagEl.innerHTML = `
+          <button type="button" class="btn-admin btn-admin-outline" ${curPage <= 1 ? 'disabled' : ''} onclick="loadUserInsights(${curPage - 1})">Trang trước</button>
+          <span style="font-size:12.5px; font-weight:700; color:#475569;">Trang ${curPage} / ${totalPages}</span>
+          <button type="button" class="btn-admin btn-admin-outline" ${curPage >= totalPages ? 'disabled' : ''} onclick="loadUserInsights(${curPage + 1})">Trang sau</button>
+        `;
+      }
+    } catch (err) {
+      if (topBody) topBody.innerHTML = `<tr><td colspan="5" style="color:#dc2626; text-align:center; padding:1rem;">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+  window.loadUserInsights = loadUserInsights;
+
+  // =====================================================================
+  // ADMIN LOYALTY MANAGEMENT (4 SUB-TABS CONSOLIDATED IN #pane-coupons)
+  // =====================================================================
+  let cachedAdminLoyaltyData = { config: {}, leaderboard: [], missions: [], rewards: [], redemptions: [] };
+
+  function switchCouponSubTab(subKey) {
+    const valid = ['vouchers', 'leaderboard', 'missions', 'rewards'].includes(subKey) ? subKey : 'vouchers';
+    ['vouchers', 'leaderboard', 'missions', 'rewards'].forEach(k => {
+      const pane = document.getElementById(`couponSubPane_${k}`);
+      const btn = document.getElementById(`couponSubTabBtn_${k}`);
+      if (pane) pane.style.display = k === valid ? 'block' : 'none';
+      if (btn) btn.classList.toggle('active', k === valid);
+    });
+    if (valid !== 'vouchers') {
+      loadAdminLoyaltyDashboard();
+    } else {
+      loadCoupons();
+    }
+  }
+  window.switchCouponSubTab = switchCouponSubTab;
+
+  async function loadAdminLoyaltyDashboard() {
+    try {
+      const res = await api.get('/api/admin/loyalty/dashboard');
+      if (res && res.success && res.data) {
+        cachedAdminLoyaltyData = res.data;
+        const cfg = res.data.config || {};
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v ?? 0); };
+        setVal('cfgPtsWelcome', cfg.welcome_first_login_points ?? 20);
+        setVal('cfgPtsDailyLogin', cfg.daily_login_points ?? 5);
+        setVal('cfgPtsBrowse15s', cfg.daily_browse_15s_points ?? 5);
+        setVal('cfgPtsOrderPlaced', cfg.order_placed_points ?? 10);
+        setVal('cfgPtsOrderDelivered', cfg.order_delivered_points ?? 30);
+
+        renderAdminLoyaltyLeaderboard();
+        renderAdminLoyaltyMissions();
+        renderAdminLoyaltyRewards();
+        renderAdminLoyaltyRedemptions();
+      }
+    } catch (err) {
+      adminToast('Không tải được dữ liệu điểm tích lũy: ' + (err?.message || ''), 'error');
+    }
+  }
+  window.loadAdminLoyaltyDashboard = loadAdminLoyaltyDashboard;
+
+  function renderAdminLoyaltyLeaderboard() {
+    const tbody = document.getElementById('loyaltyLeaderboardTbody');
+    if (!tbody) return;
+    const kw = (document.getElementById('loyaltyLeaderboardSearch')?.value || '').trim().toLowerCase();
+    const list = (cachedAdminLoyaltyData.leaderboard || []).filter(u => {
+      if (!kw) return true;
+      return String(u.full_name || '').toLowerCase().includes(kw) || String(u.email || '').toLowerCase().includes(kw);
+    });
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:1.5rem; color:#64748b;">Chưa có tài khoản khách hàng phù hợp.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map((u, idx) => `
+      <tr>
+        <td><strong>#${idx + 1}</strong></td>
+        <td>
+          <strong>${escapeHtml(u.full_name || 'Hội viên')}</strong>
+          <div style="font-size:11.5px; color:#64748b;">${escapeHtml(u.email || '')}</div>
+        </td>
+        <td>${escapeHtml(u.phone || '-')}</td>
+        <td style="text-align:right; font-weight:800; color:#d97706;">${Number(u.loyalty_points || 0)}</td>
+        <td style="text-align:right;">${Number(u.delivered_orders || 0)}</td>
+        <td style="text-align:right;">
+          <div style="display:inline-flex; gap:6px;">
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="openAdminLoyaltyHistoryModal(${Number(u.user_id)})">Lịch sử</button>
+            <button type="button" class="btn-admin btn-admin-primary" style="padding:3px 8px; font-size:11.5px;" onclick="openAdminAdjustPointsModal(${Number(u.user_id)}, '${escapeHtml(u.full_name || '')}', '${escapeHtml(u.email || '')}', ${Number(u.loyalty_points || 0)})">+/- Điểm</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+  window.renderAdminLoyaltyLeaderboard = renderAdminLoyaltyLeaderboard;
+
+  async function openAdminLoyaltyHistoryModal(userId) {
+    const modal = document.getElementById('loyaltyHistoryModal');
+    const body = document.getElementById('loyaltyHistoryBody');
+    if (!modal || !body) return;
+    body.innerHTML = '<div style="padding:20px; text-align:center; color:#64748b;">Đang tải lịch sử điểm...</div>';
+    modal.classList.add('active');
+    try {
+      const res = await api.get(`/api/admin/loyalty/users/${userId}/transactions?limit=80`);
+      const u = res?.data?.user || {};
+      const txs = Array.isArray(res?.data?.transactions) ? res.data.transactions : [];
+      body.innerHTML = `
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:12.5px;">
+          <strong>${escapeHtml(u.full_name || '')}</strong> (${escapeHtml(u.email || '')}) • Số dư hiện tại: <strong style="color:#d97706;">${Number(u.loyalty_points || 0)} điểm</strong>
+        </div>
+        <table class="admin-table">
+          <thead>
+            <tr><th>Thời gian</th><th>Loại</th><th>Ghi chú</th><th style="text-align:right;">Biến động</th><th style="text-align:right;">Số dư</th></tr>
+          </thead>
+          <tbody>
+            ${txs.length ? txs.map(t => {
+              const d = Number(t.delta_points || 0);
+              return `
+                <tr>
+                  <td style="font-size:11.5px; color:#64748b;">${new Date(t.created_at).toLocaleString('vi-VN')}</td>
+                  <td><code>${escapeHtml(t.type)}</code></td>
+                  <td style="font-size:12px;">${escapeHtml(t.note || '')}</td>
+                  <td style="text-align:right; font-weight:800; color:${d >= 0 ? '#059669' : '#dc2626'};">${d >= 0 ? `+${d}` : d}</td>
+                  <td style="text-align:right; font-weight:700;">${Number(t.balance_after || 0)}</td>
+                </tr>
+              `;
+            }).join('') : '<tr><td colspan="5" style="text-align:center; padding:16px; color:#64748b;">Chưa có giao dịch điểm nào.</td></tr>'}
+          </tbody>
+        </table>
+      `;
+    } catch (err) {
+      body.innerHTML = `<div style="color:#dc2626; padding:16px;">${escapeHtml(err.message)}</div>`;
+    }
+  }
+  window.openAdminLoyaltyHistoryModal = openAdminLoyaltyHistoryModal;
+
+  function openAdminAdjustPointsModal(userId, fullName, email, curPts) {
+    document.getElementById('adjPtsUserId').value = String(userId);
+    document.getElementById('adjPtsDelta').value = '';
+    document.getElementById('adjPtsReason').value = '';
+    document.getElementById('adjPtsUserSummary').innerHTML = `<strong>${escapeHtml(fullName)}</strong> (${escapeHtml(email)})<br>Số dư hiện tại: <strong style="color:#d97706;">${curPts} điểm</strong>`;
+    document.getElementById('loyaltyAdjustModal').classList.add('active');
+  }
+  window.openAdminAdjustPointsModal = openAdminAdjustPointsModal;
+
+  async function submitAdminAdjustPoints(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const userId = parseInt(document.getElementById('adjPtsUserId').value, 10);
+    const delta = parseInt(document.getElementById('adjPtsDelta').value, 10);
+    const reason = document.getElementById('adjPtsReason').value.trim();
+    if (!userId || !delta || !reason) {
+      adminToast('Vui lòng nhập số điểm khác 0 và lý do điều chỉnh!', 'error');
+      return;
+    }
+    try {
+      const res = await api.post('/api/admin/loyalty/adjust-points', { user_id: userId, delta_points: delta, reason });
+      if (res && res.success) {
+        adminToast('Đã cập nhật điểm tích lũy thành công!', 'success');
+        closeAdminModal('loyaltyAdjustModal');
+        loadAdminLoyaltyDashboard();
+      } else {
+        throw new Error(res?.message || 'Lỗi điều chỉnh điểm');
+      }
+    } catch (err) {
+      adminToast(err.message || 'Lỗi điều chỉnh điểm', 'error');
+    }
+  }
+  window.submitAdminAdjustPoints = submitAdminAdjustPoints;
+
+  async function saveAdminLoyaltyConfig() {
+    const payload = {
+      welcome_first_login_points: Math.max(0, parseInt(document.getElementById('cfgPtsWelcome')?.value, 10) || 0),
+      daily_login_points: Math.max(0, parseInt(document.getElementById('cfgPtsDailyLogin')?.value, 10) || 0),
+      daily_browse_15s_points: Math.max(0, parseInt(document.getElementById('cfgPtsBrowse15s')?.value, 10) || 0),
+      order_placed_points: Math.max(0, parseInt(document.getElementById('cfgPtsOrderPlaced')?.value, 10) || 0),
+      order_delivered_points: Math.max(0, parseInt(document.getElementById('cfgPtsOrderDelivered')?.value, 10) || 0)
+    };
+    try {
+      const res = await api.put('/api/admin/loyalty/config', payload);
+      if (res && res.success) {
+        adminToast('Đã lưu cấu hình mức điểm thưởng!', 'success');
+        loadAdminLoyaltyDashboard();
+      }
+    } catch (err) {
+      adminToast('Lỗi lưu cấu hình điểm: ' + err.message, 'error');
+    }
+  }
+  window.saveAdminLoyaltyConfig = saveAdminLoyaltyConfig;
+
+  function renderAdminLoyaltyMissions() {
+    const tbody = document.getElementById('loyaltyMissionsTbody');
+    if (!tbody) return;
+    const list = cachedAdminLoyaltyData.missions || [];
+    tbody.innerHTML = list.length ? list.map(m => {
+      const startStr = m.start_at ? new Date(m.start_at).toLocaleDateString('vi-VN') : 'Ngay';
+      const endStr = m.end_at ? new Date(m.end_at).toLocaleDateString('vi-VN') : 'Không giới hạn';
+      return `
+        <tr>
+          <td><code>${escapeHtml(m.code)}</code></td>
+          <td>
+            <strong>${escapeHtml(m.title)}</strong>
+            <div style="font-size:11.5px; color:#64748b;">${escapeHtml(m.description || '')}</div>
+          </td>
+          <td>${m.is_system ? '<span class="status-badge" style="background:#e0f2fe; color:#0369a1;">Hệ thống</span>' : '<span class="status-badge" style="background:#fef3c7; color:#b45309;">Sự kiện lễ</span>'}</td>
+          <td style="text-align:right; font-weight:800; color:#d97706;">+${Number(m.points_reward || 0)}</td>
+          <td style="font-size:12px;">${startStr} → ${endStr}</td>
+          <td>${m.is_active ? '<span class="status-badge" style="background:#ecfdf5; color:#059669;">Đang bật</span>' : '<span class="status-badge" style="background:#f1f5f9; color:#64748b;">Đang tắt</span>'}</td>
+          <td style="text-align:right;">
+            <div style="display:inline-flex; gap:6px;">
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="openLoyaltyMissionModal(${Number(m.id)})">Sửa</button>
+              ${!m.is_system ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px; color:#dc2626;" onclick="deleteAdminLoyaltyMission(${Number(m.id)})">Xóa</button>` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('') : '<tr><td colspan="7" style="text-align:center; padding:1.5rem; color:#64748b;">Chưa có nhiệm vụ nào.</td></tr>';
+  }
+
+  function openLoyaltyMissionModal(missionId = null) {
+    const m = missionId ? (cachedAdminLoyaltyData.missions || []).find(x => Number(x.id) === Number(missionId)) : null;
+    document.getElementById('editMissionId').value = m ? String(m.id) : '';
+    document.getElementById('loyaltyMissionModalTitle').textContent = m ? `Sửa Nhiệm Vụ #${m.id}` : 'Tạo Nhiệm Vụ Dịp Lễ';
+    const codeEl = document.getElementById('missionCodeInput');
+    codeEl.value = m?.code || `EVENT_${Date.now().toString().slice(-5)}`;
+    codeEl.disabled = Boolean(m);
+    document.getElementById('missionPointsInput').value = String(m?.points_reward ?? 30);
+    document.getElementById('missionTitleInput').value = m?.title || '';
+    document.getElementById('missionDescInput').value = m?.description || '';
+    document.getElementById('missionStartInput').value = m?.start_at ? new Date(m.start_at).toISOString().slice(0, 10) : '';
+    document.getElementById('missionEndInput').value = m?.end_at ? new Date(m.end_at).toISOString().slice(0, 10) : '';
+    document.getElementById('missionMaxClaimsInput').value = String(m?.max_claims_per_user ?? 1);
+    document.getElementById('missionIsActiveCheckbox').checked = m ? Boolean(m.is_active) : true;
+    document.getElementById('loyaltyMissionModal').classList.add('active');
+  }
+  window.openLoyaltyMissionModal = openLoyaltyMissionModal;
+
+  async function saveAdminLoyaltyMission(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const id = document.getElementById('editMissionId').value.trim();
+    const payload = {
+      code: document.getElementById('missionCodeInput').value.trim(),
+      title: document.getElementById('missionTitleInput').value.trim(),
+      description: document.getElementById('missionDescInput').value.trim(),
+      points_reward: Math.max(0, parseInt(document.getElementById('missionPointsInput').value, 10) || 0),
+      start_at: document.getElementById('missionStartInput').value || null,
+      end_at: document.getElementById('missionEndInput').value || null,
+      max_claims_per_user: Math.max(1, parseInt(document.getElementById('missionMaxClaimsInput').value, 10) || 1),
+      is_active: document.getElementById('missionIsActiveCheckbox').checked,
+      mission_type: 'seasonal_event'
+    };
+    try {
+      const res = id
+        ? await api.put(`/api/admin/loyalty/missions/${id}`, payload)
+        : await api.post('/api/admin/loyalty/missions', payload);
+      if (res && res.success) {
+        adminToast('Đã lưu nhiệm vụ thành công!', 'success');
+        closeAdminModal('loyaltyMissionModal');
+        loadAdminLoyaltyDashboard();
+      }
+    } catch (err) {
+      adminToast('Lỗi lưu nhiệm vụ: ' + err.message, 'error');
+    }
+  }
+  window.saveAdminLoyaltyMission = saveAdminLoyaltyMission;
+
+  async function deleteAdminLoyaltyMission(id) {
+    const { confirmed } = await adminConfirm({ type: 'danger', title: 'Xóa nhiệm vụ?', message: 'Bạn chắc chắn muốn xóa nhiệm vụ sự kiện này?', confirmText: 'Xóa', cancelText: 'Hủy bỏ' });
+    if (!confirmed) return;
+    try {
+      await api.delete(`/api/admin/loyalty/missions/${id}`);
+      adminToast('Đã xóa nhiệm vụ!', 'success');
+      loadAdminLoyaltyDashboard();
+    } catch (err) {
+      adminToast('Lỗi xóa nhiệm vụ: ' + err.message, 'error');
+    }
+  }
+  window.deleteAdminLoyaltyMission = deleteAdminLoyaltyMission;
+
+  function renderAdminLoyaltyRewards() {
+    const tbody = document.getElementById('loyaltyRewardsTbody');
+    if (!tbody) return;
+    const list = cachedAdminLoyaltyData.rewards || [];
+    tbody.innerHTML = list.length ? list.map(r => `
+      <tr>
+        <td>
+          <strong>${escapeHtml(r.title)}</strong>
+          <div style="font-size:11.5px; color:#64748b;">${escapeHtml(r.description || '')}</div>
+        </td>
+        <td>${r.reward_type === 'product' ? '<span class="status-badge" style="background:#fef3c7; color:#b45309;">Mô hình xe (Zalo)</span>' : '<span class="status-badge" style="background:#e0f2fe; color:#0369a1;">Voucher</span>'}</td>
+        <td style="text-align:right; font-weight:800; color:#d97706;">${Number(r.points_cost || 0)}</td>
+        <td>${Number(r.redeemed_count || 0)} / ${r.stock_limit != null ? r.stock_limit : '∞'}</td>
+        <td>${r.is_active ? '<span class="status-badge" style="background:#ecfdf5; color:#059669;">Đang mở</span>' : '<span class="status-badge" style="background:#f1f5f9; color:#64748b;">Tạm tắt</span>'}</td>
+        <td style="text-align:right;">
+          <div style="display:inline-flex; gap:6px;">
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="openLoyaltyRewardModal(${Number(r.id)})">Sửa</button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px; color:#dc2626;" onclick="deleteAdminLoyaltyReward(${Number(r.id)})">Xóa</button>
+          </div>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="6" style="text-align:center; padding:1.5rem; color:#64748b;">Chưa có phần quà đổi điểm nào.</td></tr>';
+  }
+
+  function renderAdminLoyaltyRedemptions() {
+    const tbody = document.getElementById('loyaltyRedemptionsTbody');
+    if (!tbody) return;
+    const list = (cachedAdminLoyaltyData.redemptions || []).filter(rd => rd.reward_type === 'product');
+    tbody.innerHTML = list.length ? list.map(rd => {
+      const code = rd.redemption_code || rd.order_code || `#GIFT-${rd.id}`;
+      const isDone = String(rd.status || '').toUpperCase() === 'COMPLETED';
+      return `
+        <tr>
+          <td><code style="font-weight:800; color:#0284c7;">${escapeHtml(code)}</code></td>
+          <td>
+            <strong>${escapeHtml(rd.full_name || 'Khách hàng')}</strong>
+            <div style="font-size:11.5px; color:#64748b;">${escapeHtml(rd.phone || rd.email || '')}</div>
+          </td>
+          <td>${escapeHtml(rd.reward_title || '')}</td>
+          <td style="text-align:right; font-weight:700;">-${Number(rd.points_spent || 0)}</td>
+          <td style="font-size:11.5px; color:#64748b;">${new Date(rd.created_at).toLocaleString('vi-VN')}</td>
+          <td>${isDone ? '<span class="status-badge" style="background:#ecfdf5; color:#059669;">Đã xử lý</span>' : '<span class="status-badge" style="background:#fef3c7; color:#b45309;">Chờ liên hệ Zalo</span>'}</td>
+          <td style="text-align:right;">
+            ${isDone
+              ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="updateAdminRedemptionStatus(${Number(rd.id)}, 'PENDING_CONTACT')">Mở lại</button>`
+              : `<button type="button" class="btn-admin btn-admin-primary" style="padding:3px 8px; font-size:11.5px;" onclick="updateAdminRedemptionStatus(${Number(rd.id)}, 'COMPLETED')">Đánh dấu đã xử lý</button>`}
+          </td>
+        </tr>
+      `;
+    }).join('') : '<tr><td colspan="7" style="text-align:center; padding:1.5rem; color:#64748b;">Chưa có khách nào đổi mô hình bằng điểm.</td></tr>';
+  }
+
+  function toggleLoyaltyRewardTypeFields() {
+    const type = document.getElementById('rewardTypeSelect')?.value || 'voucher';
+    const vBox = document.getElementById('rewardVoucherFields');
+    const pBox = document.getElementById('rewardProductFields');
+    if (vBox) vBox.style.display = type === 'voucher' ? 'grid' : 'none';
+    if (pBox) pBox.style.display = type === 'product' ? 'block' : 'none';
+  }
+  window.toggleLoyaltyRewardTypeFields = toggleLoyaltyRewardTypeFields;
+
+  async function openLoyaltyRewardModal(rewardId = null) {
+    const r = rewardId ? (cachedAdminLoyaltyData.rewards || []).find(x => Number(x.id) === Number(rewardId)) : null;
+    if ((!cachedProducts || !cachedProducts.length)) {
+      try {
+        const pRes = await api.get('/api/admin/products?limit=200');
+        if (pRes && pRes.success && Array.isArray(pRes.data)) cachedProducts = pRes.data;
+      } catch (_) {}
+    }
+    const sel = document.getElementById('rewardProductSelect');
+    if (sel) {
+      sel.innerHTML = (cachedProducts || []).map(p => `<option value="${Number(p.id || p.ProductId)}">#${escapeHtml(p.sku || p.SKU || '')} — ${escapeHtml(p.name || p.Name || '')}</option>`).join('');
+    }
+    document.getElementById('editRewardId').value = r ? String(r.id) : '';
+    document.getElementById('loyaltyRewardModalTitle').textContent = r ? `Sửa Quà Đổi #${r.id}` : 'Thêm Quà Đổi Điểm';
+    const typeEl = document.getElementById('rewardTypeSelect');
+    typeEl.value = r?.reward_type || 'voucher';
+    typeEl.disabled = Boolean(r);
+    document.getElementById('rewardCostInput').value = String(r?.points_cost ?? 50);
+    document.getElementById('rewardTitleInput').value = r?.title || '';
+    document.getElementById('rewardDescInput').value = r?.description || '';
+    document.getElementById('rewardDiscType').value = r?.discount_type || 'amount';
+    document.getElementById('rewardDiscVal').value = String(r?.discount_value ?? 30000);
+    document.getElementById('rewardMinOrder').value = String(r?.min_order_amount ?? 300000);
+    document.getElementById('rewardValidDays').value = String(r?.valid_days ?? 30);
+    if (sel && r?.product_id) sel.value = String(r.product_id);
+    document.getElementById('rewardStockLimitInput').value = r?.stock_limit != null ? String(r.stock_limit) : '';
+    document.getElementById('rewardIsActiveCheckbox').checked = r ? Boolean(r.is_active) : true;
+    toggleLoyaltyRewardTypeFields();
+    document.getElementById('loyaltyRewardModal').classList.add('active');
+  }
+  window.openLoyaltyRewardModal = openLoyaltyRewardModal;
+
+  async function saveAdminLoyaltyReward(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const id = document.getElementById('editRewardId').value.trim();
+    const rewardType = document.getElementById('rewardTypeSelect').value;
+    const stockLimRaw = document.getElementById('rewardStockLimitInput').value.trim();
+    const payload = {
+      reward_type: rewardType,
+      points_cost: Math.max(1, parseInt(document.getElementById('rewardCostInput').value, 10) || 50),
+      title: document.getElementById('rewardTitleInput').value.trim(),
+      description: document.getElementById('rewardDescInput').value.trim(),
+      discount_type: document.getElementById('rewardDiscType').value,
+      discount_value: Math.max(0, Number(document.getElementById('rewardDiscVal').value || 0)),
+      min_order_amount: Math.max(0, Number(document.getElementById('rewardMinOrder').value || 0)),
+      valid_days: Math.max(1, parseInt(document.getElementById('rewardValidDays').value, 10) || 30),
+      product_id: rewardType === 'product' ? (parseInt(document.getElementById('rewardProductSelect').value, 10) || null) : null,
+      stock_limit: stockLimRaw ? Math.max(1, parseInt(stockLimRaw, 10) || 1) : null,
+      is_active: document.getElementById('rewardIsActiveCheckbox').checked
+    };
+    try {
+      const res = id
+        ? await api.put(`/api/admin/loyalty/rewards/${id}`, payload)
+        : await api.post('/api/admin/loyalty/rewards', payload);
+      if (res && res.success) {
+        adminToast('Đã lưu phần quà đổi điểm!', 'success');
+        closeAdminModal('loyaltyRewardModal');
+        loadAdminLoyaltyDashboard();
+      }
+    } catch (err) {
+      adminToast('Lỗi lưu phần quà: ' + err.message, 'error');
+    }
+  }
+  window.saveAdminLoyaltyReward = saveAdminLoyaltyReward;
+
+  async function deleteAdminLoyaltyReward(id) {
+    const { confirmed } = await adminConfirm({ type: 'danger', title: 'Xóa quà đổi điểm?', message: 'Bạn chắc chắn muốn xóa phần quà này?', confirmText: 'Xóa', cancelText: 'Hủy bỏ' });
+    if (!confirmed) return;
+    try {
+      await api.delete(`/api/admin/loyalty/rewards/${id}`);
+      adminToast('Đã xóa quà đổi điểm!', 'success');
+      loadAdminLoyaltyDashboard();
+    } catch (err) {
+      adminToast('Lỗi xóa quà: ' + err.message, 'error');
+    }
+  }
+  window.deleteAdminLoyaltyReward = deleteAdminLoyaltyReward;
+
+  async function updateAdminRedemptionStatus(id, nextStatus) {
+    try {
+      const res = await api.put(`/api/admin/loyalty/redemptions/${id}/status`, { status: nextStatus });
+      if (res && res.success) {
+        adminToast('Đã cập nhật trạng thái xử lý đổi mô hình!', 'success');
+        loadAdminLoyaltyDashboard();
+      }
+    } catch (err) {
+      adminToast('Lỗi cập nhật trạng thái: ' + err.message, 'error');
+    }
+  }
+  window.updateAdminRedemptionStatus = updateAdminRedemptionStatus;
 
 })();

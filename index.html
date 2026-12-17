@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261216_03">
-  <link rel="stylesheet" href="css/chat.css?v=20261216_03">
+  <link rel="stylesheet" href="css/style.css?v=20261217_01">
+  <link rel="stylesheet" href="css/chat.css?v=20261217_01">
 </head>
 <body>
 
@@ -390,6 +390,16 @@
                     <span>EN</span>
                   </button>
                 </div>
+              </div>
+              <div class="settings-menu-item" style="cursor:default;" onclick="event.stopPropagation()">
+                <div class="settings-item-info">
+                  <i class="fa-solid fa-sparkles"></i>
+                  <span>Chủ đề lễ hội</span>
+                </div>
+                <label class="settings-toggle-switch" title="Bật/tắt giao diện chủ đề lễ hội">
+                  <input type="checkbox" id="toggleSeasonalThemeHeader" checked onchange="setSeasonalThemePreference(this.checked)">
+                  <span class="settings-toggle-slider"></span>
+                </label>
               </div>
             </div>
           </div>
@@ -2755,8 +2765,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261216_03"></script>
-  <script src="js/vnAddressSelector.js?v=20261216_03"></script>
-  <script src="js/app.js?v=20261216_03"></script>
+  <script src="js/api.js?v=20261217_01"></script>
+  <script src="js/vnAddressSelector.js?v=20261217_01"></script>
+  <script src="js/app.js?v=20261217_01"></script>
 </body>
 </html>

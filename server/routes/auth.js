@@ -29,6 +29,9 @@ async function ensureUserSyncColumns() {
         await db.query(`ALTER TABLE Users ADD COLUMN IF NOT EXISTS WishlistData JSONB DEFAULT '[]'::jsonb`);
         await db.query(`ALTER TABLE Users ADD COLUMN IF NOT EXISTS ProfileMeta JSONB DEFAULT '{}'::jsonb`);
         await db.query(`ALTER TABLE Users ADD COLUMN IF NOT EXISTS StateUpdatedAt TIMESTAMP DEFAULT NOW()`);
+        await db.query(`ALTER TABLE Users ADD COLUMN IF NOT EXISTS disable_seasonal_theme BOOLEAN NOT NULL DEFAULT FALSE`);
+        await db.query(`ALTER TABLE Users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ NULL`);
+        await db.query(`ALTER TABLE Users ADD COLUMN IF NOT EXISTS loyalty_points INTEGER NOT NULL DEFAULT 0`);
       } catch (err) {
         userSyncColsPromise = null;
         console.warn('[AUTH SYNC COLUMNS INIT]:', err.message);
@@ -228,6 +231,9 @@ function normalizeUserRow(u) {
     street_detail: u.street_detail ?? u.StreetDetail ?? u.streetdetail ?? null,
     vip_level: u.vip_level ?? u.VipLevel ?? u.viplevel ?? null,
     total_spent: u.total_spent ?? u.TotalSpent ?? u.totalspent ?? null,
+    disable_seasonal_theme: Boolean(u.disable_seasonal_theme ?? u.DisableSeasonalTheme ?? false),
+    loyalty_points: Math.max(0, Number(u.loyalty_points ?? u.LoyaltyPoints ?? 0)),
+    last_active_at: u.last_active_at ?? u.LastActiveAt ?? null,
     CreatedAt: u.CreatedAt ?? u.createdat,
     LastLoginAt: u.LastLoginAt ?? u.lastloginat
   };
@@ -275,7 +281,7 @@ function publicUser(raw, stats = {}, options = {}) {
   const spent = Math.max(0, Number(stats.TotalSpent ?? stats.totalSpent ?? u.total_spent ?? 0));
   const dep = Number(stats.TotalDeposit ?? stats.totalDeposit ?? u.TotalDeposit ?? u.totaldeposit ?? 0);
   const ordCount = Number(stats.TotalOrders ?? stats.totalOrders ?? u.TotalOrders ?? u.totalorders ?? 0);
-  const pts = 100 + Math.floor(spent / 10000);
+  const pts = Math.max(0, Number(u.loyalty_points ?? 0));
 
   let vipLevel = 1;
   if (spent > 5000000) vipLevel = 5;
@@ -349,6 +355,11 @@ function publicUser(raw, stats = {}, options = {}) {
     totalDeposit: dep,
     totalOrders: ordCount,
     points: pts,
+    loyalty_points: pts,
+    loyaltyPoints: pts,
+    disable_seasonal_theme: Boolean(u.disable_seasonal_theme),
+    disableSeasonalTheme: Boolean(u.disable_seasonal_theme),
+    last_active_at: u.last_active_at || null,
     authProvider: u.AuthProvider || 'local',
     AuthProvider: u.AuthProvider || 'local',
     hasPassword,
@@ -424,8 +435,8 @@ router.post('/register', async (req, res, next) => {
     // 2. Không giới hạn số điện thoại — Cho phép nhiều tài khoản cùng sử dụng chung 1 số điện thoại (mua hàng cho gia đình/bạn bè)
     const passwordHash = await bcrypt.hash(password, 10);
     const insertRes = await db.query(`
-      INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive)
-      VALUES (@fullName, @email, @passwordHash, @phone, @address, 'local', 'customer', TRUE)
+      INSERT INTO Users (FullName, Email, PasswordHash, Phone, Address, AuthProvider, Role, IsActive, loyalty_points, disable_seasonal_theme, last_active_at)
+      VALUES (@fullName, @email, @passwordHash, @phone, @address, 'local', 'customer', TRUE, 0, FALSE, NOW())
       RETURNING *
     `, { fullName, email, passwordHash, phone: phone || null, address: address || null });
 
@@ -631,8 +642,8 @@ router.post('/google', async (req, res, next) => {
       user = normalizeUserRow(up.recordset[0]);
     } else {
       const ins = await db.query(`
-        INSERT INTO Users (FullName, Email, GoogleId, AvatarUrl, AuthProvider, Role, IsActive, LastLoginAt)
-        VALUES (@fullName, @email, @googleId, @avatarUrl, 'google', 'customer', TRUE, NOW())
+        INSERT INTO Users (FullName, Email, GoogleId, AvatarUrl, AuthProvider, Role, IsActive, loyalty_points, disable_seasonal_theme, last_active_at, LastLoginAt)
+        VALUES (@fullName, @email, @googleId, @avatarUrl, 'google', 'customer', TRUE, 0, FALSE, NOW(), NOW())
         RETURNING *
       `, { fullName, email, googleId: googleId || null, avatarUrl });
       user = normalizeUserRow(ins.recordset[0]);
@@ -1259,6 +1270,55 @@ router.get('/me', authenticate, requireActiveUser, async (req, res, next) => {
       user: clean,
       data: clean
     });
+  } catch (err) { next(err); }
+});
+
+// PUT /api/auth/preferences — Lưu tùy chọn cá nhân theo tài khoản (tắt/bật chủ đề dịp lễ...)
+router.put('/preferences', authenticate, requireActiveUser, async (req, res, next) => {
+  try {
+    await ensureUserSyncColumns();
+    const uid = req.dbUser.UserId;
+    const rawDisable = req.body?.disable_seasonal_theme !== undefined
+      ? req.body.disable_seasonal_theme
+      : req.body?.disableSeasonalTheme;
+
+    if (rawDisable === undefined) {
+      throw badRequest('Vui lòng cung cấp trường disable_seasonal_theme (boolean)');
+    }
+
+    let nextDisable;
+    if (typeof rawDisable === 'boolean') {
+      nextDisable = rawDisable;
+    } else if (rawDisable === 1 || String(rawDisable).toLowerCase() === 'true') {
+      nextDisable = true;
+    } else if (rawDisable === 0 || String(rawDisable).toLowerCase() === 'false') {
+      nextDisable = false;
+    } else {
+      throw badRequest('Giá trị disable_seasonal_theme phải là boolean (true/false)');
+    }
+
+    const up = await db.query(`
+      UPDATE Users
+      SET disable_seasonal_theme = @val,
+          last_active_at = NOW(),
+          StateUpdatedAt = NOW()
+      WHERE UserId = @uid
+      RETURNING *
+    `, { val: nextDisable, uid });
+
+    const updatedRow = normalizeUserRow(up.recordset?.[0] || req.dbUser);
+    const stats = await getUserOrderStats(updatedRow.UserId, updatedRow.Email, updatedRow.Phone);
+    const pinVerified = String(updatedRow.Role || '').toLowerCase() === 'admin'
+      ? Boolean(req.user && req.user.pinVerified)
+      : false;
+    const clean = publicUser(updatedRow, stats, { pinVerified });
+
+    return ok(res, {
+      disable_seasonal_theme: Boolean(clean.disable_seasonal_theme),
+      user: clean
+    }, nextDisable
+      ? 'Đã tắt hiển thị chủ đề dịp lễ cho tài khoản này'
+      : 'Đã bật lại chủ đề giao diện theo cửa hàng cho tài khoản này');
   } catch (err) { next(err); }
 });
 

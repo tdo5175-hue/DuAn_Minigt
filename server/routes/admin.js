@@ -17,6 +17,8 @@ const aiChatService = require('../services/aiChatService');
 const notificationService = require('../services/notificationService');
 const mailService = require('../services/mailService');
 const auditService = require('../services/auditService');
+const trackingService = require('../services/trackingService');
+const loyaltyService = require('../services/loyaltyService');
 const {
   SUPER_ADMIN_EMAILS,
   isFixedSuperAdminEmail,
@@ -1940,6 +1942,10 @@ function mapAdminUserRecord(u) {
     pinLockedUntil: u.pin_locked_until ?? u.PinLockedUntil ?? null,
     totalOrders: Number(u.TotalOrders ?? u.totalorders ?? 0),
     totalSpent,
+    points: Math.max(0, Number(u.loyalty_points ?? u.LoyaltyPoints ?? 0)),
+    loyalty_points: Math.max(0, Number(u.loyalty_points ?? u.LoyaltyPoints ?? 0)),
+    disable_seasonal_theme: Boolean(u.disable_seasonal_theme ?? u.DisableSeasonalTheme ?? false),
+    lastActiveAt: u.last_active_at ?? u.LastActiveAt ?? null,
     vipLevel: vip.level,
     vipLabel: vip.label,
     createdAt: u.CreatedAt ?? u.createdat ?? null,
@@ -1972,6 +1978,8 @@ router.get('/users', requireSuperAdmin, async (req, res, next) => {
              (u.admin_pin_hash IS NOT NULL AND TRIM(u.admin_pin_hash) <> '') AS "HasPin",
              u.address_type, u.province_code, u.province_name, u.district_code, u.district_name,
              u.ward_code, u.ward_name, u.street_detail,
+             COALESCE(u.loyalty_points, 0)::int AS loyalty_points,
+             u.disable_seasonal_theme, u.last_active_at,
              u.IsActive, u.CreatedAt, u.LastLoginAt,
              COALESCE(ord.total_orders, 0) AS "TotalOrders",
              COALESCE(ord.total_spent, 0) AS "TotalSpent"
@@ -2947,6 +2955,210 @@ router.delete('/coupons/:id', async (req, res, next) => {
       success: true,
       message: 'Đã xóa mã giảm giá thành công!'
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// 8. THEO DÕI HÀNH VI KHÁCH HÀNG NHẸ (CHỈ SUPER ADMIN)
+// =====================================================================
+router.get('/user-insights', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = await trackingService.getSuperAdminUserInsights({
+      search: req.query.search,
+      page: req.query.page,
+      limit: req.query.limit,
+      topLimit: req.query.topLimit
+    });
+    return ok(res, data, 'Lấy thống kê hành vi khách hàng thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// 9. QUẢN LÝ ĐIỂM TÍCH LŨY, NHIỆM VỤ & QUÀ ĐỔI (ADMIN + AUDIT LOG)
+// =====================================================================
+router.get('/loyalty/dashboard', async (req, res, next) => {
+  try {
+    const data = await loyaltyService.getAdminDashboard();
+    return ok(res, data, 'OK');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/loyalty/config', async (req, res, next) => {
+  try {
+    const cfg = await loyaltyService.updateConfig(req.body || {});
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_LOYALTY_CONFIG',
+      targetType: 'loyalty_config',
+      targetId: 'loyalty_config',
+      summary: `Cập nhật cấu hình điểm tích lũy: welcome=${cfg.welcome_first_login_points}, login=${cfg.daily_login_points}, browse15s=${cfg.daily_browse_15s_points}, order=${cfg.order_placed_points}, delivered=${cfg.order_delivered_points}`
+    });
+    return ok(res, cfg, 'Cập nhật cấu hình điểm thưởng thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/loyalty/missions', async (req, res, next) => {
+  try {
+    const createdMission = await loyaltyService.createMission(req.body || {});
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_LOYALTY_MISSION',
+      targetType: 'loyalty_mission',
+      targetId: String(createdMission.id),
+      summary: `Tạo nhiệm vụ "${createdMission.title}" (${createdMission.code}, +${createdMission.points_reward} điểm)`
+    });
+    return created(res, createdMission, 'Tạo nhiệm vụ tích điểm thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/loyalty/missions/:id', async (req, res, next) => {
+  try {
+    const updated = await loyaltyService.updateMission(req.params.id, req.body || {});
+    if (!updated) throw notFound('Không tìm thấy nhiệm vụ');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_LOYALTY_MISSION',
+      targetType: 'loyalty_mission',
+      targetId: String(updated.id),
+      summary: `Cập nhật nhiệm vụ "${updated.title}" (${updated.code}, ${updated.points_reward} điểm, active=${updated.is_active})`
+    });
+    return ok(res, updated, 'Cập nhật nhiệm vụ thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/loyalty/missions/:id', async (req, res, next) => {
+  try {
+    const deleted = await loyaltyService.deleteMission(req.params.id);
+    if (!deleted) throw notFound('Không tìm thấy nhiệm vụ để xóa');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_LOYALTY_MISSION',
+      targetType: 'loyalty_mission',
+      targetId: String(req.params.id),
+      summary: `Xóa nhiệm vụ "${deleted.title || ''}" (${deleted.code || ''})`
+    });
+    return ok(res, deleted, 'Đã xóa nhiệm vụ thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/loyalty/rewards', async (req, res, next) => {
+  try {
+    const createdItem = await loyaltyService.createReward(req.body || {});
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'CREATE_LOYALTY_REWARD',
+      targetType: 'loyalty_reward',
+      targetId: String(createdItem.id),
+      summary: `Tạo quà đổi điểm "${createdItem.title}" (${createdItem.reward_type}, ${createdItem.points_cost} điểm)`
+    });
+    return created(res, createdItem, 'Tạo quà đổi điểm thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/loyalty/rewards/:id', async (req, res, next) => {
+  try {
+    const updated = await loyaltyService.updateReward(req.params.id, req.body || {});
+    if (!updated) throw notFound('Không tìm thấy quà đổi điểm');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_LOYALTY_REWARD',
+      targetType: 'loyalty_reward',
+      targetId: String(updated.id),
+      summary: `Cập nhật quà đổi "${updated.title}" (${updated.points_cost} điểm, active=${updated.is_active})`
+    });
+    return ok(res, updated, 'Cập nhật quà đổi điểm thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/loyalty/rewards/:id', async (req, res, next) => {
+  try {
+    const deleted = await loyaltyService.deleteReward(req.params.id);
+    if (!deleted) throw notFound('Không tìm thấy quà đổi điểm để xóa');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'DELETE_LOYALTY_REWARD',
+      targetType: 'loyalty_reward',
+      targetId: String(req.params.id),
+      summary: `Xóa quà đổi điểm #${req.params.id} "${deleted.title || ''}"`
+    });
+    return ok(res, deleted, 'Đã xóa quà đổi điểm thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/loyalty/adjust-points', async (req, res, next) => {
+  try {
+    const targetUserId = req.body?.user_id ?? req.body?.userId;
+    const deltaPoints = req.body?.delta_points ?? req.body?.deltaPoints;
+    const reason = req.body?.reason ?? req.body?.note ?? '';
+    const result = await loyaltyService.adjustUserPoints({
+      targetUserId,
+      deltaPoints,
+      reason,
+      adminEmail: req.dbUser?.Email || ''
+    });
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'ADJUST_LOYALTY_POINTS',
+      targetType: 'user',
+      targetId: String(result.user_id),
+      summary: `Điều chỉnh điểm user #${result.user_id}: ${result.delta_points > 0 ? `+${result.delta_points}` : result.delta_points} điểm (${result.previous_balance} -> ${result.balance_after}). Lý do: ${reason}`
+    });
+    return ok(res, result, 'Điều chỉnh điểm tích lũy thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/loyalty/users/:id/transactions', async (req, res, next) => {
+  try {
+    const data = await loyaltyService.getUserTransactions(req.params.id, req.query.limit);
+    return ok(res, data, 'OK');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/loyalty/redemptions/:id/status', async (req, res, next) => {
+  try {
+    const updated = await loyaltyService.updateRedemptionStatus(req.params.id, req.body?.status);
+    if (!updated) throw notFound('Không tìm thấy lượt đổi quà');
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_LOYALTY_REDEMPTION',
+      targetType: 'loyalty_redemption',
+      targetId: String(updated.id),
+      summary: `Cập nhật trạng thái đổi quà #${updated.id} (${updated.redemption_code || updated.order_code || updated.reward_title}) -> ${updated.status}`
+    });
+    return ok(res, updated, 'Đã cập nhật trạng thái xử lý đổi quà!');
   } catch (error) {
     next(error);
   }

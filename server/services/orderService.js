@@ -505,6 +505,16 @@ async function createOrder(payload, authUser = null) {
       }
     }
 
+    if (finalUserId && finalUserId > 0) {
+      const loyaltyService = require('./loyaltyService');
+      await loyaltyService.awardOrderPlacedPointsInTx(q, {
+        userId: finalUserId,
+        orderId: order.OrderId,
+        orderCode: order.OrderCode,
+        isRedemptionOrder: false
+      });
+    }
+
     return mapOrder(order, lineItems);
   });
 
@@ -687,12 +697,36 @@ async function transitionOrderStatus(orderIdOrCode, toStatus, { note, cancelReas
       by: actorId
     });
 
+    const isRedemptionOrder = Number(order.Total || 0) === 0
+      && String(order.Note || '').includes('[ĐỔI QUÀ ĐIỂM TÍCH LŨY]');
+    const orderUid = Number(order.UserId ?? order.userid ?? 0) || null;
+
     if (target === 'CANCELLED') {
       try {
         const couponService = require('./couponService');
         await couponService.restoreCouponUsage(order.OrderCode, q);
       } catch (cErr) {
         console.warn('[ORDER] restoreCouponUsage error:', cErr.message);
+      }
+      if (orderUid) {
+        const loyaltyService = require('./loyaltyService');
+        await loyaltyService.clawbackOrderPointsOnCancelInTx(q, {
+          userId: orderUid,
+          orderId: order.OrderId,
+          orderCode: order.OrderCode
+        });
+      }
+    }
+
+    if (target === 'DELIVERED' || target === 'COMPLETED') {
+      if (orderUid && !isRedemptionOrder) {
+        const loyaltyService = require('./loyaltyService');
+        await loyaltyService.awardOrderDeliveredPointsInTx(q, {
+          userId: orderUid,
+          orderId: order.OrderId,
+          orderCode: order.OrderCode,
+          isRedemptionOrder
+        });
       }
     }
 

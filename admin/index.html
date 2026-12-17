@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261216_03">
+  <link rel="stylesheet" href="css/admin.css?v=20261217_01">
   <script>
     (function() {
       try {
@@ -82,6 +82,10 @@
       <button class="nav-item" id="nav-audit-logs" onclick="switchTab('audit-logs')" style="display:none;">
         <i class="fa-solid fa-shield-halved"></i>
         <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký Hoạt Động</span>
+      </button>
+      <button class="nav-item" id="nav-user-insights" onclick="switchTab('user-insights')" style="display:none;">
+        <i class="fa-solid fa-eye"></i>
+        <span class="nav-label">Theo dõi Khách hàng</span>
       </button>
       <button class="nav-item" id="nav-about" onclick="switchTab('about')" style="border:1px dashed rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:#fde68a; margin-top:6px;">
         <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i>
@@ -712,8 +716,24 @@
         </div>
       </section>
 
-      <!-- PANE 4B: QUẢN LÝ MÃ GIẢM GIÁ & VOUCHER VIP -->
+      <!-- PANE 4B: QUẢN LÝ MÃ GIẢM GIÁ, VOUCHER VIP & ĐIỂM TÍCH LŨY (4 SUB-TABS) -->
       <section class="tab-pane" id="pane-coupons" style="display: none;">
+        <div class="coupon-subtabs-bar" role="tablist">
+          <button type="button" class="coupon-subtab-btn active" id="couponSubTabBtn_vouchers" onclick="switchCouponSubTab('vouchers')">
+            <i class="fa-solid fa-ticket"></i> <span>Mã Giảm Giá &amp; Voucher VIP</span>
+          </button>
+          <button type="button" class="coupon-subtab-btn" id="couponSubTabBtn_leaderboard" onclick="switchCouponSubTab('leaderboard')">
+            <i class="fa-solid fa-ranking-star"></i> <span>Bảng Xếp Hạng &amp; Cộng/Trừ Điểm</span>
+          </button>
+          <button type="button" class="coupon-subtab-btn" id="couponSubTabBtn_missions" onclick="switchCouponSubTab('missions')">
+            <i class="fa-solid fa-list-check"></i> <span>Cấu Hình Điểm X &amp; Nhiệm Vụ</span>
+          </button>
+          <button type="button" class="coupon-subtab-btn" id="couponSubTabBtn_rewards" onclick="switchCouponSubTab('rewards')">
+            <i class="fa-solid fa-gift"></i> <span>Quà Đổi Điểm &amp; Đổi Mô Hình</span>
+          </button>
+        </div>
+
+        <div id="couponSubPane_vouchers">
         <!-- VIP Tier Benefits Overview Grid -->
         <div class="admin-card" style="margin-bottom: 16px; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #fff; border: 1px solid #334155;">
           <div class="admin-card-header" style="border-bottom: 1px solid rgba(255,255,255,0.1);">
@@ -803,6 +823,158 @@
               </thead>
               <tbody id="couponsTbody"></tbody>
             </table>
+          </div>
+        </div>
+        </div><!-- /#couponSubPane_vouchers -->
+
+        <!-- SUB-TAB 2: BẢNG XẾP HẠNG & CỘNG/TRỪ ĐIỂM -->
+        <div id="couponSubPane_leaderboard" style="display:none;">
+          <div class="admin-card">
+            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+              <div>
+                <h2 class="admin-card-title"><i class="fa-solid fa-ranking-star"></i> Bảng Xếp Hạng Điểm Tích Lũy Khách Hàng</h2>
+                <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Kiểm tra lịch sử điểm để phát hiện bất thường và điều chỉnh cộng/trừ điểm trực tiếp (có lưu Hộp Đen).</p>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="loyaltyLeaderboardSearch" class="form-control" style="width:220px;" placeholder="Tìm tên / email..." oninput="renderAdminLoyaltyLeaderboard()">
+                <button type="button" class="btn-admin btn-admin-outline" onclick="loadAdminLoyaltyDashboard()">
+                  <i class="fa-solid fa-rotate-right"></i> Làm mới
+                </button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th style="width:70px;">Hạng</th>
+                    <th>Khách hàng</th>
+                    <th>SĐT</th>
+                    <th style="text-align:right;">Điểm hiện tại</th>
+                    <th style="text-align:right;">Đơn đã giao</th>
+                    <th style="text-align:right;">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="loyaltyLeaderboardTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 3: CẤU HÌNH ĐIỂM X & NHIỆM VỤ DỊP LỄ -->
+        <div id="couponSubPane_missions" style="display:none;">
+          <div class="admin-card" style="margin-bottom:16px;">
+            <div class="admin-card-header">
+              <div>
+                <h2 class="admin-card-title"><i class="fa-solid fa-sliders"></i> Cấu Hình Mức Điểm Thưởng Hệ Thống (X)</h2>
+                <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Tài khoản mới khởi tạo mặc định 0 điểm. Đặt = 0 để tạm ngừng cộng mục tương ứng.</p>
+              </div>
+              <button type="button" class="btn-admin btn-admin-primary" id="btnSaveLoyaltyConfig" onclick="saveAdminLoyaltyConfig()">
+                <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình Điểm
+              </button>
+            </div>
+            <div class="loyalty-config-grid">
+              <div class="loyalty-config-field">
+                <label for="cfgPtsWelcome">Thưởng đăng nhập lần đầu (ONCE)</label>
+                <input type="number" id="cfgPtsWelcome" class="form-control" min="0" value="20">
+              </div>
+              <div class="loyalty-config-field">
+                <label for="cfgPtsDailyLogin">Điểm danh đăng nhập ngày</label>
+                <input type="number" id="cfgPtsDailyLogin" class="form-control" min="0" value="5">
+              </div>
+              <div class="loyalty-config-field">
+                <label for="cfgPtsBrowse15s">Lướt web khám phá 15s/ngày</label>
+                <input type="number" id="cfgPtsBrowse15s" class="form-control" min="0" value="5">
+              </div>
+              <div class="loyalty-config-field">
+                <label for="cfgPtsOrderPlaced">Đặt đơn thành công (thu hồi nếu hủy)</label>
+                <input type="number" id="cfgPtsOrderPlaced" class="form-control" min="0" value="10">
+              </div>
+              <div class="loyalty-config-field">
+                <label for="cfgPtsOrderDelivered">Hoàn tất nhận đơn hàng</label>
+                <input type="number" id="cfgPtsOrderDelivered" class="form-control" min="0" value="30">
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+              <div>
+                <h2 class="admin-card-title"><i class="fa-solid fa-calendar-star"></i> Danh Sách Nhiệm Vụ &amp; Sự Kiện Dịp Lễ</h2>
+              </div>
+              <button type="button" class="btn-admin btn-admin-primary" onclick="openLoyaltyMissionModal()">
+                <i class="fa-solid fa-plus"></i> Tạo Nhiệm Vụ Dịp Lễ
+              </button>
+            </div>
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Mã</th>
+                    <th>Tên &amp; Mô tả nhiệm vụ</th>
+                    <th>Loại</th>
+                    <th style="text-align:right;">Điểm thưởng</th>
+                    <th>Thời gian áp dụng</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="loyaltyMissionsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB 4: QUÀ ĐỔI ĐIỂM & LỊCH SỬ ĐỔI MÔ HÌNH -->
+        <div id="couponSubPane_rewards" style="display:none;">
+          <div class="admin-card" style="margin-bottom:16px;">
+            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+              <div>
+                <h2 class="admin-card-title"><i class="fa-solid fa-gift"></i> Danh Mục Quà Đổi Điểm (Voucher &amp; Mô Hình)</h2>
+              </div>
+              <button type="button" class="btn-admin btn-admin-primary" onclick="openLoyaltyRewardModal()">
+                <i class="fa-solid fa-plus"></i> Thêm Quà Đổi Điểm
+              </button>
+            </div>
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Quà tặng</th>
+                    <th>Loại</th>
+                    <th style="text-align:right;">Điểm đổi</th>
+                    <th>Đã đổi / Giới hạn</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="loyaltyRewardsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <div>
+                <h2 class="admin-card-title"><i class="fa-solid fa-car-rear"></i> Lịch Sử Khách Đổi Mô Hình (Chờ Liên Hệ Zalo 0981903400)</h2>
+                <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Đổi mô hình không tạo đơn bán lẻ tự động. Kiểm tra mã đổi quà khách gửi qua Zalo rồi đánh dấu đã xử lý tại đây.</p>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Mã đổi quà</th>
+                    <th>Khách hàng &amp; SĐT</th>
+                    <th>Mô hình / Quà đã đổi</th>
+                    <th style="text-align:right;">Điểm trừ</th>
+                    <th>Thời gian</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Xử lý</th>
+                  </tr>
+                </thead>
+                <tbody id="loyaltyRedemptionsTbody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -1318,6 +1490,62 @@
           </div>
 
           <div class="admin-pagination-bar" id="auditLogsPagination"></div>
+        </div>
+      </section>
+
+      <!-- PANE 6B: THEO DÕI HÀNH VI KHÁCH HÀNG NHẸ (CHỈ SUPER ADMIN) -->
+      <section class="tab-pane" id="pane-user-insights" style="display: none;">
+        <div class="admin-card" style="margin-bottom:16px;">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-fire"></i> Top Mô Hình Được Quan Tâm Nhất</h2>
+              <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Thống kê cộng dồn lượt bấm xem chi tiết mô hình (tối ưu dung lượng, không lưu log thô).</p>
+            </div>
+            <button type="button" class="btn-admin btn-admin-outline" onclick="loadUserInsights(1)">
+              <i class="fa-solid fa-rotate-right"></i> Làm mới
+            </button>
+          </div>
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th style="width:70px;">Hạng</th>
+                  <th>Mã xe &amp; Tên mô hình</th>
+                  <th style="text-align:right;">Tổng lượt nhấn</th>
+                  <th style="text-align:right;">Số tài khoản xem</th>
+                  <th>Lần xem gần nhất</th>
+                </tr>
+              </thead>
+              <tbody id="insightsTopProductsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-user-check"></i> Theo Dõi Tài Khoản Khách Hàng</h2>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="text" id="insightsUserSearchInput" class="form-control" style="width:240px;" placeholder="Tìm tên hoặc email khách hàng..." onkeydown="if(event.key==='Enter'){event.preventDefault();loadUserInsights(1);}">
+              <button type="button" class="btn-admin btn-admin-primary" onclick="loadUserInsights(1)">Tìm</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Khách hàng (Tên / Email)</th>
+                  <th>Hạng &amp; Điểm</th>
+                  <th style="text-align:right;">Tổng lượt nhấn</th>
+                  <th>Top mô hình hay xem nhất</th>
+                  <th>Hoạt động gần nhất</th>
+                </tr>
+              </thead>
+              <tbody id="insightsUsersTbody"></tbody>
+            </table>
+          </div>
+          <div class="admin-pagination-bar" id="insightsUsersPagination"></div>
         </div>
       </section>
 
@@ -1927,8 +2155,8 @@
         <input type="hidden" id="editAdId" value="">
         <div class="form-grid">
           <div class="form-group form-full">
-            <label class="form-label" for="adTitleInput" data-i18n="ad_modal_title_lbl">Tiêu đề quảng cáo *</label>
-            <input type="text" id="adTitleInput" class="form-control" placeholder="VD: Khai xuân mở cọc MINI GT 2027..." required>
+            <label class="form-label" for="adTitleInput" data-i18n="ad_modal_title_lbl">Tiêu đề quảng cáo (Tùy chọn — bỏ trống nếu chỉ muốn hiện ảnh)</label>
+            <input type="text" id="adTitleInput" class="form-control" placeholder="VD: Khai xuân mở cọc MINI GT 2027...">
           </div>
           <div class="form-group form-full">
             <label class="form-label" for="adImageUrlInput" data-i18n="ad_modal_img_lbl">Ảnh quảng cáo (URL hoặc tải từ máy) *</label>
@@ -2535,8 +2763,164 @@
     </div>
   </div>
 
+  <!-- LOYALTY ADJUST POINTS MODAL -->
+  <div class="modal-overlay" id="loyaltyAdjustModal" style="z-index: 1245;">
+    <div class="modal-card" style="max-width: 440px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('loyaltyAdjustModal')">✕</button>
+      <h3 style="font-size: 17px; font-weight: 800; margin-bottom: 10px;"><i class="fa-solid fa-coins" style="color:#d97706;"></i> Điều Chỉnh Điểm Tích Lũy</h3>
+      <form onsubmit="submitAdminAdjustPoints(event)">
+        <input type="hidden" id="adjPtsUserId" value="">
+        <div id="adjPtsUserSummary" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:12px;"></div>
+        <div class="form-group">
+          <label class="form-label" for="adjPtsDelta">Số điểm cộng / trừ (VD: +50 hoặc -20) *</label>
+          <input type="number" id="adjPtsDelta" class="form-control" required placeholder="VD: 50 hoặc -30">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="adjPtsReason">Lý do điều chỉnh (ghi Hộp Đen) *</label>
+          <textarea id="adjPtsReason" class="form-control" rows="2" required placeholder="VD: Thưởng sự kiện / Thu hồi điểm gian lận..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('loyaltyAdjustModal')">Hủy</button>
+          <button type="submit" class="btn-admin btn-admin-primary">Xác Nhận Cập Nhật</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LOYALTY USER TRANSACTION HISTORY MODAL -->
+  <div class="modal-overlay" id="loyaltyHistoryModal" style="z-index: 1245;">
+    <div class="modal-card" style="max-width: 720px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('loyaltyHistoryModal')">✕</button>
+      <h3 style="font-size: 17px; font-weight: 800; margin-bottom: 10px;"><i class="fa-solid fa-clock-rotate-left" style="color:#0284c7;"></i> Lịch Sử Giao Dịch Điểm Tài Khoản</h3>
+      <div id="loyaltyHistoryBody" style="max-height:65vh; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- LOYALTY MISSION MODAL (CREATE / EDIT) -->
+  <div class="modal-overlay" id="loyaltyMissionModal" style="z-index: 1245;">
+    <div class="modal-card" style="max-width: 520px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('loyaltyMissionModal')">✕</button>
+      <h3 style="font-size: 17px; font-weight: 800; margin-bottom: 12px;" id="loyaltyMissionModalTitle">Tạo Nhiệm Vụ Dịp Lễ</h3>
+      <form onsubmit="saveAdminLoyaltyMission(event)">
+        <input type="hidden" id="editMissionId" value="">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="missionCodeInput">Mã nhiệm vụ *</label>
+            <input type="text" id="missionCodeInput" class="form-control" placeholder="VD: TET_2027" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="missionPointsInput">Điểm thưởng *</label>
+            <input type="number" id="missionPointsInput" class="form-control" min="0" value="30" required>
+          </div>
+          <div class="form-group form-full">
+            <label class="form-label" for="missionTitleInput">Tên nhiệm vụ *</label>
+            <input type="text" id="missionTitleInput" class="form-control" placeholder="VD: Điểm danh Lì Xì Tết 2027" required>
+          </div>
+          <div class="form-group form-full">
+            <label class="form-label" for="missionDescInput">Mô tả chi tiết</label>
+            <textarea id="missionDescInput" class="form-control" rows="2" placeholder="Mô tả điều kiện nhận thưởng..."></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="missionStartInput">Từ ngày</label>
+            <input type="date" id="missionStartInput" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="missionEndInput">Đến ngày</label>
+            <input type="date" id="missionEndInput" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="missionMaxClaimsInput">Lượt nhận tối đa / tài khoản</label>
+            <input type="number" id="missionMaxClaimsInput" class="form-control" min="1" value="1">
+          </div>
+          <div class="form-group" style="display:flex; align-items:flex-end;">
+            <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:13px;">
+              <input type="checkbox" id="missionIsActiveCheckbox" checked> Đang bật nhiệm vụ
+            </label>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('loyaltyMissionModal')">Hủy</button>
+          <button type="submit" class="btn-admin btn-admin-primary">Lưu Nhiệm Vụ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LOYALTY REWARD MODAL (CREATE / EDIT) -->
+  <div class="modal-overlay" id="loyaltyRewardModal" style="z-index: 1245;">
+    <div class="modal-card" style="max-width: 560px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('loyaltyRewardModal')">✕</button>
+      <h3 style="font-size: 17px; font-weight: 800; margin-bottom: 12px;" id="loyaltyRewardModalTitle">Thêm Quà Đổi Điểm</h3>
+      <form onsubmit="saveAdminLoyaltyReward(event)">
+        <input type="hidden" id="editRewardId" value="">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="rewardTypeSelect">Loại phần quà *</label>
+            <select id="rewardTypeSelect" class="form-control" onchange="toggleLoyaltyRewardTypeFields()">
+              <option value="voucher">Voucher giảm giá cá nhân</option>
+              <option value="product">Mô hình xe đổi điểm (Zalo)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rewardCostInput">Số điểm cần để đổi *</label>
+            <input type="number" id="rewardCostInput" class="form-control" min="1" value="50" required>
+          </div>
+          <div class="form-group form-full">
+            <label class="form-label" for="rewardTitleInput">Tên phần quà *</label>
+            <input type="text" id="rewardTitleInput" class="form-control" placeholder="VD: Voucher giảm 50K hoặc MINI GT Porsche 911" required>
+          </div>
+          <div class="form-group form-full">
+            <label class="form-label" for="rewardDescInput">Mô tả quà</label>
+            <textarea id="rewardDescInput" class="form-control" rows="2"></textarea>
+          </div>
+
+          <div id="rewardVoucherFields" class="form-group form-full" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label class="form-label" for="rewardDiscType">Kiểu giảm</label>
+              <select id="rewardDiscType" class="form-control">
+                <option value="amount">Giảm tiền mặt (VNĐ)</option>
+                <option value="percent">Giảm % (tối đa 10%)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" for="rewardDiscVal">Giá trị giảm</label>
+              <input type="number" id="rewardDiscVal" class="form-control" min="0" value="30000">
+            </div>
+            <div>
+              <label class="form-label" for="rewardMinOrder">Đơn tối thiểu (VNĐ)</label>
+              <input type="number" id="rewardMinOrder" class="form-control" min="0" value="300000">
+            </div>
+            <div>
+              <label class="form-label" for="rewardValidDays">Hạn dùng (ngày)</label>
+              <input type="number" id="rewardValidDays" class="form-control" min="1" value="30">
+            </div>
+          </div>
+
+          <div id="rewardProductFields" class="form-group form-full" style="display:none;">
+            <label class="form-label" for="rewardProductSelect">Chọn mô hình xe gắn vào quà *</label>
+            <select id="rewardProductSelect" class="form-control"></select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="rewardStockLimitInput">Giới hạn lượt đổi (để trống = không giới hạn)</label>
+            <input type="number" id="rewardStockLimitInput" class="form-control" min="1" placeholder="Không giới hạn">
+          </div>
+          <div class="form-group" style="display:flex; align-items:flex-end;">
+            <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:13px;">
+              <input type="checkbox" id="rewardIsActiveCheckbox" checked> Đang mở đổi
+            </label>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('loyaltyRewardModal')">Hủy</button>
+          <button type="submit" class="btn-admin btn-admin-primary">Lưu Quà Đổi Điểm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261216_03"></script>
-  <script src="js/admin.js?v=20261216_03"></script>
+  <script src="../js/api.js?v=20261217_01"></script>
+  <script src="js/admin.js?v=20261217_01"></script>
 </body>
 </html>

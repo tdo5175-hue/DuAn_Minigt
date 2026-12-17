@@ -1379,63 +1379,77 @@ body.dark-mode .ai-inline-sugg-pill:hover {
 }
 
 /* =====================================================================
-   SEASONAL CHATBOX & BÉ BOT 1:64 THEMING (010 CMS)
+   SEASONAL CHATBOX & BÉ BOT 1:64 THEMING (010 + 011 3D-RELIEF)
    ===================================================================== */
 .ai-chat-window[data-chatbot-theme="christmas"] .ai-chat-header {
-  background: linear-gradient(135deg, #14532d 0%, #b91c1c 100%) !important;
+  background: linear-gradient(135deg, #0c4a6e 0%, #0284c7 55%, #38bdf8 100%) !important;
   color: #ffffff !important;
-  border-bottom: 3px dashed rgba(255, 255, 255, 0.78) !important;
+  border-bottom: 3px solid #e0f2fe !important;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55) !important;
 }
 .ai-chat-window[data-chatbot-theme="christmas"] .ai-chat-titles h4,
 .ai-chat-window[data-chatbot-theme="christmas"] .ai-chat-status {
   color: #ffffff !important;
 }
 .ai-chat-launcher[data-chatbot-theme="christmas"] {
-  border-color: #16a34a !important;
-  background: linear-gradient(145deg, #ffffff 0%, #dcfce7 100%) !important;
+  border-color: #0284c7 !important;
+  background: linear-gradient(145deg, #ffffff 0%, #e0f2fe 100%) !important;
+  box-shadow: 0 10px 26px rgba(2, 132, 199, 0.32) !important;
 }
 
 .ai-chat-window[data-chatbot-theme="tet"] .ai-chat-header {
-  background: linear-gradient(135deg, #991b1b 0%, #dc2626 55%, #b45309 100%) !important;
-  color: #fef08a !important;
-  border-bottom: 2px solid #facc15 !important;
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 55%, #d97706 100%) !important;
+  color: #fef3c7 !important;
+  border-bottom: 2px solid #f59e0b !important;
 }
 .ai-chat-window[data-chatbot-theme="tet"] .ai-chat-titles h4,
 .ai-chat-window[data-chatbot-theme="tet"] .ai-chat-status {
-  color: #fef9c3 !important;
+  color: #fef3c7 !important;
 }
 .ai-chat-launcher[data-chatbot-theme="tet"] {
-  border-color: #eab308 !important;
-  background: linear-gradient(145deg, #fef2f2 0%, #fef08a 100%) !important;
+  border-color: #f59e0b !important;
+  background: linear-gradient(145deg, #fef2f2 0%, #fef3c7 100%) !important;
 }
 
 .ai-chat-window[data-chatbot-theme="f1_racing"] .ai-chat-header {
   background: linear-gradient(135deg, #0f172a 0%, #e10600 100%) !important;
   color: #ffffff !important;
-  border-bottom: 3px solid #f8fafc !important;
+  border-bottom: 3px dashed #ffffff !important;
 }
 .ai-chat-window[data-chatbot-theme="f1_racing"] .ai-chat-titles h4,
 .ai-chat-window[data-chatbot-theme="f1_racing"] .ai-chat-status {
   color: #f8fafc !important;
 }
+.ai-chat-launcher[data-chatbot-theme="f1_racing"] {
+  border-color: #e10600 !important;
+  background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%) !important;
+}
 
 .ai-chat-window[data-chatbot-theme="halloween"] .ai-chat-header {
-  background: linear-gradient(135deg, #18181b 0%, #7e22ce 60%, #ea580c 100%) !important;
+  background: linear-gradient(135deg, #18181b 0%, #581c87 55%, #ea580c 100%) !important;
   color: #ffedd5 !important;
 }
 .ai-chat-window[data-chatbot-theme="halloween"] .ai-chat-titles h4,
 .ai-chat-window[data-chatbot-theme="halloween"] .ai-chat-status {
   color: #ffedd5 !important;
 }
+.ai-chat-launcher[data-chatbot-theme="halloween"] {
+  border-color: #ea580c !important;
+  background: linear-gradient(145deg, #1e1b4b 0%, #3b0764 100%) !important;
+}
 
 .ai-chat-window[data-chatbot-theme="black_friday"] .ai-chat-header {
-  background: linear-gradient(135deg, #09090b 0%, #27272a 100%) !important;
+  background: linear-gradient(135deg, #09090b 0%, #27272a 65%, #854d0e 100%) !important;
   color: #facc15 !important;
   border-bottom: 2px solid #eab308 !important;
 }
 .ai-chat-window[data-chatbot-theme="black_friday"] .ai-chat-titles h4,
 .ai-chat-window[data-chatbot-theme="black_friday"] .ai-chat-status {
   color: #fde047 !important;
+}
+.ai-chat-launcher[data-chatbot-theme="black_friday"] {
+  border-color: #facc15 !important;
+  background: linear-gradient(145deg, #09090b 0%, #27272a 100%) !important;
 }
 
 

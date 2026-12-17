@@ -727,6 +727,9 @@ function openWishlistModal() {
   modal.classList.add('active');
   if (!Array.isArray(allProducts) || allProducts.length === 0) {
     const container = document.getElementById('wishlistModalContent');
+    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+
     if (container) {
       container.innerHTML = `<div style="text-align:center; padding:2.5rem 1rem; color:#64748b; font-size:13px;"><i class="fa-solid fa-spinner fa-spin" style="margin-right:6px;"></i> Đang đồng bộ danh sách yêu thích từ kho hàng...</div>`;
     }
@@ -5334,6 +5337,84 @@ function renderStorefrontGalleryLightbox() {
   }
 }
 
+function updateQuickViewPriceDisplay(productId) {
+  const prod = (allProducts && allProducts.length ? allProducts : FALLBACK_PRODUCTS).find(p => (p.ProductId || p.id) == productId);
+  if (!prod) return;
+  const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
+  const pricing = getProductBoxCardPricing(prod);
+  const chosen = getSelectedPackForProduct(prod) === 'card' ? 'card' : 'box';
+  const isPreOrder = String(prod.Status || prod.status || '').toLowerCase() === 'pre_order';
+  const isSoldOut = String(prod.Status || prod.status || '').toLowerCase() === 'sold_out' || (!isPreOrder && Number(prod.Stock ?? prod.stock ?? 0) <= 0);
+  const qtyInput = document.getElementById(`qvQtyInput_${productId}`);
+  const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : '1', 10) || 1);
+
+  const unitFinal = chosen === 'card' ? pricing.finalPriceCard : pricing.finalPriceBox;
+  const unitOrig = chosen === 'card' ? pricing.priceCard : pricing.priceBox;
+  const totalFinal = unitFinal * qty;
+  const totalOrig = unitOrig * qty;
+
+  const currEl = document.getElementById(`qvCurrentPrice_${productId}`);
+  if (currEl) currEl.textContent = formatVND(totalFinal);
+
+  const oldEl = document.getElementById(`qvOldPrice_${productId}`);
+  if (oldEl) {
+    if (pricing.hasDiscount && totalOrig > totalFinal) {
+      oldEl.textContent = formatVND(totalOrig);
+      oldEl.style.display = 'inline';
+    } else {
+      oldEl.style.display = 'none';
+    }
+  }
+
+  const subHintEl = document.getElementById(`qvSubtotalHint_${productId}`);
+  if (subHintEl) {
+    if (qty > 1) {
+      subHintEl.style.display = 'block';
+      subHintEl.textContent = isEn
+        ? `Unit price: ${formatVND(unitFinal)} × ${qty} = ${formatVND(totalFinal)}`
+        : `Đơn giá: ${formatVND(unitFinal)} × ${qty} = ${formatVND(totalFinal)}`;
+    } else {
+      subHintEl.style.display = 'none';
+      subHintEl.textContent = '';
+    }
+  }
+
+  const depPct = Number(prod.DepositPercent || prod.depositPercent || 30);
+  const depHintEl = document.getElementById(`qvPreorderDepNote_${productId}`);
+  if (depHintEl && isPreOrder) {
+    const depMoney = formatVND(Math.round((totalFinal * (depPct / 100)) / 1000) * 1000);
+    depHintEl.innerHTML = `<i class="fa-solid fa-shield-check" style="margin-right:4px; color:#059669;"></i> <strong>${isEn ? 'Deposit Policy:' : 'Chính sách đặt cọc:'}</strong> ${isEn ? `Deposit only <strong>${depPct}%</strong> (${depMoney}). Admin will notify via Zalo/Email upon arrival.` : `Khách hàng chỉ cọc trước <strong>${depPct}%</strong> (${depMoney}). Khi lô xe cập bến kho Biên Hòa, Admin sẽ liên hệ qua Zalo / Email trước khi giao.`}`;
+  }
+
+  const actionBtn = document.getElementById(`qvActionBtn_${productId}`);
+  if (actionBtn && !actionBtn.disabled && !isSoldOut) {
+    actionBtn.innerHTML = `<i class="fa-solid fa-bag-shopping"></i> <span>${isPreOrder ? (isEn ? 'Pre-Order' : 'Đặt cọc') : (isEn ? 'Buy Now' : 'Mua ngay')} • ${formatVND(totalFinal)}</span>`;
+  }
+}
+window.updateQuickViewPriceDisplay = updateQuickViewPriceDisplay;
+
+const trackedProductClickSet = new Set();
+function trackProductClickSilent(productId) {
+  const pid = Number(productId || 0);
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  if (trackedProductClickSet.has(pid)) return;
+  trackedProductClickSet.add(pid);
+  setTimeout(() => trackedProductClickSet.delete(pid), 4000);
+  try {
+    if (window.api && typeof window.api.post === 'function') {
+      window.api.post('/api/analytics/track-click', { product_id: pid }).catch(() => {});
+    } else {
+      const headers = { 'Content-Type': 'application/json' };
+      if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
+      fetch('/api/analytics/track-click', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ product_id: pid })
+      }).catch(() => {});
+    }
+  } catch (_) {}
+}
+
 function changeQuickViewQty(productId, delta) {
   const input = document.getElementById(`qvQtyInput_${productId}`);
   if (!input) return;
@@ -5349,6 +5430,7 @@ function changeQuickViewQty(productId, delta) {
   const current = parseInt(input.value, 10) || 1;
   const next = Math.max(1, Math.min(maxQty, current + delta));
   input.value = String(next);
+  updateQuickViewPriceDisplay(productId);
 }
 window.changeQuickViewQty = changeQuickViewQty;
 
@@ -5574,13 +5656,14 @@ async function openQuickView(productId) {
           </div>
         </div>
 
-        <!-- Khung giá động theo quy cách Box / Card -->
+        <!-- Khung giá động theo quy cách Box / Card & Số lượng -->
         <div id="qvPriceBox_${pId}" style="padding: 12px 16px; background: ${qvBoxBg}; border-radius: 12px; border: 1.5px solid ${qvBorderColor};">
           <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
             <span id="qvCurrentPrice_${pId}" style="font-size: 1.7rem; font-weight: 900; color: #e11d48; letter-spacing:-0.02em;">${formatVND(currentFinal)}</span>
             <span id="qvOldPrice_${pId}" style="font-size: 0.98rem; color: #94a3b8; text-decoration: line-through; display: ${pricing.hasDiscount && currentOrig > currentFinal ? 'inline' : 'none'};">${formatVND(currentOrig)}</span>
             ${pricing.hasDiscount ? `<span style="font-size:11.5px; font-weight:800; color:#059669; background:rgba(16, 185, 129, 0.15); padding:3px 9px; border-radius:99px;">${isEn ? `Save ${pricing.discountPercent}% (-${formatVND(currentOrig - currentFinal)})` : `Đã trừ ${pricing.discountPercent}% (-${formatVND(currentOrig - currentFinal)})`}</span>` : ''}
           </div>
+          <div id="qvSubtotalHint_${pId}" style="display:none; font-size:12px; font-weight:700; color:#0f172a; margin-top:3px;"></div>
           <div id="qvPackHint_${pId}" style="font-size:12px; color:${qvTextMuted}; margin-top:4px; font-weight:600;">
             ${activePack === 'box'
               ? ((pricing.packagingType === 'both' && pricing.finalPriceCard > pricing.finalPriceBox)
@@ -5598,7 +5681,7 @@ async function openQuickView(productId) {
             <div style="margin-top: 5px; font-size: 12.5px; color: ${qvPreorderText};">
               <i class="fa-regular fa-calendar-days" style="margin-right:4px; color:#7c3aed;"></i> <strong>${isEn ? 'Estimated Arrival:' : 'Hàng dự kiến về kho:'}</strong> <span style="font-weight: 800; color: ${qvPreorderHi};">${escapeHtml(dispArrival)}</span>
             </div>
-            <div style="margin-top: 4px; font-size: 11.5px; color: ${qvPreorderHi}; line-height: 1.45;">
+            <div id="qvPreorderDepNote_${pId}" style="margin-top: 4px; font-size: 11.5px; color: ${qvPreorderHi}; line-height: 1.45;">
               <i class="fa-solid fa-shield-check" style="margin-right:4px; color:#059669;"></i> <strong>${isEn ? 'Deposit Policy:' : 'Chính sách đặt cọc:'}</strong> ${isEn ? `Deposit only <strong>${depPct}%</strong> (${formatVND(Math.round((currentFinal * (depPct / 100)) / 1000) * 1000)}). Admin will notify via Zalo/Email upon arrival.` : `Khách hàng chỉ cọc trước <strong>${depPct}%</strong> (${formatVND(Math.round((currentFinal * (depPct / 100)) / 1000) * 1000)}). Khi lô xe cập bến kho Biên Hòa, Admin sẽ liên hệ qua Zalo / Email trước khi giao.`}
             </div>
           </div>
@@ -5677,7 +5760,7 @@ async function openQuickView(productId) {
               <span class="qv-spec-val">${escapeHtml(pEdition)}</span>
             </div>
           ` : ''}
-          ${(Array.isArray(p.specAttributes) ? p.specAttributes : []).map(sp => `
+          ${(Array.isArray(prod.specAttributes || prod.spec_attributes) ? (prod.specAttributes || prod.spec_attributes) : []).map(sp => `
             <div class="qv-spec-item">
               <span class="qv-spec-label">${escapeHtml(sp.label || '')}</span>
               <span class="qv-spec-val">${escapeHtml(sp.value || '')}</span>
@@ -5695,6 +5778,8 @@ async function openQuickView(productId) {
   const modalContainer = modal.querySelector('.modal-container');
   if (modalContainer) modalContainer.scrollTop = 0;
 
+  updateQuickViewPriceDisplay(pId);
+  trackProductClickSilent(pId);
   // Tải ngầm chi tiết đầy đủ từ /api/products/:id (cập nhật tức thì bộ ảnh mới, đã bán thật, đánh giá & xe liên quan)
   loadQuickViewAsyncDetails(pId);
 }
@@ -5848,18 +5933,7 @@ function selectQuickViewPack(productId, packType) {
     }
   }
 
-  const currEl = document.getElementById(`qvCurrentPrice_${productId}`);
-  if (currEl) currEl.textContent = formatVND(finalPrice);
-
-  const oldEl = document.getElementById(`qvOldPrice_${productId}`);
-  if (oldEl) {
-    if (pricing.hasDiscount && origPrice > finalPrice) {
-      oldEl.textContent = formatVND(origPrice);
-      oldEl.style.display = 'inline';
-    } else {
-      oldEl.style.display = 'none';
-    }
-  }
+  updateQuickViewPriceDisplay(productId);
 
   const hintEl = document.getElementById(`qvPackHint_${productId}`);
   if (hintEl) {
@@ -5868,11 +5942,6 @@ function selectQuickViewPack(productId, packType) {
           ? (isEn ? `<i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> Sealed Paper Box — Saves ${formatVND(pricing.finalPriceCard - pricing.finalPriceBox)} vs Card` : `<i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> Bản Hộp Giấy (Box) nguyên seal — Rẻ hơn bản Card ${formatVND(pricing.finalPriceCard - pricing.finalPriceBox)}`)
           : (isEn ? `<i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> Official Factory Sealed Box Edition` : `<i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> Bản Hộp Giấy (Box) nguyên seal chính hãng`))
       : (isEn ? `<i class="fa-solid fa-shield-halved" style="margin-right:4px; color:#ec4899;"></i> Collector Blister Card — Dustproof display packaging` : `<i class="fa-solid fa-shield-halved" style="margin-right:4px; color:#ec4899;"></i> Bản Vỉ Nhựa (Card Blister) seal trưng bày chống bụi cao cấp`);
-  }
-
-  const actionBtn = document.getElementById(`qvActionBtn_${productId}`);
-  if (actionBtn && !actionBtn.disabled) {
-    actionBtn.innerHTML = `<i class="fa-solid fa-bag-shopping"></i> <span>${isPreOrder ? (isEn ? 'Pre-Order' : 'Đặt cọc') : (isEn ? 'Buy Now' : 'Mua ngay')} • ${formatVND(finalPrice)}</span>`;
   }
 
   // Tự động chuyển ảnh lớn trong Gallery sang Ảnh Bản Card khi khách chọn bản Card
@@ -6129,9 +6198,14 @@ async function applyCheckoutVoucher() {
   const email = document.getElementById('checkoutEmail')?.value.trim() || user?.email || '';
 
   try {
+    if (currentToken && typeof localStorage !== 'undefined' && !localStorage.getItem('minigt_token')) {
+      localStorage.setItem('minigt_token', currentToken);
+    }
+    const headers = { 'Content-Type': 'application/json' };
+    if (currentToken) headers['Authorization'] = `Bearer ${currentToken}`;
     const res = await safeFetch('/api/coupons/validate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         code: rawCode,
         subtotal: totals.subtotal,
@@ -9687,7 +9761,10 @@ async function fetchCustomerNotificationsFromDb() {
         updateUserHeaderUI();
         if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
           const container = document.getElementById('myOrdersModalContent');
-          if (container) {
+          const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+
+    if (container) {
             const newOrderSnap = typeof computeOrdersRenderSnapshot === 'function' ? computeOrdersRenderSnapshot(myOrdersCache) : '';
             if (newOrderSnap && newOrderSnap !== window._lastMyOrdersRenderSnapshot) {
               window._lastMyOrdersRenderSnapshot = newOrderSnap;
@@ -9774,6 +9851,9 @@ async function markAllCustomerNotificationsRead() {
   updateUserHeaderUI();
   if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
     const container = document.getElementById('myOrdersModalContent');
+    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+
     if (container) {
       window._lastMyOrdersRenderSnapshot = typeof computeOrdersRenderSnapshot === 'function' ? computeOrdersRenderSnapshot(myOrdersCache) : '';
       renderMyOrdersCenterUI(container);
@@ -9958,6 +10038,9 @@ function updateUserHeaderUI() {
     const trackSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
     const logoutIconSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>';
 
+    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+
     if (container) {
       container.innerHTML = `
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -10012,6 +10095,7 @@ function updateUserHeaderUI() {
               <div class="user-dropdown-divider"></div>
               <div class="user-dropdown-menu-list">
                 <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openUserProfileModal()">${profileSvg} <span>${isEn ? 'Member Profile & VIP' : 'Hồ sơ hội viên & Địa chỉ'}</span></div>
+                <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openUserProfileModal({ activeTab: 'missions' })">${loyaltySvg} <span>${isEn ? 'Points & Rewards' : 'Điểm tích lũy & Đổi quà'}</span> <span class="user-dropdown-item-badge" style="background:#d97706;">${currentUserPts}đ</span></div>
                 <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openMyOrdersModal()">${ordersSvg} <span>${isEn ? 'My Orders (SPX)' : 'Đơn hàng của tôi (SPX)'}</span> ${unreadCount > 0 ? `<span class="user-dropdown-item-badge">${unreadCount}</span>` : ''}</div>
                 <div class="user-dropdown-item" onclick="document.getElementById('userDropdownMenu')?.classList.remove('active'); isUserNotifPanelOpen=false; openTrackingModal()">${trackSvg} <span>${isEn ? 'Track Order' : 'Tra cứu đơn cọc'}</span></div>
                 <div class="user-dropdown-divider"></div>
@@ -10084,6 +10168,9 @@ function updateUserHeaderUI() {
       mobBottomUserIcon.style.color = '#dc2626';
     }
   } else {
+    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+
     if (container) {
       container.innerHTML = `
         <button class="btn-login-clean" onclick="openAuthModal('login')">
@@ -10210,7 +10297,7 @@ function openUserProfileModal(options = {}) {
     try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
   }
 
-  const pts = currentUser.points != null ? currentUser.points : (100 + Math.floor(totalSpent / 10000));
+  const pts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
   const vip = getCustomerVipInfo(totalSpent);
   const allVipMilestones = [
     { level: 1, name: 'Hạng Đồng', icon: 'fa-shield' },
@@ -10225,6 +10312,9 @@ function openUserProfileModal(options = {}) {
     profileVnAddressSelector.destroy();
     profileVnAddressSelector = null;
   }
+
+  const initialTab = ['profile', 'missions', 'rewards', 'history'].includes(options?.activeTab) ? options.activeTab : 'profile';
+  const seasonalOptOut = getSeasonalThemeOptOut();
 
   body.innerHTML = `
     <!-- Modal Header -->
@@ -10241,6 +10331,28 @@ function openUserProfileModal(options = {}) {
         <span>${escapeHtml(vip.label)} • ${escapeHtml(vip.rangeLabel || '')}</span>
       </span>
     </div>
+
+    <!-- Thanh điều hướng Hồ sơ & Điểm tích lũy -->
+    <div class="profile-hub-tabs" role="tablist">
+      <button type="button" class="profile-hub-tab-btn ${initialTab === 'profile' ? 'active' : ''}" id="profileHubTabBtn_profile" onclick="switchProfileHubTab('profile')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Hồ sơ &amp; Địa chỉ</span>
+      </button>
+      <button type="button" class="profile-hub-tab-btn ${initialTab === 'missions' ? 'active' : ''}" id="profileHubTabBtn_missions" onclick="switchProfileHubTab('missions')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Nhiệm vụ nhận điểm</span>
+      </button>
+      <button type="button" class="profile-hub-tab-btn ${initialTab === 'rewards' ? 'active' : ''}" id="profileHubTabBtn_rewards" onclick="switchProfileHubTab('rewards')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
+        <span>Đổi điểm (<strong id="profileHubPtsInline">${pts}</strong>)</span>
+      </button>
+      <button type="button" class="profile-hub-tab-btn ${initialTab === 'history' ? 'active' : ''}" id="profileHubTabBtn_history" onclick="switchProfileHubTab('history')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>Lịch sử điểm</span>
+      </button>
+    </div>
+
+    <div id="profileHubPane_profile" style="display:${initialTab === 'profile' ? 'block' : 'none'};">
 
     ${(!currentUser.phone || !currentUser.address || currentUser.isProfileIncomplete) ? `
       <div class="profile-status-banner" id="profileMissingAddressBanner">
@@ -10295,7 +10407,7 @@ function openUserProfileModal(options = {}) {
 
         <div class="user-pass-stats">
           <div class="user-pass-stat-box">
-            <div class="user-pass-stat-val" style="color:#fbbf24;">${pts}</div>
+            <div class="user-pass-stat-val" id="collectorPassPointsVal" style="color:#fbbf24;">${pts}</div>
             <div class="user-pass-stat-lbl">Điểm tích lũy</div>
           </div>
           <div class="user-pass-stat-box user-pass-stat-mid">
@@ -10488,13 +10600,25 @@ function openUserProfileModal(options = {}) {
           </button>
         </div>
 
-        <div class="profile-logout-row">
+        <div class="profile-logout-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <label style="display:inline-flex; align-items:center; gap:10px; font-size:12.5px; font-weight:700; color:var(--text-secondary,#475569); cursor:pointer;">
+            <span class="settings-toggle-switch">
+              <input type="checkbox" id="toggleSeasonalThemeProfile" ${!seasonalOptOut ? 'checked' : ''} onchange="setSeasonalThemePreference(this.checked)">
+              <span class="settings-toggle-slider"></span>
+            </span>
+            <span>Hiển thị giao diện chủ đề lễ hội</span>
+          </label>
           <button type="button" class="profile-logout-btn" onclick="closeModal('userProfileModal'); logout();">
             <i class="fa-solid fa-right-from-bracket"></i> Đăng xuất
           </button>
         </div>
       </section>
     </form>
+    </div><!-- /#profileHubPane_profile -->
+
+    <div id="profileHubPane_missions" style="display:${initialTab === 'missions' ? 'block' : 'none'};"></div>
+    <div id="profileHubPane_rewards" style="display:${initialTab === 'rewards' ? 'block' : 'none'};"></div>
+    <div id="profileHubPane_history" style="display:${initialTab === 'history' ? 'block' : 'none'};"></div>
   `;
 
   const mountEl = document.getElementById('profileVnAddressMount');
@@ -10517,6 +10641,13 @@ function openUserProfileModal(options = {}) {
   }
 
   modal.classList.add('active');
+  syncSeasonalThemeSwitchUI();
+
+  if (initialTab !== 'profile') {
+    loadLoyaltyHubOverview(true);
+  } else {
+    loadLoyaltyHubOverview(false);
+  }
 
   if (options && (options.justRegistered || options.promptReason === 'missing_address')) {
     setTimeout(() => {
@@ -10524,6 +10655,352 @@ function openUserProfileModal(options = {}) {
     }, 180);
   }
 }
+
+let cachedLoyaltyOverview = null;
+let loyalty15sCountdownTimer = null;
+
+function syncUserLoyaltyPointsEverywhere(nextPts) {
+  const clean = Math.max(0, Number(nextPts || 0));
+  if (currentUser) {
+    currentUser.loyalty_points = clean;
+    currentUser.points = clean;
+    try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+  }
+  const passEl = document.getElementById('collectorPassPointsVal');
+  if (passEl) passEl.textContent = String(clean);
+  const inlineEl = document.getElementById('profileHubPtsInline');
+  if (inlineEl) inlineEl.textContent = String(clean);
+  updateUserHeaderUI();
+}
+
+function stopLoyaltyBrowseTimer() {
+  if (loyalty15sCountdownTimer) {
+    clearInterval(loyalty15sCountdownTimer);
+    loyalty15sCountdownTimer = null;
+  }
+}
+
+function switchProfileHubTab(tabName) {
+  const valid = ['profile', 'missions', 'rewards', 'history'].includes(tabName) ? tabName : 'profile';
+  ['profile', 'missions', 'rewards', 'history'].forEach(t => {
+    const pane = document.getElementById(`profileHubPane_${t}`);
+    const btn = document.getElementById(`profileHubTabBtn_${t}`);
+    if (pane) pane.style.display = t === valid ? 'block' : 'none';
+    if (btn) btn.classList.toggle('active', t === valid);
+  });
+  if (valid !== 'profile') {
+    if (cachedLoyaltyOverview) renderLoyaltyHubTabs(cachedLoyaltyOverview);
+    loadLoyaltyHubOverview(true);
+  }
+}
+window.switchProfileHubTab = switchProfileHubTab;
+
+async function loadLoyaltyHubOverview(renderNow = true) {
+  if (!currentToken) return;
+  if (renderNow && !cachedLoyaltyOverview) {
+    ['missions', 'rewards', 'history'].forEach(t => {
+      const p = document.getElementById(`profileHubPane_${t}`);
+      if (p) p.innerHTML = '<div style="padding:24px; text-align:center; color:#64748b; font-size:13px;"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải dữ liệu điểm tích lũy...</div>';
+    });
+  }
+  try {
+    const res = await api.get('/api/loyalty/overview');
+    if (res && res.success && res.data) {
+      cachedLoyaltyOverview = res.data;
+      syncUserLoyaltyPointsEverywhere(res.data.points);
+      if (renderNow || !document.getElementById('profileHubPane_missions')?.innerHTML.trim()) {
+        renderLoyaltyHubTabs(res.data);
+      }
+    }
+  } catch (err) {
+    if (renderNow) {
+      const mp = document.getElementById('profileHubPane_missions');
+      if (mp) mp.innerHTML = `<div style="padding:18px; color:#dc2626; font-size:13px;">Không tải được dữ liệu điểm tích lũy: ${escapeHtml(err?.message || 'Lỗi mạng')}</div>`;
+    }
+  }
+}
+
+function getRemainingBrowseSeconds() {
+  const started = Number(window.__loyaltyBrowseStartedAt || Date.now());
+  const elapsed = Math.floor((Date.now() - started) / 1000);
+  return Math.max(0, 15 - elapsed);
+}
+
+function renderLoyaltyHubTabs(data) {
+  stopLoyaltyBrowseTimer();
+  const points = Math.max(0, Number(data?.points || 0));
+  const missions = Array.isArray(data?.missions) ? data.missions : [];
+  const rewards = Array.isArray(data?.rewards) ? data.rewards : [];
+  const txs = Array.isArray(data?.recent_transactions) ? data.recent_transactions : [];
+  const redemptions = Array.isArray(data?.redemptions) ? data.redemptions : [];
+
+  const missionsPane = document.getElementById('profileHubPane_missions');
+  if (missionsPane) {
+    const systemMissions = missions.filter(m => m.is_system);
+    const eventMissions = missions.filter(m => !m.is_system);
+
+    const buildMissionCard = (m) => {
+      const mType = String(m.mission_type || '').toLowerCase();
+      const isOrderAuto = mType === 'order_placed' || mType === 'order_delivered';
+      const isBrowse15s = mType === 'daily_browse_15s';
+      const remSec = isBrowse15s && !m.claimed ? getRemainingBrowseSeconds() : 0;
+
+      let actionHtml = '';
+      if (m.claimed) {
+        actionHtml = '<span style="font-size:11.5px; font-weight:800; color:#059669;"><i class="fa-solid fa-circle-check"></i> Đã nhận hôm nay / kỳ này</span>';
+      } else if (isOrderAuto) {
+        actionHtml = `<span style="font-size:11.5px; font-weight:600; color:#475569;">Tự động cộng khi đặt / nhận hàng • <em>Hủy đơn sẽ tự thu hồi điểm đã cộng</em></span>`;
+      } else if (isBrowse15s && remSec > 0) {
+        actionHtml = `<button type="button" id="btnClaimMission_${escapeHtml(m.code)}" class="btn btn-sm btn-primary" disabled onclick="handleClaimLoyaltyMission('${escapeHtml(m.code)}')">Đang khám phá web (<span id="browse15sCountdown">${remSec}</span>s)</button>`;
+      } else if (m.claimable) {
+        actionHtml = `<button type="button" id="btnClaimMission_${escapeHtml(m.code)}" class="btn btn-sm btn-primary" onclick="handleClaimLoyaltyMission('${escapeHtml(m.code)}')">Nhận +${Number(m.points_reward || 0)} điểm</button>`;
+      } else {
+        actionHtml = '<span style="font-size:11.5px; color:#94a3b8;">Hiện chưa khả dụng</span>';
+      }
+
+      const endNote = m.end_at ? `<div style="font-size:11px; color:#b45309; margin-top:4px;">Hạn sự kiện: ${new Date(m.end_at).toLocaleDateString('vi-VN')}</div>` : '';
+
+      return `
+        <div class="loyalty-mission-card ${m.claimed ? 'is-claimed' : ''}">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <strong style="font-size:13.5px; color:var(--text-primary,#0f172a);">${escapeHtml(m.title)}</strong>
+              <span class="loyalty-pts-pill">+${Number(m.points_reward || 0)} điểm</span>
+            </div>
+            <p style="font-size:12px; color:var(--text-secondary,#475569); margin:6px 0 0; line-height:1.45;">${escapeHtml(m.description || '')}</p>
+            ${endNote}
+          </div>
+          <div>${actionHtml}</div>
+        </div>
+      `;
+    };
+
+    missionsPane.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; padding:10px 14px; border-radius:10px; background:var(--bg-surface-alt,#f8fafc); border:1px solid var(--border-subtle,#e2e8f0);">
+        <div style="font-size:13px; color:var(--text-primary,#0f172a);">Điểm hiện có: <strong style="color:#d97706; font-size:16px;">${points} điểm</strong></div>
+        <button type="button" class="btn btn-sm btn-outline" onclick="switchProfileHubTab('rewards')">Đổi quà ngay</button>
+      </div>
+      <h4 style="font-size:13px; font-weight:800; margin:0 0 8px; color:var(--text-primary,#0f172a);">Nhiệm vụ hằng ngày &amp; Tài khoản</h4>
+      <div class="loyalty-mission-grid" style="margin-bottom:16px;">
+        ${systemMissions.map(buildMissionCard).join('') || '<div style="color:#64748b; font-size:12.5px;">Chưa có nhiệm vụ hệ thống.</div>'}
+      </div>
+      <h4 style="font-size:13px; font-weight:800; margin:0 0 8px; color:var(--text-primary,#0f172a);">Nhiệm vụ dịp lễ (Giới hạn thời gian)</h4>
+      <div class="loyalty-mission-grid">
+        ${eventMissions.length ? eventMissions.map(buildMissionCard).join('') : '<div style="color:#64748b; font-size:12.5px;">Hiện chưa có sự kiện dịp lễ nào đang mở.</div>'}
+      </div>
+    `;
+
+    const browseMission = missions.find(m => String(m.mission_type || '').toLowerCase() === 'daily_browse_15s' && !m.claimed);
+    if (browseMission && getRemainingBrowseSeconds() > 0) {
+      loyalty15sCountdownTimer = setInterval(() => {
+        if (!document.getElementById('userProfileModal')?.classList.contains('active')) {
+          stopLoyaltyBrowseTimer();
+          return;
+        }
+        const rem = getRemainingBrowseSeconds();
+        const cdEl = document.getElementById('browse15sCountdown');
+        const btn = document.getElementById(`btnClaimMission_${browseMission.code}`);
+        if (rem <= 0) {
+          stopLoyaltyBrowseTimer();
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = `Nhận +${Number(browseMission.points_reward || 0)} điểm`;
+          }
+        } else if (cdEl) {
+          cdEl.textContent = String(rem);
+        }
+      }, 500);
+    }
+  }
+
+  const rewardsPane = document.getElementById('profileHubPane_rewards');
+  if (rewardsPane) {
+    const voucherRewards = rewards.filter(r => r.reward_type === 'voucher');
+    const productRewards = rewards.filter(r => r.reward_type === 'product');
+
+    const buildRewardCard = (r) => {
+      const canRedeem = Boolean(r.can_redeem);
+      const quotaLeft = r.stock_limit != null ? Math.max(0, Number(r.stock_limit) - Number(r.redeemed_count || 0)) : null;
+      const thumb = r.image_url ? resolveStorefrontImageUrl(r.image_url) : 'image/hero-banner.jpg';
+      return `
+        <div class="loyalty-reward-card">
+          <div style="display:flex; gap:10px; align-items:flex-start;">
+            ${r.reward_type === 'product' ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(r.title)}" class="loyalty-reward-thumb" onerror="this.src='image/hero-banner.jpg'">` : ''}
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                <strong style="font-size:13.5px; color:var(--text-primary,#0f172a);">${escapeHtml(r.title)}</strong>
+                <span class="loyalty-pts-pill">${Number(r.points_cost || 0)} điểm</span>
+              </div>
+              <p style="font-size:12px; color:var(--text-secondary,#475569); margin:5px 0 0; line-height:1.4;">${escapeHtml(r.description || '')}</p>
+              ${quotaLeft !== null ? `<div style="font-size:11px; color:#64748b; margin-top:4px;">Còn lại: <strong>${quotaLeft}</strong> suất</div>` : ''}
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm ${canRedeem ? 'btn-primary' : 'btn-outline'}" ${canRedeem ? '' : 'disabled'} onclick="handleRedeemLoyaltyReward(${Number(r.id)})">
+            ${r.out_of_stock ? 'Đã hết suất' : (points < r.points_cost ? `Thiếu ${r.points_cost - points} điểm` : (r.reward_type === 'product' ? 'Đổi mô hình' : 'Đổi lấy mã Voucher'))}
+          </button>
+        </div>
+      `;
+    };
+
+    rewardsPane.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; padding:10px 14px; border-radius:10px; background:var(--bg-surface-alt,#f8fafc); border:1px solid var(--border-subtle,#e2e8f0);">
+        <div style="font-size:13px;">Số dư điểm của bạn: <strong style="color:#d97706; font-size:16px;">${points} điểm</strong></div>
+        <button type="button" class="btn btn-sm btn-outline" onclick="switchProfileHubTab('missions')">Làm nhiệm vụ thêm</button>
+      </div>
+      <div id="loyaltyRedeemResultMount"></div>
+      <h4 style="font-size:13px; font-weight:800; margin:0 0 8px;">Voucher giảm giá cá nhân (Dùng ngay lúc thanh toán)</h4>
+      <div class="loyalty-reward-grid" style="margin-bottom:16px;">
+        ${voucherRewards.length ? voucherRewards.map(buildRewardCard).join('') : '<div style="color:#64748b; font-size:12.5px;">Chưa có Voucher đổi điểm.</div>'}
+      </div>
+      <h4 style="font-size:13px; font-weight:800; margin:0 0 8px;">Mô hình xe đổi bằng điểm (Liên hệ Admin / Zalo 0981903400 nhận xe)</h4>
+      <div class="loyalty-reward-grid">
+        ${productRewards.length ? productRewards.map(buildRewardCard).join('') : '<div style="color:#64748b; font-size:12.5px;">Chưa có mô hình đổi điểm.</div>'}
+      </div>
+    `;
+  }
+
+  const historyPane = document.getElementById('profileHubPane_history');
+  if (historyPane) {
+    historyPane.innerHTML = `
+      <h4 style="font-size:13px; font-weight:800; margin:0 0 8px;">Quà đã đổi của bạn (${redemptions.length})</h4>
+      ${redemptions.length ? `
+        <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
+          ${redemptions.map(rd => {
+            const code = rd.coupon_code || rd.redemption_code || rd.order_code || '';
+            const isProd = rd.reward_type === 'product';
+            return `
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; border-radius:8px; border:1px solid var(--border-subtle,#e2e8f0); background:var(--bg-surface,#ffffff);">
+                <div>
+                  <strong style="font-size:13px;">${escapeHtml(rd.reward_title)}</strong>
+                  <div style="font-size:11.5px; color:#64748b;">-${Number(rd.points_spent || 0)} điểm • ${new Date(rd.created_at).toLocaleString('vi-VN')} ${isProd ? `• ${rd.status === 'COMPLETED' ? 'Đã xử lý' : 'Chờ liên hệ Zalo 0981903400'}` : ''}</div>
+                </div>
+                ${code ? `<button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('${escapeHtml(code)}')">Sao chép mã: <strong>${escapeHtml(code)}</strong></button>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '<div style="color:#64748b; font-size:12.5px; margin-bottom:16px;">Bạn chưa đổi phần quà nào.</div>'}
+
+      <h4 style="font-size:13px; font-weight:800; margin:0 0 8px;">Lịch sử biến động điểm gần đây</h4>
+      <div style="overflow-x:auto; border:1px solid var(--border-subtle,#e2e8f0); border-radius:10px;">
+        <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+          <thead>
+            <tr style="background:var(--bg-surface-alt,#f8fafc); text-align:left;">
+              <th style="padding:8px 10px;">Thời gian</th>
+              <th style="padding:8px 10px;">Nội dung</th>
+              <th style="padding:8px 10px; text-align:right;">Biến động</th>
+              <th style="padding:8px 10px; text-align:right;">Số dư</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${txs.length ? txs.map(tx => {
+              const delta = Number(tx.delta_points || 0);
+              return `
+                <tr style="border-top:1px solid var(--border-subtle,#e2e8f0);">
+                  <td style="padding:8px 10px; color:#64748b; white-space:nowrap;">${new Date(tx.created_at).toLocaleString('vi-VN')}</td>
+                  <td style="padding:8px 10px;">${escapeHtml(tx.note || tx.type)}</td>
+                  <td style="padding:8px 10px; text-align:right; font-weight:800; color:${delta >= 0 ? '#059669' : '#dc2626'};">${delta >= 0 ? `+${delta}` : delta}</td>
+                  <td style="padding:8px 10px; text-align:right; font-weight:700;">${Number(tx.balance_after || 0)}</td>
+                </tr>
+              `;
+            }).join('') : '<tr><td colspan="4" style="padding:14px; text-align:center; color:#64748b;">Chưa có giao dịch điểm nào.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+}
+
+function copyTextQuick(text) {
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast(`Đã sao chép mã: ${text}`, 'success');
+    }).catch(() => {});
+  } else {
+    showToast(`Mã của bạn: ${text}`, 'info');
+  }
+}
+window.copyTextQuick = copyTextQuick;
+
+async function handleClaimLoyaltyMission(code) {
+  try {
+    const res = await api.post('/api/loyalty/missions/claim', { mission_code: code });
+    if (res && res.success) {
+      showToast(`Nhận thành công +${res.data?.points_awarded || 0} điểm!`, 'success');
+      syncUserLoyaltyPointsEverywhere(res.data?.points_balance ?? 0);
+      await loadLoyaltyHubOverview(true);
+    } else {
+      showToast(res?.message || 'Không thể nhận điểm nhiệm vụ', 'error');
+    }
+  } catch (err) {
+    showToast(err?.message || 'Không thể nhận điểm nhiệm vụ', 'error');
+  }
+}
+window.handleClaimLoyaltyMission = handleClaimLoyaltyMission;
+
+async function handleRedeemLoyaltyReward(rewardId) {
+  const reward = (cachedLoyaltyOverview?.rewards || []).find(r => Number(r.id) === Number(rewardId));
+  if (!reward) return;
+  const { confirmed } = await showStoreConfirm({
+    type: 'primary',
+    title: 'Xác nhận đổi điểm tích lũy',
+    message: `Bạn muốn dùng ${reward.points_cost} điểm để đổi "${reward.title}"?`,
+    confirmText: 'Đổi ngay',
+    cancelText: 'Hủy'
+  });
+  if (!confirmed) return;
+
+  try {
+    const res = await api.post('/api/loyalty/redeem', { reward_id: rewardId });
+    if (res && res.success && res.data) {
+      const d = res.data;
+      syncUserLoyaltyPointsEverywhere(d.balance_after ?? d.points_balance ?? 0);
+      await loadLoyaltyHubOverview(true);
+      const mount = document.getElementById('loyaltyRedeemResultMount');
+      if (d.reward_type === 'voucher' && d.coupon_code) {
+        showToast(`Đổi Voucher thành công: ${d.coupon_code}`, 'success', 5000);
+        if (mount) {
+          mount.innerHTML = `
+            <div class="loyalty-gift-result-box" style="margin-bottom:14px;">
+              <strong>Đổi Voucher thành công!</strong>
+              <div style="font-size:12.5px; margin-top:4px;">Hãy dán mã này vào ô Mã giảm giá khi thanh toán đơn hàng:</div>
+              <div class="loyalty-code-copy-bar">
+                <span>${escapeHtml(d.coupon_code)}</span>
+                <button type="button" class="btn btn-sm btn-primary" onclick="copyTextQuick('${escapeHtml(d.coupon_code)}')">Sao chép mã</button>
+              </div>
+            </div>
+          `;
+        }
+      } else if (d.reward_type === 'product') {
+        const giftCode = d.redemption_code || d.order_code || '';
+        showToast('Đổi mô hình thành công! Vui lòng liên hệ Zalo 0981903400.', 'success', 6000);
+        if (mount) {
+          mount.innerHTML = `
+            <div class="loyalty-gift-result-box" style="margin-bottom:14px;">
+              <strong>Đổi mô hình thành công!</strong>
+              <p style="font-size:12.5px; margin:6px 0 8px; line-height:1.5;">
+                Vui lòng liên hệ Admin hoặc Zalo <strong>0981903400</strong> (kèm mã đổi quà và tài khoản của bạn) để trao đổi và Admin tạo đơn riêng cho bạn.
+              </p>
+              <div class="loyalty-code-copy-bar">
+                <span>${escapeHtml(giftCode)}</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('${escapeHtml(giftCode)}')">Sao chép mã</button>
+                  <a href="https://zalo.me/0981903400" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">Mở Zalo 0981903400</a>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+    } else {
+      showToast(res?.message || 'Đổi quà thất bại', 'error');
+    }
+  } catch (err) {
+    showToast(err?.message || 'Đổi quà thất bại', 'error');
+  }
+}
+window.handleRedeemLoyaltyReward = handleRedeemLoyaltyReward;
 
 function applyProfileDeliveryNoteChip(noteText) {
   const input = document.getElementById('profileDeliveryNote');
@@ -12560,14 +13037,24 @@ async function customerConfirmOrderReceived(orderCode) {
           if (json.data && typeof upsertSharedOrder === 'function') upsertSharedOrder(json.data);
           if (typeof launchCollectorConfetti === 'function') launchCollectorConfetti();
 
-          // Cập nhật ngay VIP và điểm thưởng tích lũy tức thì (chỉ khi đơn đã DELIVERED)
+          // Cập nhật ngay VIP (chỉ khi đơn đã DELIVERED); điểm thưởng tích lũy đồng bộ từ server
           const newDeliveredSpent = getCustomerDeliveredSpent();
           if (currentUser) {
             currentUser.deliveredSpent = newDeliveredSpent;
             currentUser.totalSpent = newDeliveredSpent;
-            currentUser.points = 100 + Math.floor(newDeliveredSpent / 10000);
             try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
             updateUserHeaderUI();
+          }
+          if (currentToken) {
+            safeFetch('/api/auth/me').then(meRes => {
+              if (meRes && meRes.success && meRes.data && currentUser) {
+                const srvPts = Math.max(0, Number(meRes.data.loyalty_points ?? meRes.data.points ?? 0));
+                currentUser.loyalty_points = srvPts;
+                currentUser.points = srvPts;
+                try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+                updateUserHeaderUI();
+              }
+            }).catch(() => {});
           }
 
           showToast(`Cảm ơn bạn đã xác nhận nhận hàng đơn #${orderCode}! Điểm tích lũy VIP đã được cộng ngay vào tài khoản!`, 'success', 6000);
@@ -13160,8 +13647,18 @@ function initCustomerRealtimeOrderWatcher() {
               if (recalculatedSpent > 0) {
                 currentUser.deliveredSpent = recalculatedSpent;
                 currentUser.totalSpent = recalculatedSpent;
-                currentUser.points = 100 + Math.floor(recalculatedSpent / 10000);
                 try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+              }
+              if (currentToken) {
+                safeFetch('/api/auth/me').then(meRes => {
+                  if (meRes && meRes.success && meRes.data && currentUser) {
+                    const srvPts = Math.max(0, Number(meRes.data.loyalty_points ?? meRes.data.points ?? 0));
+                    currentUser.loyalty_points = srvPts;
+                    currentUser.points = srvPts;
+                    try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+                    if (typeof updateUserHeaderUI === 'function') updateUserHeaderUI();
+                  }
+                }).catch(() => {});
               }
               if (typeof updateUserHeaderUI === 'function') updateUserHeaderUI();
             }
@@ -13267,7 +13764,6 @@ function initCustomerRealtimeOrderWatcher() {
             if (recalculatedSpent > 0) {
               currentUser.deliveredSpent = recalculatedSpent;
               currentUser.totalSpent = recalculatedSpent;
-              currentUser.points = 100 + Math.floor(recalculatedSpent / 10000);
               try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
             }
             updateUserHeaderUI();
@@ -15177,7 +15673,15 @@ function renderCurrentStoreAd() {
     const resolvedSrc = resolveStorefrontImageUrl(ad.image_url || ad.imageUrl || 'image/hero-banner.jpg');
     img.src = resolvedSrc;
   }
-  if (titleEl) titleEl.textContent = ad.title || '';
+  const footerEl = overlay.querySelector('.store-ad-popup-footer');
+  const cleanTitle = String(ad.title || '').trim();
+  if (titleEl) {
+    titleEl.textContent = cleanTitle;
+    titleEl.classList.toggle('is-empty', !cleanTitle);
+  }
+  if (footerEl) {
+    footerEl.classList.toggle('no-title', !cleanTitle);
+  }
   if (linkEl) {
     const rawHref = String(ad.link_url || ad.linkUrl || '').trim() || '#catalog';
     linkEl.href = rawHref;
@@ -15261,10 +15765,57 @@ window.initStoreSequentialAds = initStoreSequentialAds;
 // =====================================================================
 // SEASONAL THEME ENGINE, AMBIENT EFFECTS, BÉ BOT COSTUMES & MENU/LAYOUT CMS
 // =====================================================================
+const SEASONAL_OPTOUT_KEY = 'minigt_disable_seasonal_theme';
+let lastStoreThemeConfig = { theme_key: 'default', enable_effects: false, theme_chatbot: true };
+if (!window.__loyaltyBrowseStartedAt) window.__loyaltyBrowseStartedAt = Date.now();
+
+function getSeasonalThemeOptOut() {
+  if (currentUser && typeof currentUser.disable_seasonal_theme === 'boolean') {
+    return currentUser.disable_seasonal_theme;
+  }
+  try {
+    return localStorage.getItem(SEASONAL_OPTOUT_KEY) === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function syncSeasonalThemeSwitchUI() {
+  const enabled = !getSeasonalThemeOptOut();
+  const hToggle = document.getElementById('toggleSeasonalThemeHeader');
+  if (hToggle) hToggle.checked = enabled;
+  const pToggle = document.getElementById('toggleSeasonalThemeProfile');
+  if (pToggle) pToggle.checked = enabled;
+}
+
+async function setSeasonalThemePreference(enabled) {
+  const disable = !Boolean(enabled);
+  try { localStorage.setItem(SEASONAL_OPTOUT_KEY, disable ? '1' : '0'); } catch (_) {}
+  if (currentUser) {
+    currentUser.disable_seasonal_theme = disable;
+    try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+  }
+  syncSeasonalThemeSwitchUI();
+  applySeasonalTheme(lastStoreThemeConfig);
+  if (currentToken) {
+    try {
+      const res = await api.put('/api/auth/preferences', { disable_seasonal_theme: disable });
+      if (res && res.success && res.data && currentUser) {
+        currentUser.disable_seasonal_theme = Boolean(res.data.disable_seasonal_theme);
+        try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+  if (typeof showToast === 'function') {
+    showToast(disable ? 'Đã tắt hiển thị chủ đề lễ hội cho tài khoản này' : 'Đã bật lại hiển thị chủ đề lễ hội', 'info');
+  }
+}
+window.setSeasonalThemePreference = setSeasonalThemePreference;
+
 const ROBOT_COSTUMES = {
   christmas: {
-    launcher: '<path d="M18 17C20 4 32 1 48 9L45 17Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/><rect x="15" y="14" width="38" height="5" rx="2.5" fill="#ffffff"/><circle cx="50" cy="9" r="3.5" fill="#ffffff"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/><rect x="24" y="48" width="24" height="4.5" rx="2" fill="#dc2626"/>',
-    header: '<path d="M18 17C20 4 32 1 48 9L45 17Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/><rect x="15" y="14" width="38" height="5" rx="2.5" fill="#ffffff"/><circle cx="50" cy="9" r="3.5" fill="#ffffff"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/>'
+    launcher: '<path d="M18 17C20 4 32 1 48 9L45 17Z" fill="#0284c7" stroke="#ffffff" stroke-width="1.5"/><rect x="15" y="14" width="38" height="5" rx="2.5" fill="#ffffff"/><circle cx="50" cy="9" r="3.5" fill="#e0f2fe" stroke="#0284c7" stroke-width="0.9"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/><rect x="24" y="48" width="24" height="4.5" rx="2" fill="#0284c7"/>',
+    header: '<path d="M18 17C20 4 32 1 48 9L45 17Z" fill="#0284c7" stroke="#ffffff" stroke-width="1.5"/><rect x="15" y="14" width="38" height="5" rx="2.5" fill="#ffffff"/><circle cx="50" cy="9" r="3.5" fill="#e0f2fe"/><path d="M22 45C24 52 48 52 50 45C46 54 26 54 22 45Z" fill="#ffffff"/>'
   },
   tet: {
     launcher: '<rect x="18" y="8" width="36" height="9" rx="4.5" fill="#dc2626" stroke="#facc15" stroke-width="1.8"/><circle cx="36" cy="12.5" r="2.6" fill="#facc15"/><circle cx="56" cy="18" r="3" fill="#fde047"/><circle cx="60" cy="22" r="2" fill="#facc15"/><rect x="24" y="49" width="24" height="10" rx="3" fill="#dc2626" stroke="#facc15" stroke-width="1.4"/>',
@@ -15287,31 +15838,151 @@ const ROBOT_COSTUMES = {
 function renderSeasonalParticles(themeKey, enableEffects) {
   const layer = document.getElementById('seasonalEffectsLayer');
   if (!layer) return;
-  if (!enableEffects || themeKey === 'default' || !['christmas', 'tet'].includes(themeKey)) {
+  if (!enableEffects || themeKey === 'default') {
     layer.classList.remove('is-active');
     layer.innerHTML = '';
     return;
   }
   const isMob = window.innerWidth <= 768;
-  const count = isMob ? 8 : 14;
-  const svgSnow = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1"/></svg>';
-  const svgMai = '<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5" fill="#facc15"/><circle cx="17" cy="11" r="3.5" fill="#facc15"/><circle cx="15" cy="16.5" r="3.5" fill="#facc15"/><circle cx="9" cy="16.5" r="3.5" fill="#facc15"/><circle cx="7" cy="11" r="3.5" fill="#facc15"/><circle cx="12" cy="12" r="2.2" fill="#dc2626"/></svg>';
-  const shape = themeKey === 'tet' ? svgMai : svgSnow;
+  const count = isMob ? 9 : 18;
+  const snowVariants = [
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1"/><circle cx="12" cy="12" r="2.2" fill="#e0f2fe"/></svg>',
+    '<svg width="11" height="11" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.4"/></svg>',
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="1.7"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><circle cx="12" cy="12" r="2.4" fill="#ffffff"/></svg>'
+  ];
+  const tetVariants = [
+    '<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.4" fill="#facc15"/><circle cx="17" cy="11" r="3.4" fill="#facc15"/><circle cx="15" cy="16.5" r="3.4" fill="#facc15"/><circle cx="9" cy="16.5" r="3.4" fill="#facc15"/><circle cx="7" cy="11" r="3.4" fill="#facc15"/><circle cx="12" cy="12" r="2.2" fill="#dc2626"/></svg>',
+    '<svg width="13" height="13" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.3" fill="#fda4af"/><circle cx="17" cy="11" r="3.3" fill="#fb7185"/><circle cx="15" cy="16.5" r="3.3" fill="#fda4af"/><circle cx="9" cy="16.5" r="3.3" fill="#fb7185"/><circle cx="7" cy="11" r="3.3" fill="#fda4af"/><circle cx="12" cy="12" r="2" fill="#fef08a"/></svg>'
+  ];
+  const f1Variants = [
+    '<svg width="14" height="8" viewBox="0 0 20 10"><rect x="0" y="3" width="14" height="3" rx="1.5" fill="#e10600" opacity="0.72"/></svg>'
+  ];
+  const halloweenVariants = [
+    '<svg width="16" height="11" viewBox="0 0 32 20"><path d="M16 12C12 4 4 4 2 10C7 10 10 13 16 16C22 13 25 10 30 10C28 4 20 4 16 12Z" fill="#3b0764" stroke="#f97316" stroke-width="1"/></svg>'
+  ];
+  const bfVariants = [
+    '<svg width="11" height="11" viewBox="0 0 16 16"><polygon points="8,1 10,6 15,8 10,10 8,15 6,10 1,8 6,6" fill="#facc15" opacity="0.88"/></svg>'
+  ];
+  const poolMap = {
+    christmas: snowVariants,
+    tet: tetVariants,
+    f1_racing: f1Variants,
+    halloween: halloweenVariants,
+    black_friday: bfVariants
+  };
+  const pool = poolMap[themeKey] || snowVariants;
+  const effCount = ['christmas', 'tet', 'black_friday'].includes(themeKey) ? count : (isMob ? 5 : 8);
   const parts = [];
-  for (let i = 0; i < count; i++) {
-    const left = Math.round(((i + 0.5) / count) * 96 + (i % 3));
-    const dur = (8 + (i % 5) * 1.8).toFixed(1);
-    const delay = (i * 0.7).toFixed(1);
-    parts.push(`<div class="seasonal-particle" style="left:${left}%; animation-duration:${dur}s; animation-delay:-${delay}s; filter:drop-shadow(0 1px 2px rgba(0,0,0,0.25));">${shape}</div>`);
+  for (let i = 0; i < effCount; i++) {
+    const left = Math.round(((i + 0.4) / effCount) * 95 + (i % 3));
+    const dur = (7.5 + (i % 5) * 1.9).toFixed(1);
+    const delay = (i * 0.65).toFixed(1);
+    const shape = pool[i % pool.length];
+    parts.push(`<div class="seasonal-particle" style="left:${left}%; animation-duration:${dur}s; animation-delay:-${delay}s; filter:drop-shadow(0 2px 3px rgba(15,23,42,0.22));">${shape}</div>`);
   }
   layer.innerHTML = parts.join('');
   layer.classList.add('is-active');
 }
 
+function renderSeasonalDecorations(themeKey) {
+  document.querySelectorAll('.seasonal-scene-ornament, .seasonal-header-cap, .tet-corner-ornament').forEach(el => el.remove());
+  if (!themeKey || themeKey === 'default') return;
+
+  const header = document.querySelector('.site-header');
+  const hero = document.querySelector('.hero-slider-wrap');
+  const footer = document.querySelector('.site-footer');
+
+  if (themeKey === 'christmas') {
+    if (header) {
+      const cap = document.createElement('div');
+      cap.className = 'seasonal-header-cap';
+      cap.innerHTML = '<svg width="100%" height="16" viewBox="0 0 1200 18" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hdrSnow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#bae6fd"/></linearGradient></defs><path d="M0,0 L1200,0 L1200,7 C1130,15 1070,4 990,12 C910,17 840,5 760,11 C680,17 610,4 520,12 C430,17 360,5 280,11 C190,16 105,5 0,10 Z" fill="url(#hdrSnow)"/></svg>';
+      header.appendChild(cap);
+    }
+    const treeSvg = '<svg width="84" height="92" viewBox="0 0 96 108" aria-hidden="true"><defs><linearGradient id="tG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#eab308"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="100%" stop-color="#dc2626"/></linearGradient></defs><rect x="42" y="78" width="12" height="14" rx="2" fill="#78350f"/><polygon points="48,10 18,44 78,44" fill="url(#tG)" stroke="#e0f2fe" stroke-width="1.5"/><polygon points="48,28 12,64 84,64" fill="url(#tG)" stroke="#e0f2fe" stroke-width="1.5"/><polygon points="48,46 8,82 88,82" fill="url(#tG)" stroke="#e0f2fe" stroke-width="1.5"/><polygon points="48,4 51,10 57,10 52,14 54,20 48,16 42,20 44,14 39,10 45,10" fill="#fde047"/><rect x="14" y="84" width="18" height="16" rx="2" fill="url(#g2)" stroke="#ffffff" stroke-width="1"/><rect x="21" y="84" width="4" height="16" fill="#fef08a"/><rect x="64" y="82" width="20" height="18" rx="2" fill="url(#g1)" stroke="#ffffff" stroke-width="1"/><rect x="72" y="82" width="4" height="18" fill="#0284c7"/></svg>';
+    if (hero) {
+      const el = document.createElement('div');
+      el.className = 'seasonal-scene-ornament is-desktop-only';
+      el.style.cssText = 'right:16px; bottom:14px; filter:drop-shadow(0 8px 14px rgba(12,74,110,0.35));';
+      el.innerHTML = treeSvg;
+      hero.appendChild(el);
+    }
+    if (footer) {
+      const el = document.createElement('div');
+      el.className = 'seasonal-scene-ornament is-desktop-only';
+      el.style.cssText = 'right:20px; bottom:12px; opacity:0.92; filter:drop-shadow(0 6px 12px rgba(2,132,199,0.3));';
+      el.innerHTML = treeSvg;
+      footer.appendChild(el);
+    }
+  } else if (themeKey === 'tet') {
+    const ann = document.querySelector('.announcement-ticker');
+    if (ann) {
+      const orn = document.createElement('span');
+      orn.className = 'tet-corner-ornament';
+      orn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2" fill="#fde047"/><circle cx="17" cy="11" r="3.2" fill="#fde047"/><circle cx="15" cy="16.5" r="3.2" fill="#fde047"/><circle cx="9" cy="16.5" r="3.2" fill="#fde047"/><circle cx="7" cy="11" r="3.2" fill="#fde047"/><circle cx="12" cy="12" r="2" fill="#dc2626"/></svg><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="#15803d" stroke="#fde047" stroke-width="1.5"/><path d="M12 3v18M3 12h18" stroke="#fde047" stroke-width="1.4"/></svg>';
+      ann.appendChild(orn);
+    }
+    const lanternSvg = '<div class="seasonal-lantern-swing"><svg width="42" height="72" viewBox="0 0 46 80" aria-hidden="true"><defs><radialGradient id="lanG" cx="40%" cy="35%" r="65%"><stop offset="0%" stop-color="#f87171"/><stop offset="100%" stop-color="#b91c1c"/></radialGradient></defs><line x1="23" y1="0" x2="23" y2="12" stroke="#f59e0b" stroke-width="2"/><rect x="15" y="12" width="16" height="5" rx="2" fill="#f59e0b"/><ellipse cx="23" cy="36" rx="16" ry="20" fill="url(#lanG)" stroke="#facc15" stroke-width="1.6"/><ellipse cx="23" cy="36" rx="8" ry="20" fill="none" stroke="#fde047" stroke-width="1.1"/><rect x="15" y="55" width="16" height="5" rx="2" fill="#f59e0b"/><line x1="23" y1="60" x2="23" y2="76" stroke="#facc15" stroke-width="2"/><line x1="18" y1="60" x2="17" y2="73" stroke="#dc2626" stroke-width="1.6"/><line x1="28" y1="60" x2="29" y2="73" stroke="#dc2626" stroke-width="1.6"/></svg></div>';
+    if (header) {
+      ['left:10px;', 'right:10px;'].forEach(pos => {
+        const lEl = document.createElement('div');
+        lEl.className = 'seasonal-scene-ornament is-desktop-only';
+        lEl.style.cssText = `${pos} top:100%; filter:drop-shadow(0 6px 10px rgba(153,27,27,0.3));`;
+        lEl.innerHTML = lanternSvg;
+        header.appendChild(lEl);
+      });
+    }
+    const tetComboSvg = '<svg width="88" height="74" viewBox="0 0 100 84" aria-hidden="true"><defs><linearGradient id="bcG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="100%" stop-color="#15803d"/></linearGradient></defs><rect x="8" y="34" width="38" height="38" rx="5" fill="url(#bcG)" stroke="#fde047" stroke-width="2"/><path d="M27 34v38M8 53h38" stroke="#fef08a" stroke-width="2"/><rect x="52" y="28" width="24" height="38" rx="4" fill="#dc2626" stroke="#facc15" stroke-width="1.8"/><circle cx="64" cy="43" r="6" fill="#facc15"/><circle cx="80" cy="24" r="10" fill="#fde047" opacity="0.95"/><circle cx="80" cy="24" r="3" fill="#dc2626"/><circle cx="68" cy="18" r="7" fill="#fda4af"/><circle cx="68" cy="18" r="2.2" fill="#facc15"/></svg>';
+    if (hero) {
+      const el = document.createElement('div');
+      el.className = 'seasonal-scene-ornament is-desktop-only';
+      el.style.cssText = 'right:16px; bottom:14px; filter:drop-shadow(0 8px 14px rgba(127,29,29,0.35));';
+      el.innerHTML = tetComboSvg;
+      hero.appendChild(el);
+    }
+    if (footer) {
+      const el = document.createElement('div');
+      el.className = 'seasonal-scene-ornament is-desktop-only';
+      el.style.cssText = 'right:20px; bottom:12px;';
+      el.innerHTML = tetComboSvg;
+      footer.appendChild(el);
+    }
+  } else if (themeKey === 'f1_racing' && hero) {
+    const el = document.createElement('div');
+    el.className = 'seasonal-scene-ornament is-desktop-only';
+    el.style.cssText = 'right:18px; bottom:14px; filter:drop-shadow(0 6px 12px rgba(225,6,0,0.35));';
+    el.innerHTML = '<svg width="68" height="68" viewBox="0 0 72 72" aria-hidden="true"><path d="M22 14h28v16c0 10-7 17-14 17s-14-7-14-17V14Z" fill="#facc15" stroke="#0f172a" stroke-width="2"/><path d="M22 18h-8c0 9 3 14 8 14M50 18h8c0 9-3 14-8 14" fill="none" stroke="#e10600" stroke-width="2.5"/><rect x="33" y="47" width="6" height="10" fill="#0f172a"/><rect x="24" y="57" width="24" height="6" rx="2" fill="#e10600"/></svg>';
+    hero.appendChild(el);
+  } else if (themeKey === 'halloween' && hero) {
+    const el = document.createElement('div');
+    el.className = 'seasonal-scene-ornament is-desktop-only seasonal-bat-float';
+    el.style.cssText = 'right:18px; bottom:14px; filter:drop-shadow(0 0 12px rgba(249,115,22,0.55));';
+    el.innerHTML = '<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><path d="M30 14c1-5 4-7 6-7v7Z" fill="#15803d"/><ellipse cx="32" cy="38" rx="22" ry="18" fill="#ea580c" stroke="#431407" stroke-width="2"/><ellipse cx="32" cy="38" rx="11" ry="18" fill="#f97316"/><polygon points="22,32 27,36 20,37" fill="#fef08a"/><polygon points="42,32 37,36 44,37" fill="#fef08a"/><path d="M21 44c4 4 18 4 22 0" stroke="#fef08a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+    hero.appendChild(el);
+  } else if (themeKey === 'black_friday' && hero) {
+    const el = document.createElement('div');
+    el.className = 'seasonal-scene-ornament is-desktop-only';
+    el.style.cssText = 'right:18px; bottom:14px; filter:drop-shadow(0 6px 14px rgba(234,179,8,0.45));';
+    el.innerHTML = '<div style="background:linear-gradient(135deg,#09090b 0%,#27272a 100%);border:2px solid #facc15;color:#fef08a;padding:7px 14px;border-radius:8px;font-weight:900;font-size:12px;letter-spacing:0.08em;">FLASH SALE VIP</div>';
+    hero.appendChild(el);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  const layer = document.getElementById('seasonalEffectsLayer');
+  const paused = Boolean(document.hidden);
+  if (layer) layer.classList.toggle('seasonal-paused', paused);
+  document.body.classList.toggle('seasonal-paused', paused);
+});
+
 function applySeasonalTheme(cfg = {}) {
-  const themeKey = String(cfg.theme_key || 'default').toLowerCase();
-  const enableEffects = Boolean(cfg.enable_effects) && themeKey !== 'default';
-  const themeChatbot = cfg.theme_chatbot !== false && themeKey !== 'default';
+  lastStoreThemeConfig = Object.assign({ theme_key: 'default', enable_effects: false, theme_chatbot: true }, cfg || {});
+  syncSeasonalThemeSwitchUI();
+
+  const optedOut = getSeasonalThemeOptOut();
+  const themeKey = optedOut ? 'default' : String(lastStoreThemeConfig.theme_key || 'default').toLowerCase();
+  const enableEffects = !optedOut && Boolean(lastStoreThemeConfig.enable_effects) && themeKey !== 'default';
+  const themeChatbot = !optedOut && lastStoreThemeConfig.theme_chatbot !== false && themeKey !== 'default';
 
   const root = document.documentElement;
   if (themeKey === 'default') {
@@ -15320,18 +15991,7 @@ function applySeasonalTheme(cfg = {}) {
     root.setAttribute('data-seasonal-theme', themeKey);
   }
 
-  // Hoa mai & Bánh chưng accent in announcement bar when Tet active
-  document.querySelectorAll('.tet-corner-ornament').forEach(el => el.remove());
-  if (themeKey === 'tet') {
-    const ann = document.querySelector('.announcement-ticker');
-    if (ann) {
-      const orn = document.createElement('span');
-      orn.className = 'tet-corner-ornament';
-      orn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2" fill="#fde047"/><circle cx="17" cy="11" r="3.2" fill="#fde047"/><circle cx="15" cy="16.5" r="3.2" fill="#fde047"/><circle cx="9" cy="16.5" r="3.2" fill="#fde047"/><circle cx="7" cy="11" r="3.2" fill="#fde047"/><circle cx="12" cy="12" r="2" fill="#dc2626"/></svg><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="#15803d" stroke="#fde047" stroke-width="1.5"/><path d="M12 3v18M3 12h18" stroke="#fde047" stroke-width="1.4"/></svg>';
-      ann.appendChild(orn);
-    }
-  }
-
+  renderSeasonalDecorations(themeKey);
   renderSeasonalParticles(themeKey, enableEffects);
 
   const chatWin = document.getElementById('aiChatWindow');
@@ -15454,8 +16114,13 @@ document.addEventListener('DOMContentLoaded', () => {
           currentUser = Object.assign({}, currentUser || {}, res.data, {
             hasPassword: Boolean(res.data.hasPassword || (currentUser && currentUser.hasPassword))
           });
+          if (typeof res.data.disable_seasonal_theme === 'boolean') {
+            try { localStorage.setItem(SEASONAL_OPTOUT_KEY, res.data.disable_seasonal_theme ? '1' : '0'); } catch (_) {}
+          }
           try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
           updateUserHeaderUI();
+          syncSeasonalThemeSwitchUI();
+          applySeasonalTheme(lastStoreThemeConfig);
           syncChatRetentionBar();
 
           const hasCloudArrays = Array.isArray(res.data.cartData) || Array.isArray(res.data.wishlistData);

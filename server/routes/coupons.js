@@ -6,13 +6,23 @@ const router = express.Router();
 const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
 const auditService = require('../services/auditService');
-const { authenticate, requireAdmin, requirePinVerified } = require('../middleware/auth');
+const { authenticate, optionalAuth, requireAdmin, requirePinVerified } = require('../middleware/auth');
 
-// GET /api/coupons — Danh sách mã công khai & ưu đãi VIP
+// GET /api/coupons — Danh sách mã công khai & ưu đãi VIP (ẩn mã cá nhân, mã hết lượt, mã hết hạn)
 router.get('/', async (req, res, next) => {
   try {
     const list = await couponService.listAdminCoupons();
-    const active = list.filter(c => c.isActive);
+    const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const active = list.filter((c) => {
+      if (!c.isActive) return false;
+      if (c.ownerUserId != null) return false;
+      const limit = Number(c.usageLimit || 0);
+      const used = Number(c.usedCount || 0);
+      if (limit > 0 && used >= limit) return false;
+      if (c.endDate && String(c.endDate).slice(0, 10) < todayVn) return false;
+      if (c.startDate && String(c.startDate).slice(0, 10) > todayVn) return false;
+      return true;
+    });
     return res.status(200).json({
       success: true,
       data: active,
@@ -22,13 +32,13 @@ router.get('/', async (req, res, next) => {
 });
 
 // POST /api/coupons/validate — Kiểm tra & áp dụng mã giảm giá khi thanh toán
-router.post('/validate', async (req, res, next) => {
+router.post('/validate', optionalAuth, async (req, res, next) => {
   try {
     const { code, subtotal, user, phone, email } = req.body;
     const result = await couponService.validateAndApplyCoupon(
       code,
       Number(subtotal || 0),
-      user || req.user || null,
+      req.user || user || null,
       { phone, email }
     );
     if (!result.valid) {

@@ -60,7 +60,8 @@ function runMigrationScriptTwice() {
     '006_sync_notifications_chat_pin.js',
     '007_address_vip_display_order.js',
     '009_super_admin_pin_audit.js',
-    '010_ads_themes_cms_product_meta.js'
+    '010_ads_themes_cms_product_meta.js',
+    '011_loyalty_tracking_user_prefs.js'
   ];
   for (const file of migrations) {
     const migPath = path.join(ROOT_DIR, 'server', 'migrations', file);
@@ -199,16 +200,16 @@ async function runTests() {
 
     const adminHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'admin', 'index.html'), 'utf8');
     const storeHtmlText = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-    assert.ok(adminHtmlText.includes('css/admin.css?v=20261216_03'), 'admin/index.html must include css/admin.css?v=20261216_03');
-    assert.ok(adminHtmlText.includes('../js/api.js?v=20261216_03'), 'admin/index.html must include ../js/api.js?v=20261216_03');
-    assert.ok(adminHtmlText.includes('js/admin.js?v=20261216_03'), 'admin/index.html must include js/admin.js?v=20261216_03');
-    assert.ok(storeHtmlText.includes('js/api.js?v=20261216_03'), 'index.html must include js/api.js?v=20261216_03');
-    assert.ok(storeHtmlText.includes('js/app.js?v=20261216_03'), 'index.html must include js/app.js?v=20261216_03');
+    assert.ok(adminHtmlText.includes('css/admin.css?v=20261217_01'), 'admin/index.html must include css/admin.css?v=20261217_01');
+    assert.ok(adminHtmlText.includes('../js/api.js?v=20261217_01'), 'admin/index.html must include ../js/api.js?v=20261217_01');
+    assert.ok(adminHtmlText.includes('js/admin.js?v=20261217_01'), 'admin/index.html must include js/admin.js?v=20261217_01');
+    assert.ok(storeHtmlText.includes('js/api.js?v=20261217_01'), 'index.html must include js/api.js?v=20261217_01');
+    assert.ok(storeHtmlText.includes('js/app.js?v=20261217_01'), 'index.html must include js/app.js?v=20261217_01');
 
     // Snapshot max audit log ID before test mutations so cleanup removes only synthetic audit logs
     const maxAuditRes = await db.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM admin_audit_logs');
     state.preTestMaxAuditId = Number(maxAuditRes.recordset?.[0]?.max_id ?? 0);
-    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261216_03 cache-busters verified');
+    logPass('Migration 009 schema, fixed Super Admin seeds, Dinh Nam avatar & ?v=20261217_01 cache-busters verified');
 
     const envBaseUrl = String(process.env.TEST_BASE_URL || '').trim().replace(/\/+$/, '');
     if (envBaseUrl) {
