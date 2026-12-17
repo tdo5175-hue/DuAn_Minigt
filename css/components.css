@@ -13735,6 +13735,26 @@ body.dark-mode .card-brand-logo-badge {
   70% { transform: rotate(-6deg) scale(1.08); }
 }
 
+.seasonal-header-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: -13px;
+  width: 100%;
+  height: 16px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 4;
+  overflow: hidden;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='hdrSnowTile' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,8 C228,15 224,20 220,10 C208,17 192,5 178,12 C170,18 166,21 162,11 C148,17 132,5 116,12 C108,18 104,21 100,11 C86,17 70,5 54,12 C46,18 42,21 38,11 C24,17 10,6 0,10 Z' fill='url(%23hdrSnowTile)' stroke='%237dd3fc' stroke-width='0.9'/%3E%3C/svg%3E");
+  background-size: 240px 16px;
+  background-repeat: repeat-x;
+  background-position: top left;
+  filter: drop-shadow(0 3px 4px rgba(2, 132, 199, 0.36));
+}
+
 .seasonal-header-lights {
   position: absolute;
   left: 0;
@@ -14070,6 +14090,26 @@ body.mobile-drawer-open .seasonal-bottom-dock {
   border: 2px solid #7dd3fc;
   box-shadow: 0 28px 64px rgba(12, 74, 110, 0.48), 0 0 22px rgba(56, 189, 248, 0.26);
 }
+[data-seasonal-theme="christmas"] .store-ad-popup-card::before {
+  content: "";
+  position: absolute !important;
+  top: 0 !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: 22px !important;
+  opacity: 1 !important;
+  transform: none !important;
+  pointer-events: none;
+  z-index: 5;
+  background-color: transparent !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 28' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='adSnow' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,10 C228,17 224,25 220,13 C212,21 198,6 184,15 C176,22 172,27 167,14 C156,21 142,7 126,15 C118,22 114,27 110,14 C96,20 82,6 64,15 C54,21 48,26 44,13 C32,20 18,7 0,12 Z' fill='url(%23adSnow)' stroke='%237dd3fc' stroke-width='1.1'/%3E%3C/svg%3E");
+  background-size: 240px 22px;
+  background-repeat: repeat-x !important;
+  background-position: top left !important;
+  filter: drop-shadow(0 4px 5px rgba(2, 132, 199, 0.42));
+}
 [data-seasonal-theme="christmas"] .product-card {
   position: relative !important;
   border-top: 3px solid #7dd3fc !important;
@@ -14078,6 +14118,28 @@ body.mobile-drawer-open .seasonal-bottom-dock {
 }
 [data-seasonal-theme="christmas"] .product-card:hover {
   box-shadow: 0 18px 36px rgba(2, 132, 199, 0.25), 0 0 18px rgba(56, 189, 248, 0.32) !important;
+}
+[data-seasonal-theme="christmas"] .product-card::before,
+[data-seasonal-theme="christmas"] .product-card:hover::before {
+  content: "";
+  position: absolute !important;
+  top: 0 !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: 20px !important;
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+  pointer-events: none;
+  z-index: 4 !important;
+  background-color: transparent !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='cSnow' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23e0f2fe'/%3E%3Cstop offset='100%25' stop-color='%23bae6fd'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L200,0 L200,8 C188,16 184,21 180,10 C168,17 152,5 138,13 C130,19 126,22 122,11 C108,16 92,5 76,12 C68,18 64,22 60,11 C46,17 30,5 16,12 C8,15 4,10 0,9 Z' fill='url(%23cSnow)' stroke='%237dd3fc' stroke-width='1.1'/%3E%3C/svg%3E");
+  background-size: 200px 20px;
+  background-repeat: repeat-x !important;
+  background-position: top left !important;
+  filter: drop-shadow(0 3px 4px rgba(2, 132, 199, 0.36));
 }
 [data-seasonal-theme="christmas"] .product-card:nth-child(3n+1)::after {
   content: "";

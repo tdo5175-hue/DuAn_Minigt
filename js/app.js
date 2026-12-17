@@ -16395,6 +16395,11 @@ function renderSeasonalDecorations(themeKey) {
 
   if (themeKey === 'christmas') {
     if (header) {
+      const cap = document.createElement('div');
+      cap.className = 'seasonal-header-cap';
+      cap.setAttribute('aria-hidden', 'true');
+      header.appendChild(cap);
+
       const lights = document.createElement('div');
       lights.className = 'seasonal-header-lights';
       const bulbColors = ['is-red', 'is-gold', 'is-green', 'is-ice'];
