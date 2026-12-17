@@ -15848,6 +15848,7 @@ const ROBOT_COSTUMES = {
 };
 
 let seasonalCanvasRaf = null;
+let seasonalCanvasResizeHandler = null;
 let seasonalCanvasBurstParticles = [];
 let seasonalFireworkRockets = [];
 let seasonalSantaBubbleTimer = null;
@@ -15858,6 +15859,10 @@ function stopSeasonalCanvasEngine() {
   if (seasonalCanvasRaf) {
     cancelAnimationFrame(seasonalCanvasRaf);
     seasonalCanvasRaf = null;
+  }
+  if (seasonalCanvasResizeHandler) {
+    window.removeEventListener('resize', seasonalCanvasResizeHandler);
+    seasonalCanvasResizeHandler = null;
   }
   seasonalCanvasBurstParticles = [];
   seasonalFireworkRockets = [];
@@ -16099,15 +16104,33 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
 
   let w = 0;
   let h = 0;
+  let currentDpr = 1;
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    w = window.innerWidth;
-    h = window.innerHeight;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const nextW = Math.max(1, Math.round(window.innerWidth));
+    const nextH = Math.max(1, Math.round(window.innerHeight));
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetPxW = Math.round(nextW * nextDpr);
+    const targetPxH = Math.round(nextH * nextDpr);
+
+    if (
+      nextW !== w ||
+      nextH !== h ||
+      nextDpr !== currentDpr ||
+      canvas.width !== targetPxW ||
+      canvas.height !== targetPxH
+    ) {
+      w = nextW;
+      h = nextH;
+      currentDpr = nextDpr;
+      canvas.width = targetPxW;
+      canvas.height = targetPxH;
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+    }
   };
   resize();
+  seasonalCanvasResizeHandler = resize;
+  window.addEventListener('resize', seasonalCanvasResizeHandler, { passive: true });
 
   const isMob = w <= 768;
   const count = !enableEffects
@@ -16206,10 +16229,11 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
       seasonalCanvasRaf = requestAnimationFrame(tick);
       return;
     }
-    if (Math.abs(window.innerWidth - w) > 8 || Math.abs(window.innerHeight - h) > 8) {
-      resize();
-    }
-    ctx.clearRect(0, 0, w, h);
+    resize();
+    // Always reset transform to wipe 100% of physical backing buffer, preventing frozen 80% DPR L-stripes
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
     frameCounter += 1;
 
     if (themeKey === 'christmas' && enableEffects && frameCounter % 2 === 0) {
@@ -16371,11 +16395,6 @@ function renderSeasonalDecorations(themeKey) {
 
   if (themeKey === 'christmas') {
     if (header) {
-      const cap = document.createElement('div');
-      cap.className = 'seasonal-header-cap';
-      cap.setAttribute('aria-hidden', 'true');
-      header.appendChild(cap);
-
       const lights = document.createElement('div');
       lights.className = 'seasonal-header-lights';
       const bulbColors = ['is-red', 'is-gold', 'is-green', 'is-ice'];

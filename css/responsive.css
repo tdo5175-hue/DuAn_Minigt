@@ -462,14 +462,19 @@ header nav.desktop-only,
      HERO CAROUSEL: ĐỒNG NHẤT CHIỀU CAO 520PX TRÊN MOBILE (LOẠI BỎ CO GIÃN WEB)
      ===================================================================== */
   .hero-slide {
-    min-height: 520px !important;
+    height: 540px !important;
+    min-height: 540px !important;
+    max-height: 540px !important;
+    overflow: hidden !important;
   }
 
   .hero-slide.active {
     display: flex !important;
     flex-direction: column !important;
-    min-height: 520px !important;
-    height: 100% !important;
+    height: 540px !important;
+    min-height: 540px !important;
+    max-height: 540px !important;
+    overflow: hidden !important;
   }
 
   /* Slide 1: Main fleet & interactive mobile bar */
@@ -610,8 +615,11 @@ header nav.desktop-only,
   /* Slide 2 (LBWK) & Slide 3 (F1) Showrooms */
   .hero-slide-lbwk,
   .hero-slide-f1 {
-    padding: 1.35rem 1rem !important;
-    min-height: 520px !important;
+    padding: 1.1rem 0.9rem !important;
+    height: 100% !important;
+    min-height: 540px !important;
+    max-height: 540px !important;
+    overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
@@ -693,8 +701,11 @@ header nav.desktop-only,
 
   /* Slide 4: AO Racing Dino Trio */
   .hero-slide-ao {
-    padding: 1.35rem 1rem !important;
-    min-height: 520px !important;
+    padding: 1.1rem 0.9rem !important;
+    height: 100% !important;
+    min-height: 540px !important;
+    max-height: 540px !important;
+    overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
@@ -734,12 +745,12 @@ header nav.desktop-only,
   }
 
   .hero-ao-poster-art {
-    min-height: 180px !important;
-    max-height: 220px !important;
+    min-height: 115px !important;
+    max-height: 115px !important;
   }
 
   .hero-ao-main-art {
-    height: 130px !important;
+    display: none !important;
   }
 
   .hero-trio-showcase {
