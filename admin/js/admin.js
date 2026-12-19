@@ -5160,11 +5160,162 @@
   let prodSpecRowsState = [];
   let adminLivePreviewPack = 'box';
 
+  const CUSTOM_RIBBON_PRESETS_KEY = 'minigt_custom_ribbon_presets_v1';
+
+  function parseRibbonLogoConfig(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    if (s.startsWith('{')) {
+      try {
+        const obj = JSON.parse(s);
+        const src = String(obj.src || obj.key || '').trim();
+        if (!src) return null;
+        return {
+          src,
+          w: Math.min(160, Math.max(16, parseInt(obj.w, 10) || 64)),
+          h: Math.min(90, Math.max(12, parseInt(obj.h, 10) || 24)),
+          orient: obj.orient === 'diagonal' ? 'diagonal' : 'horizontal'
+        };
+      } catch (_) {}
+    }
+    return { src: s, w: 64, h: 24, orient: 'horizontal' };
+  }
+
+  function serializeRibbonLogoConfig() {
+    const src = document.getElementById('prodBrandLogoKey')?.value.trim() || '';
+    if (!src) return '';
+    const w = Math.min(160, Math.max(16, parseInt(document.getElementById('prodLogoWidth')?.value, 10) || 64));
+    const h = Math.min(90, Math.max(12, parseInt(document.getElementById('prodLogoHeight')?.value, 10) || 24));
+    const orient = document.getElementById('prodLogoOrient')?.value === 'diagonal' ? 'diagonal' : 'horizontal';
+    return JSON.stringify({ src, w, h, orient });
+  }
+
+  function detectClassicRibbon(name, catSlug = '', editionNote = '') {
+    const slug = String(catSlug || '').toLowerCase();
+    const rawName = (String(name || '') + ' ' + String(editionNote || '')).toLowerCase();
+    if (slug === 'liberty-walk' || rawName.includes('lb') || rawName.includes('liberty') || rawName.includes('lbwk')) {
+      return { text: 'LB★WORKS', type: 'lbwk' };
+    }
+    if (slug === 'gt-racing' || slug === 'gt3' || rawName.includes('gt3') || rawName.includes('rexy') || rawName.includes('roxy') || rawName.includes('skeleton') || rawName.includes('imsa')) {
+      return { text: 'GT3 IMSA', type: 'gt3' };
+    }
+    if (slug === 'f1-racing' || slug === 'f1' || rawName.includes('f1') || rawName.includes('red bull') || rawName.includes('amr24')) {
+      return { text: 'F1 RACING', type: 'f1' };
+    }
+    if (slug === 'box-sets' || rawName.includes('box set') || rawName.includes('set 4') || rawName.includes('combo')) {
+      return { text: 'BOX SET', type: 'set' };
+    }
+    if (rawName.includes('chase') || rawName.includes('secret')) {
+      return { text: 'CHASE 1/24', type: 'chase' };
+    }
+    return null;
+  }
+
+  function getSelectedCategorySlugForAdminForm() {
+    const catId = document.getElementById('prodCategory')?.value;
+    if (!catId || !Array.isArray(cachedCategories)) return '';
+    const match = cachedCategories.find(c => String(c.CategoryId ?? c.categoryId ?? c.id ?? '') === String(catId));
+    return match ? String(match.Slug || match.slug || '') : '';
+  }
+
+  function loadCustomRibbonPresets() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(CUSTOM_RIBBON_PRESETS_KEY) || '[]');
+      return Array.isArray(arr) ? arr.filter(x => x && x.label) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function renderSavedRibbonPresets() {
+    const mount = document.getElementById('adminSavedRibbonPresets');
+    if (!mount) return;
+    const list = loadCustomRibbonPresets();
+    if (!list.length) {
+      mount.innerHTML = '<span style="font-size:11.5px; color:#64748b;">Chưa có mẫu Ribbon tự tạo nào được lưu. Nhập chữ + chọn màu rồi nhấn "Lưu mẫu".</span>';
+      return;
+    }
+    mount.innerHTML = list.map((it, idx) => `
+      <span class="saved-ribbon-chip" style="background:${escapeHtml(it.color || '#e10600')};" onclick="applySavedRibbonPreset(${idx})" title="Dùng mẫu này">
+        <span>${escapeHtml(it.label)}</span>
+        <button type="button" class="saved-ribbon-del" onclick="event.stopPropagation(); deleteCustomRibbonPreset(${idx})" title="Xóa mẫu">×</button>
+      </span>
+    `).join('');
+  }
+
+  function saveCustomRibbonPreset() {
+    const label = document.getElementById('prodRibbonLabel')?.value.trim() || '';
+    const color = document.getElementById('prodRibbonColor')?.value || '#e10600';
+    if (!label) {
+      adminToast('Vui lòng nhập từ/chữ trên Ribbon trước khi lưu mẫu.', 'warning');
+      return;
+    }
+    const list = loadCustomRibbonPresets();
+    const existIdx = list.findIndex(x => String(x.label).toLowerCase() === label.toLowerCase());
+    if (existIdx >= 0) {
+      list[existIdx] = { label, color };
+    } else {
+      list.push({ label, color });
+    }
+    try { localStorage.setItem(CUSTOM_RIBBON_PRESETS_KEY, JSON.stringify(list)); } catch (_) {}
+    renderSavedRibbonPresets();
+    adminToast(`Đã lưu mẫu Ribbon "${label}"!`, 'success');
+  }
+  window.saveCustomRibbonPreset = saveCustomRibbonPreset;
+
+  function applySavedRibbonPreset(idx) {
+    const list = loadCustomRibbonPresets();
+    const it = list[idx];
+    if (!it) return;
+    const lEl = document.getElementById('prodRibbonLabel');
+    const cEl = document.getElementById('prodRibbonColor');
+    if (lEl) lEl.value = it.label || '';
+    if (cEl && it.color) cEl.value = it.color;
+    updateAdminProductLivePreview();
+  }
+  window.applySavedRibbonPreset = applySavedRibbonPreset;
+
+  function deleteCustomRibbonPreset(idx) {
+    const list = loadCustomRibbonPresets();
+    list.splice(idx, 1);
+    try { localStorage.setItem(CUSTOM_RIBBON_PRESETS_KEY, JSON.stringify(list)); } catch (_) {}
+    renderSavedRibbonPresets();
+  }
+  window.deleteCustomRibbonPreset = deleteCustomRibbonPreset;
+
+  function setProdRibbonMode(mode) {
+    const m = ['auto', 'custom', 'logo'].includes(mode) ? mode : 'auto';
+    const hidden = document.getElementById('prodRibbonMode');
+    if (hidden) hidden.value = m;
+    document.getElementById('ribbonModeBtnAuto')?.classList.toggle('active', m === 'auto');
+    document.getElementById('ribbonModeBtnCustom')?.classList.toggle('active', m === 'custom');
+    document.getElementById('ribbonModeBtnLogo')?.classList.toggle('active', m === 'logo');
+    const pAuto = document.getElementById('ribbonPaneAuto');
+    const pCustom = document.getElementById('ribbonPaneCustom');
+    const pLogo = document.getElementById('ribbonPaneLogo');
+    if (pAuto) pAuto.style.display = m === 'auto' ? '' : 'none';
+    if (pCustom) pCustom.style.display = m === 'custom' ? '' : 'none';
+    if (pLogo) pLogo.style.display = m === 'logo' ? '' : 'none';
+    if (m === 'custom') renderSavedRibbonPresets();
+    updateAdminProductLivePreview();
+  }
+  window.setProdRibbonMode = setProdRibbonMode;
+
+  function setProdLogoOrient(orient) {
+    const o = orient === 'diagonal' ? 'diagonal' : 'horizontal';
+    const hidden = document.getElementById('prodLogoOrient');
+    if (hidden) hidden.value = o;
+    document.getElementById('logoOrientHorizontalBtn')?.classList.toggle('active', o === 'horizontal');
+    document.getElementById('logoOrientDiagonalBtn')?.classList.toggle('active', o === 'diagonal');
+    updateAdminProductLivePreview();
+  }
+  window.setProdLogoOrient = setProdLogoOrient;
+
   function renderAdminBrandLogoBadge(logoKey) {
     const k = String(logoKey || '').trim();
     if (!k) return '';
     if (ADMIN_BRAND_LOGO_SVGS[k]) return ADMIN_BRAND_LOGO_SVGS[k].svg;
-    return `<img src="${escapeHtml(resolveAdminImageUrl(k))}" alt="Logo" style="height:16px; max-width:44px; object-fit:contain;" onerror="this.style.display='none'">`;
+    return `<img src="${escapeHtml(resolveAdminImageUrl(k))}" alt="Logo" onerror="this.style.display='none'">`;
   }
 
   function renderBrandLogoPicker(selectedKey = '') {
@@ -5299,19 +5450,40 @@
     const baseP = useCard ? (priceCard || priceBox) : (priceBox || priceCard);
     const finalP = pct > 0 ? Math.round((baseP * (100 - pct) / 100) / 1000) * 1000 : baseP;
     const activeImg = (currentProductGallery && currentProductGallery[adminGalleryActiveIdx]) || (currentProductGallery && currentProductGallery[0]) || 'image/hero-banner.jpg';
+    const ribbonMode = document.getElementById('prodRibbonMode')?.value || 'auto';
     const ribbonText = document.getElementById('prodRibbonLabel')?.value.trim() || '';
     const ribbonColor = document.getElementById('prodRibbonColor')?.value || '#e10600';
     const logoKey = document.getElementById('prodBrandLogoKey')?.value.trim() || '';
-    const logoHtml = renderAdminBrandLogoBadge(logoKey);
+    const logoW = Math.min(160, Math.max(16, parseInt(document.getElementById('prodLogoWidth')?.value, 10) || 64));
+    const logoH = Math.min(90, Math.max(12, parseInt(document.getElementById('prodLogoHeight')?.value, 10) || 24));
+    const logoOrient = document.getElementById('prodLogoOrient')?.value === 'diagonal' ? 'diagonal' : 'horizontal';
+    const editionNote = document.getElementById('prodEdition')?.value.trim() || '';
+    const classicTag = detectClassicRibbon(name, getSelectedCategorySlugForAdminForm(), editionNote);
+
+    const autoNoteEl = document.getElementById('prodRibbonAutoDetectedText');
+    if (autoNoteEl) {
+      autoNoteEl.textContent = classicTag
+        ? `Chế độ mặc định (không đổi màu): sản phẩm này đang tự hiển thị "${classicTag.text}".`
+        : 'Chế độ mặc định (không đổi màu): sản phẩm này không thuộc nhóm Ribbon tự động.';
+    }
+
+    let cornerOverlayHtml = '';
+    if (ribbonMode === 'logo' && logoKey) {
+      const logoInner = renderAdminBrandLogoBadge(logoKey);
+      cornerOverlayHtml = `<span class="lp-ribbon-logo is-${logoOrient}" style="width:${logoW}px; height:${logoH}px;">${logoInner}</span>`;
+    } else if (ribbonMode === 'custom' && ribbonText) {
+      cornerOverlayHtml = `<span class="lp-ribbon" style="background:${escapeHtml(ribbonColor)};">${escapeHtml(ribbonText)}</span>`;
+    } else if (classicTag) {
+      cornerOverlayHtml = `<span class="lp-ribbon ribbon-${classicTag.type}">${escapeHtml(classicTag.text)}</span>`;
+    }
 
     const tlBadge = status === 'sold_out' ? 'HẾT HÀNG' : (pct > 0 ? `-${pct}%` : (status === 'pre_order' ? 'PRE-ORDER' : 'SẴN HÀNG'));
     mount.innerHTML = `
       <div class="lp-card">
         <div class="lp-img-box">
           <span class="lp-status-tl" style="background:${status === 'pre_order' ? '#7c3aed' : (status === 'sold_out' ? '#64748b' : '#e10600')}">${escapeHtml(tlBadge)}</span>
-          ${ribbonText ? `<span class="lp-ribbon" style="background:${escapeHtml(ribbonColor)};">${escapeHtml(ribbonText)}</span>` : ''}
+          ${cornerOverlayHtml}
           <img src="${escapeHtml(resolveAdminImageUrl(activeImg))}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="Preview">
-          ${logoHtml ? `<span class="lp-brand-logo-badge">${logoHtml}</span>` : ''}
           <span class="lp-car-pill"><span style="color:#dc2626;">▶</span> ${escapeHtml(carNum)}</span>
           <span class="lp-pack-pill">${useCard ? 'CARD BLISTER' : 'BOX SEAL'}</span>
         </div>
@@ -5362,6 +5534,10 @@
     if (editionEl) editionEl.value = '';
     setProdRibbonPreset('', '#e10600');
     renderBrandLogoPicker('');
+    if (document.getElementById('prodLogoWidth')) document.getElementById('prodLogoWidth').value = '64';
+    if (document.getElementById('prodLogoHeight')) document.getElementById('prodLogoHeight').value = '24';
+    setProdLogoOrient('horizontal');
+    setProdRibbonMode('auto');
     prodSpecRowsState = [];
     const descEl = document.getElementById('prodDesc');
     if (descEl) descEl.value = buildStandardProductDescTemplate(false);
@@ -5538,8 +5714,23 @@
       document.getElementById('prodIsFeatured').checked = !!(p.isFeatured ?? p.IsFeatured);
       document.getElementById('prodIsNew').checked = !!(p.isNew ?? p.IsNew);
 
-      setProdRibbonPreset(p.ribbonLabel || p.ribbon_label || '', p.ribbonColor || p.ribbon_color || '#e10600');
-      renderBrandLogoPicker(p.brandLogoKey || p.brand_logo_key || '');
+      const parsedLogoCfg = parseRibbonLogoConfig(p.brandLogoKey || p.brand_logo_key || '');
+      const existRibbonLabel = String(p.ribbonLabel || p.ribbon_label || '').trim();
+      const existRibbonColor = String(p.ribbonColor || p.ribbon_color || '').trim() || '#e10600';
+      setProdRibbonPreset(existRibbonLabel, existRibbonColor);
+      if (parsedLogoCfg) {
+        renderBrandLogoPicker(parsedLogoCfg.src);
+        if (document.getElementById('prodLogoWidth')) document.getElementById('prodLogoWidth').value = String(parsedLogoCfg.w);
+        if (document.getElementById('prodLogoHeight')) document.getElementById('prodLogoHeight').value = String(parsedLogoCfg.h);
+        setProdLogoOrient(parsedLogoCfg.orient);
+        setProdRibbonMode('logo');
+      } else {
+        renderBrandLogoPicker('');
+        if (document.getElementById('prodLogoWidth')) document.getElementById('prodLogoWidth').value = '64';
+        if (document.getElementById('prodLogoHeight')) document.getElementById('prodLogoHeight').value = '24';
+        setProdLogoOrient('horizontal');
+        setProdRibbonMode(existRibbonLabel ? 'custom' : 'auto');
+      }
       const existingSpecs = Array.isArray(p.specAttributes) ? p.specAttributes : [];
       prodSpecRowsState = existingSpecs;
       const existingDesc = String(p.description || p.Description || '').trim();
@@ -6274,9 +6465,15 @@
         description: document.getElementById('prodDesc')?.value.trim() || '',
         isFeatured: document.getElementById('prodIsFeatured').checked,
         isNew: document.getElementById('prodIsNew').checked,
-        ribbon_label: document.getElementById('prodRibbonLabel')?.value.trim() || '',
-        ribbon_color: document.getElementById('prodRibbonColor')?.value || '',
-        brand_logo_key: document.getElementById('prodBrandLogoKey')?.value.trim() || '',
+        ribbon_label: (document.getElementById('prodRibbonMode')?.value === 'custom')
+          ? (document.getElementById('prodRibbonLabel')?.value.trim() || '')
+          : '',
+        ribbon_color: (document.getElementById('prodRibbonMode')?.value === 'custom')
+          ? (document.getElementById('prodRibbonColor')?.value || '')
+          : '',
+        brand_logo_key: (document.getElementById('prodRibbonMode')?.value === 'logo')
+          ? serializeRibbonLogoConfig()
+          : '',
         spec_attributes: Array.isArray(prodSpecRowsState) ? prodSpecRowsState : []
       };
 

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261217_09">
+  <link rel="stylesheet" href="css/admin.css?v=20261219_01">
   <script>
     (function() {
       try {
@@ -1877,38 +1877,72 @@
             </select>
           </div>
 
-          <!-- KHỐI CỜ DẢI GÓC PHẢI (RIBBON) & LOGO HÃNG/DÒNG XE -->
+          <!-- KHỐI CỜ GÓC PHẢI (RIBBON CŨ / TỰ TẠO / LOGO THAY RIBBON) -->
           <div class="form-group form-full admin-prod-visual-box">
-            <div class="form-grid" style="margin-bottom:0;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" data-i18n="prod_modal_ribbon_lbl">Cờ dải góc phải (Ribbon)</label>
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <input type="text" id="prodRibbonLabel" class="form-control" maxlength="24" placeholder="VD: Mới về, F1 Edition, Secret Chase..." oninput="updateAdminProductLivePreview()">
-                  <input type="color" id="prodRibbonColor" value="#e10600" title="Chọn màu cờ dải" style="width:38px; height:36px; padding:2px; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer; background:#fff;" oninput="updateAdminProductLivePreview()">
-                </div>
-                <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:6px;">
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('', '#e10600')">Tự động</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Mới về', '#0284c7')">Mới về</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Bán chạy', '#e10600')">Bán chạy</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Pre-Order', '#7c3aed')">Pre-Order</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Bản Giới Hạn', '#0f172a')">Bản Giới Hạn</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('F1 Edition', '#1d4ed8')">F1 Edition</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('LBWK Exclusive', '#d97706')">LBWK Exclusive</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Secret Chase', '#6d28d9')">Secret Chase</button>
-                  <button type="button" class="mini-preset-chip" onclick="setProdRibbonPreset('Giảm sâu', '#dc2626')">Giảm sâu</button>
-                </div>
+            <div class="admin-ribbon-header-row">
+              <label class="form-label" style="margin:0;" data-i18n="prod_modal_ribbon_lbl">Cờ dải góc phải (Ribbon / Logo)</label>
+              <div class="admin-ribbon-mode-tabs" role="tablist" aria-label="Chế độ hiển thị góc phải">
+                <button type="button" class="admin-ribbon-mode-btn active" id="ribbonModeBtnAuto" onclick="setProdRibbonMode('auto')">Mặc định (Cũ)</button>
+                <button type="button" class="admin-ribbon-mode-btn" id="ribbonModeBtnCustom" onclick="setProdRibbonMode('custom')">Thêm Ribbon mới</button>
+                <button type="button" class="admin-ribbon-mode-btn" id="ribbonModeBtnLogo" onclick="setProdRibbonMode('logo')">Dùng Logo</button>
               </div>
+            </div>
+            <input type="hidden" id="prodRibbonMode" value="auto">
 
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" data-i18n="prod_modal_logo_lbl">Logo hãng / dòng xe gắn bên phải ảnh</label>
-                <input type="hidden" id="prodBrandLogoKey" value="">
-                <div class="admin-logo-picker-grid" id="prodBrandLogoPickerGrid"></div>
-                <div style="display:flex; gap:6px; margin-top:6px;">
-                  <input type="text" id="prodBrandLogoUrl" class="form-control" placeholder="Hoặc dán URL logo tùy chỉnh..." oninput="syncCustomBrandLogoUrl(this.value)">
-                  <input type="file" id="prodBrandLogoFile" accept="image/*" style="display:none;" onchange="handleProdBrandLogoUpload(this)">
-                  <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap; padding:5px 10px; font-size:11.5px;" onclick="document.getElementById('prodBrandLogoFile').click()">
-                    <i class="fa-solid fa-upload"></i> Tải logo
-                  </button>
+            <!-- CHẾ ĐỘ 1: HIỂN THỊ RIBBON CŨ (CHỈ XEM, KHÔNG ĐỔI MÀU, TỰ ĐỒNG BỘ SẢN PHẨM CŨ) -->
+            <div id="ribbonPaneAuto" class="admin-ribbon-pane">
+              <div class="admin-ribbon-auto-note">
+                <i class="fa-solid fa-lock"></i>
+                <span id="prodRibbonAutoDetectedText">Chế độ mặc định (chỉ hiển thị, không đổi màu) — tự động đồng bộ theo danh mục/tên xe như sản phẩm cũ.</span>
+              </div>
+              <div class="admin-classic-ribbon-chips" aria-label="Các mẫu Ribbon mặc định">
+                <span class="classic-ribbon-chip chip-lbwk">LB★WORKS</span>
+                <span class="classic-ribbon-chip chip-gt3">GT3 IMSA</span>
+                <span class="classic-ribbon-chip chip-f1">F1 RACING</span>
+                <span class="classic-ribbon-chip chip-set">BOX SET</span>
+                <span class="classic-ribbon-chip chip-chase">CHASE 1/24</span>
+              </div>
+            </div>
+
+            <!-- CHẾ ĐỘ 2: TẠO & LƯU MẪU RIBBON MỚI (CHỮ + MÀU TÙY CHỈNH) -->
+            <div id="ribbonPaneCustom" class="admin-ribbon-pane" style="display:none;">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="prodRibbonLabel" class="form-control" style="flex:1; min-width:170px;" maxlength="24" placeholder="Nhập chữ trên ribbon (VD: Mới về, Bán chạy, HOT...)" oninput="updateAdminProductLivePreview()">
+                <input type="color" id="prodRibbonColor" value="#e10600" title="Chọn màu ribbon" style="width:40px; height:36px; padding:2px; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer; background:#fff;" oninput="updateAdminProductLivePreview()">
+                <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap; height:36px; padding:0 12px; font-size:12px;" onclick="saveCustomRibbonPreset()">
+                  <i class="fa-solid fa-bookmark"></i> Lưu mẫu
+                </button>
+              </div>
+              <div id="adminSavedRibbonPresets" class="admin-saved-ribbon-presets" style="margin-top:8px;"></div>
+            </div>
+
+            <!-- CHẾ ĐỘ 3: THAY RIBBON BẰNG LOGO (CHỈNH WIDTH/HEIGHT & NẰM NGANG/XÉO) -->
+            <div id="ribbonPaneLogo" class="admin-ribbon-pane" style="display:none;">
+              <input type="hidden" id="prodBrandLogoKey" value="">
+              <div class="admin-logo-picker-grid" id="prodBrandLogoPickerGrid"></div>
+              <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+                <input type="text" id="prodBrandLogoUrl" class="form-control" style="flex:1; min-width:180px;" placeholder="Hoặc dán URL logo tùy chỉnh..." oninput="syncCustomBrandLogoUrl(this.value)">
+                <input type="file" id="prodBrandLogoFile" accept="image/*" style="display:none;" onchange="handleProdBrandLogoUpload(this)">
+                <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap; padding:5px 10px; font-size:11.5px;" onclick="document.getElementById('prodBrandLogoFile').click()">
+                  <i class="fa-solid fa-upload"></i> Tải logo
+                </button>
+              </div>
+              <div class="admin-logo-controls-row">
+                <label class="admin-logo-dim-field">
+                  <span>Rộng (W, px)</span>
+                  <input type="number" id="prodLogoWidth" class="form-control" min="16" max="160" value="64" oninput="updateAdminProductLivePreview()">
+                </label>
+                <label class="admin-logo-dim-field">
+                  <span>Cao (H, px)</span>
+                  <input type="number" id="prodLogoHeight" class="form-control" min="12" max="90" value="24" oninput="updateAdminProductLivePreview()">
+                </label>
+                <div class="admin-logo-orient-field">
+                  <span>Hướng hiển thị</span>
+                  <div class="admin-logo-orient-btns">
+                    <button type="button" class="admin-logo-orient-btn active" id="logoOrientHorizontalBtn" onclick="setProdLogoOrient('horizontal')">Nằm ngang</button>
+                    <button type="button" class="admin-logo-orient-btn" id="logoOrientDiagonalBtn" onclick="setProdLogoOrient('diagonal')">Nằm xéo (Ribbon)</button>
+                  </div>
+                  <input type="hidden" id="prodLogoOrient" value="horizontal">
                 </div>
               </div>
             </div>
@@ -2905,7 +2939,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261217_09"></script>
-  <script src="js/admin.js?v=20261217_09"></script>
+  <script src="../js/api.js?v=20261219_01"></script>
+  <script src="js/admin.js?v=20261219_01"></script>
 </body>
 </html>

@@ -631,7 +631,7 @@ function extractProductMetaInput(body = {}, existing = null) {
     ? (String(body.ribbon_color ?? body.ribbonColor ?? '').trim().slice(0, 40) || null)
     : (existing ? (existing.ribbon_color ?? existing.RibbonColor ?? null) : null);
   const brandLogoKey = hasBrandLogo
-    ? (String(body.brand_logo_key ?? body.brandLogoKey ?? '').trim().slice(0, 300) || null)
+    ? (String(body.brand_logo_key ?? body.brandLogoKey ?? '').trim().slice(0, 800) || null)
     : (existing ? (existing.brand_logo_key ?? existing.BrandLogoKey ?? null) : null);
   const specAttributes = hasSpecs
     ? productService.normalizeSpecAttributes(body.spec_attributes ?? body.specAttributes)

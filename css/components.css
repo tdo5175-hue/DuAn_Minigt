@@ -4436,6 +4436,35 @@ body.dark-mode .btn-mega-action {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
+/* Logo thay thế Ribbon ở góc trên bên phải thẻ sản phẩm (hỗ trợ nằm ngang & nằm xéo + width/height tùy chỉnh) */
+.card-top-ribbon-logo {
+  position: absolute !important;
+  z-index: 6 !important;
+  pointer-events: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: visible !important;
+}
+.card-top-ribbon-logo.is-horizontal {
+  top: 8px !important;
+  right: 10px !important;
+  transform: none !important;
+}
+.card-top-ribbon-logo.is-diagonal {
+  top: 16px !important;
+  right: 2px !important;
+  transform: rotate(45deg) !important;
+  transform-origin: center center !important;
+}
+.card-top-ribbon-logo img,
+.card-top-ribbon-logo svg {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  display: block !important;
+}
+
 .price-soldout-label {
   font-size: 18px;
   font-weight: 900;
