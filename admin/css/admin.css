@@ -8149,9 +8149,10 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 }
 
 .lp-img-box img {
-  width: 88%;
-  height: 88%;
+  width: 96%;
+  height: 96%;
   object-fit: contain;
+  transition: transform 0.2s ease;
 }
 
 .lp-ribbon {
@@ -8217,10 +8218,94 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   transform: none;
 }
 .lp-ribbon-logo.is-diagonal {
-  top: 15px;
-  right: 2px;
+  top: 18px;
+  right: -12px;
   transform: rotate(45deg);
   transform-origin: center center;
+}
+.admin-rot-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+}
+.admin-rot-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #334155;
+  flex: 1;
+  min-width: 190px;
+}
+.admin-rot-slider-wrap input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+  accent-color: #e10600;
+  cursor: pointer;
+}
+.admin-rot-num {
+  width: 58px !important;
+  height: 30px !important;
+  padding: 2px 6px !important;
+  text-align: center;
+  font-size: 12px !important;
+}
+.admin-saved-ribbon-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.saved-logo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+.saved-logo-chip:hover {
+  border-color: #e10600;
+  background: #fef2f2;
+}
+.saved-logo-chip img {
+  width: 24px;
+  height: 16px;
+  object-fit: contain;
+}
+.admin-img-scale-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+.admin-img-scale-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  flex-wrap: wrap;
+}
+.admin-img-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
 }
 .lp-ribbon-logo img,
 .lp-ribbon-logo svg {

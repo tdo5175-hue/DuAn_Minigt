@@ -3146,15 +3146,19 @@ function parseStoreRibbonLogoConfig(raw) {
       const obj = JSON.parse(s);
       const src = String(obj.src || obj.key || '').trim();
       if (!src) return null;
+      const orient = obj.orient === 'diagonal' ? 'diagonal' : 'horizontal';
+      const rawRot = Number(obj.rot);
+      const rot = Number.isFinite(rawRot) ? Math.max(-90, Math.min(90, Math.round(rawRot))) : (orient === 'diagonal' ? 45 : 0);
       return {
         src,
         w: Math.min(160, Math.max(16, parseInt(obj.w, 10) || 64)),
         h: Math.min(90, Math.max(12, parseInt(obj.h, 10) || 24)),
-        orient: obj.orient === 'diagonal' ? 'diagonal' : 'horizontal'
+        orient,
+        rot
       };
     } catch (_) {}
   }
-  return { src: s, w: 64, h: 24, orient: 'horizontal' };
+  return { src: s, w: 64, h: 24, orient: 'horizontal', rot: 0 };
 }
 
 function renderBrandLogoBadgeHTML(brandLogoKey) {
@@ -3164,7 +3168,8 @@ function renderBrandLogoBadgeHTML(brandLogoKey) {
   const inner = STORE_BRAND_LOGO_SVGS[k]
     ? STORE_BRAND_LOGO_SVGS[k]
     : `<img src="${escapeHtml(resolveStorefrontImageUrl(k))}" alt="Logo" loading="lazy" onerror="this.parentElement.style.display='none'">`;
-  return `<span class="card-top-ribbon-logo is-${cfg.orient}" style="width:${cfg.w}px; height:${cfg.h}px;" title="${escapeHtml(STORE_BRAND_LOGO_SVGS[k] ? k.toUpperCase() : 'Logo')}">${inner}</span>`;
+  const cls = cfg.rot === 0 ? 'is-horizontal' : 'is-diagonal';
+  return `<span class="card-top-ribbon-logo ${cls}" style="width:${cfg.w}px; height:${cfg.h}px; transform:rotate(${cfg.rot}deg) !important;" title="${escapeHtml(STORE_BRAND_LOGO_SVGS[k] ? k.toUpperCase() : 'Logo')}">${inner}</span>`;
 }
 
 function createProductCardHTML(p, idx = 0) {
@@ -3221,10 +3226,22 @@ function createProductCardHTML(p, idx = 0) {
   const ribbonLogoHtml = renderBrandLogoBadgeHTML(p.brandLogoKey || p.brand_logo_key || '');
   const customRibbonLabel = String(p.ribbonLabel || p.ribbon_label || '').trim();
   const customRibbonColor = String(p.ribbonColor || p.ribbon_color || '').trim() || '#e10600';
+  const rawRibbonRot = Number(p.ribbonRot ?? p.ribbon_rot);
+  const customRibbonRot = Number.isFinite(rawRibbonRot) ? Math.max(-90, Math.min(90, Math.round(rawRibbonRot))) : 45;
+  const customRibbonStyle = customRibbonRot === 0
+    ? `background:${escapeHtml(customRibbonColor)} !important; color:#ffffff !important; top:10px !important; right:10px !important; width:auto !important; border-radius:5px !important; transform:rotate(0deg) !important;`
+    : `background:${escapeHtml(customRibbonColor)} !important; color:#ffffff !important; transform:rotate(${customRibbonRot}deg) !important;`;
+  const boxImgScale = Number.isFinite(Number(p.boxImgScale ?? p.box_img_scale)) && Number(p.boxImgScale ?? p.box_img_scale) > 0
+    ? Math.max(60, Math.min(180, Math.round(Number(p.boxImgScale ?? p.box_img_scale))))
+    : 100;
+  const cardImgScale = Number.isFinite(Number(p.cardImgScale ?? p.card_img_scale)) && Number(p.cardImgScale ?? p.card_img_scale) > 0
+    ? Math.max(60, Math.min(180, Math.round(Number(p.cardImgScale ?? p.card_img_scale))))
+    : 100;
+  const activeImgScale = activePack === 'card' ? cardImgScale : boxImgScale;
   const ribbonHtml = ribbonLogoHtml
     ? ribbonLogoHtml
     : (customRibbonLabel
-      ? `<span class="card-top-ribbon ribbon-custom" style="background:${escapeHtml(customRibbonColor)} !important; color:#ffffff !important;">${escapeHtml(customRibbonLabel)}</span>`
+      ? `<span class="card-top-ribbon ribbon-custom" style="${customRibbonStyle}">${escapeHtml(customRibbonLabel)}</span>`
       : (ribbonTag ? `<span class="card-top-ribbon ribbon-${ribbonTag.type}">${ribbonTag.text}</span>` : ''));
   const wishRibbonClass = (ribbonLogoHtml || customRibbonLabel || ribbonTag) ? 'has-ribbon' : '';
   const rawCarNum = String(p.CarNumber || p.carNumber || '').trim();
@@ -3335,14 +3352,14 @@ function createProductCardHTML(p, idx = 0) {
     : `<span class="card-sold-badge zero-sales" data-sold-badge-id="${pId}">${isEn ? 'Sold 0' : 'Đã bán 0'}</span>`;
 
   return `
-    <article class="product-card ${isOutOfStock ? 'is-card-soldout' : ''}" data-id="${pId}" data-pack="${activePack}" style="--stagger-idx: ${idx % 12};">
+    <article class="product-card ${isOutOfStock ? 'is-card-soldout' : ''}" data-id="${pId}" data-pack="${activePack}" data-box-scale="${boxImgScale}" data-card-scale="${cardImgScale}" style="--stagger-idx: ${idx % 12};">
       <div class="card-image-box">
         ${statusBadge ? `<div class="card-badge-top-left">${statusBadge}</div>` : ''}
         ${ribbonHtml}
         <button type="button" class="card-wishlist-btn ${isWish ? 'active' : ''} ${wishRibbonClass}" title="${isEn ? 'Save to Wishlist' : 'Lưu vào danh sách yêu thích'}" onclick="toggleWishlist(${pId}, event)">
           <i class="${isWish ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
         </button>
-        <img class="card-image" src="${escapeHtml(pImg)}" alt="${escapeHtml(pName)}" loading="lazy" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+        <img class="card-image" src="${escapeHtml(pImg)}" alt="${escapeHtml(pName)}" style="--card-img-scale: ${(activeImgScale / 100).toFixed(2)};" loading="lazy" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
         <span class="card-car-num" onclick="openQuickView(${pId})" title="${isEn ? `Release #${escapeHtml(String(carNum))} (${escapeHtml(pSku)})` : `Mã số xe #${escapeHtml(String(carNum))} (${escapeHtml(pSku)})`}" style="cursor:pointer;"><span class="play-icon">▶</span> ${escapeHtml(String(carNum))}</span>
         ${galleryImages.length > 1 ? `<span class="card-photo-count-pill" onclick="openQuickView(${pId})" title="${isEn ? `${galleryImages.length} product photos` : `${galleryImages.length} ảnh chi tiết`}" style="cursor:pointer;"><i class="fa-regular fa-images"></i> ${galleryImages.length}</span>` : ''}
         <span class="card-scale-pill">${activePack === 'card' ? 'CARD BLISTER' : 'BOX SEAL'}</span>
@@ -3420,6 +3437,13 @@ function selectCardPackaging(productId, packType, event) {
         imgEl.loading = 'eager';
         if (imgEl.src !== resolvedTarget) {
           imgEl.src = resolvedTarget;
+        }
+        const rawScale = normalizedPack === 'card'
+          ? (prod.cardImgScale ?? prod.card_img_scale ?? cardEl.getAttribute('data-card-scale') ?? 100)
+          : (prod.boxImgScale ?? prod.box_img_scale ?? cardEl.getAttribute('data-box-scale') ?? 100);
+        const sVal = Math.max(60, Math.min(180, Math.round(Number(rawScale) || 100)));
+        if (imgEl.classList.contains('card-image')) {
+          imgEl.style.setProperty('--card-img-scale', (sVal / 100).toFixed(2));
         }
       }
     }
@@ -5244,11 +5268,6 @@ function buildQuickViewGalleryHTML(pId, pName, galleryImages, activeIndex, prici
       <div class="qv-main-badge-left">
         ${pricing && pricing.hasDiscount && !isSoldOut ? `<span style="background:#e11d48; color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:7px; box-shadow:0 4px 10px rgba(225,29,72,0.3);">-${pricing.discountPercent}% ${isEn ? 'OFF' : 'TRỰC TIẾP'}</span>` : ''}
       </div>
-      ${isViewingCard ? `
-        <div class="qv-main-card-tag" style="position:absolute; top:12px; left:12px; background:linear-gradient(135deg, #ec4899, #db2777); color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:8px; box-shadow:0 4px 12px rgba(219,39,119,0.35); z-index:4; display:flex; align-items:center; gap:5px;">
-          <i class="fa-solid fa-shield-halved"></i> ${isEn ? 'Blister Card Edition' : 'Ảnh Bản Vỉ Card'}
-        </div>
-      ` : ''}
       <div class="qv-main-counter-right">
         <i class="fa-regular fa-images"></i>
         <span>${safeIdx + 1} / ${total}</span>

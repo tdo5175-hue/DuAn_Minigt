@@ -5161,6 +5161,19 @@
   let adminLivePreviewPack = 'box';
 
   const CUSTOM_RIBBON_PRESETS_KEY = 'minigt_custom_ribbon_presets_v1';
+  let serverRibbonPresets = null;
+  let serverRibbonLogos = null;
+  let ribbonAssetsFetchPromise = null;
+
+  function clampAngle(val, fallback = 0) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(-90, Math.min(90, Math.round(n))) : fallback;
+  }
+
+  function clampImgScale(val, fallback = 100) {
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? Math.max(60, Math.min(180, Math.round(n))) : fallback;
+  }
 
   function parseRibbonLogoConfig(raw) {
     const s = String(raw || '').trim();
@@ -5170,15 +5183,18 @@
         const obj = JSON.parse(s);
         const src = String(obj.src || obj.key || '').trim();
         if (!src) return null;
+        const orient = obj.orient === 'diagonal' ? 'diagonal' : 'horizontal';
+        const rot = obj.rot !== undefined ? clampAngle(obj.rot, orient === 'diagonal' ? 45 : 0) : (orient === 'diagonal' ? 45 : 0);
         return {
           src,
           w: Math.min(160, Math.max(16, parseInt(obj.w, 10) || 64)),
           h: Math.min(90, Math.max(12, parseInt(obj.h, 10) || 24)),
-          orient: obj.orient === 'diagonal' ? 'diagonal' : 'horizontal'
+          orient,
+          rot
         };
       } catch (_) {}
     }
-    return { src: s, w: 64, h: 24, orient: 'horizontal' };
+    return { src: s, w: 64, h: 24, orient: 'horizontal', rot: 0 };
   }
 
   function serializeRibbonLogoConfig() {
@@ -5187,7 +5203,8 @@
     const w = Math.min(160, Math.max(16, parseInt(document.getElementById('prodLogoWidth')?.value, 10) || 64));
     const h = Math.min(90, Math.max(12, parseInt(document.getElementById('prodLogoHeight')?.value, 10) || 24));
     const orient = document.getElementById('prodLogoOrient')?.value === 'diagonal' ? 'diagonal' : 'horizontal';
-    return JSON.stringify({ src, w, h, orient });
+    const rot = clampAngle(document.getElementById('prodLogoRot')?.value, orient === 'diagonal' ? 45 : 0);
+    return JSON.stringify({ src, w, h, orient, rot });
   }
 
   function detectClassicRibbon(name, catSlug = '', editionNote = '') {
@@ -5219,6 +5236,7 @@
   }
 
   function loadCustomRibbonPresets() {
+    if (Array.isArray(serverRibbonPresets)) return serverRibbonPresets;
     try {
       const arr = JSON.parse(localStorage.getItem(CUSTOM_RIBBON_PRESETS_KEY) || '[]');
       return Array.isArray(arr) ? arr.filter(x => x && x.label) : [];
@@ -5227,39 +5245,100 @@
     }
   }
 
+  function loadCustomRibbonLogos() {
+    return Array.isArray(serverRibbonLogos) ? serverRibbonLogos : [];
+  }
+
+  async function fetchRibbonAssetsFromServer(force = false) {
+    if (!force && ribbonAssetsFetchPromise) return ribbonAssetsFetchPromise;
+    ribbonAssetsFetchPromise = (async () => {
+      try {
+        const res = await api.get('/api/admin/ribbon-presets');
+        if (res && res.success && res.data) {
+          serverRibbonPresets = Array.isArray(res.data.custom_ribbon_presets) ? res.data.custom_ribbon_presets : [];
+          serverRibbonLogos = Array.isArray(res.data.custom_ribbon_logos) ? res.data.custom_ribbon_logos : [];
+          try { localStorage.setItem(CUSTOM_RIBBON_PRESETS_KEY, JSON.stringify(serverRibbonPresets)); } catch (_) {}
+          renderSavedRibbonPresets();
+          renderSavedRibbonLogos();
+        }
+      } catch (_) {}
+      finally { ribbonAssetsFetchPromise = null; }
+    })();
+    return ribbonAssetsFetchPromise;
+  }
+
+  async function persistRibbonAssetsToServer(patch) {
+    try {
+      const res = await api.put('/api/admin/ribbon-presets', patch);
+      if (res && res.success && res.data) {
+        if (Array.isArray(res.data.custom_ribbon_presets)) {
+          serverRibbonPresets = res.data.custom_ribbon_presets;
+          try { localStorage.setItem(CUSTOM_RIBBON_PRESETS_KEY, JSON.stringify(serverRibbonPresets)); } catch (_) {}
+        }
+        if (Array.isArray(res.data.custom_ribbon_logos)) {
+          serverRibbonLogos = res.data.custom_ribbon_logos;
+        }
+        return true;
+      }
+    } catch (err) {
+      adminToast('Lỗi đồng bộ mẫu lên máy chủ: ' + (err.message || ''), 'error');
+    }
+    return false;
+  }
+
   function renderSavedRibbonPresets() {
     const mount = document.getElementById('adminSavedRibbonPresets');
     if (!mount) return;
     const list = loadCustomRibbonPresets();
     if (!list.length) {
-      mount.innerHTML = '<span style="font-size:11.5px; color:#64748b;">Chưa có mẫu Ribbon tự tạo nào được lưu. Nhập chữ + chọn màu rồi nhấn "Lưu mẫu".</span>';
+      mount.innerHTML = '<span style="font-size:11.5px; color:#64748b;">Chưa có mẫu Ribbon tự tạo nào trên máy chủ. Nhập chữ + chọn màu + góc xoay rồi nhấn "Lưu mẫu".</span>';
       return;
     }
     mount.innerHTML = list.map((it, idx) => `
-      <span class="saved-ribbon-chip" style="background:${escapeHtml(it.color || '#e10600')};" onclick="applySavedRibbonPreset(${idx})" title="Dùng mẫu này">
-        <span>${escapeHtml(it.label)}</span>
+      <span class="saved-ribbon-chip" style="background:${escapeHtml(it.color || '#e10600')};" onclick="applySavedRibbonPreset(${idx})" title="Dùng mẫu này (${clampAngle(it.rot, 45)}°)">
+        <span>${escapeHtml(it.label)} <small style="opacity:.85;">(${clampAngle(it.rot, 45)}°)</small></span>
         <button type="button" class="saved-ribbon-del" onclick="event.stopPropagation(); deleteCustomRibbonPreset(${idx})" title="Xóa mẫu">×</button>
       </span>
     `).join('');
   }
 
-  function saveCustomRibbonPreset() {
+  function renderSavedRibbonLogos() {
+    const mount = document.getElementById('adminSavedRibbonLogos');
+    if (!mount) return;
+    const list = loadCustomRibbonLogos();
+    if (!list.length) {
+      mount.innerHTML = '<span style="font-size:11px; color:#64748b;">Logo tải lên sẽ tự lưu vào Settings để đồng bộ giữa mọi máy Admin.</span>';
+      return;
+    }
+    mount.innerHTML = list.map((it, idx) => `
+      <span class="saved-logo-chip" onclick="applySavedRibbonLogo(${idx})" title="Dùng logo này (${it.w}x${it.h}px, ${clampAngle(it.rot, 0)}°)">
+        <img src="${escapeHtml(resolveAdminImageUrl(it.url))}" alt="logo" onerror="this.style.display='none'">
+        <span>${escapeHtml(it.label || 'Logo')}</span>
+        <button type="button" class="saved-ribbon-del" style="color:#64748b;" onclick="event.stopPropagation(); deleteSavedRibbonLogo(${idx})" title="Xóa logo đã lưu">×</button>
+      </span>
+    `).join('');
+  }
+
+  async function saveCustomRibbonPreset() {
     const label = document.getElementById('prodRibbonLabel')?.value.trim() || '';
     const color = document.getElementById('prodRibbonColor')?.value || '#e10600';
+    const rot = clampAngle(document.getElementById('prodRibbonRot')?.value, 45);
     if (!label) {
       adminToast('Vui lòng nhập từ/chữ trên Ribbon trước khi lưu mẫu.', 'warning');
       return;
     }
-    const list = loadCustomRibbonPresets();
+    const list = [...loadCustomRibbonPresets()];
     const existIdx = list.findIndex(x => String(x.label).toLowerCase() === label.toLowerCase());
     if (existIdx >= 0) {
-      list[existIdx] = { label, color };
+      list[existIdx] = { label, color, rot };
     } else {
-      list.push({ label, color });
+      list.push({ label, color, rot });
     }
-    try { localStorage.setItem(CUSTOM_RIBBON_PRESETS_KEY, JSON.stringify(list)); } catch (_) {}
+    serverRibbonPresets = list;
     renderSavedRibbonPresets();
-    adminToast(`Đã lưu mẫu Ribbon "${label}"!`, 'success');
+    const okSync = await persistRibbonAssetsToServer({ custom_ribbon_presets: list });
+    renderSavedRibbonPresets();
+    adminToast(okSync ? `Đã lưu & đồng bộ mẫu Ribbon "${label}" (${rot}°) lên máy chủ!` : `Đã lưu tạm mẫu "${label}" trên máy này.`, okSync ? 'success' : 'warning');
   }
   window.saveCustomRibbonPreset = saveCustomRibbonPreset;
 
@@ -5271,17 +5350,115 @@
     const cEl = document.getElementById('prodRibbonColor');
     if (lEl) lEl.value = it.label || '';
     if (cEl && it.color) cEl.value = it.color;
-    updateAdminProductLivePreview();
+    syncProdRibbonRot(clampAngle(it.rot, 45));
   }
   window.applySavedRibbonPreset = applySavedRibbonPreset;
 
-  function deleteCustomRibbonPreset(idx) {
-    const list = loadCustomRibbonPresets();
+  async function deleteCustomRibbonPreset(idx) {
+    const list = [...loadCustomRibbonPresets()];
     list.splice(idx, 1);
-    try { localStorage.setItem(CUSTOM_RIBBON_PRESETS_KEY, JSON.stringify(list)); } catch (_) {}
+    serverRibbonPresets = list;
+    renderSavedRibbonPresets();
+    await persistRibbonAssetsToServer({ custom_ribbon_presets: list });
     renderSavedRibbonPresets();
   }
   window.deleteCustomRibbonPreset = deleteCustomRibbonPreset;
+
+  async function saveCurrentCustomLogoToServer(explicitUrl = '', explicitLabel = '') {
+    const url = String(explicitUrl || document.getElementById('prodBrandLogoKey')?.value || '').trim();
+    if (!url || ADMIN_BRAND_LOGO_SVGS[url]) {
+      if (!explicitUrl) adminToast('Vui lòng tải logo mới hoặc dán URL logo tùy chỉnh để lưu.', 'warning');
+      return;
+    }
+    const w = Math.min(160, Math.max(16, parseInt(document.getElementById('prodLogoWidth')?.value, 10) || 64));
+    const h = Math.min(90, Math.max(12, parseInt(document.getElementById('prodLogoHeight')?.value, 10) || 24));
+    const orient = document.getElementById('prodLogoOrient')?.value === 'diagonal' ? 'diagonal' : 'horizontal';
+    const rot = clampAngle(document.getElementById('prodLogoRot')?.value, orient === 'diagonal' ? 45 : 0);
+    const label = String(explicitLabel || url.split('/').pop()?.replace(/\?.*$/, '') || 'Logo tùy chỉnh').slice(0, 32);
+    const list = [...loadCustomRibbonLogos()];
+    const existIdx = list.findIndex(x => String(x.url) === url);
+    if (existIdx >= 0) {
+      list[existIdx] = { url, label, w, h, orient, rot };
+    } else {
+      list.unshift({ url, label, w, h, orient, rot });
+    }
+    serverRibbonLogos = list.slice(0, 50);
+    renderSavedRibbonLogos();
+    const okSync = await persistRibbonAssetsToServer({ custom_ribbon_logos: serverRibbonLogos });
+    renderSavedRibbonLogos();
+    if (okSync) adminToast(`Đã lưu & đồng bộ logo "${label}" lên máy chủ!`, 'success');
+  }
+  window.saveCurrentCustomLogoToServer = saveCurrentCustomLogoToServer;
+
+  function applySavedRibbonLogo(idx) {
+    const it = loadCustomRibbonLogos()[idx];
+    if (!it) return;
+    renderBrandLogoPicker(it.url);
+    if (document.getElementById('prodLogoWidth')) document.getElementById('prodLogoWidth').value = String(it.w || 64);
+    if (document.getElementById('prodLogoHeight')) document.getElementById('prodLogoHeight').value = String(it.h || 24);
+    setProdLogoOrient(it.orient || 'horizontal', false);
+    syncProdLogoRot(clampAngle(it.rot, it.orient === 'diagonal' ? 45 : 0));
+  }
+  window.applySavedRibbonLogo = applySavedRibbonLogo;
+
+  async function deleteSavedRibbonLogo(idx) {
+    const list = [...loadCustomRibbonLogos()];
+    list.splice(idx, 1);
+    serverRibbonLogos = list;
+    renderSavedRibbonLogos();
+    await persistRibbonAssetsToServer({ custom_ribbon_logos: list });
+    renderSavedRibbonLogos();
+  }
+  window.deleteSavedRibbonLogo = deleteSavedRibbonLogo;
+
+  function syncProdRibbonRot(val) {
+    const deg = clampAngle(val, 45);
+    const rEl = document.getElementById('prodRibbonRotRange');
+    const nEl = document.getElementById('prodRibbonRot');
+    if (rEl) rEl.value = String(deg);
+    if (nEl) nEl.value = String(deg);
+    document.getElementById('ribbonOrientHorizontalBtn')?.classList.toggle('active', deg === 0);
+    document.getElementById('ribbonOrientDiagonalBtn')?.classList.toggle('active', deg === 45);
+    updateAdminProductLivePreview();
+  }
+  window.syncProdRibbonRot = syncProdRibbonRot;
+
+  function setProdRibbonOrient(orient) {
+    syncProdRibbonRot(orient === 'horizontal' ? 0 : 45);
+  }
+  window.setProdRibbonOrient = setProdRibbonOrient;
+
+  function syncProdLogoRot(val) {
+    const deg = clampAngle(val, 0);
+    const rEl = document.getElementById('prodLogoRotRange');
+    const nEl = document.getElementById('prodLogoRot');
+    if (rEl) rEl.value = String(deg);
+    if (nEl) nEl.value = String(deg);
+    const oEl = document.getElementById('prodLogoOrient');
+    if (oEl) oEl.value = deg === 0 ? 'horizontal' : 'diagonal';
+    document.getElementById('logoOrientHorizontalBtn')?.classList.toggle('active', deg === 0);
+    document.getElementById('logoOrientDiagonalBtn')?.classList.toggle('active', deg !== 0);
+    updateAdminProductLivePreview();
+  }
+  window.syncProdLogoRot = syncProdLogoRot;
+
+  function syncProdImgScale(kind, val) {
+    const pct = clampImgScale(val, 100);
+    const rangeId = kind === 'card' ? 'prodCardImgScaleRange' : 'prodBoxImgScaleRange';
+    const numId = kind === 'card' ? 'prodCardImgScale' : 'prodBoxImgScale';
+    const rEl = document.getElementById(rangeId);
+    const nEl = document.getElementById(numId);
+    if (rEl) rEl.value = String(pct);
+    if (nEl) nEl.value = String(pct);
+    updateAdminProductLivePreview();
+  }
+  window.syncProdImgScale = syncProdImgScale;
+
+  function resetProdImgScales() {
+    syncProdImgScale('box', 100);
+    syncProdImgScale('card', 100);
+  }
+  window.resetProdImgScales = resetProdImgScales;
 
   function setProdRibbonMode(mode) {
     const m = ['auto', 'custom', 'logo'].includes(mode) ? mode : 'auto';
@@ -5296,17 +5473,22 @@
     if (pAuto) pAuto.style.display = m === 'auto' ? '' : 'none';
     if (pCustom) pCustom.style.display = m === 'custom' ? '' : 'none';
     if (pLogo) pLogo.style.display = m === 'logo' ? '' : 'none';
-    if (m === 'custom') renderSavedRibbonPresets();
+    if (m === 'custom') { renderSavedRibbonPresets(); fetchRibbonAssetsFromServer(); }
+    if (m === 'logo') { renderSavedRibbonLogos(); fetchRibbonAssetsFromServer(); }
     updateAdminProductLivePreview();
   }
   window.setProdRibbonMode = setProdRibbonMode;
 
-  function setProdLogoOrient(orient) {
+  function setProdLogoOrient(orient, updateRot = true) {
     const o = orient === 'diagonal' ? 'diagonal' : 'horizontal';
     const hidden = document.getElementById('prodLogoOrient');
     if (hidden) hidden.value = o;
     document.getElementById('logoOrientHorizontalBtn')?.classList.toggle('active', o === 'horizontal');
     document.getElementById('logoOrientDiagonalBtn')?.classList.toggle('active', o === 'diagonal');
+    if (updateRot) {
+      syncProdLogoRot(o === 'diagonal' ? 45 : 0);
+      return;
+    }
     updateAdminProductLivePreview();
   }
   window.setProdLogoOrient = setProdLogoOrient;
@@ -5362,7 +5544,8 @@
       if (!url || url.startsWith('data:')) throw new Error(res?.message || 'Upload failed');
       renderBrandLogoPicker(url);
       updateAdminProductLivePreview();
-      adminToast('Đã tải logo hãng lên thành công!', 'success');
+      await saveCurrentCustomLogoToServer(url, file.name.replace(/\.[^.]+$/, ''));
+      adminToast('Đã tải & lưu logo lên máy chủ thành công!', 'success');
     } catch (err) {
       adminToast('Lỗi tải logo: ' + err.message, 'error');
     } finally {
@@ -5457,6 +5640,11 @@
     const logoW = Math.min(160, Math.max(16, parseInt(document.getElementById('prodLogoWidth')?.value, 10) || 64));
     const logoH = Math.min(90, Math.max(12, parseInt(document.getElementById('prodLogoHeight')?.value, 10) || 24));
     const logoOrient = document.getElementById('prodLogoOrient')?.value === 'diagonal' ? 'diagonal' : 'horizontal';
+    const logoRot = clampAngle(document.getElementById('prodLogoRot')?.value, logoOrient === 'diagonal' ? 45 : 0);
+    const ribbonRot = clampAngle(document.getElementById('prodRibbonRot')?.value, 45);
+    const boxScale = clampImgScale(document.getElementById('prodBoxImgScale')?.value, 100);
+    const cardScale = clampImgScale(document.getElementById('prodCardImgScale')?.value, 100);
+    const activeImgScale = useCard ? cardScale : boxScale;
     const editionNote = document.getElementById('prodEdition')?.value.trim() || '';
     const classicTag = detectClassicRibbon(name, getSelectedCategorySlugForAdminForm(), editionNote);
 
@@ -5470,9 +5658,13 @@
     let cornerOverlayHtml = '';
     if (ribbonMode === 'logo' && logoKey) {
       const logoInner = renderAdminBrandLogoBadge(logoKey);
-      cornerOverlayHtml = `<span class="lp-ribbon-logo is-${logoOrient}" style="width:${logoW}px; height:${logoH}px;">${logoInner}</span>`;
+      cornerOverlayHtml = `<span class="lp-ribbon-logo is-${logoRot === 0 ? 'horizontal' : 'diagonal'}" style="width:${logoW}px; height:${logoH}px; transform:rotate(${logoRot}deg);">${logoInner}</span>`;
     } else if (ribbonMode === 'custom' && ribbonText) {
-      cornerOverlayHtml = `<span class="lp-ribbon" style="background:${escapeHtml(ribbonColor)};">${escapeHtml(ribbonText)}</span>`;
+      const isHoriz = ribbonRot === 0;
+      const rStyle = isHoriz
+        ? `background:${escapeHtml(ribbonColor)}; top:10px; right:10px; width:auto; border-radius:5px; transform:rotate(0deg);`
+        : `background:${escapeHtml(ribbonColor)}; transform:rotate(${ribbonRot}deg);`;
+      cornerOverlayHtml = `<span class="lp-ribbon" style="${rStyle}">${escapeHtml(ribbonText)}</span>`;
     } else if (classicTag) {
       cornerOverlayHtml = `<span class="lp-ribbon ribbon-${classicTag.type}">${escapeHtml(classicTag.text)}</span>`;
     }
@@ -5483,7 +5675,7 @@
         <div class="lp-img-box">
           <span class="lp-status-tl" style="background:${status === 'pre_order' ? '#7c3aed' : (status === 'sold_out' ? '#64748b' : '#e10600')}">${escapeHtml(tlBadge)}</span>
           ${cornerOverlayHtml}
-          <img src="${escapeHtml(resolveAdminImageUrl(activeImg))}" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="Preview">
+          <img src="${escapeHtml(resolveAdminImageUrl(activeImg))}" style="transform:scale(${(activeImgScale / 100).toFixed(2)});" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';" alt="Preview">
           <span class="lp-car-pill"><span style="color:#dc2626;">▶</span> ${escapeHtml(carNum)}</span>
           <span class="lp-pack-pill">${useCard ? 'CARD BLISTER' : 'BOX SEAL'}</span>
         </div>
@@ -5533,11 +5725,14 @@
     const editionEl = document.getElementById('prodEdition');
     if (editionEl) editionEl.value = '';
     setProdRibbonPreset('', '#e10600');
+    syncProdRibbonRot(45);
     renderBrandLogoPicker('');
     if (document.getElementById('prodLogoWidth')) document.getElementById('prodLogoWidth').value = '64';
     if (document.getElementById('prodLogoHeight')) document.getElementById('prodLogoHeight').value = '24';
     setProdLogoOrient('horizontal');
+    resetProdImgScales();
     setProdRibbonMode('auto');
+    fetchRibbonAssetsFromServer(true);
     prodSpecRowsState = [];
     const descEl = document.getElementById('prodDesc');
     if (descEl) descEl.value = buildStandardProductDescTemplate(false);
@@ -5717,12 +5912,18 @@
       const parsedLogoCfg = parseRibbonLogoConfig(p.brandLogoKey || p.brand_logo_key || '');
       const existRibbonLabel = String(p.ribbonLabel || p.ribbon_label || '').trim();
       const existRibbonColor = String(p.ribbonColor || p.ribbon_color || '').trim() || '#e10600';
+      const existRibbonRot = clampAngle(p.ribbonRot ?? p.ribbon_rot, 45);
+      syncProdImgScale('box', clampImgScale(p.boxImgScale ?? p.box_img_scale, 100));
+      syncProdImgScale('card', clampImgScale(p.cardImgScale ?? p.card_img_scale, 100));
       setProdRibbonPreset(existRibbonLabel, existRibbonColor);
+      syncProdRibbonRot(existRibbonRot);
+      fetchRibbonAssetsFromServer(true);
       if (parsedLogoCfg) {
         renderBrandLogoPicker(parsedLogoCfg.src);
         if (document.getElementById('prodLogoWidth')) document.getElementById('prodLogoWidth').value = String(parsedLogoCfg.w);
         if (document.getElementById('prodLogoHeight')) document.getElementById('prodLogoHeight').value = String(parsedLogoCfg.h);
-        setProdLogoOrient(parsedLogoCfg.orient);
+        setProdLogoOrient(parsedLogoCfg.orient, false);
+        syncProdLogoRot(parsedLogoCfg.rot);
         setProdRibbonMode('logo');
       } else {
         renderBrandLogoPicker('');
@@ -6471,6 +6672,11 @@
         ribbon_color: (document.getElementById('prodRibbonMode')?.value === 'custom')
           ? (document.getElementById('prodRibbonColor')?.value || '')
           : '',
+        ribbon_rot: (document.getElementById('prodRibbonMode')?.value === 'custom')
+          ? clampAngle(document.getElementById('prodRibbonRot')?.value, 45)
+          : 45,
+        box_img_scale: clampImgScale(document.getElementById('prodBoxImgScale')?.value, 100),
+        card_img_scale: clampImgScale(document.getElementById('prodCardImgScale')?.value, 100),
         brand_logo_key: (document.getElementById('prodRibbonMode')?.value === 'logo')
           ? serializeRibbonLogoConfig()
           : '',

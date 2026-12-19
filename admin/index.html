@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261219_01">
+  <link rel="stylesheet" href="css/admin.css?v=20261219_02">
   <script>
     (function() {
       try {
@@ -1904,7 +1904,7 @@
               </div>
             </div>
 
-            <!-- CHẾ ĐỘ 2: TẠO & LƯU MẪU RIBBON MỚI (CHỮ + MÀU TÙY CHỈNH) -->
+            <!-- CHẾ ĐỘ 2: TẠO & LƯU MẪU RIBBON MỚI (CHỮ + MÀU + GÓC XOAY, ĐỒNG BỘ DB) -->
             <div id="ribbonPaneCustom" class="admin-ribbon-pane" style="display:none;">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <input type="text" id="prodRibbonLabel" class="form-control" style="flex:1; min-width:170px;" maxlength="24" placeholder="Nhập chữ trên ribbon (VD: Mới về, Bán chạy, HOT...)" oninput="updateAdminProductLivePreview()">
@@ -1913,10 +1913,22 @@
                   <i class="fa-solid fa-bookmark"></i> Lưu mẫu
                 </button>
               </div>
+              <div class="admin-rot-controls-row">
+                <div class="admin-logo-orient-btns">
+                  <button type="button" class="admin-logo-orient-btn" id="ribbonOrientHorizontalBtn" onclick="setProdRibbonOrient('horizontal')">Nằm ngang (0°)</button>
+                  <button type="button" class="admin-logo-orient-btn active" id="ribbonOrientDiagonalBtn" onclick="setProdRibbonOrient('diagonal')">Nằm xéo (45°)</button>
+                </div>
+                <label class="admin-rot-slider-wrap">
+                  <span>Xoay góc:</span>
+                  <input type="range" id="prodRibbonRotRange" min="-90" max="90" step="1" value="45" oninput="syncProdRibbonRot(this.value)">
+                  <input type="number" id="prodRibbonRot" class="form-control admin-rot-num" min="-90" max="90" value="45" oninput="syncProdRibbonRot(this.value)">
+                  <span>°</span>
+                </label>
+              </div>
               <div id="adminSavedRibbonPresets" class="admin-saved-ribbon-presets" style="margin-top:8px;"></div>
             </div>
 
-            <!-- CHẾ ĐỘ 3: THAY RIBBON BẰNG LOGO (CHỈNH WIDTH/HEIGHT & NẰM NGANG/XÉO) -->
+            <!-- CHẾ ĐỘ 3: THAY RIBBON BẰNG LOGO (CHỈNH WIDTH/HEIGHT, XOAY GÓC & ĐỒNG BỘ DB) -->
             <div id="ribbonPaneLogo" class="admin-ribbon-pane" style="display:none;">
               <input type="hidden" id="prodBrandLogoKey" value="">
               <div class="admin-logo-picker-grid" id="prodBrandLogoPickerGrid"></div>
@@ -1926,7 +1938,11 @@
                 <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap; padding:5px 10px; font-size:11.5px;" onclick="document.getElementById('prodBrandLogoFile').click()">
                   <i class="fa-solid fa-upload"></i> Tải logo
                 </button>
+                <button type="button" class="btn-admin btn-admin-outline" style="white-space:nowrap; padding:5px 10px; font-size:11.5px;" onclick="saveCurrentCustomLogoToServer()">
+                  <i class="fa-solid fa-bookmark"></i> Lưu logo
+                </button>
               </div>
+              <div id="adminSavedRibbonLogos" class="admin-saved-ribbon-logos" style="margin-top:8px;"></div>
               <div class="admin-logo-controls-row">
                 <label class="admin-logo-dim-field">
                   <span>Rộng (W, px)</span>
@@ -1944,6 +1960,14 @@
                   </div>
                   <input type="hidden" id="prodLogoOrient" value="horizontal">
                 </div>
+              </div>
+              <div class="admin-rot-controls-row">
+                <label class="admin-rot-slider-wrap" style="width:100%;">
+                  <span>Góc xoay Logo:</span>
+                  <input type="range" id="prodLogoRotRange" min="-90" max="90" step="1" value="0" oninput="syncProdLogoRot(this.value)">
+                  <input type="number" id="prodLogoRot" class="form-control admin-rot-num" min="-90" max="90" value="0" oninput="syncProdLogoRot(this.value)">
+                  <span>°</span>
+                </label>
               </div>
             </div>
           </div>
@@ -2111,6 +2135,28 @@
               </div>
               <div class="admin-gallery-manager-list" id="adminGalleryAllList">
                 <!-- Render tự động danh sách tất cả ảnh 1..N -->
+              </div>
+            </div>
+
+            <!-- Tùy chỉnh kích thước (phóng to / thu nhỏ) ảnh Box & ảnh Card Blister -->
+            <div class="admin-img-scale-panel">
+              <div class="admin-img-scale-head">
+                <span><i class="fa-solid fa-magnifying-glass-plus"></i> Chỉnh tỷ lệ kích thước ảnh hiển thị (Box &amp; Card)</span>
+                <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 9px; font-size:11px;" onclick="resetProdImgScales()">Đặt lại 100%</button>
+              </div>
+              <div class="admin-img-scale-grid">
+                <label class="admin-rot-slider-wrap">
+                  <span>Ảnh Box:</span>
+                  <input type="range" id="prodBoxImgScaleRange" min="60" max="180" step="1" value="100" oninput="syncProdImgScale('box', this.value)">
+                  <input type="number" id="prodBoxImgScale" class="form-control admin-rot-num" min="60" max="180" value="100" oninput="syncProdImgScale('box', this.value)">
+                  <span>%</span>
+                </label>
+                <label class="admin-rot-slider-wrap">
+                  <span>Ảnh Card:</span>
+                  <input type="range" id="prodCardImgScaleRange" min="60" max="180" step="1" value="100" oninput="syncProdImgScale('card', this.value)">
+                  <input type="number" id="prodCardImgScale" class="form-control admin-rot-num" min="60" max="180" value="100" oninput="syncProdImgScale('card', this.value)">
+                  <span>%</span>
+                </label>
               </div>
             </div>
           </div>
@@ -2939,7 +2985,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261219_01"></script>
-  <script src="js/admin.js?v=20261219_01"></script>
+  <script src="../js/api.js?v=20261219_02"></script>
+  <script src="js/admin.js?v=20261219_02"></script>
 </body>
 </html>

@@ -4306,8 +4306,8 @@ body.dark-mode .btn-mega-action {
 .card-image-box {
   position: relative;
   width: 100%;
-  height: 232px;
-  padding: 12px 14px 30px;
+  height: 246px;
+  padding: 4px 6px 26px;
   background: #ffffff;
   display: flex;
   align-items: center;
@@ -4326,6 +4326,7 @@ body.dark-mode .btn-mega-action {
   max-height: 100%;
   object-fit: contain;
   object-position: center center;
+  transform: scale(var(--card-img-scale, 1));
   transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
   filter: none;
   display: block;
@@ -4334,7 +4335,7 @@ body.dark-mode .btn-mega-action {
 }
 
 .product-card:hover .card-image {
-  transform: scale(1.07) translateY(-3px);
+  transform: scale(calc(var(--card-img-scale, 1) * 1.06)) translateY(-3px);
 }
 
 /* Card Badges (Top-Left: Discount or Soldout) */
@@ -4452,8 +4453,8 @@ body.dark-mode .btn-mega-action {
   transform: none !important;
 }
 .card-top-ribbon-logo.is-diagonal {
-  top: 16px !important;
-  right: 2px !important;
+  top: 18px !important;
+  right: -12px !important;
   transform: rotate(45deg) !important;
   transform-origin: center center !important;
 }

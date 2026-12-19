@@ -621,6 +621,9 @@ async function syncProductImages(productId, imagesList = []) {
 function extractProductMetaInput(body = {}, existing = null) {
   const hasRibbonLabel = body.ribbon_label !== undefined || body.ribbonLabel !== undefined;
   const hasRibbonColor = body.ribbon_color !== undefined || body.ribbonColor !== undefined;
+  const hasRibbonRot = body.ribbon_rot !== undefined || body.ribbonRot !== undefined;
+  const hasBoxScale = body.box_img_scale !== undefined || body.boxImgScale !== undefined;
+  const hasCardScale = body.card_img_scale !== undefined || body.cardImgScale !== undefined;
   const hasBrandLogo = body.brand_logo_key !== undefined || body.brandLogoKey !== undefined;
   const hasSpecs = body.spec_attributes !== undefined || body.specAttributes !== undefined;
 
@@ -630,6 +633,18 @@ function extractProductMetaInput(body = {}, existing = null) {
   const ribbonColor = hasRibbonColor
     ? (String(body.ribbon_color ?? body.ribbonColor ?? '').trim().slice(0, 40) || null)
     : (existing ? (existing.ribbon_color ?? existing.RibbonColor ?? null) : null);
+  const rawRot = hasRibbonRot
+    ? Number(body.ribbon_rot ?? body.ribbonRot)
+    : Number(existing ? (existing.ribbon_rot ?? existing.RibbonRot) : 45);
+  const ribbonRot = Number.isFinite(rawRot) ? Math.max(-90, Math.min(90, Math.round(rawRot))) : 45;
+  const rawBoxS = hasBoxScale
+    ? Number(body.box_img_scale ?? body.boxImgScale)
+    : Number(existing ? (existing.box_img_scale ?? existing.BoxImgScale) : 100);
+  const boxImgScale = Number.isFinite(rawBoxS) && rawBoxS > 0 ? Math.max(60, Math.min(180, Math.round(rawBoxS))) : 100;
+  const rawCardS = hasCardScale
+    ? Number(body.card_img_scale ?? body.cardImgScale)
+    : Number(existing ? (existing.card_img_scale ?? existing.CardImgScale) : 100);
+  const cardImgScale = Number.isFinite(rawCardS) && rawCardS > 0 ? Math.max(60, Math.min(180, Math.round(rawCardS))) : 100;
   const brandLogoKey = hasBrandLogo
     ? (String(body.brand_logo_key ?? body.brandLogoKey ?? '').trim().slice(0, 800) || null)
     : (existing ? (existing.brand_logo_key ?? existing.BrandLogoKey ?? null) : null);
@@ -637,7 +652,7 @@ function extractProductMetaInput(body = {}, existing = null) {
     ? productService.normalizeSpecAttributes(body.spec_attributes ?? body.specAttributes)
     : productService.normalizeSpecAttributes(existing ? (existing.spec_attributes ?? existing.SpecAttributes) : []);
 
-  return { ribbonLabel, ribbonColor, brandLogoKey, specAttributes };
+  return { ribbonLabel, ribbonColor, ribbonRot, boxImgScale, cardImgScale, brandLogoKey, specAttributes };
 }
 
 router.post('/products', async (req, res, next) => {
@@ -754,7 +769,7 @@ router.post('/products', async (req, res, next) => {
         Price, OldPrice, DepositAmount, DepositPercent, ExpectedDelivery, EditionNote,
         PreOrderDeadline, StockBox, StockCard, Stock, ImageUrl, CardImageUrl, Description, Status,
         IsFeatured, IsNew, IsActive, display_order,
-        ribbon_label, ribbon_color, brand_logo_key, spec_attributes,
+        ribbon_label, ribbon_color, ribbon_rot, box_img_scale, card_img_scale, brand_logo_key, spec_attributes,
         CreatedAt, UpdatedAt
       )
       VALUES (
@@ -763,7 +778,7 @@ router.post('/products', async (req, res, next) => {
         @price, @oldPrice, @depositAmount, @depositPercent, @expectedDelivery, @editionNote,
         @preOrderDeadline, @stockBox, @stockCard, @stock, @imageUrl, @cardImageUrl, @description, @status,
         @isFeatured, @isNew, TRUE, @displayOrder,
-        @ribbonLabel, @ribbonColor, @brandLogoKey, @specAttributes::jsonb,
+        @ribbonLabel, @ribbonColor, @ribbonRot, @boxImgScale, @cardImgScale, @brandLogoKey, @specAttributes::jsonb,
         NOW(), NOW()
       )
       RETURNING ProductId
@@ -775,6 +790,9 @@ router.post('/products', async (req, res, next) => {
       status, isFeatured, isNew, displayOrder,
       ribbonLabel: meta.ribbonLabel,
       ribbonColor: meta.ribbonColor,
+      ribbonRot: meta.ribbonRot,
+      boxImgScale: meta.boxImgScale,
+      cardImgScale: meta.cardImgScale,
       brandLogoKey: meta.brandLogoKey,
       specAttributes: JSON.stringify(meta.specAttributes)
     });
@@ -1207,6 +1225,9 @@ router.put('/products/:id', async (req, res, next) => {
         IsNew = @isNew,
         ribbon_label = @ribbonLabel,
         ribbon_color = @ribbonColor,
+        ribbon_rot = @ribbonRot,
+        box_img_scale = @boxImgScale,
+        card_img_scale = @cardImgScale,
         brand_logo_key = @brandLogoKey,
         spec_attributes = @specAttributes::jsonb,
         UpdatedAt = NOW()
@@ -1221,6 +1242,9 @@ router.put('/products/:id', async (req, res, next) => {
       status, isFeatured, isNew,
       ribbonLabel: meta.ribbonLabel,
       ribbonColor: meta.ribbonColor,
+      ribbonRot: meta.ribbonRot,
+      boxImgScale: meta.boxImgScale,
+      cardImgScale: meta.cardImgScale,
       brandLogoKey: meta.brandLogoKey,
       specAttributes: JSON.stringify(meta.specAttributes)
     });
@@ -1312,7 +1336,7 @@ router.post('/products/:id/clone', async (req, res, next) => {
         Price, OldPrice, DepositAmount, DepositPercent, EditionNote,
         PreOrderDeadline, StockBox, StockCard, Stock, ImageUrl, Description, Status,
         IsFeatured, IsNew, IsActive, display_order,
-        ribbon_label, ribbon_color, brand_logo_key, spec_attributes,
+        ribbon_label, ribbon_color, ribbon_rot, box_img_scale, card_img_scale, brand_logo_key, spec_attributes,
         CreatedAt, UpdatedAt
       )
       VALUES (
@@ -1321,7 +1345,7 @@ router.post('/products/:id/clone', async (req, res, next) => {
         @price, @oldPrice, @depositAmount, @depositPercent, @editionNote,
         @preOrderDeadline, @stockBox, @stockCard, @stock, @imageUrl, @description, @status,
         FALSE, TRUE, TRUE, @displayOrder,
-        @ribbonLabel, @ribbonColor, @brandLogoKey, @specAttributes::jsonb,
+        @ribbonLabel, @ribbonColor, @ribbonRot, @boxImgScale, @cardImgScale, @brandLogoKey, @specAttributes::jsonb,
         NOW(), NOW()
       )
       RETURNING ProductId
@@ -1352,6 +1376,9 @@ router.post('/products/:id/clone', async (req, res, next) => {
       displayOrder: cloneDisplayOrder,
       ribbonLabel: orig.ribbonLabel || null,
       ribbonColor: orig.ribbonColor || null,
+      ribbonRot: orig.ribbonRot ?? 45,
+      boxImgScale: orig.boxImgScale ?? 100,
+      cardImgScale: orig.cardImgScale ?? 100,
       brandLogoKey: orig.brandLogoKey || null,
       specAttributes: JSON.stringify(orig.specAttributes || [])
     });
@@ -2739,6 +2766,36 @@ router.put('/settings', requireSuperAdmin, async (req, res, next) => {
       summary: `Cập nhật thiết lập cửa hàng (${Object.keys(req.body || {}).join(', ') || 'store'})`
     });
     return ok(res, updated, 'Đã cập nhật thiết lập cửa hàng thành công!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// 6A. MẪU RIBBON & LOGO TÙY CHỈNH (ĐỒNG BỘ GIỮA MỌI MÁY ADMIN QUA SETTINGS)
+// =====================================================================
+router.get('/ribbon-presets', async (req, res, next) => {
+  try {
+    const all = await settingsService.getAll(true);
+    return ok(res, {
+      custom_ribbon_presets: Array.isArray(all.custom_ribbon_presets) ? all.custom_ribbon_presets : [],
+      custom_ribbon_logos: Array.isArray(all.custom_ribbon_logos) ? all.custom_ribbon_logos : []
+    }, 'Lấy danh sách mẫu Ribbon & Logo thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/ribbon-presets', async (req, res, next) => {
+  try {
+    const patch = {};
+    if (req.body?.custom_ribbon_presets !== undefined) patch.custom_ribbon_presets = req.body.custom_ribbon_presets;
+    if (req.body?.custom_ribbon_logos !== undefined) patch.custom_ribbon_logos = req.body.custom_ribbon_logos;
+    const updated = await settingsService.update(patch);
+    return ok(res, {
+      custom_ribbon_presets: Array.isArray(updated.custom_ribbon_presets) ? updated.custom_ribbon_presets : [],
+      custom_ribbon_logos: Array.isArray(updated.custom_ribbon_logos) ? updated.custom_ribbon_logos : []
+    }, 'Đã lưu mẫu Ribbon & Logo lên máy chủ!');
   } catch (error) {
     next(error);
   }

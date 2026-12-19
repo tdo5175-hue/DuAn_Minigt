@@ -9,16 +9,18 @@ const PUBLIC_KEYS = [
   'bank_id', 'bank_name', 'bank_account_no', 'bank_account_name', 'announcement',
   'store_theme_config', 'store_menu_config'
 ];
-const JSON_KEYS = ['store_theme_config', 'store_menu_config'];
+const JSON_KEYS = ['store_theme_config', 'store_menu_config', 'custom_ribbon_presets', 'custom_ribbon_logos'];
 const EDITABLE_KEYS = [
   ...PUBLIC_KEYS,
   'low_stock_threshold',
   'newsletter_batch_name',
   'newsletter_mail_subject',
-  'newsletter_mail_body'
+  'newsletter_mail_body',
+  'custom_ribbon_presets',
+  'custom_ribbon_logos'
 ];
 const NUMERIC_KEYS = ['shipping_fee', 'free_shipping_threshold', 'deposit_rate', 'low_stock_threshold'];
-const LONG_TEXT_KEYS = ['newsletter_mail_body', 'store_theme_config', 'store_menu_config'];
+const LONG_TEXT_KEYS = ['newsletter_mail_body', 'store_theme_config', 'store_menu_config', 'custom_ribbon_presets', 'custom_ribbon_logos'];
 
 const ALLOWED_THEME_KEYS = ['default', 'christmas', 'tet', 'f1_racing', 'halloween', 'black_friday'];
 const DEFAULT_THEME_CONFIG = {
@@ -127,6 +129,8 @@ const DEFAULT_SETTINGS = {
   announcement: 'Chào mừng bạn đến với MINI GT STORE BIÊN HÒA - Hệ thống phân phối mô hình tĩnh 1:64 chính hãng!',
   store_theme_config: { ...DEFAULT_THEME_CONFIG },
   store_menu_config: JSON.parse(JSON.stringify(DEFAULT_MENU_CONFIG)),
+  custom_ribbon_presets: [],
+  custom_ribbon_logos: [],
   newsletter_batch_name: 'Đợt mở cọc MINI GT & LBWK sắp tới',
   newsletter_mail_subject: '[MINI GT BIÊN HÒA] Xác nhận đăng ký nhận lịch mở cọc — {batch_name}',
   newsletter_mail_body: [
@@ -142,6 +146,55 @@ const DEFAULT_SETTINGS = {
     '{store_name}'
   ].join('\n')
 };
+
+function normalizeRibbonPresets(raw) {
+  let arr = raw;
+  if (typeof arr === 'string') {
+    try { arr = JSON.parse(arr); } catch (_) { arr = []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const it of arr) {
+    if (!it || typeof it !== 'object') continue;
+    const label = String(it.label || '').trim().slice(0, 32);
+    if (!label) continue;
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const color = String(it.color || '#e10600').trim().slice(0, 20) || '#e10600';
+    const rawRot = Number(it.rot);
+    const rot = Number.isFinite(rawRot) ? Math.max(-90, Math.min(90, Math.round(rawRot))) : 45;
+    out.push({ label, color, rot });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+function normalizeRibbonLogos(raw) {
+  let arr = raw;
+  if (typeof arr === 'string') {
+    try { arr = JSON.parse(arr); } catch (_) { arr = []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const it of arr) {
+    if (!it || typeof it !== 'object') continue;
+    const url = String(it.url || it.src || '').trim().slice(0, 500);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const label = String(it.label || 'Logo tùy chỉnh').trim().slice(0, 40) || 'Logo tùy chỉnh';
+    const w = Math.max(16, Math.min(160, parseInt(it.w, 10) || 64));
+    const h = Math.max(12, Math.min(90, parseInt(it.h, 10) || 24));
+    const orient = it.orient === 'diagonal' ? 'diagonal' : 'horizontal';
+    const rawRot = Number(it.rot);
+    const rot = Number.isFinite(rawRot) ? Math.max(-90, Math.min(90, Math.round(rawRot))) : (orient === 'diagonal' ? 45 : 0);
+    out.push({ url, label, w, h, orient, rot });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
 
 let ensuredTextCol = false;
 async function ensureSettingsTextColumn() {
@@ -168,6 +221,10 @@ async function getAll(force = false) {
           out[k] = normalizeThemeConfig(v);
         } else if (k === 'store_menu_config') {
           out[k] = normalizeMenuConfig(v);
+        } else if (k === 'custom_ribbon_presets') {
+          out[k] = normalizeRibbonPresets(v);
+        } else if (k === 'custom_ribbon_logos') {
+          out[k] = normalizeRibbonLogos(v);
         } else {
           out[k] = NUMERIC_KEYS.includes(k) ? (Number(v) || 0) : v;
         }
@@ -197,6 +254,10 @@ async function update(values) {
       val = JSON.stringify(normalizeThemeConfig(v, { strict: true }));
     } else if (k === 'store_menu_config') {
       val = JSON.stringify(normalizeMenuConfig(v));
+    } else if (k === 'custom_ribbon_presets') {
+      val = JSON.stringify(normalizeRibbonPresets(v));
+    } else if (k === 'custom_ribbon_logos') {
+      val = JSON.stringify(normalizeRibbonLogos(v));
     } else {
       const maxLen = LONG_TEXT_KEYS.includes(k) ? 10000 : 1000;
       val = v === null || v === undefined ? '' : String(v).trim().slice(0, maxLen);

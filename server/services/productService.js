@@ -16,6 +16,9 @@ async function ensureProductImagesSchema() {
         ADD COLUMN IF NOT EXISTS display_order INTEGER NULL,
         ADD COLUMN IF NOT EXISTS ribbon_label TEXT NULL,
         ADD COLUMN IF NOT EXISTS ribbon_color TEXT NULL,
+        ADD COLUMN IF NOT EXISTS ribbon_rot INTEGER NULL,
+        ADD COLUMN IF NOT EXISTS box_img_scale INTEGER NULL,
+        ADD COLUMN IF NOT EXISTS card_img_scale INTEGER NULL,
         ADD COLUMN IF NOT EXISTS brand_logo_key TEXT NULL,
         ADD COLUMN IF NOT EXISTS spec_attributes JSONB NOT NULL DEFAULT '[]'::jsonb;
     `);
@@ -215,6 +218,12 @@ function mapProduct(row) {
   const ribbonLabel = rawRibbonLabel ? String(rawRibbonLabel).trim() || null : null;
   const rawRibbonColor = row.ribbon_color ?? row.RibbonColor ?? null;
   const ribbonColor = rawRibbonColor ? String(rawRibbonColor).trim() || null : null;
+  const rawRibbonRot = row.ribbon_rot ?? row.RibbonRot;
+  const ribbonRot = Number.isFinite(Number(rawRibbonRot)) ? Math.max(-90, Math.min(90, Math.round(Number(rawRibbonRot)))) : 45;
+  const rawBoxScale = row.box_img_scale ?? row.BoxImgScale;
+  const boxImgScale = Number.isFinite(Number(rawBoxScale)) && Number(rawBoxScale) > 0 ? Math.max(60, Math.min(180, Math.round(Number(rawBoxScale)))) : 100;
+  const rawCardScale = row.card_img_scale ?? row.CardImgScale;
+  const cardImgScale = Number.isFinite(Number(rawCardScale)) && Number(rawCardScale) > 0 ? Math.max(60, Math.min(180, Math.round(Number(rawCardScale)))) : 100;
   const rawBrandLogoKey = row.brand_logo_key ?? row.BrandLogoKey ?? null;
   const brandLogoKey = rawBrandLogoKey ? String(rawBrandLogoKey).trim() || null : null;
   const specAttributes = normalizeSpecAttributes(row.spec_attributes ?? row.SpecAttributes);
@@ -265,6 +274,12 @@ function mapProduct(row) {
     ribbon_label: ribbonLabel,
     ribbonColor,
     ribbon_color: ribbonColor,
+    ribbonRot,
+    ribbon_rot: ribbonRot,
+    boxImgScale,
+    box_img_scale: boxImgScale,
+    cardImgScale,
+    card_img_scale: cardImgScale,
     brandLogoKey,
     brand_logo_key: brandLogoKey,
     specAttributes,
@@ -343,7 +358,7 @@ const SELECT_PRODUCT = `
     p.PreOrderDeadline, p.StockBox, p.StockCard, p.Stock, p.ImageUrl, p.CardImageUrl, p.ExtraCategoryIds, p.Description, p.Status,
     p.ReleaseDate, p.ExpectedDelivery,
     p.IsFeatured, p.IsNew, p.IsActive, p.display_order,
-    p.ribbon_label, p.ribbon_color, p.brand_logo_key, p.spec_attributes,
+    p.ribbon_label, p.ribbon_color, p.ribbon_rot, p.box_img_scale, p.card_img_scale, p.brand_logo_key, p.spec_attributes,
     p.CreatedAt, p.UpdatedAt,
     c.CategoryId, c.Name AS CategoryName, c.Slug AS CategorySlug,
     COALESCE(sold_stats.SoldCount, 0) AS SoldCount,
