@@ -170,23 +170,23 @@ body.dark-mode {
   --color-primary: #0284c7;
   --color-primary-hover: #0369a1;
   --color-primary-light: #e0f2fe;
-  --color-accent-green: #15803d;
-  --color-accent-gold: #facc15;
+  --color-accent-green: #0ea5e9;
+  --color-accent-gold: #7dd3fc;
   --seasonal-ice-bg: #e0f2fe;
   --seasonal-ice-glow: #38bdf8;
   --seasonal-ice-deep: #0c4a6e;
   --seasonal-ice-edge: #7dd3fc;
-  --seasonal-xmas-red: #dc2626;
-  --seasonal-xmas-pine: #15803d;
-  --seasonal-xmas-gold: #facc15;
+  --seasonal-xmas-red: #0284c7;
+  --seasonal-xmas-pine: #0369a1;
+  --seasonal-xmas-gold: #bae6fd;
 }
 
 [data-seasonal-theme="tet"] {
-  --color-primary: #b91c1c;
-  --color-primary-hover: #991b1b;
-  --color-primary-light: #fef2f2;
-  --color-accent-gold: #f59e0b;
-  --seasonal-tet-cream: #fef3c7;
+  --color-primary: #ca8a04;
+  --color-primary-hover: #a16207;
+  --color-primary-light: #fef9c3;
+  --color-accent-gold: #facc15;
+  --seasonal-tet-cream: #fefce8;
 }
 
 [data-seasonal-theme="f1_racing"] {
