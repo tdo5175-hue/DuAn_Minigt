@@ -1549,25 +1549,10 @@ router.get('/orders/:id', async (req, res, next) => {
 });
 
 router.patch('/orders/:id/items', async (req, res, next) => {
-  try {
-    const payload = (req.body && req.body.items !== undefined) ? req.body.items : req.body;
-    const updated = await orderService.updateOrderItemQuantities(req.params.id, payload, {
-      actorId: req.user ? req.user.userId : null,
-      isAdmin: true
-    });
-    aiChatService.invalidateStoreCache();
-    await auditService.logAdminAction({
-      req,
-      adminUser: req.dbUser,
-      action: 'UPDATE_ORDER_ITEMS',
-      targetType: 'order',
-      targetId: String(updated?.code || req.params.id),
-      summary: `Cập nhật số lượng sản phẩm đơn #${updated?.code || req.params.id}`
-    });
-    return ok(res, updated, 'Đã cập nhật số lượng và tính lại giá đơn hàng');
-  } catch (error) {
-    next(error);
-  }
+  return res.status(403).json({
+    success: false,
+    message: 'Admin không được tự ý tăng/giảm số lượng sản phẩm của khách hàng để đảm bảo đồng bộ dữ liệu đơn hàng.'
+  });
 });
 
 router.put('/orders/:id/status', async (req, res, next) => {

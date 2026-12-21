@@ -7558,9 +7558,10 @@
                 `;
               }
               if (o.paymentMethod === 'COD') {
+                const isPickupCol = String(o.shippingMethod || '').toUpperCase() === 'PICKUP';
                 return `
                   <div style="font-size:10.5px; color:#c2410c; margin-top:1px; font-weight:700;">
-                    ${t('order_collect_cod', 'Thu COD:')} <strong>${formatVND(payableOnDeliv)}</strong>
+                    ${isPickupCol ? 'Thu tại Showroom:' : t('order_collect_cod', 'Thu COD:')} <strong>${formatVND(payableOnDeliv)}</strong>
                   </div>
                 `;
               }
@@ -7591,7 +7592,21 @@
                   <strong>${cm.actorTag}:</strong> ${escapeHtml(cm.cleanReason)}
                 </div>
               `;
-            })() : (o.trackingCode ? `
+            })() : (String(o.shippingMethod || '').toUpperCase() === 'PICKUP' ? (
+              ['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase()) ? `
+                <div class="badge-spx-assigned" style="background:#ecfdf5; color:#047857; border-color:#a7f3d0;" title="Khách đã đến Showroom Biên Hòa nhận xe">
+                  <i class="fa-solid fa-circle-check"></i>
+                  <span>Đã xác nhận</span>
+                </div>
+                <div style="font-size:10px; color:#059669; margin-top:2px; font-weight:600;">Showroom Biên Hòa</div>
+              ` : `
+                <div class="badge-spx-unassigned" style="background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; cursor:default;" title="Đơn nhận trực tiếp tại Showroom Biên Hòa — không cần mã SPX">
+                  <i class="fa-solid fa-store"></i>
+                  <span>Đang chờ xác nhận</span>
+                </div>
+                <div style="font-size:10px; color:#1e40af; margin-top:2px; font-weight:600;">Showroom Biên Hòa</div>
+              `
+            ) : (o.trackingCode ? `
               <div class="badge-spx-assigned" title="SPX Express">
                 <i class="fa-solid fa-truck-fast"></i>
                 <span class="spx-code-text">${escapeHtml(o.trackingCode)}</span>
@@ -7607,7 +7622,7 @@
               <div class="badge-spx-unassigned" onclick="openShipSpxModal(${o.id})" title="${escapeHtml(t('order_spx_assign_tip', 'Nhấn để gán mã vận đơn SPX Express cho đơn này'))}">
                 <i class="fa-solid fa-box-archive"></i> ${t('order_spx_unassigned', 'Chưa gán SPX')}
               </div>
-            `))}
+            `)))}
           </td>
 
           <!-- 6. Thao tác xử lý (Sticky bên phải — màu nền theo admin.css Light/Dark mode) -->
@@ -7681,21 +7696,10 @@
       const body = document.getElementById('orderDetailBody');
       if (!body) return;
 
-      const canEditAdminOrderQty = ['PENDING', 'CONFIRMED'].includes(String(order.status || '').toUpperCase())
-        && (String(order.paymentStatus || 'UNPAID').toUpperCase() === 'UNPAID');
-
+      // Chặn Admin tự ý tăng/giảm số lượng sản phẩm của khách hàng để đảm bảo đồng bộ đơn & tồn kho
       const itemsHtml = order.items.map(it => {
-        const oiId = it.orderItemId || it.OrderItemId || it.id;
         const qtyVal = Number(it.quantity || 1);
-        const qtyCell = canEditAdminOrderQty && oiId
-          ? `
-            <div class="admin-qty-ctrl">
-              <button type="button" class="admin-qty-btn" ${qtyVal <= 1 ? 'disabled' : ''} onclick="updateAdminOrderItemQty(${order.id}, ${oiId}, ${qtyVal - 1})" title="-">−</button>
-              <strong style="min-width:20px; text-align:center;">${qtyVal}</strong>
-              <button type="button" class="admin-qty-btn" onclick="updateAdminOrderItemQty(${order.id}, ${oiId}, ${qtyVal + 1})" title="+">+</button>
-            </div>
-          `
-          : `<strong>${qtyVal}</strong>`;
+        const qtyCell = `<strong>${qtyVal}</strong>`;
         return `
         <tr style="border-bottom:1px solid #f1f5f9;">
           <td style="padding:8px 6px;">
@@ -7951,15 +7955,19 @@
                 <strong style="color:#d97706;">${formatVND(remainingModel)}</strong>
               </div>
               <div style="display:flex; justify-content:space-between; margin-bottom:6px; padding-top:4px; border-top:1px dashed #cbd5e1;">
-                <span style="font-weight:700; color:#c2410c;">${t('od_fin_cod_collect', 'Shipper SPX thu hộ khi phát hàng (COD):')}</span>
+                <span style="font-weight:700; color:#c2410c;">${String(order.shippingMethod || '').toUpperCase() === 'PICKUP' ? 'Thanh toán trực tiếp tại Showroom Biên Hòa:' : t('od_fin_cod_collect', 'Shipper SPX thu hộ khi phát hàng (COD):')}</span>
                 <strong style="color:#dc2626; font-size:14px;">${formatVND(codToCollect)}</strong>
               </div>
               <div style="font-size:11px; color:#64748b; line-height:1.4; margin-bottom:8px; background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #e2e8f0;">
-                ${codToCollect === 0 
-                  ? '<i class="fa-solid fa-circle-check" style="color:#059669;"></i> Đơn hàng Freeship và đã thanh toán đủ 100%. Khi giao bưu tá SPX chỉ phát kiện, không thu thêm tiền COD.'
-                  : (isPaidFull || isFullTransfer)
-                    ? `<i class="fa-solid fa-truck-fast" style="color:#0284c7;"></i> Khách đã thanh toán 100% tiền xe (${formatVND(productPayable)}) cho Shop. Shipper SPX khi phát hàng chỉ thu tiền cước vận chuyển <strong>${formatVND(codToCollect)}</strong> của bưu cục SPX (Shop không cần đối soát cước này).`
-                    : `<i class="fa-solid fa-circle-info" style="color:#0284c7;"></i> Shipper SPX thu từ khách <strong>${formatVND(codToCollect)}</strong> (gồm ${formatVND(remainingModel)} tiền xe + ${formatVND(spxShipFee)} ship SPX). SPX giữ 11k tiền ship của SPX, và <strong>SPX tự động đối soát chuyển ${formatVND(spxReconcilePayout)}</strong> về STK ngân hàng Shop!`
+                ${String(order.shippingMethod || '').toUpperCase() === 'PICKUP'
+                  ? (codToCollect === 0
+                    ? '<i class="fa-solid fa-circle-check" style="color:#059669;"></i> Khách đã thanh toán đủ 100%. Khi khách tới Showroom Biên Hòa, Admin chỉ cần xác nhận bàn giao xe.'
+                    : `<i class="fa-solid fa-store" style="color:#2563eb;"></i> Khách sẽ thanh toán <strong>${formatVND(codToCollect)}</strong> trực tiếp khi đến nhận xe tại Showroom Biên Hòa (0đ phí ship).`)
+                  : (codToCollect === 0 
+                    ? '<i class="fa-solid fa-circle-check" style="color:#059669;"></i> Đơn hàng Freeship và đã thanh toán đủ 100%. Khi giao bưu tá SPX chỉ phát kiện, không thu thêm tiền COD.'
+                    : (isPaidFull || isFullTransfer)
+                      ? `<i class="fa-solid fa-truck-fast" style="color:#0284c7;"></i> Khách đã thanh toán 100% tiền xe (${formatVND(productPayable)}) cho Shop. Shipper SPX khi phát hàng chỉ thu tiền cước vận chuyển <strong>${formatVND(codToCollect)}</strong> của bưu cục SPX (Shop không cần đối soát cước này).`
+                      : `<i class="fa-solid fa-circle-info" style="color:#0284c7;"></i> Shipper SPX thu từ khách <strong>${formatVND(codToCollect)}</strong> (gồm ${formatVND(remainingModel)} tiền xe + ${formatVND(spxShipFee)} ship SPX). SPX giữ ${formatVND(spxShipFee)} tiền ship của SPX, và <strong>SPX tự động đối soát chuyển ${formatVND(spxReconcilePayout)}</strong> về STK ngân hàng Shop!`)
                 }
               </div>
               <div style="display:flex; justify-content:space-between; align-items:center; padding-top:4px; border-top:1.5px solid #cbd5e1; font-weight:800;">
