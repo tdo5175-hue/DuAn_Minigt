@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261219_02">
+  <link rel="stylesheet" href="css/admin.css?v=20261221_01">
   <script>
     (function() {
       try {
@@ -2311,6 +2311,9 @@
           <button type="button" class="cancel-chip-btn" data-i18n="cancel_reason_out_of_stock" onclick="setCancelReasonPreset('Hết hàng từ nhà phân phối Mini GT')">Hết hàng từ NPP</button>
           <button type="button" class="cancel-chip-btn" data-i18n="cancel_reason_no_contact" onclick="setCancelReasonPreset('Không liên lạc được số điện thoại khách')">Không gọi được SĐT</button>
           <button type="button" class="cancel-chip-btn" data-i18n="cancel_reason_wrong_addr" onclick="setCancelReasonPreset('Thông tin địa chỉ nhận hàng không chính xác')">Sai địa chỉ giao</button>
+          <button type="button" class="cancel-chip-btn" onclick="setCancelReasonPreset('Shop có việc bận đột xuất không thể bàn giao đúng hẹn. Vui lòng liên hệ Admin qua Zalo 0981903400 để được hoàn trả tiền cọc hoặc tiền full (nếu đã thanh toán).')">Shop bận (hoàn tiền Zalo)</button>
+          <button type="button" class="cancel-chip-btn" onclick="setCancelReasonPreset('Quá hạn giữ xe 7 ngày tại Showroom Biên Hòa. Vui lòng liên hệ Admin qua Zalo 0981903400 nếu cần hỗ trợ hoàn trả tiền cọc / tiền full.')">Quá hạn Showroom 7 ngày</button>
+          <button type="button" class="cancel-chip-btn" onclick="setCancelReasonPreset('Mẫu xe tạm hết / lỗi sản xuất không đủ điều kiện giao. Vui lòng liên hệ Admin qua Zalo 0981903400 để hoàn trả tiền cọc hoặc tiền full (nếu đã thanh toán).')">Hết/lỗi xe (hoàn tiền Zalo)</button>
         </div>
         <textarea id="cancelOrderReasonInput" class="form-control" rows="3" placeholder="Nhập hoặc chọn nhanh lý do hủy bên trên..." data-i18n-placeholder="cancel_modal_placeholder" required></textarea>
         <div style="font-size:11.5px; color:#64748b; margin-top:6px; line-height:1.45;">
@@ -2985,7 +2988,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261219_02"></script>
-  <script src="js/admin.js?v=20261219_02"></script>
+  <script src="../js/api.js?v=20261221_01"></script>
+  <script src="js/admin.js?v=20261221_01"></script>
 </body>
 </html>

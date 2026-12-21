@@ -7367,6 +7367,14 @@
       const isTransferOrDeposit = ['VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT'].includes(String(o.paymentMethod || '').toUpperCase());
       const isUnpaid = o.paymentStatus === 'UNPAID' || !o.paymentStatus;
 
+      const isPickupOrder = String(o.shippingMethod || '').toUpperCase() === 'PICKUP';
+      if (isPickupOrder && !['DELIVERED', 'COMPLETED', 'CANCELLED'].includes(o.status)) {
+        const rawPd = o.pickupDate || o.pickup_date || '';
+        const pdMatch = String(rawPd).match(/^(\d{4})-(\d{2})-(\d{2})/);
+        const pdLabel = pdMatch ? `${pdMatch[3]}/${pdMatch[2]}` : '';
+        actionsSecondary.push(`<span style="font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"><i class="fa-solid fa-store"></i> Showroom${pdLabel ? ` • Hẹn ${pdLabel}` : ''}</span>`);
+      }
+
       if (o.status === 'PENDING') {
         if (isTransferOrDeposit && isUnpaid) {
           // BẢO VỆ CHỐNG THẤT THOÁT: Nút Nhận cọc / Nhận tiền & duyệt nhanh:
@@ -7383,11 +7391,17 @@
       } else if (o.status === 'CONFIRMED') {
         if (isWaitingPreOrder) {
           actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 9px; font-size:11px; background:#d97706; border-color:#b45309; font-weight:800; box-shadow:0 2px 4px rgba(217,119,6,0.25);" onclick="markPreOrderArrivedAction(${o.id})" title="${t('btn_preorder_arrived', 'Báo Hàng Về')}"><i class="fa-solid fa-boxes-packing"></i> ${t('btn_preorder_arrived', 'Báo Hàng Về')}</button>`);
+        } else if (isPickupOrder) {
+          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 9px; font-size:11px; background:#059669; border-color:#059669; font-weight:800;" onclick="confirmShowroomPickupAction(${o.id})" title="Xác nhận khách đã đến Showroom nhận xe & thanh toán đủ"><i class="fa-solid fa-store"></i> Khách Đã Nhận & TT</button>`);
         } else {
           actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#7e22ce; border-color:#7e22ce;" onclick="changeOrderStatus(${o.id}, 'PREPARING')" title="${t('btn_pack', 'Đóng gói')}"><i class="fa-solid fa-box"></i> ${t('btn_pack', 'Đóng gói')}</button>`);
         }
       } else if (o.status === 'PREPARING') {
-        actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#ea580c; border-color:#ea580c;" onclick="openShipSpxModal(${o.id})" title="${t('btn_assign_spx', 'Gán SPX')}"><i class="fa-solid fa-truck-fast"></i> ${o.trackingCode ? t('btn_edit_spx', 'Sửa SPX') : t('btn_assign_spx', 'Gán SPX')}</button>`);
+        if (isPickupOrder) {
+          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 9px; font-size:11px; background:#059669; border-color:#059669; font-weight:800;" onclick="confirmShowroomPickupAction(${o.id})" title="Xác nhận khách đã đến Showroom nhận xe & thanh toán đủ"><i class="fa-solid fa-store"></i> Khách Đã Nhận & TT</button>`);
+        } else {
+          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#ea580c; border-color:#ea580c;" onclick="openShipSpxModal(${o.id})" title="${t('btn_assign_spx', 'Gán SPX')}"><i class="fa-solid fa-truck-fast"></i> ${o.trackingCode ? t('btn_edit_spx', 'Sửa SPX') : t('btn_assign_spx', 'Gán SPX')}</button>`);
+        }
       } else if (o.status === 'SHIPPING') {
         actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#059669; border-color:#059669;" onclick="changeOrderStatus(${o.id}, 'DELIVERED')" title="${t('btn_delivered', 'Đã giao')}"><i class="fa-solid fa-circle-check"></i> ${t('btn_delivered', 'Đã giao')}</button>`);
       }
@@ -8081,7 +8095,37 @@
           `;
         })()}
 
-        <!-- Quy trình vận đơn SPX Express & Chuyển giao trách nhiệm -->
+        <!-- Thông tin nhận trực tiếp tại Showroom Biên Hòa HOẶC vận đơn SPX Express -->
+        ${String(order.shippingMethod || '').toUpperCase() === 'PICKUP' ? (() => {
+          const rawPd = order.pickupDate || order.pickup_date || '';
+          const pdMatch = String(rawPd).match(/^(\d{4})-(\d{2})-(\d{2})/);
+          const pdDisplay = pdMatch ? `${pdMatch[3]}/${pdMatch[2]}/${pdMatch[1]}` : 'Chưa chọn';
+          const expRaw = order.pickupExpiresAt || order.pickup_expires_at;
+          const expDate = expRaw ? new Date(expRaw) : (order.createdAt ? new Date(new Date(order.createdAt).getTime() + 7 * 86400000) : null);
+          const daysLeft = expDate ? Math.ceil((expDate.getTime() - Date.now()) / 86400000) : null;
+          const expLabel = expDate ? expDate.toLocaleDateString('vi-VN') : '—';
+          return `
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:12.5px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; align-items:center; gap:6px; color:#1e3a8a; font-weight:800;">
+                  <i class="fa-solid fa-store" style="color:#2563eb;"></i> Nhận Trực Tiếp Tại Showroom Biên Hòa (Giữ Tối Đa 7 Ngày)
+                </div>
+                ${!isDeliveredOrCompleted && order.status !== 'CANCELLED' ? `
+                  <button type="button" class="btn-admin btn-admin-primary" style="background:#059669; border-color:#059669; font-size:11.5px; padding:5px 12px; font-weight:800;" onclick="confirmShowroomPickupAction(${order.id})">
+                    <i class="fa-solid fa-circle-check"></i> Xác Nhận Khách Đã Đến Nhận &amp; Thanh Toán
+                  </button>
+                ` : ''}
+              </div>
+              <div style="display:flex; gap:14px; flex-wrap:wrap; color:#1e40af; font-size:12px;">
+                <span>Ngày khách hẹn đến: <strong>${escapeHtml(pdDisplay)}</strong></span>
+                <span>Hạn giữ xe (7 ngày): <strong>${escapeHtml(expLabel)}</strong> ${daysLeft !== null && !isDeliveredOrCompleted && order.status !== 'CANCELLED' ? (daysLeft <= 0 ? '<span style="color:#dc2626; font-weight:800;">(Quá hạn — sẽ tự hủy)</span>' : `<span style="color:#059669;">(Còn ${daysLeft} ngày)</span>`) : ''}</span>
+              </div>
+              <div style="font-size:11px; color:#475569; margin-top:6px;">
+                Nếu quá 7 ngày khách không đến nhận, hệ thống sẽ tự động hủy đơn &amp; hoàn trả tồn kho. Khi Admin hủy đơn do bận/hết xe, vui lòng chọn lý do mẫu nhắc khách liên hệ Zalo <strong>0981903400</strong> để hoàn trả tiền cọc / tiền full (nếu đã thanh toán).
+              </div>
+            </div>
+          `;
+        })() : `
         <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:12.5px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
             <div style="display:flex; align-items:center; gap:6px;">
@@ -8133,6 +8177,7 @@
             </div>
           </div>
         </div>
+        `}
 
         <!-- Thao tác khôi phục khi đơn bị hủy nhưng khách đã chuyển khoản thực tế -->
         ${order.status === 'CANCELLED' ? (() => {
@@ -8632,6 +8677,38 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       input.focus();
     }
   }
+
+  async function confirmShowroomPickupAction(orderId) {
+    const order = findCachedOrderById(orderId) || await getOrderFromCacheOrApi(orderId);
+    const codeLabel = order?.code ? `#${order.code}` : `#${orderId}`;
+    const isAlreadyPaid = order && String(order.paymentStatus || '').toUpperCase() === 'PAID';
+    await adminConfirm({
+      title: `Xác nhận bàn giao tại Showroom ${codeLabel}?`,
+      message: `Xác nhận khách hàng đã đến Showroom Biên Hòa nhận xe${isAlreadyPaid ? '' : ' và <strong>đã thanh toán đủ phần còn lại</strong>'}?<br><div style="margin-top:6px; font-size:12px; color:#64748b;">• Đơn hàng sẽ chuyển sang <strong>ĐÃ GIAO (DELIVERED)</strong> và đánh dấu <strong>ĐÃ THANH TOÁN (PAID)</strong>.<br>• Tích lũy VIP sẽ được cộng tự động cho khách.</div>`,
+      type: 'info',
+      confirmText: 'Xác nhận hoàn tất',
+      cancelText: 'Quay lại',
+      onConfirm: async () => {
+        try {
+          if (!isAlreadyPaid) {
+            await api.put(`/api/admin/orders/${orderId}/payment`, { paymentStatus: 'PAID', note: 'Khách đã thanh toán đủ trực tiếp tại Showroom Biên Hòa' });
+          }
+          const res = await api.put(`/api/admin/orders/${orderId}/status`, { status: 'DELIVERED', note: 'Khách đã đến nhận xe trực tiếp tại Showroom Biên Hòa' });
+          adminToast('Đã xác nhận khách đến nhận & thanh toán thành công!', 'success');
+          if (res && res.data) applyLocalOrderUpdate(res.data);
+          else scheduleQuietAdminRefresh({ includeDashboard: true });
+          const detailModal = document.getElementById('orderDetailModal');
+          if (detailModal && detailModal.classList.contains('active')) {
+            viewOrderDetail(orderId);
+          }
+        } catch (err) {
+          adminToast('Lỗi xác nhận nhận tại Showroom: ' + err.message, 'error');
+          throw err;
+        }
+      }
+    });
+  }
+  window.confirmShowroomPickupAction = confirmShowroomPickupAction;
 
   async function confirmCancelOrderSubmit() {
     if (!currentActionOrderId) return;

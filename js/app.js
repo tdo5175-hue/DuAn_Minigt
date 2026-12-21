@@ -607,7 +607,21 @@ function applyStoreSettingsUI() {
       });
     }
 
-    // 6. Cập nhật hạn chốt cọc đợt này & đồng hồ đếm ngược
+    // 6. Đồng bộ phí ship SPX Express & địa chỉ Showroom vào Checkout
+    const rawFee = Number(storeSettings.shipping_fee);
+    const syncedShipFee = Number.isFinite(rawFee) && rawFee >= 0 ? rawFee : 11000;
+    const spxOptEl = document.getElementById('checkoutShippingOptionSpx');
+    if (spxOptEl) {
+      spxOptEl.textContent = syncedShipFee > 0
+        ? `Giao tận nơi SPX Express (${formatVND(syncedShipFee)})`
+        : 'Giao tận nơi SPX Express (Miễn phí 0đ)';
+    }
+    const pickupAddrHint = document.getElementById('checkoutPickupAddrHint');
+    if (pickupAddrHint && storeSettings.store_address) {
+      pickupAddrHint.innerHTML = `Địa chỉ: <strong>${escapeHtml(storeSettings.store_address)}</strong>`;
+    }
+
+    // 7. Cập nhật hạn chốt cọc đợt này & đồng hồ đếm ngược
     if (storeSettings.preorder_deadline) {
       const deadlineDisplay = document.getElementById('preorderDeadlineDisplay');
       const dlStr = String(storeSettings.preorder_deadline).trim();
@@ -6086,15 +6100,14 @@ function calculateCheckoutTotals() {
     .reduce((acc, it) => acc + ((it.depositAmount || Math.round(it.price * 0.3)) * it.quantity), 0);
 
   const freeShipThreshold = Number(storeSettings?.free_shipping_threshold || 1000000);
-  let shippingFee = Number(storeSettings?.shipping_fee || 11000);
+  const rawCfgShipFee = Number(storeSettings?.shipping_fee);
+  const configuredShipFee = Number.isFinite(rawCfgShipFee) && rawCfgShipFee >= 0 ? rawCfgShipFee : 11000;
+  let shippingFee = configuredShipFee;
   let shippingLabel = 'SPX Express Tiêu Chuẩn (Trả riêng cho bưu tá SPX)';
-  if (checkoutShippingMode === 'BOX_SAVER') {
+  if (checkoutShippingMode === 'SHOWROOM_PICKUP') {
     shippingFee = 0;
-    shippingLabel = 'Gom đơn lưu kho (Box Saver - Miễn phí lưu kho)';
-  } else if (checkoutShippingMode === 'SHOWROOM_PICKUP') {
-    shippingFee = 0;
-    shippingLabel = 'Nhận trực tiếp tại Showroom Biên Hòa (0đ)';
-  } else if (subtotal >= freeShipThreshold) {
+    shippingLabel = 'Nhận trực tiếp tại Showroom Biên Hòa (0đ • Giữ tối đa 7 ngày)';
+  } else if (subtotal >= freeShipThreshold && freeShipThreshold > 0) {
     shippingFee = 0;
     shippingLabel = `SPX Express Tiêu Chuẩn (Freeship đơn từ ${formatVND(freeShipThreshold)})`;
   }
@@ -6149,11 +6162,32 @@ function calculateCheckoutTotals() {
   };
 }
 
+function syncCheckoutPickupDateBounds() {
+  const box = document.getElementById('checkoutPickupScheduleBox');
+  const inp = document.getElementById('checkoutPickupDate');
+  const isPickup = checkoutShippingMode === 'SHOWROOM_PICKUP';
+  if (box) box.style.display = isPickup ? 'block' : 'none';
+  if (inp) {
+    const now = new Date();
+    const toLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const minStr = toLocalIso(now);
+    const maxD = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+    const maxStr = toLocalIso(maxD);
+    inp.min = minStr;
+    inp.max = maxStr;
+    if (!inp.value || inp.value < minStr || inp.value > maxStr) {
+      inp.value = minStr;
+    }
+  }
+}
+
 function handleCheckoutAddonChange() {
   const shipEl = document.getElementById('checkoutShippingMode');
   const boxEl = document.getElementById('checkoutBoxProtectorCheck');
   if (shipEl) checkoutShippingMode = shipEl.value || 'SPX_STANDARD';
+  if (checkoutShippingMode === 'BOX_SAVER') checkoutShippingMode = 'SPX_STANDARD';
   if (boxEl) checkoutBoxProtector = Boolean(boxEl.checked);
+  syncCheckoutPickupDateBounds();
   renderCheckoutStep3();
 }
 
@@ -7126,6 +7160,16 @@ function renderCheckoutStep3() {
   const summaryEl = document.getElementById('checkoutStep3SummaryBox');
   if (!summaryEl) return;
 
+  const rawFee = Number(storeSettings?.shipping_fee);
+  const syncedShipFee = Number.isFinite(rawFee) && rawFee >= 0 ? rawFee : 11000;
+  const spxOptEl = document.getElementById('checkoutShippingOptionSpx');
+  if (spxOptEl) {
+    spxOptEl.textContent = syncedShipFee > 0
+      ? `Giao tận nơi SPX Express (${formatVND(syncedShipFee)})`
+      : 'Giao tận nơi SPX Express (Miễn phí 0đ)';
+  }
+  syncCheckoutPickupDateBounds();
+
   const selectedItems = cart.filter(it => it.selected !== false);
   const hasPreOrder = selectedItems.some(it => {
     const prod = (allProducts && allProducts.length ? allProducts : FALLBACK_PRODUCTS).find(p => (p.ProductId || p.id) == it.productId);
@@ -7423,17 +7467,35 @@ async function handleCheckoutSubmit(e) {
   }
 
   const totals = calculateCheckoutTotals();
+  let pickupDateVal = '';
+  if (checkoutShippingMode === 'SHOWROOM_PICKUP') {
+    const pdEl = document.getElementById('checkoutPickupDate');
+    pickupDateVal = String(pdEl?.value || '').trim();
+    const now = new Date();
+    const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const minStr = toIso(now);
+    const maxStr = toIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
+    if (!pickupDateVal || pickupDateVal < minStr || pickupDateVal > maxStr) {
+      showToast('Vui lòng chọn ngày hẹn đến nhận xe tại Showroom trong vòng 7 ngày kể từ hôm nay!', 'warning', 4500);
+      if (btn) btn.disabled = false;
+      if (btnText) btnText.innerHTML = 'Xác Nhận Đặt Cọc & Hoàn Tất Đơn Hàng <i class="fa-solid fa-arrow-right" style="margin-left:6px;"></i>';
+      goToCheckoutStep(3);
+      pdEl?.focus();
+      return;
+    }
+  }
   const addonTags = [];
-  if (checkoutShippingMode === 'BOX_SAVER') addonTags.push('[GOM ĐƠN BOX SAVER]');
-  else if (checkoutShippingMode === 'SHOWROOM_PICKUP') addonTags.push('[NHẬN TẠI SHOWROOM BIÊN HÒA]');
+  if (checkoutShippingMode === 'SHOWROOM_PICKUP') {
+    const pParts = pickupDateVal.split('-');
+    const pFmt = pParts.length === 3 ? `${pParts[2]}/${pParts[1]}/${pParts[0]}` : pickupDateVal;
+    addonTags.push(`[NHẬN TẠI SHOWROOM BIÊN HÒA • HẸN ${pFmt} • GIỮ TỐI ĐA 7 NGÀY]`);
+  }
   if (checkoutBoxProtector) addonTags.push('[+HỘP NHỰA PROTECTOR PVC 15K]');
   if (checkoutAppliedVoucher) addonTags.push(`[VOUCHER: ${checkoutAppliedVoucher.code} -${formatVND(totals.voucherDiscount)}]`);
 
   const finalNote = [addonTags.join(' '), rawNote].filter(Boolean).join(' | ');
 
-  const shippingMethod = checkoutShippingMode === 'BOX_SAVER'
-    ? 'BOX_SAVER'
-    : (checkoutShippingMode === 'SHOWROOM_PICKUP' ? 'PICKUP' : 'SPX');
+  const shippingMethod = checkoutShippingMode === 'SHOWROOM_PICKUP' ? 'PICKUP' : 'SPX';
 
   const selectedCheckoutItems = cart.filter(it => it.selected !== false);
   if (!selectedCheckoutItems.length) {
@@ -7476,6 +7538,8 @@ async function handleCheckoutSubmit(e) {
     phone: phone,
     email: email || (currentUser ? currentUser.email : ''),
     address: address,
+    pickupDate: pickupDateVal || null,
+    pickup_date: pickupDateVal || null,
     address_type: addrVal.address_type || 'new',
     addressType: addrVal.address_type || 'new',
     province_code: addrVal.province_code || null,

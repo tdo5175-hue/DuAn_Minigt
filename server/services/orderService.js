@@ -38,6 +38,50 @@ async function isOrderItemLineTotalGenerated() {
   return _orderItemLineTotalGenPromise;
 }
 
+let _pickupSchemaReady = false;
+async function ensurePickupColumns() {
+  if (_pickupSchemaReady) return;
+  _pickupSchemaReady = true;
+  try {
+    await db.query(`
+      ALTER TABLE Orders
+        ADD COLUMN IF NOT EXISTS pickup_date DATE NULL,
+        ADD COLUMN IF NOT EXISTS pickup_expires_at TIMESTAMPTZ NULL;
+    `);
+  } catch (_) {
+    // Ignore if already exists or read-only
+  }
+}
+
+function getVnTodayStr() {
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vnNow.toISOString().slice(0, 10);
+}
+
+function formatDateDMY(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(isoDate || '');
+}
+
+function parseValidatedPickupDate(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    throw badRequest('Ngày hẹn đến lấy xe tại Showroom không hợp lệ (định dạng YYYY-MM-DD)');
+  }
+  const todayStr = getVnTodayStr();
+  const maxDate = new Date(todayStr + 'T00:00:00Z');
+  maxDate.setUTCDate(maxDate.getUTCDate() + 7);
+  const maxStr = maxDate.toISOString().slice(0, 10);
+  if (s < todayStr) {
+    throw badRequest('Ngày hẹn đến Showroom phải từ hôm nay trở đi');
+  }
+  if (s > maxStr) {
+    throw badRequest('Showroom chỉ giữ xe tối đa 7 ngày kể từ hôm nay. Vui lòng chọn ngày hẹn trong vòng 7 ngày tới!');
+  }
+  return s;
+}
+
 const ALLOWED_TRANSITIONS = {
   PENDING:   ['CONFIRMED', 'PREPARING', 'SHIPPING', 'CANCELLED'],
   CONFIRMED: ['PREPARING', 'SHIPPING', 'DELIVERED', 'CANCELLED'],
@@ -112,9 +156,15 @@ async function createOrder(payload, authUser = null) {
     : (rawPay === 'VIETQR' || rawPay === 'BANK' || rawPay === 'FULL_TRANSFER' ? 'BANK_TRANSFER' : 'COD');
 
   const rawShip = String(payload.shippingMethod || 'SPX').toUpperCase();
-  const shippingMethod = rawShip.includes('PICKUP')
-    ? 'PICKUP'
-    : (rawShip.includes('BOX_SAVER') ? 'BOX_SAVER' : 'SPX');
+  const shippingMethod = rawShip.includes('PICKUP') ? 'PICKUP' : 'SPX';
+
+  let pickupDate = null;
+  if (shippingMethod === 'PICKUP') {
+    pickupDate = parseValidatedPickupDate(payload.pickupDate ?? payload.pickup_date);
+    if (!pickupDate) {
+      throw badRequest('Vui lòng chọn ngày hẹn đến nhận xe tại Showroom Biên Hòa (tối đa giữ xe 7 ngày)');
+    }
+  }
 
   if (fullName.length < 2) throw badRequest('Vui lòng nhập họ tên người nhận (tối thiểu 2 ký tự)');
   if (!v.isVNPhone(phone)) throw badRequest('Số điện thoại không đúng định dạng Việt Nam');
@@ -260,9 +310,10 @@ async function createOrder(payload, authUser = null) {
       });
     }
 
-    const baseShipping = Number(cfg.shipping_fee) || 11000;
+    const rawCfgShip = Number(cfg.shipping_fee);
+    const baseShipping = Number.isFinite(rawCfgShip) && rawCfgShip >= 0 ? rawCfgShip : 11000;
     const freeThreshold = Number(cfg.free_shipping_threshold) || 0;
-    let shippingFee = (shippingMethod === 'PICKUP' || shippingMethod === 'BOX_SAVER')
+    let shippingFee = shippingMethod === 'PICKUP'
       ? 0
       : (freeThreshold > 0 && subtotal >= freeThreshold ? 0 : baseShipping);
 
@@ -381,19 +432,26 @@ async function createOrder(payload, authUser = null) {
       if (!existingCode.recordset || existingCode.recordset.length === 0) break;
       orderCode = generateOrderCode();
     }
+    await ensurePickupColumns();
+    const pickupExpiresAt = shippingMethod === 'PICKUP' ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : null;
+    const pickupNoteTag = shippingMethod === 'PICKUP' && pickupDate && !String(note || '').includes('HẸN LẤY SHOWROOM')
+      ? `[HẸN LẤY SHOWROOM: ${formatDateDMY(pickupDate)} • Giữ tối đa 7 ngày]`
+      : '';
+    const finalOrderNote = [pickupNoteTag, note].filter(Boolean).join(' | ');
+
     let oIns;
     try {
       oIns = await q(`
         INSERT INTO Orders
           (OrderCode, UserId, FullName, Phone, Email, Address,
            address_type, province_code, province_name, district_code, district_name, ward_code, ward_name, street_detail,
-           Note, ShippingMethod, PaymentMethod, PaymentStatus,
+           Note, ShippingMethod, pickup_date, pickup_expires_at, PaymentMethod, PaymentStatus,
            Subtotal, ShippingFee, Total, DepositAmount, StockReserved,
            HasPreOrder, PreOrderExpected, Status)
         VALUES
           (@code, @uid, @name, @phone, @email, @addr,
            @addressType, @provinceCode, @provinceName, @districtCode, @districtName, @wardCode, @wardName, @streetDetail,
-           @note, @shipMethod, @payMethod, 'UNPAID',
+           @note, @shipMethod, @pickupDate, @pickupExpiresAt, @payMethod, 'UNPAID',
            @sub, @ship, @tot, @dep, TRUE,
            @hasPre, @preExp, 'PENDING')
         RETURNING *
@@ -403,7 +461,7 @@ async function createOrder(payload, authUser = null) {
         name: fullName,
         phone: phone,
         email: email || null,
-        addr: shippingMethod === 'PICKUP' && !address ? 'Nhận tại cửa hàng' : address,
+        addr: shippingMethod === 'PICKUP' && !address ? 'Nhận tại cửa hàng Showroom Biên Hòa' : address,
         addressType: structAddr.addressType,
         provinceCode: structAddr.provinceCode,
         provinceName: structAddr.provinceName,
@@ -412,8 +470,10 @@ async function createOrder(payload, authUser = null) {
         wardCode: structAddr.wardCode,
         wardName: structAddr.wardName,
         streetDetail: structAddr.streetDetail,
-        note: note || null,
+        note: finalOrderNote || null,
         shipMethod: shippingMethod,
+        pickupDate,
+        pickupExpiresAt,
         payMethod: finalPaymentMethod,
         sub: subtotal,
         ship: shippingFee,
@@ -430,13 +490,13 @@ async function createOrder(payload, authUser = null) {
           INSERT INTO Orders
             (OrderCode, UserId, FullName, Phone, Email, Address,
              address_type, province_code, province_name, district_code, district_name, ward_code, ward_name, street_detail,
-             Note, ShippingMethod, PaymentMethod, PaymentStatus,
+             Note, ShippingMethod, pickup_date, pickup_expires_at, PaymentMethod, PaymentStatus,
              Subtotal, ShippingFee, Total, DepositAmount, StockReserved,
              HasPreOrder, PreOrderExpected, Status)
           VALUES
             (@code, @uid, @name, @phone, @email, @addr,
              @addressType, @provinceCode, @provinceName, @districtCode, @districtName, @wardCode, @wardName, @streetDetail,
-             @note, @shipMethod, 'BANK_TRANSFER', 'UNPAID',
+             @note, @shipMethod, @pickupDate, @pickupExpiresAt, 'BANK_TRANSFER', 'UNPAID',
              @sub, @ship, @tot, @dep, TRUE,
              @hasPre, @preExp, 'PENDING')
           RETURNING *
@@ -446,7 +506,7 @@ async function createOrder(payload, authUser = null) {
           name: fullName,
           phone: phone,
           email: email || null,
-          addr: shippingMethod === 'PICKUP' && !address ? 'Nhận tại cửa hàng' : address,
+          addr: shippingMethod === 'PICKUP' && !address ? 'Nhận tại cửa hàng Showroom Biên Hòa' : address,
           addressType: structAddr.addressType,
           provinceCode: structAddr.provinceCode,
           provinceName: structAddr.provinceName,
@@ -455,8 +515,10 @@ async function createOrder(payload, authUser = null) {
           wardCode: structAddr.wardCode,
           wardName: structAddr.wardName,
           streetDetail: structAddr.streetDetail,
-          note: (note ? note + ' | ' : '') + '[Thanh toán VietQR PayOS]',
+          note: (finalOrderNote ? finalOrderNote + ' | ' : '') + '[Thanh toán VietQR PayOS]',
           shipMethod: shippingMethod,
+          pickupDate,
+          pickupExpiresAt,
           sub: subtotal,
           ship: shippingFee,
           tot: total,
@@ -1086,9 +1148,10 @@ async function updateOrderItemQuantities(orderIdOrCode, rawItems, { actorId = nu
       }
     }
 
-    const baseShipping = Number(cfg.shipping_fee) || 11000;
+    const rawCfgShip = Number(cfg.shipping_fee);
+    const baseShipping = Number.isFinite(rawCfgShip) && rawCfgShip >= 0 ? rawCfgShip : 11000;
     const freeThreshold = Number(cfg.free_shipping_threshold) || 0;
-    const newShippingFee = (shipMethodUpper === 'PICKUP' || shipMethodUpper === 'BOX_SAVER')
+    const newShippingFee = shipMethodUpper === 'PICKUP'
       ? 0
       : (freeThreshold > 0 && newSubtotal >= freeThreshold ? 0 : baseShipping);
 
@@ -1285,12 +1348,8 @@ async function autoCancelExpiredUnpaidOrders({ force = false } = {}) {
         LIMIT 50
       `);
 
-      if (!expiredRes.recordset || expiredRes.recordset.length === 0) {
-        return 0;
-      }
-
       let count = 0;
-      for (const ord of expiredRes.recordset) {
+      for (const ord of (expiredRes.recordset || [])) {
         const oid = ord.OrderId || ord.orderid;
         const code = ord.OrderCode || ord.ordercode;
         try {
@@ -1304,6 +1363,35 @@ async function autoCancelExpiredUnpaidOrders({ force = false } = {}) {
           console.log(`[AUTO-CANCEL] Đã tự động hủy đơn quá hạn 5p #${code}`);
         } catch (cancelErr) {
           console.warn(`[AUTO-CANCEL] Lỗi khi hủy đơn #${code}:`, cancelErr.message);
+        }
+      }
+
+      // Tự động hủy & hoàn trả tồn kho các đơn Nhận tại Showroom Biên Hòa quá hạn giữ xe 7 ngày
+      await ensurePickupColumns();
+      const expiredPickupRes = await db.query(`
+        SELECT o.OrderId AS "OrderId", o.OrderCode AS "OrderCode"
+        FROM Orders o
+        WHERE UPPER(COALESCE(o.ShippingMethod, '')) = 'PICKUP'
+          AND UPPER(COALESCE(o.Status, 'PENDING')) NOT IN ('DELIVERED', 'COMPLETED', 'CANCELLED')
+          AND COALESCE(o.pickup_expires_at, o.CreatedAt + INTERVAL '7 days') < NOW()
+        ORDER BY o.OrderId ASC
+        LIMIT 50
+      `);
+
+      for (const ord of (expiredPickupRes.recordset || [])) {
+        const oid = ord.OrderId || ord.orderid;
+        const code = ord.OrderCode || ord.ordercode;
+        try {
+          await transitionOrderStatus(oid, 'CANCELLED', {
+            actorId: null,
+            isAdmin: true,
+            cancelReason: 'Quá hạn giữ xe 7 ngày tại Showroom Biên Hòa (tự động hủy & hoàn trả tồn kho). Vui lòng liên hệ Zalo 0981903400 nếu cần hỗ trợ hoàn tiền cọc / tiền full.',
+            note: 'Hệ thống tự động hủy đơn PICKUP do quá hạn giữ xe 7 ngày tại Showroom Biên Hòa'
+          });
+          count++;
+          console.log(`[AUTO-CANCEL-PICKUP] Đã tự động hủy đơn Showroom quá 7 ngày #${code}`);
+        } catch (cancelErr) {
+          console.warn(`[AUTO-CANCEL-PICKUP] Lỗi khi hủy đơn Showroom #${code}:`, cancelErr.message);
         }
       }
       return count;
@@ -1606,6 +1694,10 @@ function mapOrder(o, items = [], history = [], extra = {}) {
     },
     note: o.Note || o.note,
     shippingMethod: o.ShippingMethod || o.shippingmethod || 'SPX',
+    pickupDate: o.pickup_date || o.PickupDate || null,
+    pickup_date: o.pickup_date || o.PickupDate || null,
+    pickupExpiresAt: o.pickup_expires_at || o.PickupExpiresAt || null,
+    pickup_expires_at: o.pickup_expires_at || o.PickupExpiresAt || null,
     paymentMethod: o.PaymentMethod || o.paymentmethod,
     paymentStatus: o.PaymentStatus || o.paymentstatus,
     status: o.Status || o.status,

@@ -447,6 +447,12 @@ async function notifyOrderCreated(order) {
   const total = Number(order.total || 0);
   const paymentMethod = order.paymentMethod || 'VIETQR_PAYOS';
   const totalStr = formatVND(total);
+  const isPickup = String(order.shippingMethod || '').toUpperCase() === 'PICKUP';
+  const rawPickupDate = order.pickupDate || order.pickup_date || '';
+  const pickupDateMatch = String(rawPickupDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const pickupTag = isPickup
+    ? ` • Nhận tại Showroom Biên Hòa${pickupDateMatch ? ` (Hẹn ${pickupDateMatch[3]}/${pickupDateMatch[2]}/${pickupDateMatch[1]})` : ''}`
+    : '';
 
   if (userId) {
     await createNotification({
@@ -456,10 +462,10 @@ async function notifyOrderCreated(order) {
       orderCode,
       eventType: 'ORDER_CREATED',
       title: `Đặt đơn #${orderCode} thành công`,
-      message: `Tổng thanh toán ${totalStr} • Đã tiếp nhận & giữ suất.`,
+      message: `Tổng thanh toán ${totalStr}${pickupTag} • Đã tiếp nhận & giữ suất.`,
       titleEn: `Order #${orderCode} Placed`,
       messageEn: `Total ${totalStr} • Order reserved.`,
-      metadata: { total, paymentMethod, status: order.status || 'PENDING' }
+      metadata: { total, paymentMethod, status: order.status || 'PENDING', shippingMethod: order.shippingMethod || 'SPX' }
     });
   }
 
@@ -468,11 +474,11 @@ async function notifyOrderCreated(order) {
     orderId,
     orderCode,
     eventType: 'ORDER_CREATED',
-    title: `Đơn hàng mới #${orderCode}`,
-    message: `${customerName} • ${totalStr} (${paymentMethod}).`,
-    titleEn: `New Order #${orderCode}`,
-    messageEn: `${customerName} • ${totalStr} (${paymentMethod}).`,
-    metadata: { total, customerName, paymentMethod, phone: order.phone || '' }
+    title: isPickup ? `Đơn Showroom mới #${orderCode}` : `Đơn hàng mới #${orderCode}`,
+    message: `${customerName} • ${totalStr} (${paymentMethod})${pickupTag}.`,
+    titleEn: isPickup ? `New Showroom Order #${orderCode}` : `New Order #${orderCode}`,
+    messageEn: `${customerName} • ${totalStr} (${paymentMethod})${pickupTag}.`,
+    metadata: { total, customerName, paymentMethod, phone: order.phone || '', shippingMethod: order.shippingMethod || 'SPX', pickupDate: rawPickupDate || null }
   });
 }
 
@@ -578,16 +584,22 @@ async function notifyPaymentUpdated(order, { paymentStatus, isAutoWebhook = fals
   }
 
   if (isAutoWebhook && (pst === 'PAID' || pst === 'PARTIALLY_PAID')) {
+    const isPickup = String(order.shippingMethod || '').toUpperCase() === 'PICKUP';
+    const rawPickupDate = order.pickupDate || order.pickup_date || '';
+    const pickupMatch = String(rawPickupDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const pickupSuffix = isPickup
+      ? ` — Nhận tại Showroom Biên Hòa${pickupMatch ? ` (Hẹn ${pickupMatch[3]}/${pickupMatch[2]}/${pickupMatch[1]})` : ''}, vui lòng sắp xếp xe giữ cho khách!`
+      : '';
     await createNotification({
       audience: 'admin',
       orderId,
       orderCode,
       eventType: 'PAYMENT_UPDATED',
-      title: `PayOS đã thanh toán đơn #${orderCode}`,
-      message: `${customerName} vừa thanh toán tự động qua PayOS (${payLabelVi}) cho đơn #${orderCode}.`,
+      title: isPickup ? `Khách đã thanh toán đơn Showroom #${orderCode}` : `PayOS đã thanh toán đơn #${orderCode}`,
+      message: `${customerName} vừa thanh toán tự động qua PayOS (${payLabelVi}) cho đơn #${orderCode}${pickupSuffix}`,
       titleEn: `PayOS Payment Settled #${orderCode}`,
       messageEn: `${customerName} settled PayOS payment (${payLabelEn}) for order #${orderCode}.`,
-      metadata: { total: Number(order.total || 0), customerName, paymentMethod: order.paymentMethod || 'VIETQR_PAYOS', paymentStatus: pst }
+      metadata: { total: Number(order.total || 0), customerName, paymentMethod: order.paymentMethod || 'VIETQR_PAYOS', paymentStatus: pst, shippingMethod: order.shippingMethod || 'SPX' }
     });
   }
 }

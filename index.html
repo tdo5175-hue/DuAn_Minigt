@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261219_02">
-  <link rel="stylesheet" href="css/chat.css?v=20261219_02">
+  <link rel="stylesheet" href="css/style.css?v=20261221_01">
+  <link rel="stylesheet" href="css/chat.css?v=20261221_01">
 </head>
 <body>
 
@@ -1331,20 +1331,20 @@
             </div>
           </div>
 
-          <!-- Utility 2: Box Saver & Blister Protector -->
+          <!-- Utility 2: Blister & Box Protector -->
           <div class="collector-tool-card">
             <div style="display:flex; align-items:center; gap:10px;">
               <div style="width:42px; height:42px; border-radius:10px; background:#dcfce7; color:#059669; display:flex; align-items:center; justify-content:center; font-size:18px;">
                 <i class="fa-solid fa-boxes-packing"></i>
               </div>
               <div>
-                <div style="font-size:11px; font-weight:800; color:#059669; text-transform:uppercase;" data-i18n="hub_u2_tag">TIẾT KIỆM PHÍ SHIP &amp; BẢO VỆ HỘP</div>
-                <h3 style="font-size:16px; font-weight:800; color:var(--text-primary); margin:0;" data-i18n="hub_u2_title">Gom Đơn "Box Saver" &amp; Protector</h3>
+                <div style="font-size:11px; font-weight:800; color:#059669; text-transform:uppercase;" data-i18n="hub_u2_tag">BẢO VỆ HỘP &amp; NHẬN TẠI SHOWROOM</div>
+                <h3 style="font-size:16px; font-weight:800; color:var(--text-primary); margin:0;" data-i18n="hub_u2_title">Bọc PVC Protector &amp; Giữ Xe Showroom</h3>
               </div>
             </div>
 
             <p style="font-size:12.5px; color:var(--text-secondary); line-height:1.55; margin:0;" data-i18n="hub_u2_desc">
-              Người chơi Pre-Order nhiều đợt xe khác nhau có thể chọn chế độ <strong>"Gom đơn lưu kho Box Saver (0đ phí ship)"</strong> ở bước Thanh toán để giữ xe tại kho lạnh chống ẩm của Store, gộp giao chung 1 kiện lớn khi đủ xe!
+              Bạn có thể chọn <strong>Nhận trực tiếp tại Showroom Biên Hòa (0đ phí ship)</strong> ở bước Thanh toán, hẹn ngày đến lấy (giữ xe tối đa <strong>7 ngày</strong>) hoặc giao tận nơi qua <strong>SPX Express</strong> toàn quốc.
             </p>
 
             <div style="background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; font-size:12px;">
@@ -1357,7 +1357,7 @@
             </div>
 
             <button type="button" class="btn btn-outline btn-sm" style="margin-top:auto;" onclick="openCartDrawer()">
-              <i class="fa-solid fa-bag-shopping"></i> <span data-i18n="hub_u2_btn">Mở giỏ hàng &amp; Trải nghiệm Box Saver</span>
+              <i class="fa-solid fa-bag-shopping"></i> <span data-i18n="hub_u2_btn">Mở giỏ hàng &amp; Đặt xe ngay</span>
             </button>
           </div>
 
@@ -2044,8 +2044,7 @@
               <div>
                 <label class="form-label" for="checkoutShippingMode" style="font-size:11.5px; margin-bottom:4px;"><i class="fa-solid fa-truck-fast" style="color:#ea580c;"></i> Hình thức giao nhận:</label>
                 <select id="checkoutShippingMode" class="form-input" style="padding:7px 10px; font-size:12px;" onchange="handleCheckoutAddonChange()">
-                  <option value="SPX_STANDARD">Giao tận nơi SPX Express (11.000đ)</option>
-                  <option value="BOX_SAVER">Gom đơn lưu kho Box Saver (Miễn phí 0đ)</option>
+                  <option value="SPX_STANDARD" id="checkoutShippingOptionSpx">Giao tận nơi SPX Express (11.000đ)</option>
                   <option value="SHOWROOM_PICKUP">Nhận trực tiếp tại Showroom Biên Hòa (0đ)</option>
                 </select>
               </div>
@@ -2055,6 +2054,21 @@
                   <input type="text" id="checkoutVoucherInput" class="form-input" placeholder="Nhập mã giảm giá..." style="padding:7px 10px; font-size:12px; text-transform:uppercase;">
                   <button type="button" class="btn btn-sm btn-outline" style="white-space:nowrap; padding:6px 10px; font-size:11.5px;" onclick="applyCheckoutVoucher()">Áp dụng</button>
                 </div>
+              </div>
+            </div>
+
+            <div id="checkoutPickupScheduleBox" style="display:none; background:#eff6ff; border:1px solid #bfdbfe; border-radius:9px; padding:10px 12px; margin-bottom:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                <label for="checkoutPickupDate" style="font-size:12px; font-weight:700; color:#1e3a8a; display:flex; align-items:center; gap:6px; margin:0;">
+                  <i class="fa-regular fa-calendar-check" style="color:#2563eb;"></i> Hẹn ngày đến nhận xe tại Showroom Biên Hòa <span style="color:#dc2626;">*</span>
+                </label>
+                <input type="date" id="checkoutPickupDate" class="form-input" style="width:auto; min-width:165px; padding:5px 9px; font-size:12px; background:#fff; border-color:#93c5fd;">
+              </div>
+              <div style="font-size:11.5px; color:#1e40af; line-height:1.45;">
+                <i class="fa-solid fa-circle-info"></i> Showroom giữ xe <strong>tối đa 7 ngày</strong> kể từ ngày đặt. Quá 7 ngày không đến nhận, đơn sẽ <strong>tự động hủy &amp; hoàn trả tồn kho</strong>. Có thể thanh toán Full 100% hoặc cọc trước 30% và trả phần còn lại khi đến lấy.
+              </div>
+              <div id="checkoutPickupAddrHint" style="font-size:11px; color:#334155; margin-top:4px;">
+                Địa chỉ: <strong>38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai</strong>
               </div>
             </div>
 
@@ -2765,8 +2779,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261219_02"></script>
-  <script src="js/vnAddressSelector.js?v=20261219_02"></script>
-  <script src="js/app.js?v=20261219_02"></script>
+  <script src="js/api.js?v=20261221_01"></script>
+  <script src="js/vnAddressSelector.js?v=20261221_01"></script>
+  <script src="js/app.js?v=20261221_01"></script>
 </body>
 </html>
