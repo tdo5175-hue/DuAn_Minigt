@@ -2049,7 +2049,42 @@ function getSelectedPackForProduct(p) {
   return userChoice || pricing.defaultPack || (pricing.isBoxAvailable ? 'box' : (pricing.isCardAvailable ? 'card' : 'box'));
 }
 
+let _loadProductsInFlight = null;
+let _lastProductsRenderSig = '';
+
+function computeProductsRenderSignature(list) {
+  if (!Array.isArray(list) || !list.length) return '0';
+  return list.map(p => [
+    p.ProductId || p.id || '',
+    p.Name || p.name || '',
+    p.PriceBox ?? p.priceBox ?? p.Price ?? p.price ?? '',
+    p.PriceCard ?? p.priceCard ?? '',
+    p.DiscountPercent ?? p.discountPercent ?? 0,
+    p.StockBox ?? p.stockBox ?? p.Stock ?? p.stock ?? 0,
+    p.StockCard ?? p.stockCard ?? 0,
+    p.Status || p.status || '',
+    p.ImageUrl || p.imageUrl || p.image || '',
+    p.CardImageUrl || p.cardImageUrl || '',
+    p.displayOrder ?? p.display_order ?? '',
+    p.ribbonLabel || p.ribbon_label || '',
+    p.ribbonColor || p.ribbon_color || '',
+    p.ribbonRot ?? p.ribbon_rot ?? '',
+    p.brandLogoKey || p.brand_logo_key || '',
+    p.boxImgScale ?? p.box_img_scale ?? '',
+    p.cardImgScale ?? p.card_img_scale ?? ''
+  ].join('|')).join('~');
+}
+
 async function loadProducts() {
+  if (_loadProductsInFlight) return _loadProductsInFlight;
+  _loadProductsInFlight = _loadProductsImpl().finally(() => {
+    _loadProductsInFlight = null;
+  });
+  return _loadProductsInFlight;
+}
+
+async function _loadProductsImpl() {
+  const prevSig = _lastProductsRenderSig;
   if (!allProducts || allProducts.length === 0) {
     renderProductSkeletons('mainProductGrid', 8);
   }
@@ -2175,12 +2210,20 @@ async function loadProducts() {
     }
   }
 
-  await loadAppCategories();
-  renderDynamicBrandFilter();
-  renderProductsGrid();
-  renderPreOrderQuickRow();
-  syncStaticShowcaseProducts();
-  updateFilterCounts();
+  const nextSig = computeProductsRenderSignature(allProducts);
+  const gridEl = document.getElementById('mainProductGrid');
+  const gridHasCards = Boolean(gridEl && gridEl.querySelector('.product-card'));
+  const shouldRenderCatalog = !gridHasCards || !prevSig || nextSig !== prevSig;
+  _lastProductsRenderSig = nextSig;
+
+  if (shouldRenderCatalog) {
+    await loadAppCategories();
+    renderDynamicBrandFilter();
+    renderProductsGrid();
+    renderPreOrderQuickRow();
+    syncStaticShowcaseProducts();
+    updateFilterCounts();
+  }
 
   const wishModalEl = document.getElementById('wishlistModal');
   if (wishModalEl && wishModalEl.classList.contains('active')) {
@@ -3103,22 +3146,7 @@ function filterDinoCards(category, event) {
 }
 window.filterDinoCards = filterDinoCards;
 
-// Đồng bộ sản phẩm tức thì khi Admin thêm/sửa Box, Card hoặc % giảm giá
-try {
-  if (typeof BroadcastChannel !== 'undefined') {
-    const prodSyncChannel = new BroadcastChannel('minigt_realtime_sync');
-    prodSyncChannel.addEventListener('message', (ev) => {
-      if (ev.data && (ev.data.type === 'PRODUCTS_UPDATED' || ev.data === 'PRODUCTS_UPDATED')) {
-        loadProducts();
-      }
-    });
-  }
-  window.addEventListener('storage', (ev) => {
-    if (ev.key === 'minigt_products_catalog_v6_canonical' || ev.key === 'minigt_products_catalog_v4_canonical' || ev.key === 'minigt_realtime_event') {
-      loadProducts();
-    }
-  });
-} catch (_) {}
+// Đồng bộ sản phẩm giữa các tab đã được xử lý tập trung có chống lặp (dedup + debounce) trong initCustomerRealtimeOrderWatcher() qua sự kiện minigt:realtime.
 
 // =====================================================================
 // 5. RENDER CARD SẢN PHẨM GỌN ĐẸP CHUẨN COLLECTOR (CHỌN BOX / CARD & TRỪ % TRỰC TIẾP)
@@ -4336,8 +4364,7 @@ function goToHeroSlide(index, manual = false) {
     const isAct = idx === currentHeroSlideIndex;
     dot.classList.remove('active');
     if (isAct) {
-      void dot.offsetWidth; // Force reflow để khởi động lại thanh tiến trình 10s của dot
-      dot.classList.add('active');
+      requestAnimationFrame(() => dot.classList.add('active'));
     }
     dot.setAttribute('aria-current', isAct ? 'true' : 'false');
   });
@@ -13935,11 +13962,18 @@ function initCustomerRealtimeOrderWatcher() {
     }
   });
 
-  // 2. Adaptive Polling Loop (10s visible, 30s background) + visibilitychange + focus + online
+  // 2. Adaptive Polling Loop (20s visible, 45s background) + visibilitychange + focus (có cooldown chống spam)
   if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
+  let _lastWakeSyncAt = 0;
+  function runWakeSyncWithCooldown(reason) {
+    const now = Date.now();
+    if (now - _lastWakeSyncAt < 4500) return;
+    _lastWakeSyncAt = now;
+    runCustomerRealtimeSyncCycle(reason);
+  }
   function scheduleNextCustomerWatcherTick() {
     if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
-    const delay = (typeof document !== 'undefined' && document.hidden) ? 30000 : 10000;
+    const delay = (typeof document !== 'undefined' && document.hidden) ? 45000 : 20000;
     customerOrderRealtimeTimer = setTimeout(async () => {
       await runCustomerRealtimeSyncCycle('poll');
       scheduleNextCustomerWatcherTick();
@@ -13949,15 +13983,15 @@ function initCustomerRealtimeOrderWatcher() {
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      runCustomerRealtimeSyncCycle('visibility');
+      runWakeSyncWithCooldown('visibility');
     }
     scheduleNextCustomerWatcherTick();
   });
   window.addEventListener('focus', () => {
-    runCustomerRealtimeSyncCycle('focus');
+    runWakeSyncWithCooldown('focus');
   });
   window.addEventListener('online', () => {
-    runCustomerRealtimeSyncCycle('online');
+    runWakeSyncWithCooldown('online');
   });
 }
 
@@ -15959,6 +15993,7 @@ const MAX_SEASONAL_BURST_PARTICLES = 420;
 let seasonalPointerPos = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
 
 function stopSeasonalCanvasEngine() {
+  window._resumeSeasonalCanvasTick = null;
   if (seasonalCanvasRaf) {
     cancelAnimationFrame(seasonalCanvasRaf);
     seasonalCanvasRaf = null;
@@ -16208,10 +16243,12 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
   let w = 0;
   let h = 0;
   let currentDpr = 1;
+  let resizeTimer = null;
   const resize = () => {
     const nextW = Math.max(1, Math.round(window.innerWidth));
     const nextH = Math.max(1, Math.round(window.innerHeight));
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Giới hạn DPR tối đa 1.25 để giảm ~60% khối lượng pixel vẽ lại mỗi khung hình trên màn hình HiDPI
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.25);
     const targetPxW = Math.round(nextW * nextDpr);
     const targetPxH = Math.round(nextH * nextDpr);
 
@@ -16232,13 +16269,16 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
     }
   };
   resize();
-  seasonalCanvasResizeHandler = resize;
+  seasonalCanvasResizeHandler = () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, 150);
+  };
   window.addEventListener('resize', seasonalCanvasResizeHandler, { passive: true });
 
   const isMob = w <= 768;
   const count = !enableEffects
     ? 0
-    : (themeKey === 'christmas' ? (isMob ? 36 : 82) : (isMob ? 26 : 56));
+    : (themeKey === 'christmas' ? (isMob ? 22 : 48) : (isMob ? 18 : 36));
   const particles = Array.from({ length: count }, (_, idx) => ({
     x: Math.random() * w,
     y: Math.random() * h,
@@ -16328,32 +16368,45 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
   };
 
   let frameCounter = 0;
-  const tick = () => {
+  let lastFrameTs = 0;
+  const FRAME_MIN_MS = isMob ? 33 : 24; // ~30fps mobile, ~40fps desktop — mượt nhẹ, giảm 40-50% tải GPU/CPU
+  const sleighStartTs = performance.now();
+
+  const tick = (nowTs) => {
     if (document.hidden) {
+      seasonalCanvasRaf = null;
+      return;
+    }
+    if (nowTs && lastFrameTs && (nowTs - lastFrameTs) < FRAME_MIN_MS) {
       seasonalCanvasRaf = requestAnimationFrame(tick);
       return;
     }
-    resize();
-    // Always reset transform to wipe 100% of physical backing buffer, preventing frozen 80% DPR L-stripes
+    const dtScale = (nowTs && lastFrameTs) ? Math.min(2.2, (nowTs - lastFrameTs) / 16.67) : 1;
+    lastFrameTs = nowTs || performance.now();
+
+    // Xóa toàn bộ pixel vật lý của canvas để chống lưu ảnh rìa DPR mà không gọi resize() mỗi frame
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
     frameCounter += 1;
 
-    if (themeKey === 'christmas' && enableEffects && frameCounter % 2 === 0) {
-      const sleigh = document.querySelector('.seasonal-santa-sleigh');
-      if (sleigh) {
-        const sRect = sleigh.getBoundingClientRect();
-        if (sRect.right > 0 && sRect.left < w) {
+    // Tính vị trí vệt sao xe trượt tuyết bằng toán học theo chu kỳ 22s (0 layout read, không gây layout thrashing!)
+    if (themeKey === 'christmas' && enableEffects && frameCounter % 3 === 0) {
+      const cycle = ((lastFrameTs - sleighStartTs) % 22000) / 22000;
+      if (cycle > 0.03 && cycle < 0.65) {
+        const progress = cycle / 0.66;
+        const sx = -240 + progress * (w + 500);
+        const sy = 148 + Math.sin(progress * Math.PI * 2) * 14;
+        if (sx > 0 && sx < w) {
           pushSeasonalBurstParticle({
-            x: sRect.left + 16 + Math.random() * 16,
-            y: sRect.top + sRect.height * 0.68 + (Math.random() - 0.5) * 10,
+            x: sx,
+            y: sy + (Math.random() - 0.5) * 10,
             vx: -0.7 - Math.random() * 0.9,
             vy: 0.4 + Math.random() * 0.9,
             size: 1.8 + Math.random() * 2.1,
-            color: frameCounter % 4 === 0 ? '#fde047' : '#bae6fd',
+            color: frameCounter % 6 === 0 ? '#fde047' : '#bae6fd',
             life: 1,
-            decay: 0.025 + Math.random() * 0.015,
+            decay: 0.03 + Math.random() * 0.015,
             drag: 0.98,
             gravity: 0.02,
             twinkle: true
@@ -16362,7 +16415,7 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
       }
     }
 
-    if (themeKey === 'tet' && enableEffects && frameCounter % 210 === 0 && !isMob && seasonalFireworkRockets.length < 2) {
+    if (themeKey === 'tet' && enableEffects && frameCounter % 150 === 0 && !isMob && seasonalFireworkRockets.length < 2) {
       launchTetRocket(w * (0.25 + Math.random() * 0.5), h - 18, w, h);
     }
 
@@ -16381,9 +16434,9 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
       }
 
       p.vx *= 0.985;
-      p.x += p.vx + Math.sin(frameCounter * 0.015 + i) * 0.25;
-      p.y += p.vy * p.z;
-      p.rot += p.vrot;
+      p.x += (p.vx + Math.sin(frameCounter * 0.02 + i) * 0.25) * dtScale;
+      p.y += p.vy * p.z * dtScale;
+      p.rot += p.vrot * dtScale;
 
       if (p.y > h + 20) {
         p.y = -18;
@@ -16472,19 +16525,25 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
         seasonalCanvasBurstParticles.splice(j, 1);
         continue;
       }
-      ctx.save();
       const twinkleAlpha = b.twinkle ? (0.65 + 0.35 * Math.sin((frameCounter + j) * 0.45)) : 1;
       ctx.globalAlpha = Math.max(0, b.life * twinkleAlpha);
       ctx.fillStyle = b.color;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
     seasonalPointerPos.vx *= 0.85;
     seasonalPointerPos.vy *= 0.85;
     seasonalCanvasRaf = requestAnimationFrame(tick);
+  };
+
+  window._resumeSeasonalCanvasTick = () => {
+    if (!seasonalCanvasRaf && document.getElementById('seasonalInteractiveCanvas') && !document.hidden) {
+      lastFrameTs = 0;
+      seasonalCanvasRaf = requestAnimationFrame(tick);
+    }
   };
 
   seasonalCanvasRaf = requestAnimationFrame(tick);
@@ -16621,6 +16680,9 @@ document.addEventListener('visibilitychange', () => {
   const paused = Boolean(document.hidden);
   if (layer) layer.classList.toggle('seasonal-paused', paused);
   document.body.classList.toggle('seasonal-paused', paused);
+  if (!paused && typeof window._resumeSeasonalCanvasTick === 'function') {
+    window._resumeSeasonalCanvasTick();
+  }
 });
 
 let lastAppliedSeasonalStateKey = '';
