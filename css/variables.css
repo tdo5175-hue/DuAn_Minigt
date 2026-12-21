@@ -182,11 +182,11 @@ body.dark-mode {
 }
 
 [data-seasonal-theme="tet"] {
-  --color-primary: #ca8a04;
-  --color-primary-hover: #a16207;
-  --color-primary-light: #fef9c3;
-  --color-accent-gold: #facc15;
-  --seasonal-tet-cream: #fefce8;
+  --color-primary: #b91c1c;
+  --color-primary-hover: #991b1b;
+  --color-primary-light: #fef2f2;
+  --color-accent-gold: #f59e0b;
+  --seasonal-tet-cream: #fef3c7;
 }
 
 [data-seasonal-theme="f1_racing"] {

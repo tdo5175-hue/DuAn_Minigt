@@ -14205,35 +14205,35 @@ body.mobile-drawer-open .seasonal-bottom-dock {
   transform: translateX(-50%) rotate(-8deg) scale(1.1);
 }
 
-/* 2. TET NGUYEN DAN (Pure Gold / Yellow Palette) */
+/* 2. TET NGUYEN DAN (Festive Red Palette) */
 [data-seasonal-theme="tet"] .announcement-bar {
-  background: linear-gradient(90deg, #ca8a04 0%, #eab308 42%, #facc15 76%, #fef08a 100%);
-  color: #422006;
-  border-bottom: 2px solid #facc15;
+  background: linear-gradient(90deg, #7f1d1d 0%, #b91c1c 42%, #dc2626 76%, #ef4444 100%);
+  color: #fef3c7;
+  border-bottom: 2px solid #dc2626;
 }
 [data-seasonal-theme="tet"] .announcement-bar a,
 [data-seasonal-theme="tet"] .announcement-links a,
 [data-seasonal-theme="tet"] .announcement-links .hotline-link,
 [data-seasonal-theme="tet"] .announcement-ticker strong {
-  color: #422006 !important;
-  text-shadow: none;
+  color: #fef08a !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   font-weight: 700;
 }
 [data-seasonal-theme="tet"] .announcement-ticker strong,
 [data-seasonal-theme="tet"] .announcement-links .hotline-link strong {
-  color: #422006 !important;
-  background: rgba(254, 249, 195, 0.78);
+  color: #ffffff !important;
+  background: rgba(127, 29, 29, 0.45);
   padding: 1px 6px;
   border-radius: 4px;
   text-shadow: none;
 }
 [data-seasonal-theme="tet"] .site-header {
-  border-bottom: 2px solid #facc15;
-  box-shadow: 0 8px 24px rgba(202, 138, 4, 0.16);
+  border-bottom: 2px solid #dc2626;
+  box-shadow: 0 8px 24px rgba(185, 28, 28, 0.16);
 }
 [data-seasonal-theme="tet"] .product-card {
-  border-top: 2px solid #facc15;
-  box-shadow: 0 8px 22px rgba(202, 138, 4, 0.14);
+  border-top: 2px solid #dc2626;
+  box-shadow: 0 8px 22px rgba(185, 28, 28, 0.12);
 }
 [data-seasonal-theme="tet"] .seasonal-lantern-swing:hover {
   animation-duration: 1.1s;
