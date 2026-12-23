@@ -5448,6 +5448,10 @@ html.is-hero-booting #heroSliderWrap {
   object-fit: contain;
   border-radius: 6px;
 }
+.hero-banner-stage-box .hero-banner-free-logo img {
+  height: clamp(14px, calc(var(--hb-logo-h, 48) / 1360 * 100cqw), calc(var(--hb-logo-h, 48) * 1px)) !important;
+  max-width: clamp(72px, 18cqw, 240px);
+}
 .hero-banner-flow-logo {
   display: inline-flex;
   align-items: center;
@@ -5574,7 +5578,9 @@ html.is-hero-booting #heroSliderWrap {
   .hero-banner-logo-img {
     max-height: 28px !important;
   }
-  .hero-banner-free-logo img {
+  .hero-banner-free-logo img,
+  .hero-banner-stage-box .hero-banner-free-logo img {
+    height: auto !important;
     max-height: 28px !important;
     max-width: 105px;
     opacity: 0.94;

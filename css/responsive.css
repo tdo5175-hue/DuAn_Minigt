@@ -95,12 +95,6 @@ header nav.desktop-only,
     gap: 16px;
   }
 
-  .hero-lbwk-grid,
-  .hero-ao-grid {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-  }
-
   .chase-feature-card {
     grid-template-columns: 1fr;
     gap: 2rem;
@@ -626,6 +620,15 @@ header nav.desktop-only,
     background-size: cover !important;
     background-position: center !important;
     box-sizing: border-box !important;
+  }
+
+  .hero-banner-stage-box {
+    position: relative !important;
+    width: 100% !important;
+    height: 100% !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
   }
 
   .hero-lbwk-grid {

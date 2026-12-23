@@ -10901,12 +10901,24 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
   window.updateHbLogoHeight = updateHbLogoHeight;
 
+  let _hbPreviewResizeObs = null;
+
+  function syncHbPreviewScale() {
+    const viewport = document.querySelector('#hbLivePreviewMount .hb-preview-viewport');
+    const stage = viewport?.querySelector('.hb-pv-real-stage');
+    if (!viewport || !stage) return;
+    const isMob = stage.classList.contains('is-mob');
+    const baseW = isMob ? 390 : 1360;
+    const vw = viewport.clientWidth || baseW;
+    stage.style.transform = `scale(${(vw / baseW).toFixed(4)})`;
+  }
+
   function bindHbLogoDragging(idx) {
     const mount = document.getElementById('hbLivePreviewMount');
-    const viewport = mount?.querySelector('.hb-preview-viewport');
+    const dragBox = mount?.querySelector('.hb-pv-stage-inner') || mount?.querySelector('.hb-preview-viewport');
     const s = ensureHeroBannersState().slides[idx];
-    if (!viewport || !s || !Array.isArray(s.logos)) return;
-    viewport.querySelectorAll('.hb-pv-free-logo').forEach(el => {
+    if (!dragBox || !s || !Array.isArray(s.logos)) return;
+    dragBox.querySelectorAll('.hb-pv-free-logo').forEach(el => {
       el.addEventListener('pointerdown', (ev) => {
         if (ev.target.closest('.hb-pv-logo-del')) return;
         ev.preventDefault();
@@ -10918,7 +10930,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         el.setPointerCapture?.(ev.pointerId);
         const coordEl = el.querySelector('.hb-pv-logo-coords');
         const onMove = (mEv) => {
-          const rect = viewport.getBoundingClientRect();
+          const rect = dragBox.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
           const x = Math.max(0, Math.min(100, Math.round(((mEv.clientX - rect.left) / rect.width) * 1000) / 10));
           const y = Math.max(0, Math.min(100, Math.round(((mEv.clientY - rect.top) / rect.height) * 1000) / 10));
@@ -11132,7 +11144,6 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const s = ensureHeroBannersState().slides[idx];
     if (!mount || !s) return;
     const isMob = hbPreviewDevice === 'mobile';
-    const pvScale = hbPreviewExpanded && !isMob ? 0.72 : (isMob ? 0.34 : 0.44);
     const logosArr = Array.isArray(s.logos) ? s.logos : [];
     const logoPos = s.logo_position || (s.type === 'hotspot' ? 'top_left' : 'above_title');
     const allowedFx = ['float', 'pulse', 'glow', 'tilt'];
@@ -11141,7 +11152,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const freeLogos = [];
     logosArr.forEach((l, li) => {
       if (!l || !l.url) return;
-      const hPx = Math.max(12, Math.round((Number(l.height) || 44) * pvScale));
+      const hPx = Math.max(16, Math.min(140, parseInt(l.height, 10) || 44));
       const rot = Math.max(-45, Math.min(45, Math.round(Number(l.rot) || 0)));
       const fx = allowedFx.includes(String(l.effect || '')) ? ` hb-fx-${l.effect}` : '';
       const styleKey = allowedStyles.includes(String(l.style || '')) ? String(l.style) : hbDefaultLogoStyleForUrl(l.url);
@@ -11169,8 +11180,10 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (s.type === 'hotspot') {
       const imgSrc = resolveAdminImageUrl(s.image_url || 'image/hero-banner.jpg');
       const sc = Math.max(50, Math.min(130, Number(s.image_scale) || 100)) / 100;
-      const pins = (Array.isArray(s.hotspots) ? s.hotspots : []).map((h) => `<span style="position:absolute; left:${h.x}%; top:${h.y}%; transform:translate(-50%,-50%); width:14px; height:14px; border-radius:50%; background:#e10600; color:#fff; font-size:8px; font-weight:800; display:flex; align-items:center; justify-content:center; border:1.5px solid #fff;">+</span>`).join('');
-      inner = `<div style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#fff;">${logosHtml}${freeLogosHtml}<div style="position:relative; display:inline-block; transform:scale(${sc.toFixed(2)}); max-width:100%; max-height:100%;"><img src="${escapeHtml(imgSrc)}" style="max-width:100%; max-height:210px; object-fit:${s.image_fit === 'cover' ? 'cover' : 'contain'}; display:block;" onerror="this.src='../image/hero-banner.jpg'">${pins}</div></div>`;
+      const pins = (Array.isArray(s.hotspots) ? s.hotspots : []).map(() => `<span style="position:absolute; transform:translate(-50%,-50%); width:28px; height:28px; border-radius:50%; background:#e10600; color:#fff; font-size:16px; font-weight:800; display:flex; align-items:center; justify-content:center; border:2px solid #fff;">+</span>`);
+      const pinsPositioned = (Array.isArray(s.hotspots) ? s.hotspots : []).map((h) => `<span style="position:absolute; left:${h.x}%; top:${h.y}%; transform:translate(-50%,-50%); width:${isMob ? 20 : 30}px; height:${isMob ? 20 : 30}px; border-radius:50%; background:#e10600; color:#fff; font-size:${isMob ? 11 : 17}px; font-weight:800; display:flex; align-items:center; justify-content:center; border:2px solid #fff;">+</span>`).join('');
+      void pins;
+      inner = `<div class="hb-pv-stage-inner" style="justify-content:center; padding:0; background:#fff;">${logosHtml}${freeLogosHtml}<div style="position:relative; display:inline-block; transform:scale(${sc.toFixed(2)}); max-width:100%; max-height:100%;"><img src="${escapeHtml(imgSrc)}" style="max-width:100%; max-height:${isMob ? 190 : 540}px; object-fit:${s.image_fit === 'cover' ? 'cover' : 'contain'}; display:block;" onerror="this.src='../image/hero-banner.jpg'">${pinsPositioned}</div></div>`;
     } else if (s.type === 'spotlight') {
       const bg = resolveAdminImageUrl(s.bg_image || 'image/s15_lbwk_live.jpg');
       const p = findHbProductById(s.product_id);
@@ -11179,28 +11192,30 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const pSc = Math.max(60, Math.min(140, Number(s.product_scale) || 100)) / 100;
       const pillsHtml = pr ? `
         <div class="hb-pv-pack-pills">
-          <span class="hb-pv-pack-pill is-box">Box: ${formatVND(pr.finalBox)}${pr.disc > 0 ? ` (-${pr.disc}%)` : ''}</span>
-          <span class="hb-pv-pack-pill is-card">Card: ${formatVND(pr.finalCard)}</span>
+          <span class="hb-pv-pack-pill is-box">Bản Box: <strong>${formatVND(pr.finalBox)}</strong>${pr.disc > 0 ? ` (-${pr.disc}%)` : ''}</span>
+          <span class="hb-pv-pack-pill is-card">Bản Card: <strong>${formatVND(pr.finalCard)}</strong></span>
         </div>
       ` : '';
       inner = `
         <div class="hb-pv-bg" style="background-image:url('${escapeHtml(bg)}'); background-size:${s.bg_fit === 'contain' ? 'contain' : 'cover'}; background-position:${escapeHtml(s.bg_position || 'center right')};">
           <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.65).toFixed(2)}) 60%, rgba(${ovColor},${(ovAlpha * 0.2).toFixed(2)}) 100%);"></div>
-          ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
-          ${freeLogosHtml}
-          <div class="hb-pv-grid">
-            <div>
-              ${logoPos === 'above_title' ? logosHtml : ''}
-              ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
-              <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề banner')}</h5>
-              <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
-              ${pillsHtml}
-              <div class="hb-pv-btns">
-                ${s.btn1_label ? `<span class="hb-pv-btn1" style="background:${escapeHtml(accent)};">${escapeHtml(s.btn1_label)}</span>` : ''}
-                ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
+          <div class="hb-pv-stage-inner">
+            ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
+            ${freeLogosHtml}
+            <div class="hb-pv-grid">
+              <div>
+                ${logoPos === 'above_title' ? logosHtml : ''}
+                ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
+                <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề banner')}</h5>
+                <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
+                ${pillsHtml}
+                <div class="hb-pv-btns">
+                  ${s.btn1_label ? `<span class="hb-pv-btn1" style="background:${escapeHtml(accent)};">${escapeHtml(s.btn1_label)}</span>` : ''}
+                  ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
+                </div>
               </div>
+              <div class="hb-pv-showcase"><img src="${escapeHtml(resolveAdminImageUrl(pImgRaw))}" style="transform:scale(${pSc.toFixed(2)}); object-fit:${s.product_fit === 'cover' ? 'cover' : 'contain'};" onerror="this.src='../image/hero-banner.jpg'"></div>
             </div>
-            <div class="hb-pv-showcase"><img src="${escapeHtml(resolveAdminImageUrl(pImgRaw))}" style="transform:scale(${pSc.toFixed(2)}); object-fit:${s.product_fit === 'cover' ? 'cover' : 'contain'};" onerror="this.src='../image/hero-banner.jpg'"></div>
           </div>
         </div>
       `;
@@ -11222,24 +11237,26 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       inner = `
         <div class="hb-pv-bg" style="background-image:url('${escapeHtml(bg)}'); background-size:${s.bg_fit === 'contain' ? 'contain' : 'cover'}; background-position:${escapeHtml(s.bg_position || 'center')};">
           <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.65).toFixed(2)}) 60%, rgba(${ovColor},${(ovAlpha * 0.2).toFixed(2)}) 100%);"></div>
-          ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
-          ${freeLogosHtml}
-          <div class="hb-pv-grid">
-            <div>
-              ${logoPos === 'above_title' ? logosHtml : ''}
-              ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
-              <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề bộ sưu tập')}</h5>
-              <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
-              <div class="hb-pv-btns">
-                ${s.btn1_label ? `<span class="hb-pv-btn1" style="background:${escapeHtml(accent)};">${escapeHtml(s.btn1_label)}</span>` : ''}
-                ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
+          <div class="hb-pv-stage-inner">
+            ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
+            ${freeLogosHtml}
+            <div class="hb-pv-grid is-ao">
+              <div>
+                ${logoPos === 'above_title' ? logosHtml : ''}
+                ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
+                <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề bộ sưu tập')}</h5>
+                <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
+                <div class="hb-pv-btns">
+                  ${s.btn1_label ? `<span class="hb-pv-btn1" style="background:${escapeHtml(accent)};">${escapeHtml(s.btn1_label)}</span>` : ''}
+                  ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
+                </div>
               </div>
-            </div>
-            <div class="hb-pv-ao-split" style="${!posterHtml ? 'grid-template-columns:1fr;' : ''}">
-              ${posterHtml}
-              <div class="hb-pv-ao-stack">
-                ${artHtml}
-                <div class="hb-pv-trio">${trio || '<div style="font-size:9px; color:#64748b; grid-column:1/-1; text-align:center;">Chọn 2–3 xe</div>'}</div>
+              <div class="hb-pv-ao-split" style="${!posterHtml ? 'grid-template-columns:1fr;' : ''}">
+                ${posterHtml}
+                <div class="hb-pv-ao-stack">
+                  ${artHtml}
+                  <div class="hb-pv-trio">${trio || '<div style="font-size:14px; color:#64748b; grid-column:1/-1; text-align:center;">Chọn 2–3 xe</div>'}</div>
+                </div>
               </div>
             </div>
           </div>
@@ -11248,12 +11265,16 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }
 
     const hintTxt = freeLogos.length
-      ? 'Kéo thả trực tiếp logo trên khung xem trước để đặt vị trí tùy ý. Bấm <strong>"Lưu Banner"</strong> để áp dụng.'
-      : 'Thay đổi cập nhật tức thì. Nhớ bấm <strong>"Lưu Banner"</strong> để áp dụng lên Storefront.';
+      ? 'Khung chuẩn <strong>1360×560</strong> đồng khớp 1:1 với Storefront. Kéo thả logo trực tiếp rồi bấm <strong>"Lưu Banner"</strong>.'
+      : 'Thay đổi cập nhật tức thì theo đúng tỷ lệ <strong>1360×560</strong> của Storefront.';
+    if (_hbPreviewResizeObs) {
+      _hbPreviewResizeObs.disconnect();
+      _hbPreviewResizeObs = null;
+    }
     mount.innerHTML = `
       <div class="hb-preview-card">
         <div class="hb-preview-head">
-          <span>Xem trước trực tiếp (1:1)</span>
+          <span>Xem trước trực tiếp (1:1 • ${isMob ? '390×470' : '1360×560'})</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="admin-logo-orient-btn ${hbPreviewExpanded ? 'active' : ''}" onclick="toggleHbPreviewExpand()" title="Mở rộng khung để kéo thả logo toàn banner dễ hơn">${hbPreviewExpanded ? 'Thu gọn' : 'Phóng to kéo thả'}</button>
             <div class="admin-logo-orient-btns">
@@ -11262,10 +11283,20 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             </div>
           </div>
         </div>
-        <div class="hb-preview-viewport ${isMob ? 'is-mobile' : ''}">${inner}</div>
+        <div class="hb-preview-viewport ${isMob ? 'is-mobile' : ''}">
+          <div class="hb-pv-real-stage ${isMob ? 'is-mob' : ''}">${inner}</div>
+        </div>
         <div class="hb-hint" style="margin-top:6px;">${hintTxt}</div>
       </div>
     `;
+    syncHbPreviewScale();
+    if (typeof ResizeObserver === 'function') {
+      const vp = mount.querySelector('.hb-preview-viewport');
+      if (vp) {
+        _hbPreviewResizeObs = new ResizeObserver(syncHbPreviewScale);
+        _hbPreviewResizeObs.observe(vp);
+      }
+    }
     bindHbLogoDragging(idx);
   }
 

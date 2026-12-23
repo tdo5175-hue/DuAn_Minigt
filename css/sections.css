@@ -864,10 +864,10 @@
   animation-play-state: paused !important;
 }
 
-/* Uniform Fixed Desktop Height Across All 4 Slides (Zero Resize Jump + Crisp Hotspot Fit) */
+/* Uniform Proportional Desktop Stage Across All Slides (1360x560 Zoom-Proof 50%-200% + 1:1 Admin WYSIWYG) */
 @media (min-width: 769px) {
   .hero-slide {
-    height: clamp(540px, 72vh, 620px);
+    height: clamp(340px, 41.2vw, 560px);
     overflow: hidden;
   }
   .hero-slide.active {
@@ -878,7 +878,7 @@
   .hero-slide[data-slide-index="0"] {
     width: 100%;
     height: auto;
-    min-height: clamp(540px, 72vh, 620px);
+    min-height: clamp(340px, 41.2vw, 560px);
     max-height: none;
     background: #ffffff;
   }
@@ -913,17 +913,113 @@
     height: 100%;
     min-height: 100%;
     max-height: 100%;
-    padding: 1.75rem 4.25rem;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+  .hero-banner-stage-box {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 1360px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 clamp(22px, 5cqw, 68px);
     display: flex;
     align-items: center;
     box-sizing: border-box;
+    container-type: inline-size;
   }
-  .hero-lbwk-img {
-    height: clamp(220px, 32vh, 285px);
+  .hero-banner-stage-box .hero-lbwk-grid {
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: clamp(16px, 3.2cqw, 44px);
+    max-width: 100%;
+    width: 100%;
   }
-  .hero-ao-poster-art {
-    min-height: 240px;
-    max-height: 360px;
+  .hero-banner-stage-box .hero-ao-grid {
+    grid-template-columns: 0.72fr 1.28fr;
+    gap: clamp(14px, 2cqw, 28px);
+    max-width: 100%;
+    width: 100%;
+  }
+  .hero-banner-stage-box .hero-lbwk-badge,
+  .hero-banner-stage-box .hero-f1-badge,
+  .hero-banner-stage-box .hero-ao-badge {
+    font-size: clamp(9px, 0.85cqw, 11.5px);
+    padding: clamp(3px, 0.38cqw, 5px) clamp(8px, 1cqw, 14px);
+    margin-bottom: clamp(6px, 1cqw, 14px);
+  }
+  .hero-banner-stage-box .hero-lbwk-title,
+  .hero-banner-stage-box .hero-f1-title {
+    font-size: clamp(18px, 2.85cqw, 39px);
+    line-height: 1.16;
+    margin-bottom: clamp(6px, 0.9cqw, 12px);
+  }
+  .hero-banner-stage-box .hero-ao-title {
+    font-size: clamp(17px, 2.55cqw, 35px);
+    line-height: 1.18;
+    margin-bottom: clamp(6px, 0.9cqw, 12px);
+  }
+  .hero-banner-stage-box .hero-lbwk-desc,
+  .hero-banner-stage-box .hero-f1-desc,
+  .hero-banner-stage-box .hero-ao-desc {
+    font-size: clamp(10.5px, 1.07cqw, 14.5px);
+    line-height: 1.55;
+    margin-bottom: clamp(8px, 1.3cqw, 18px);
+  }
+  .hero-banner-stage-box .hero-pack-preview-pills {
+    gap: clamp(5px, 0.75cqw, 10px);
+    margin-bottom: clamp(8px, 1.5cqw, 20px);
+  }
+  .hero-banner-stage-box .hero-pack-pill {
+    font-size: clamp(9.5px, 0.92cqw, 12.5px);
+    padding: clamp(3px, 0.45cqw, 6px) clamp(7px, 0.9cqw, 12px);
+  }
+  .hero-banner-stage-box .hero-lbwk-actions {
+    gap: clamp(6px, 0.9cqw, 12px);
+  }
+  .hero-banner-stage-box .btn-hero-red,
+  .hero-banner-stage-box .btn-hero-white {
+    font-size: clamp(10px, 1cqw, 13.5px);
+    padding: clamp(6px, 0.88cqw, 12px) clamp(11px, 1.55cqw, 22px);
+    border-radius: clamp(6px, 0.74cqw, 10px);
+  }
+  .hero-banner-stage-box .hero-lbwk-showcase {
+    padding: clamp(12px, 1.8cqw, 26px);
+    border-radius: clamp(10px, 1.2cqw, 16px);
+  }
+  .hero-banner-stage-box .hero-lbwk-img {
+    height: clamp(145px, 21cqw, 285px);
+  }
+  .hero-banner-stage-box .hero-ao-showcase-split {
+    grid-template-columns: clamp(96px, 13.8cqw, 188px) 1fr;
+    gap: clamp(7px, 0.9cqw, 12px);
+  }
+  .hero-banner-stage-box .hero-ao-poster-art {
+    min-height: clamp(160px, 21cqw, 285px);
+    max-height: clamp(205px, 26.5cqw, 360px);
+  }
+  .hero-banner-stage-box .hero-ao-main-art {
+    height: clamp(72px, 9.2cqw, 125px);
+  }
+  .hero-banner-stage-box .hero-trio-showcase {
+    gap: clamp(6px, 0.75cqw, 10px);
+  }
+  .hero-banner-stage-box .hero-trio-card {
+    padding: clamp(5px, 0.7cqw, 10px) clamp(4px, 0.6cqw, 8px);
+    border-radius: clamp(7px, 0.9cqw, 12px);
+  }
+  .hero-banner-stage-box .hero-trio-card .trio-img-wrap {
+    height: clamp(46px, 6.2cqw, 84px);
+  }
+  .hero-banner-stage-box .trio-title {
+    font-size: clamp(9px, 0.88cqw, 12px);
+  }
+  .hero-banner-stage-box .trio-price,
+  .hero-banner-stage-box .trio-price-card {
+    font-size: clamp(8px, 0.8cqw, 11px);
   }
 }
 
@@ -2090,10 +2186,6 @@ body.dark-mode .hero-dot.active {
    RESPONSIVE QUERIES FOR SECTIONS
    ===================================================================== */
 @media (max-width: 1024px) {
-  .hero-lbwk-grid {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-  }
   .chase-feature-card {
     grid-template-columns: 1fr;
     gap: 2rem;

@@ -4516,10 +4516,10 @@ function buildHeroBannerLogosParts(logos, posClass) {
     if (isFree) {
       const x = Math.max(0, Math.min(100, Number.isFinite(Number(l.x)) ? Number(l.x) : Math.min(92, 14 + li * 14)));
       const y = Math.max(0, Math.min(100, Number.isFinite(Number(l.y)) ? Number(l.y) : 16));
-      freeItems.push(`<div class="hero-banner-free-logo hb-style-${styleKey}" style="left:${x}%; top:${y}%; --hb-logo-rot:${rot}deg;"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></div>`);
+      freeItems.push(`<div class="hero-banner-free-logo hb-style-${styleKey}" style="left:${x}%; top:${y}%; --hb-logo-rot:${rot}deg; --hb-logo-h:${h};"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></div>`);
     } else {
       const rotStyle = rot ? ` transform:rotate(${rot}deg);` : '';
-      flowItems.push(`<span class="hero-banner-flow-logo hb-style-${styleKey}"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;${rotStyle}" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></span>`);
+      flowItems.push(`<span class="hero-banner-flow-logo hb-style-${styleKey}" style="--hb-logo-h:${h};"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;${rotStyle}" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></span>`);
     }
   });
   return {
@@ -4719,24 +4719,26 @@ function renderDynamicHeroBanners(heroCfg) {
         <div class="hero-slide${actCls}" data-slide-index="${idx}" ${realId > 0 ? `data-spotlight-product-id="${realId}"` : ''} aria-hidden="${ariaHid}">
           <div class="${styleCls}${textThemeCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; background-position:${escapeHtml(bgPos)}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
             <div class="hero-slide-backdrop-overlay hero-dynamic-overlay"></div>
-            ${logoTopHtml}
-            ${freeLogosHtml}
-            <div class="hero-lbwk-grid">
-              <div class="hero-lbwk-content">
-                ${logoAboveHtml}
-                ${s.badge ? `<div class="${badgeCls}"><i class="fa-solid fa-shield-halved"></i> ${escapeHtml(s.badge)}</div>` : ''}
-                <h2 class="${titleCls}">${escapeHtml(s.title || (p ? (p.Name || p.name) : s.name))}</h2>
-                ${s.desc ? `<p class="${descCls}">${escapeHtml(s.desc)}</p>` : ''}
-                ${pillsHtml}
-                <div class="hero-lbwk-actions">
-                  ${s.btn1_label ? `<button type="button" class="btn-hero-red js-hero-buy-btn" data-action="${b1Act}" ${ctaStyle} onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event, ${realId})">${escapeHtml(s.btn1_label)}</button>` : ''}
-                  ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event, ${realId})">${escapeHtml(s.btn2_label)}</button>` : ''}
+            <div class="hero-banner-stage-box">
+              ${logoTopHtml}
+              ${freeLogosHtml}
+              <div class="hero-lbwk-grid">
+                <div class="hero-lbwk-content">
+                  ${logoAboveHtml}
+                  ${s.badge ? `<div class="${badgeCls}"><i class="fa-solid fa-shield-halved"></i> ${escapeHtml(s.badge)}</div>` : ''}
+                  <h2 class="${titleCls}">${escapeHtml(s.title || (p ? (p.Name || p.name) : s.name))}</h2>
+                  ${s.desc ? `<p class="${descCls}">${escapeHtml(s.desc)}</p>` : ''}
+                  ${pillsHtml}
+                  <div class="hero-lbwk-actions">
+                    ${s.btn1_label ? `<button type="button" class="btn-hero-red js-hero-buy-btn" data-action="${b1Act}" ${ctaStyle} onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event, ${realId})">${escapeHtml(s.btn1_label)}</button>` : ''}
+                    ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event, ${realId})">${escapeHtml(s.btn2_label)}</button>` : ''}
+                  </div>
                 </div>
-              </div>
-              <div class="hero-lbwk-showcase" ${realId > 0 ? `onclick="openQuickView(${realId})" style="cursor:pointer;"` : ''}>
-                ${logoCornerHtml}
-                <div class="hero-dynamic-prod-frame">
-                  <img src="${escapeHtml(activeProdSrc)}" data-box-img="${escapeHtml(boxImgSrc)}" data-card-img="${escapeHtml(cardImgSrc)}" alt="${escapeHtml(s.title || s.name)}" class="hero-lbwk-img hero-dynamic-prod-img js-hero-prod-img" style="object-fit:${pFit}; --hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+                <div class="hero-lbwk-showcase" ${realId > 0 ? `onclick="openQuickView(${realId})" style="cursor:pointer;"` : ''}>
+                  ${logoCornerHtml}
+                  <div class="hero-dynamic-prod-frame">
+                    <img src="${escapeHtml(activeProdSrc)}" data-box-img="${escapeHtml(boxImgSrc)}" data-card-img="${escapeHtml(cardImgSrc)}" alt="${escapeHtml(s.title || s.name)}" class="hero-lbwk-img hero-dynamic-prod-img js-hero-prod-img" style="object-fit:${pFit}; --hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+                  </div>
                 </div>
               </div>
             </div>
@@ -4796,25 +4798,27 @@ function renderDynamicHeroBanners(heroCfg) {
       <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
         <div class="hero-slide-ao${textThemeCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; background-position:${escapeHtml(bgPos)}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
           <div class="hero-ao-backdrop-overlay hero-dynamic-overlay"></div>
-          ${logoTopHtml}
-          ${freeLogosHtml}
-          <div class="hero-lbwk-grid hero-ao-grid">
-            <div class="hero-lbwk-content hero-ao-content">
-              ${logoAboveHtml}
-              ${s.badge ? `<div class="hero-ao-badge"><i class="fa-solid fa-trophy"></i> ${escapeHtml(s.badge)}</div>` : ''}
-              <h2 class="hero-ao-title">${escapeHtml(s.title || s.name)}</h2>
-              ${s.desc ? `<p class="hero-ao-desc">${escapeHtml(s.desc)}</p>` : ''}
-              <div class="hero-lbwk-actions">
-                ${s.btn1_label ? `<button type="button" class="btn-hero-red" ${ctaStyle} onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
-                ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event)">${escapeHtml(s.btn2_label)}</button>` : ''}
+          <div class="hero-banner-stage-box">
+            ${logoTopHtml}
+            ${freeLogosHtml}
+            <div class="hero-lbwk-grid hero-ao-grid">
+              <div class="hero-lbwk-content hero-ao-content">
+                ${logoAboveHtml}
+                ${s.badge ? `<div class="hero-ao-badge"><i class="fa-solid fa-trophy"></i> ${escapeHtml(s.badge)}</div>` : ''}
+                <h2 class="hero-ao-title">${escapeHtml(s.title || s.name)}</h2>
+                ${s.desc ? `<p class="hero-ao-desc">${escapeHtml(s.desc)}</p>` : ''}
+                <div class="hero-lbwk-actions">
+                  ${s.btn1_label ? `<button type="button" class="btn-hero-red" ${ctaStyle} onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
+                  ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event)">${escapeHtml(s.btn2_label)}</button>` : ''}
+                </div>
               </div>
-            </div>
-            <div class="hero-ao-showcase-split" style="position:relative;${!posterHtml ? ' grid-template-columns:1fr;' : ''}">
-              ${logoCornerHtml}
-              ${posterHtml}
-              <div class="hero-ao-stack">
-                ${artHtml}
-                <div class="hero-trio-showcase">${cardsHtml}</div>
+              <div class="hero-ao-showcase-split" style="position:relative;${!posterHtml ? ' grid-template-columns:1fr;' : ''}">
+                ${logoCornerHtml}
+                ${posterHtml}
+                <div class="hero-ao-stack">
+                  ${artHtml}
+                  <div class="hero-trio-showcase">${cardsHtml}</div>
+                </div>
               </div>
             </div>
           </div>
