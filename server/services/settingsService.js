@@ -151,7 +151,8 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       text_theme: 'auto',
       accent_color: '#e10600',
       logos: [
-        { url: 'image/logoherobanner/logolbwks15.webp', height: 42 }
+        { url: 'image/logoherobanner/logolbwk2.png', mode: 'free', x: 92, y: 15, height: 64, rot: 6, effect: 'glow' },
+        { url: 'image/logoherobanner/logolbwks15.webp', mode: 'free', x: 56, y: 14, height: 42, rot: -5, effect: 'float' }
       ],
       logo_position: 'above_title',
       product_id: 10,
@@ -182,7 +183,7 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       text_theme: 'auto',
       accent_color: '#e10600',
       logos: [
-        { url: 'image/logoherobanner/logoformula1.jpg', height: 34 }
+        { url: 'image/logoherobanner/logoformula1.jpg', mode: 'free', x: 88, y: 14, height: 44, rot: -2, effect: 'pulse' }
       ],
       logo_position: 'above_title',
       product_id: 4,
@@ -212,9 +213,9 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       text_theme: 'auto',
       accent_color: '#e10600',
       logos: [
-        { url: 'image/logoherobanner/logorexy.png', height: 38 },
-        { url: 'image/logoherobanner/logoroxy.png', height: 38 },
-        { url: 'image/logoherobanner/logoskeleton.png', height: 38 }
+        { url: 'image/logoherobanner/logorexy.png', mode: 'free', x: 34, y: 15, height: 58, rot: -8, effect: 'float' },
+        { url: 'image/logoherobanner/logoroxy.png', mode: 'free', x: 93, y: 14, height: 58, rot: 8, effect: 'float' },
+        { url: 'image/logoherobanner/logoskeleton.png', mode: 'free', x: 35, y: 86, height: 54, rot: -6, effect: 'glow' }
       ],
       logo_position: 'above_title',
       poster_image: 'image/roxy-rexy-ske-3.jpg',
@@ -257,13 +258,23 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
     const n = Number(v);
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n * 10) / 10)) : fb;
   };
+  const allowedEffects = ['none', 'float', 'pulse', 'glow', 'tilt'];
   const normLogos = (arr) => (Array.isArray(arr) ? arr : [])
     .filter(l => l && typeof l === 'object' && String(l.url || '').trim())
-    .slice(0, 4)
-    .map(l => ({
-      url: String(l.url).trim().slice(0, 500),
-      height: Math.round(clamp(l.height, 16, 96, 38))
-    }));
+    .slice(0, 6)
+    .map((l, li) => {
+      const hasCoords = l.x !== undefined || l.y !== undefined;
+      const mode = l.mode === 'free' ? 'free' : (l.mode === 'flow' ? 'flow' : (hasCoords ? 'free' : 'flow'));
+      return {
+        url: String(l.url).trim().slice(0, 500),
+        mode,
+        x: clamp(l.x, 0, 100, Math.min(92, 14 + li * 14)),
+        y: clamp(l.y, 0, 100, 16),
+        height: Math.round(clamp(l.height, 16, 140, 44)),
+        rot: Math.round(clamp(l.rot, -45, 45, 0)),
+        effect: allowedEffects.includes(String(l.effect || '')) ? String(l.effect) : 'none'
+      };
+    });
   const normHex = (val) => {
     const c = String(val || '').trim();
     return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '';

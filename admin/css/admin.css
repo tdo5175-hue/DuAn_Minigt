@@ -9034,24 +9034,50 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 .hb-attached-logos {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
 }
-.hb-attached-logo-row {
+.hb-attached-logo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+.hb-attached-logo-top {
   display: grid;
-  grid-template-columns: 52px minmax(90px, 1fr) 54px 28px;
+  grid-template-columns: 44px minmax(90px, 1fr) minmax(90px, 1fr) 26px;
   gap: 6px;
   align-items: center;
-  padding: 5px 8px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
 }
-.hb-attached-logo-row img {
-  max-height: 26px;
-  max-width: 48px;
+.hb-attached-logo-top img {
+  max-height: 28px;
+  max-width: 42px;
   object-fit: contain;
   margin: 0 auto;
+}
+.hb-attached-logo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  color: #475569;
+}
+.hb-attached-logo-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  font-weight: 600;
+}
+.hb-attached-logo-controls input[type="number"] {
+  width: 50px;
+  padding: 2px 4px;
+  font-size: 11px;
+  height: 24px;
 }
 .hb-preview-col {
   position: sticky;
@@ -9075,7 +9101,8 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 .hb-preview-viewport {
   position: relative;
   width: 100%;
-  height: 225px;
+  aspect-ratio: 16 / 7;
+  min-height: 220px;
   border-radius: 8px;
   overflow: hidden;
   background: #ffffff;
@@ -9085,6 +9112,7 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 }
 .hb-preview-viewport.is-mobile {
   width: 220px;
+  aspect-ratio: auto;
   height: 300px;
 }
 .hb-pv-bg {
@@ -9128,6 +9156,81 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 .hb-pv-logos img {
   object-fit: contain;
   border-radius: 3px;
+}
+.hb-pv-free-logo {
+  position: absolute;
+  z-index: 8;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transform: translate(-50%, -50%) rotate(var(--hb-logo-rot, 0deg));
+  padding: 2px;
+  border: 1.5px dashed transparent;
+  border-radius: 6px;
+  line-height: 0;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.hb-pv-free-logo:hover,
+.hb-pv-free-logo.is-dragging {
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
+  cursor: grabbing;
+}
+.hb-pv-free-logo img {
+  display: block;
+  width: auto;
+  max-width: 110px;
+  object-fit: contain;
+  border-radius: 4px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.24));
+}
+@keyframes hbLogoFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes hbLogoPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes hbLogoGlow {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.55)) drop-shadow(0 2px 6px rgba(15, 23, 42, 0.26)); }
+  50% { filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.85)) drop-shadow(0 2px 9px rgba(225, 6, 0, 0.42)); }
+}
+@keyframes hbLogoTilt {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+.hb-fx-float { animation: hbLogoFloat 3.6s ease-in-out infinite; }
+.hb-fx-pulse { animation: hbLogoPulse 2.8s ease-in-out infinite; }
+.hb-fx-glow { animation: hbLogoGlow 3s ease-in-out infinite; }
+.hb-fx-tilt { animation: hbLogoTilt 3.8s ease-in-out infinite; }
+.hb-pv-pack-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.hb-preview-viewport.is-mobile .hb-pv-pack-pills {
+  justify-content: center;
+}
+.hb-pv-pack-pill {
+  font-size: 7.2px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  white-space: nowrap;
+}
+.hb-pv-pack-pill.is-box {
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+.hb-pv-pack-pill.is-card {
+  border-color: #3b82f6;
+  color: #1d4ed8;
 }
 .hb-pv-badge {
   display: inline-block;
@@ -9186,6 +9289,44 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   max-height: 118px;
   object-fit: contain;
 }
+.hb-pv-ao-split {
+  display: grid;
+  grid-template-columns: 0.48fr 1fr;
+  gap: 5px;
+  align-items: stretch;
+}
+.hb-pv-ao-poster {
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  background: #0f172a;
+}
+.hb-pv-ao-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hb-pv-ao-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.hb-pv-ao-art {
+  border-radius: 5px;
+  overflow: hidden;
+  height: 46px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: #0f172a;
+}
+.hb-pv-ao-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 .hb-pv-trio {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -9199,10 +9340,38 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   border: 1px solid #e2e8f0;
   overflow: hidden;
 }
+.hb-pv-trio-item.is-rexy { border-color: #16a34a; }
+.hb-pv-trio-item.is-roxy { border-color: #ec4899; }
+.hb-pv-trio-item.is-ske { border-color: #334155; }
 .hb-pv-trio-item img {
   width: 100%;
-  height: 36px;
+  height: 30px;
   object-fit: contain;
+}
+.hb-pv-trio-name {
+  font-size: 6px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hb-pv-trio-prices {
+  font-size: 5.5px;
+  font-weight: 700;
+  color: #dc2626;
+  line-height: 1.2;
+}
+.hb-pv-trio-prices span {
+  color: #2563eb;
+  margin-left: 2px;
+}
+.hb-preview-viewport.is-mobile .hb-pv-ao-split {
+  grid-template-columns: 1fr;
+}
+.hb-preview-viewport.is-mobile .hb-pv-ao-poster,
+.hb-preview-viewport.is-mobile .hb-pv-ao-art {
+  display: none;
 }
 @media (max-width: 1080px) {
   .hb-editor-layout {

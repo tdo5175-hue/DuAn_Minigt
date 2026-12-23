@@ -540,18 +540,47 @@ let storeSettings = {
   announcement: "🔥 CHÀO MỪNG ĐẾN VỚI SĂN XE BIÊN HÒA - ĐẠI LÝ CHÍNH HÃNG MINI GT VIỆT NAM!"
 };
 
+const STORE_SETTINGS_CACHE_KEY = 'minigt_store_settings_cache_v1';
+
+function hydrateStoreSettingsFromCache() {
+  try {
+    const raw = localStorage.getItem(STORE_SETTINGS_CACHE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      storeSettings = Object.assign(storeSettings, parsed);
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
 async function loadStoreSettings() {
   try {
-    let res = await api.get('/api/settings/public').catch(() => null);
+    let res = null;
+    if (typeof window !== 'undefined' && window.__earlySettingsPromise) {
+      const early = window.__earlySettingsPromise;
+      window.__earlySettingsPromise = null;
+      res = await early.catch(() => null);
+    }
+    if (!res || !res.success || !res.data) {
+      res = await api.get('/api/settings/public').catch(() => null);
+    }
     if (!res || !res.success || !res.data) {
       res = await api.get('/api/settings');
     }
     if (res && res.success && res.data) {
       storeSettings = Object.assign(storeSettings, res.data);
+      try {
+        localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(res.data));
+        document.documentElement.classList.add('has-hero-cache');
+      } catch (_) {}
       applyStoreSettingsUI();
     }
   } catch (err) {
     console.warn('Sử dụng cấu hình mặc định:', err.message);
+  } finally {
+    document.documentElement.classList.remove('is-hero-booting');
   }
 }
 
@@ -1243,16 +1272,23 @@ function applyCloudAccountState(payload) {
     const uKey = currentUser ? (currentUser.userId || currentUser.id || currentUser.email) : null;
 
     if (Array.isArray(payload.cartData)) {
-      cart = hydrateCloudCartItems(payload.cartData);
-      try {
-        localStorage.setItem('minigt_cart', JSON.stringify(cart));
-        if (uKey) localStorage.setItem('minigt_cart_user_' + uKey, JSON.stringify(cart));
-      } catch (_) {}
-      if (typeof updateCartBadge === 'function') updateCartBadge();
-      if (typeof renderCartDrawer === 'function') renderCartDrawer();
-      if (document.getElementById('checkoutModal')?.classList.contains('active')) {
-        if (typeof renderCheckoutStep1 === 'function') renderCheckoutStep1();
-        if (typeof renderCheckoutStep3 === 'function') renderCheckoutStep3();
+      const nextCart = hydrateCloudCartItems(payload.cartData);
+      const prevCartSig = JSON.stringify(buildCompactCartPayload(cart));
+      const nextCartSig = JSON.stringify(buildCompactCartPayload(nextCart));
+      if (prevCartSig !== nextCartSig) {
+        cart = nextCart;
+        try {
+          localStorage.setItem('minigt_cart', JSON.stringify(cart));
+          if (uKey) localStorage.setItem('minigt_cart_user_' + uKey, JSON.stringify(cart));
+        } catch (_) {}
+        if (typeof updateCartBadge === 'function') updateCartBadge();
+        if (document.getElementById('cartDrawer')?.classList.contains('active') && typeof renderCartDrawer === 'function') {
+          renderCartDrawer();
+        }
+        if (document.getElementById('checkoutModal')?.classList.contains('active')) {
+          if (typeof renderCheckoutStep1 === 'function') renderCheckoutStep1();
+          if (typeof renderCheckoutStep3 === 'function') renderCheckoutStep3();
+        }
       }
     }
 
@@ -1269,13 +1305,17 @@ function applyCloudAccountState(payload) {
         seen.add(numId);
         nextWish.push(numId);
       });
-      wishlist = nextWish;
-      try {
-        localStorage.setItem('minigt_wishlist', JSON.stringify(wishlist));
-        if (uKey) localStorage.setItem('minigt_wishlist_user_' + uKey, JSON.stringify(wishlist));
-      } catch (_) {}
-      if (typeof updateWishlistBadge === 'function') updateWishlistBadge();
-      syncWishlistHeartsInDom();
+      const prevWishSig = JSON.stringify(wishlist || []);
+      const nextWishSig = JSON.stringify(nextWish);
+      if (prevWishSig !== nextWishSig) {
+        wishlist = nextWish;
+        try {
+          localStorage.setItem('minigt_wishlist', JSON.stringify(wishlist));
+          if (uKey) localStorage.setItem('minigt_wishlist_user_' + uKey, JSON.stringify(wishlist));
+        } catch (_) {}
+        if (typeof updateWishlistBadge === 'function') updateWishlistBadge();
+        syncWishlistHeartsInDom();
+      }
     }
   } finally {
     isApplyingCloudState = false;
@@ -1366,6 +1406,8 @@ function scheduleCloudAccountStateSync(delayMs = 280) {
   }, delayMs);
 }
 
+let lastCloudPayloadSig = '';
+
 async function pullAccountStateFromCloud(force = false) {
   if (!isCustomerAuthenticated() || cloudStateSyncTimer) return;
   const now = Date.now();
@@ -1375,10 +1417,19 @@ async function pullAccountStateFromCloud(force = false) {
     const res = await api.get('/api/auth/sync-state');
     if (res && res.success && res.data && !cloudStateSyncTimer) {
       const serverTs = res.data.stateUpdatedAt ? new Date(res.data.stateUpdatedAt).getTime() : 0;
+      const payloadSig = JSON.stringify({
+        c: res.data.cartData || [],
+        w: res.data.wishlistData || [],
+        t: res.data.stateUpdatedAt || ''
+      });
       if (!force && lastLocalCartEditAt > 0 && serverTs > 0 && lastLocalCartEditAt > serverTs && (Date.now() - lastLocalCartEditAt) < 15000) {
         return;
       }
+      if (!force && serverTs === 0 && payloadSig === lastCloudPayloadSig) {
+        return;
+      }
       if (force || serverTs === 0 || serverTs > lastCloudStateUpdatedAt) {
+        lastCloudPayloadSig = payloadSig;
         applyCloudAccountState(res.data);
       }
     }
@@ -1899,7 +1950,8 @@ function finishSiteProgressBar() {
 // 3. UNIFIED SAFE FETCH (DELEGATES TO WINDOW.API)
 // =====================================================================
 async function safeFetch(url, options = {}) {
-  startSiteProgressBar();
+  const isSilent = Boolean(options && options.silent);
+  if (!isSilent) startSiteProgressBar();
   try {
     const method = (options.method || 'GET').toUpperCase();
     let body = options.body;
@@ -1930,7 +1982,7 @@ async function safeFetch(url, options = {}) {
       status: err.status || 500
     };
   } finally {
-    finishSiteProgressBar();
+    if (!isSilent) finishSiteProgressBar();
   }
 }
 
@@ -3564,7 +3616,6 @@ function selectCardPackaging(productId, packType, event) {
     const boxBtn = sl.querySelector('.js-hero-box-btn');
     const cardBtn = sl.querySelector('.js-hero-card-btn');
     const prodImg = sl.querySelector('.js-hero-prod-img');
-    const badgeEl = sl.querySelector('.js-hero-car-badge');
     const buyBtn = sl.querySelector('.js-hero-buy-btn');
     if (boxBtn) boxBtn.classList.toggle('active', normalizedPack === 'box');
     if (cardBtn) cardBtn.classList.toggle('active', normalizedPack === 'card');
@@ -3573,13 +3624,6 @@ function selectCardPackaging(productId, packType, event) {
       const cSrc = prodImg.getAttribute('data-card-img') || '';
       const nextSrc = normalizedPack === 'card' ? (cSrc || bSrc) : (bSrc || cSrc);
       if (nextSrc) prodImg.src = nextSrc;
-    }
-    if (badgeEl) {
-      const skuTxt = badgeEl.getAttribute('data-sku') || '';
-      const lbl = normalizedPack === 'card'
-        ? `Bản Vỉ Blister Card (${formatVND(finalPrice)})`
-        : `Bản Hộp Giấy Box Seal (${formatVND(finalPrice)})`;
-      badgeEl.innerHTML = `<span class="play-icon">▶</span> <strong>#${escapeHtml(skuTxt)}</strong> <span style="font-size:11.5px; color:${normalizedPack === 'card' ? '#2563eb' : '#64748b'}; font-weight:700; margin-left:6px;">${lbl}</span>`;
     }
     if (buyBtn && buyBtn.getAttribute('data-action') === 'buy_product') {
       buyBtn.innerHTML = `<i class="fa-solid fa-bag-shopping"></i> <span>${normalizedPack === 'card' ? `Mua ngay Bản Card (${formatVND(finalPrice)})` : `Mua ngay Bản Box (${formatVND(finalPrice)})`}</span>`;
@@ -3591,7 +3635,6 @@ function selectCardPackaging(productId, packType, event) {
     const s15BoxBtn = document.getElementById('heroS15BoxBtn');
     const s15CardBtn = document.getElementById('heroS15CardBtn');
     const s15Img = document.getElementById('heroS15SlideImg');
-    const s15Badge = document.getElementById('heroS15SlideBadge');
     const s15BuyBtn = document.getElementById('heroS15BuyBtn');
     if (s15BoxBtn && s15CardBtn) {
       s15BoxBtn.classList.toggle('active', normalizedPack === 'box');
@@ -3599,9 +3642,6 @@ function selectCardPackaging(productId, packType, event) {
     }
     if (s15Img) {
       s15Img.src = normalizedPack === 'card' ? resolveStorefrontImageUrl(cardImgUrl || '/api/images/70') : 'image/Minigt_s15chop_lbwk.jpg';
-    }
-    if (s15Badge) {
-      s15Badge.innerHTML = `<span class="play-icon">▶</span> <strong>#MGT00465</strong> <span style="font-size:11.5px; color:${normalizedPack === 'card' ? '#2563eb' : '#64748b'}; font-weight:700; margin-left:6px;">${normalizedPack === 'card' ? 'Bản Vỉ Blister Card Art (1.700.000đ)' : 'Bản Hộp Giấy Sealed Box (999.999đ)'}</span>`;
     }
     if (s15BuyBtn) {
       s15BuyBtn.innerHTML = `<i class="fa-solid fa-bag-shopping"></i> <span>${normalizedPack === 'card' ? 'Mua ngay Bản Card (1.700.000đ)' : 'Mua ngay Bản Box (999.999đ)'}</span>`;
@@ -3611,7 +3651,6 @@ function selectCardPackaging(productId, packType, event) {
     const f1BoxBtn = document.getElementById('heroF1BoxBtn');
     const f1CardBtn = document.getElementById('heroF1CardBtn');
     const f1Img = document.getElementById('heroF1SlideImg');
-    const f1Badge = document.getElementById('heroF1SlideBadge');
     const f1BuyBtn = document.getElementById('heroF1BuyBtn');
     if (f1BoxBtn && f1CardBtn) {
       f1BoxBtn.classList.toggle('active', normalizedPack === 'box');
@@ -3625,11 +3664,7 @@ function selectCardPackaging(productId, packType, event) {
       : null;
     const f1Pricing = targetF1Prod ? getProductBoxCardPricing(targetF1Prod) : { finalPriceBox: 738000, finalPriceCard: 972000 };
     const curF1Price = normalizedPack === 'card' ? f1Pricing.finalPriceCard : f1Pricing.finalPriceBox;
-    const curF1Label = normalizedPack === 'card' ? `Bản Vỉ Blister Card (${formatVND(curF1Price)})` : `Bản Hộp Giấy Box Seal (${formatVND(curF1Price)})`;
 
-    if (f1Badge) {
-      f1Badge.innerHTML = `<span class="play-icon">▶</span> <strong>#MGT00550</strong> <span style="font-size:11.5px; color:${normalizedPack === 'card' ? '#2563eb' : '#1d4ed8'}; font-weight:700; margin-left:6px;">${curF1Label}</span>`;
-    }
     if (f1BuyBtn) {
       f1BuyBtn.innerHTML = `<i class="fa-solid fa-flag-checkered"></i> <span>${normalizedPack === 'card' ? `Mua ngay Bản Card (${formatVND(curF1Price)})` : `Mua ngay Bản Box (${formatVND(curF1Price)})`}</span>`;
     }
@@ -4459,15 +4494,32 @@ window.handleCardAction = handleCardAction;
 window.scrollToSection = scrollToSection;
 window.filterAndScroll = filterAndScroll;
 
-function buildHeroBannerLogosHtml(logos, posClass) {
+function buildHeroBannerLogosParts(logos, posClass) {
   const list = (Array.isArray(logos) ? logos : []).filter(l => l && l.url);
-  if (!list.length) return '';
-  const imgs = list.map(l => {
-    const h = Math.max(16, Math.min(96, parseInt(l.height, 10) || 38));
+  if (!list.length) return { flowHtml: '', freeHtml: '' };
+  const allowedFx = ['float', 'pulse', 'glow', 'tilt'];
+  const flowItems = [];
+  const freeItems = [];
+  list.forEach((l, li) => {
+    const h = Math.max(16, Math.min(140, parseInt(l.height, 10) || 44));
+    const rot = Math.max(-45, Math.min(45, Math.round(Number(l.rot) || 0)));
+    const fx = allowedFx.includes(String(l.effect || '')) ? ` hb-fx-${l.effect}` : '';
     const src = resolveStorefrontImageUrl(l.url);
-    return `<img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
-  }).join('');
-  return `<div class="hero-banner-logos pos-${escapeHtml(posClass || 'above_title')}">${imgs}</div>`;
+    const hasCoords = l.x !== undefined || l.y !== undefined;
+    const isFree = l.mode === 'free' || (l.mode !== 'flow' && hasCoords);
+    if (isFree) {
+      const x = Math.max(0, Math.min(100, Number.isFinite(Number(l.x)) ? Number(l.x) : Math.min(92, 14 + li * 14)));
+      const y = Math.max(0, Math.min(100, Number.isFinite(Number(l.y)) ? Number(l.y) : 16));
+      freeItems.push(`<div class="hero-banner-free-logo" style="left:${x}%; top:${y}%; --hb-logo-rot:${rot}deg;"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></div>`);
+    } else {
+      const rotStyle = rot ? ` transform:rotate(${rot}deg);` : '';
+      flowItems.push(`<img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;${rotStyle}" loading="lazy" decoding="async" onerror="this.style.display='none'">`);
+    }
+  });
+  return {
+    flowHtml: flowItems.length ? `<div class="hero-banner-logos pos-${escapeHtml(posClass || 'above_title')}">${flowItems.join('')}</div>` : '',
+    freeHtml: freeItems.join('')
+  };
 }
 
 function detectHeroTrioAccentClass(p) {
@@ -4542,7 +4594,9 @@ function renderDynamicHeroBanners(heroCfg) {
     const accentHex = /^#[0-9a-fA-F]{3,8}$/.test(String(s.accent_color || '').trim()) ? String(s.accent_color).trim() : '#e10600';
     const ctaStyle = accentHex !== '#e10600' ? `style="background:${escapeHtml(accentHex)}; border-color:${escapeHtml(accentHex)};"` : '';
     const logoPos = ['above_title', 'top_left', 'top_right', 'showcase_corner'].includes(s.logo_position) ? s.logo_position : (s.type === 'hotspot' ? 'top_left' : 'above_title');
-    const logosHtml = buildHeroBannerLogosHtml(s.logos, logoPos);
+    const logoParts = buildHeroBannerLogosParts(s.logos, logoPos);
+    const logosHtml = logoParts.flowHtml;
+    const freeLogosHtml = logoParts.freeHtml;
     const logoAboveHtml = logoPos === 'above_title' ? logosHtml : '';
     const logoTopHtml = (logoPos === 'top_left' || logoPos === 'top_right') ? logosHtml : '';
     const logoCornerHtml = logoPos === 'showcase_corner' ? logosHtml : '';
@@ -4584,6 +4638,7 @@ function renderDynamicHeroBanners(heroCfg) {
       return `
         <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
           ${logoTopHtml || logoAboveHtml}
+          ${freeLogosHtml}
           <div class="hero-image-stage hero-dynamic-hotspot-stage" ${stageClick}>
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.name || 'Hero Banner')}" class="hero-img-main hero-dynamic-banner-img" style="object-fit:${fit};" ${idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
             ${hsHtml}
@@ -4626,10 +4681,6 @@ function renderDynamicHeroBanners(heroCfg) {
           </button>
         </div>
       ` : '';
-      const activePrice = pricing ? (activePack === 'card' ? pricing.finalPriceCard : pricing.finalPriceBox) : 0;
-      const badgePackTxt = activePack === 'card'
-        ? `Bản Vỉ Blister Card (${formatVND(activePrice)})`
-        : `Bản Hộp Giấy Box Seal (${formatVND(activePrice)})`;
       const b1Act = escapeHtml(s.btn1_action || 'buy_product');
       const b1Val = escapeHtml(s.btn1_value || String(realId || '')).replace(/'/g, "\\'");
       const b2Act = escapeHtml(s.btn2_action || 'open_product');
@@ -4639,6 +4690,7 @@ function renderDynamicHeroBanners(heroCfg) {
           <div class="${styleCls}${textThemeCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; background-position:${escapeHtml(bgPos)}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
             <div class="hero-slide-backdrop-overlay hero-dynamic-overlay"></div>
             ${logoTopHtml}
+            ${freeLogosHtml}
             <div class="hero-lbwk-grid">
               <div class="hero-lbwk-content">
                 ${logoAboveHtml}
@@ -4656,7 +4708,6 @@ function renderDynamicHeroBanners(heroCfg) {
                 <div class="hero-dynamic-prod-frame">
                   <img src="${escapeHtml(activeProdSrc)}" data-box-img="${escapeHtml(boxImgSrc)}" data-card-img="${escapeHtml(cardImgSrc)}" alt="${escapeHtml(s.title || s.name)}" class="hero-lbwk-img hero-dynamic-prod-img js-hero-prod-img" style="object-fit:${pFit}; --hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
                 </div>
-                ${sku && pricing ? `<div class="hero-car-code-badge js-hero-car-badge" data-sku="${escapeHtml(sku)}"><span class="play-icon">▶</span> <strong>#${escapeHtml(sku)}</strong> <span style="font-size:11.5px; color:${activePack === 'card' ? '#2563eb' : '#64748b'}; font-weight:700; margin-left:6px;">${badgePackTxt}</span></div>` : ''}
               </div>
             </div>
           </div>
@@ -4716,6 +4767,7 @@ function renderDynamicHeroBanners(heroCfg) {
         <div class="hero-slide-ao${textThemeCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; background-position:${escapeHtml(bgPos)}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
           <div class="hero-ao-backdrop-overlay hero-dynamic-overlay"></div>
           ${logoTopHtml}
+          ${freeLogosHtml}
           <div class="hero-lbwk-grid hero-ao-grid">
             <div class="hero-lbwk-content hero-ao-content">
               ${logoAboveHtml}
@@ -10502,14 +10554,25 @@ function updateUserHeaderUI() {
     const vipLabelText = isAdminUser
       ? (isEn ? 'Store Admin' : 'Quản trị viên')
       : (isEn ? (vip.labelEn || vip.label) : vip.label);
+    const allNotifs = Array.isArray(customerNotificationsState?.notifications) ? customerNotificationsState.notifications : [];
+    const unreadNotifs = allNotifs.filter(n => !n.isRead);
+    const unreadCount = Math.max(Number(customerNotificationsState?.unreadCount || 0), unreadNotifs.length);
+    const currentUserPts = Math.max(0, Number(currentUser?.loyalty_points ?? currentUser?.points ?? 0));
+    const headerSig = JSON.stringify([
+      1, currentUser.userId || currentUser.id || 0, currentUser.fullName || '', currentUser.email || '',
+      avatarSrc, currentUser.role || '', vipLabelText, currentUserPts, unreadCount, isEn ? 1 : 0,
+      wasDropdownOpen ? 1 : 0, isUserNotifPanelOpen ? 1 : 0, isMobileNotifPanelOpen ? 1 : 0,
+      unreadNotifs.slice(0, 8).map(n => n.id || 0)
+    ]);
+    if (headerSig === window._lastUserHeaderRenderSig && container && container.children.length > 0) {
+      return;
+    }
+    window._lastUserHeaderRenderSig = headerSig;
     const vipPerkText = isAdminUser
       ? (isEn ? 'Full system control' : 'Toàn quyền hệ thống')
       : (isEn ? (vip.shortPerkEn || vip.shortPerk) : (vip.shortPerk || ''));
 
     const shortName = currentUser.fullName ? currentUser.fullName.split(' ').slice(-1)[0] : (isEn ? 'Member' : 'Hội viên');
-    const allNotifs = Array.isArray(customerNotificationsState?.notifications) ? customerNotificationsState.notifications : [];
-    const unreadNotifs = allNotifs.filter(n => !n.isRead);
-    const unreadCount = Math.max(Number(customerNotificationsState?.unreadCount || 0), unreadNotifs.length);
     const unreadNoticeText = isEn
       ? `You have ${unreadCount} new notifications`
       : `Bạn có ${unreadCount} thông báo mới`;
@@ -10546,7 +10609,6 @@ function updateUserHeaderUI() {
     const logoutIconSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>';
 
     const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    const currentUserPts = Math.max(0, Number(currentUser?.loyalty_points ?? currentUser?.points ?? 0));
 
     if (container) {
       container.innerHTML = `
@@ -10675,6 +10737,11 @@ function updateUserHeaderUI() {
       mobBottomUserIcon.style.color = '#dc2626';
     }
   } else {
+    const guestSig = JSON.stringify([0, isEn ? 1 : 0]);
+    if (guestSig === window._lastUserHeaderRenderSig && container && container.children.length > 0) {
+      return;
+    }
+    window._lastUserHeaderRenderSig = guestSig;
     if (container) {
       container.innerHTML = `
         <button class="btn-login-clean" onclick="openAuthModal('login')">
@@ -12035,7 +12102,7 @@ async function fetchCustomerOrdersUnified(options = {}) {
   }
   if (queryParams.toString()) url += '?' + queryParams.toString();
 
-  const json = await safeFetch(url, { headers });
+  const json = await safeFetch(url, { headers, silent: Boolean(options.silent) });
   const isOfflineMock = Boolean(api && typeof api.isLocalServerOffline === 'function' && api.isLocalServerOffline() && api.isLocalEnvironment && api.isLocalEnvironment());
   const hasLiveServerResponse = Boolean(json && json.success && Array.isArray(json.data) && (!currentUser || !isOfflineMock));
   let apiOrders = (json && json.success && Array.isArray(json.data)) ? json.data : [];
@@ -14127,14 +14194,15 @@ function initCustomerRealtimeOrderWatcher() {
         pullAccountStateFromCloud(reason === 'broadcast').catch(() => {});
       }
 
-      // C. Làm mới đơn hàng nếu đang mở modal My Orders / Tracking, có thay đổi thông báo, hoặc đang hiển thị trên màn hình
+      // C. Chỉ làm mới đơn hàng khi đang mở modal, có thông báo thay đổi, có sự kiện ngoài poll, hoặc chưa hydrate lần đầu
       const myOrdersOpen = Boolean(document.getElementById('myOrdersModal')?.classList.contains('active'));
       const trackingOpen = Boolean(document.getElementById('trackingModal')?.classList.contains('active'));
-      if (myOrdersOpen || trackingOpen || notifChanged || !document.hidden || reason !== 'poll') {
-        const curHydrateKey = currentUser ? `u:${currentUser.userId || currentUser.id || currentUser.email}` : 'guest';
+      const curHydrateKey = currentUser ? `u:${currentUser.userId || currentUser.id || currentUser.email}` : 'guest';
+      const shouldFetchOrders = myOrdersOpen || trackingOpen || notifChanged || reason !== 'poll' || _customerOrdersLiveHydratedUserKey !== curHydrateKey;
+      if (shouldFetchOrders) {
         const prevSnap = { ...customerOrderStateSnapshot };
         const isFirstRun = Object.keys(prevSnap).length === 0 || _customerOrdersLiveHydratedUserKey !== curHydrateKey;
-        const orders = await fetchCustomerOrdersUnified({ requireLiveApi: true });
+        const orders = await fetchCustomerOrdersUnified({ requireLiveApi: true, silent: reason === 'poll' });
         if (Array.isArray(orders)) {
           myOrdersCache = orders;
           const nowSyncMs = Date.now();
@@ -14349,7 +14417,7 @@ function initCustomerRealtimeOrderWatcher() {
   }
   function scheduleNextCustomerWatcherTick() {
     if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
-    const delay = (typeof document !== 'undefined' && document.hidden) ? 45000 : 20000;
+    const delay = (typeof document !== 'undefined' && document.hidden) ? 45000 : 30000;
     customerOrderRealtimeTimer = setTimeout(async () => {
       await runCustomerRealtimeSyncCycle('poll');
       scheduleNextCustomerWatcherTick();
@@ -17183,6 +17251,11 @@ document.addEventListener('DOMContentLoaded', () => {
   runInitSafe('theme', () => applyThemeMode(currentThemeMode, false));
   runInitSafe('lang', () => applySiteLanguage(currentSiteLang, false));
   runInitSafe('chatBar', () => syncChatRetentionBar());
+  runInitSafe('cachedSettings', () => {
+    if (hydrateStoreSettingsFromCache()) {
+      applyStoreSettingsUI();
+    }
+  });
   runInitSafe('settings', () => loadStoreSettings());
   runInitSafe('ads', () => initStoreSequentialAds());
   runInitSafe('scrollEffects', () => setupScrollEffects());

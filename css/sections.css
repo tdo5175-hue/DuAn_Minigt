@@ -14,7 +14,6 @@
   padding: 0;
   width: 100%;
   overflow: hidden;
-  contain: layout style;
 }
 
 .hero-slider-wrap {
@@ -71,7 +70,6 @@
 .hero-slide.active {
   display: block;
   opacity: 1;
-  animation: heroSlideFadeIn 0.36s ease-out forwards;
 }
 
 .hero-slide.active .hero-lbwk-badge,

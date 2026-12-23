@@ -84,6 +84,8 @@
   background-color: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   border-bottom: 1px solid var(--color-gray-200);
   padding: 0.65rem 0;
   width: 100%;
@@ -5417,6 +5419,12 @@ body.dark-mode .btn-mega-action {
 body.dark-mode .hero-dynamic-overlay {
   background: linear-gradient(90deg, rgba(15, 23, 42, var(--hero-overlay-alpha, 0.72)) 0%, rgba(15, 23, 42, calc(var(--hero-overlay-alpha, 0.72) * 0.72)) 58%, rgba(15, 23, 42, calc(var(--hero-overlay-alpha, 0.72) * 0.3)) 100%) !important;
 }
+html.is-hero-booting #heroSliderWrap {
+  opacity: 0;
+}
+#heroSliderWrap {
+  transition: opacity 0.16s ease-out;
+}
 .hero-banner-logos {
   display: flex;
   align-items: center;
@@ -5425,6 +5433,42 @@ body.dark-mode .hero-dynamic-overlay {
   z-index: 5;
   pointer-events: none;
 }
+.hero-banner-free-logo {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  transform: translate(-50%, -50%) rotate(var(--hb-logo-rot, 0deg));
+  line-height: 0;
+}
+.hero-banner-free-logo img {
+  display: block;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+  border-radius: 8px;
+  filter: drop-shadow(0 4px 12px rgba(15, 23, 42, 0.25));
+}
+@keyframes hbLogoFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes hbLogoPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.22)); }
+  50% { transform: scale(1.06); filter: drop-shadow(0 6px 16px rgba(225, 6, 0, 0.36)); }
+}
+@keyframes hbLogoGlow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.55)) drop-shadow(0 4px 10px rgba(15, 23, 42, 0.28)); }
+  50% { filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.85)) drop-shadow(0 4px 14px rgba(225, 6, 0, 0.42)); }
+}
+@keyframes hbLogoTilt {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+.hb-fx-float { animation: hbLogoFloat 3.6s ease-in-out infinite; }
+.hb-fx-pulse { animation: hbLogoPulse 2.8s ease-in-out infinite; }
+.hb-fx-glow { animation: hbLogoGlow 3s ease-in-out infinite; }
+.hb-fx-tilt { animation: hbLogoTilt 3.8s ease-in-out infinite; }
 .hero-banner-logos.pos-above_title {
   margin-bottom: 10px;
 }
@@ -5496,6 +5540,11 @@ body.dark-mode .hero-dynamic-overlay {
   }
   .hero-banner-logo-img {
     max-height: 28px !important;
+  }
+  .hero-banner-free-logo img {
+    max-height: 32px !important;
+    max-width: 110px;
+    opacity: 0.92;
   }
 }
 
@@ -13847,7 +13896,6 @@ body.dark-mode .card-brand-logo-badge {
   z-index: 1016;
   display: block;
   transform: translateZ(0);
-  contain: strict;
 }
 
 .seasonal-scene-ornament {

@@ -9,7 +9,7 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="image/logo-minigt.webp">
 
-  <!-- Immediate Theme State Loader (Prevents FOUC) -->
+  <!-- Immediate Theme State Loader & Zero-Jump Hero Boot Guard (Prevents FOUC/Hotspot Jump) -->
   <script>
     (function() {
       try {
@@ -17,6 +17,25 @@
         document.documentElement.setAttribute('data-theme', savedTheme);
         if (savedTheme === 'dark') {
           document.documentElement.classList.add('dark-mode');
+        }
+      } catch (e) {}
+      try {
+        if (localStorage.getItem('minigt_store_settings_cache_v1')) {
+          document.documentElement.classList.add('has-hero-cache');
+        } else {
+          document.documentElement.classList.add('is-hero-booting');
+          setTimeout(function() {
+            document.documentElement.classList.remove('is-hero-booting');
+          }, 650);
+        }
+      } catch (e) {}
+      try {
+        var port = String(window.location.port || '');
+        var proto = String(window.location.protocol || '');
+        if ((proto === 'http:' || proto === 'https:') && port !== '5500' && port !== '5501' && port !== '5502') {
+          window.__earlySettingsPromise = fetch('/api/settings/public', { cache: 'no-store' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .catch(function() { return null; });
         }
       } catch (e) {}
     })();
@@ -34,8 +53,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261223_02">
-  <link rel="stylesheet" href="css/chat.css?v=20261223_02">
+  <link rel="stylesheet" href="css/style.css?v=20261223_03">
+  <link rel="stylesheet" href="css/chat.css?v=20261223_03">
 </head>
 <body>
 
@@ -552,10 +571,6 @@
 
                 <div class="hero-lbwk-showcase" onclick="openQuickView(10)" style="cursor:pointer;" title="Chạm để xem chi tiết ảnh xe">
                   <img src="image/Minigt_s15chop_lbwk.jpg" id="heroS15SlideImg" alt="Nissan Silvia S15 LBWK" class="hero-lbwk-img" loading="lazy" decoding="async" onerror="this.src='image/Minigt_s15chop_lbwk.jpg'">
-                  <div class="hero-car-code-badge" id="heroS15SlideBadge">
-                    <span class="play-icon">▶</span> <strong>#MGT00465</strong>
-                    <span style="font-size:11.5px; color:#64748b; font-weight:600; margin-left:6px;">Bản Hộp Giấy Sealed Box (999.999đ)</span>
-                  </div>
                 </div>
               </div>
             </div>
@@ -594,10 +609,6 @@
 
                 <div class="hero-lbwk-showcase" onclick="openQuickView(4)" style="cursor:pointer;" title="Chạm để xem chi tiết ảnh xe">
                   <img src="image/f1_redbull.jpg" id="heroF1SlideImg" alt="Oracle Red Bull Racing RB18 F1 Max Verstappen" class="hero-lbwk-img" loading="lazy" decoding="async" onerror="this.src='image/f1_redbull.jpg'">
-                  <div class="hero-car-code-badge" id="heroF1SlideBadge">
-                    <span class="play-icon">▶</span> <strong>#MGT00550</strong>
-                    <span style="font-size:11.5px; color:#1d4ed8; font-weight:700; margin-left:6px;">Bản Hộp Giấy Box Seal (738.000đ)</span>
-                  </div>
                 </div>
               </div>
             </div>
@@ -2779,8 +2790,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261223_02"></script>
-  <script src="js/vnAddressSelector.js?v=20261223_02"></script>
-  <script src="js/app.js?v=20261223_02"></script>
+  <script src="js/api.js?v=20261223_03"></script>
+  <script src="js/vnAddressSelector.js?v=20261223_03"></script>
+  <script src="js/app.js?v=20261223_03"></script>
 </body>
 </html>
