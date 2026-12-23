@@ -764,9 +764,6 @@ function openWishlistModal() {
   modal.classList.add('active');
   if (!Array.isArray(allProducts) || allProducts.length === 0) {
     const container = document.getElementById('wishlistModalContent');
-    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
-
     if (container) {
       container.innerHTML = `<div style="text-align:center; padding:2.5rem 1rem; color:#64748b; font-size:13px;"><i class="fa-solid fa-spinner fa-spin" style="margin-right:6px;"></i> Đang đồng bộ danh sách yêu thích từ kho hàng...</div>`;
     }
@@ -2759,7 +2756,8 @@ function syncStaticShowcaseProducts() {
     }
   });
 
-  // Hero Slides
+  // Hero Slides (skip overwriting when dynamic hero_banners_config is active)
+  if (!lastHeroBannerRenderSig) {
   const slide2 = document.querySelector('.hero-slide[data-slide-index="1"]');
   if (slide2) {
     const prod10 = source.find(p => Number(p.ProductId || p.id) === 10);
@@ -2783,6 +2781,7 @@ function syncStaticShowcaseProducts() {
         pills[1].innerHTML = `<i class="fa-solid fa-shield-halved"></i> ${isEn ? 'Card:' : 'Bản Card:'} <strong>${formatVND(pr4.finalPriceCard)}</strong>${pr4.hasDiscount ? ` (-${pr4.discountPercent}%)` : ''}`;
       }
     }
+  }
   }
 
   // 7. Đồng bộ Secret Chase Showcase Box (#12)
@@ -3560,7 +3559,34 @@ function selectCardPackaging(productId, packType, event) {
     }
   });
 
-  // Tương tác đa chiều: Nếu sản phẩm thuộc Slide 2 (S15) hoặc Slide 3 (F1 RB18) trên Hero Banner, cập nhật trực tiếp banner
+  // Đồng bộ tất cả slide Spotlight động trên Hero Banner (theo data-spotlight-product-id)
+  document.querySelectorAll(`.hero-slide[data-spotlight-product-id="${productId}"]`).forEach(sl => {
+    const boxBtn = sl.querySelector('.js-hero-box-btn');
+    const cardBtn = sl.querySelector('.js-hero-card-btn');
+    const prodImg = sl.querySelector('.js-hero-prod-img');
+    const badgeEl = sl.querySelector('.js-hero-car-badge');
+    const buyBtn = sl.querySelector('.js-hero-buy-btn');
+    if (boxBtn) boxBtn.classList.toggle('active', normalizedPack === 'box');
+    if (cardBtn) cardBtn.classList.toggle('active', normalizedPack === 'card');
+    if (prodImg) {
+      const bSrc = prodImg.getAttribute('data-box-img') || '';
+      const cSrc = prodImg.getAttribute('data-card-img') || '';
+      const nextSrc = normalizedPack === 'card' ? (cSrc || bSrc) : (bSrc || cSrc);
+      if (nextSrc) prodImg.src = nextSrc;
+    }
+    if (badgeEl) {
+      const skuTxt = badgeEl.getAttribute('data-sku') || '';
+      const lbl = normalizedPack === 'card'
+        ? `Bản Vỉ Blister Card (${formatVND(finalPrice)})`
+        : `Bản Hộp Giấy Box Seal (${formatVND(finalPrice)})`;
+      badgeEl.innerHTML = `<span class="play-icon">▶</span> <strong>#${escapeHtml(skuTxt)}</strong> <span style="font-size:11.5px; color:${normalizedPack === 'card' ? '#2563eb' : '#64748b'}; font-weight:700; margin-left:6px;">${lbl}</span>`;
+    }
+    if (buyBtn && buyBtn.getAttribute('data-action') === 'buy_product') {
+      buyBtn.innerHTML = `<i class="fa-solid fa-bag-shopping"></i> <span>${normalizedPack === 'card' ? `Mua ngay Bản Card (${formatVND(finalPrice)})` : `Mua ngay Bản Box (${formatVND(finalPrice)})`}</span>`;
+    }
+  });
+
+  // Tương tác đa chiều: Nếu sản phẩm thuộc Slide 2 (S15) hoặc Slide 3 (F1 RB18) tĩnh trên Hero Banner, cập nhật trực tiếp banner
   if (Number(productId) === 10) {
     const s15BoxBtn = document.getElementById('heroS15BoxBtn');
     const s15CardBtn = document.getElementById('heroS15CardBtn');
@@ -3628,9 +3654,10 @@ function selectCardPackaging(productId, packType, event) {
 }
 window.selectCardPackaging = selectCardPackaging;
 
-function switchHeroSlidePack(productId, packType, btnEl) {
-  if (event && event.stopPropagation) event.stopPropagation();
-  selectCardPackaging(productId, packType);
+function switchHeroSlidePack(productId, packType, btnEl, ev) {
+  const e = ev || (typeof window !== 'undefined' ? window.event : null);
+  if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+  selectCardPackaging(productId, packType, e);
 }
 window.switchHeroSlidePack = switchHeroSlidePack;
 
@@ -4406,16 +4433,16 @@ function goToHeroSlide(index, manual = false) {
   }
 }
 
-function heroBannerExecAction(action, value, ev) {
-  if (ev && ev.stopPropagation) ev.stopPropagation();
+function heroBannerExecAction(action, value, ev, fallbackPid = 0) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
   const act = String(action || '').trim();
   const val = String(value || '').trim();
+  const parsedVal = parseInt(val, 10);
+  const effectivePid = (Number.isInteger(parsedVal) && parsedVal > 0) ? parsedVal : (parseInt(fallbackPid, 10) || 0);
   if (act === 'open_product') {
-    const pid = parseInt(val, 10);
-    if (pid > 0) openQuickView(pid);
+    if (effectivePid > 0) openQuickView(effectivePid);
   } else if (act === 'buy_product') {
-    const pid = parseInt(val, 10);
-    if (pid > 0) handleCardAction(pid, ev);
+    if (effectivePid > 0) handleCardAction(effectivePid, ev);
   } else if (act === 'filter_tag') {
     if (val) filterAndScroll(ev, val);
   } else if (act === 'scroll_section') {
@@ -4427,6 +4454,29 @@ function heroBannerExecAction(action, value, ev) {
   }
 }
 window.heroBannerExecAction = heroBannerExecAction;
+window.openQuickView = openQuickView;
+window.handleCardAction = handleCardAction;
+window.scrollToSection = scrollToSection;
+window.filterAndScroll = filterAndScroll;
+
+function buildHeroBannerLogosHtml(logos, posClass) {
+  const list = (Array.isArray(logos) ? logos : []).filter(l => l && l.url);
+  if (!list.length) return '';
+  const imgs = list.map(l => {
+    const h = Math.max(16, Math.min(96, parseInt(l.height, 10) || 38));
+    const src = resolveStorefrontImageUrl(l.url);
+    return `<img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
+  }).join('');
+  return `<div class="hero-banner-logos pos-${escapeHtml(posClass || 'above_title')}">${imgs}</div>`;
+}
+
+function detectHeroTrioAccentClass(p) {
+  const txt = `${p?.Name || p?.name || ''} ${p?.Sku || p?.sku || ''}`.toLowerCase();
+  if (txt.includes('rexy')) return ' trio-card-rexy';
+  if (txt.includes('roxy')) return ' trio-card-roxy';
+  if (txt.includes('skeleton') || txt.includes('ske')) return ' trio-card-ske';
+  return '';
+}
 
 function renderDynamicHeroBanners(heroCfg) {
   if (!heroCfg || typeof heroCfg !== 'object') return;
@@ -4447,26 +4497,35 @@ function renderDynamicHeroBanners(heroCfg) {
   }
 
   const prods = Array.isArray(allProducts) ? allProducts : [];
-  const findProd = (id) => {
+  const findProd = (id, skuHint = '') => {
     const num = parseInt(id, 10);
-    return num > 0 ? (prods.find(p => Number(p.ProductId || p.id) === num) || null) : null;
+    if (num > 0) {
+      const byId = prods.find(p => Number(p.ProductId || p.id) === num);
+      if (byId) return byId;
+    }
+    const cleanSku = String(skuHint || '').trim().toUpperCase();
+    if (cleanSku) {
+      const bySku = prods.find(p => String(p.Sku || p.sku || '').trim().toUpperCase() === cleanSku);
+      if (bySku) return bySku;
+    }
+    return null;
   };
   const prodKey = (p) => {
     if (!p) return '0';
     const pr = getProductBoxCardPricing(p);
-    return `${p.ProductId || p.id}:${pr.finalPriceBox}:${pr.finalPriceCard}:${pr.discountPercent}:${p.Status || p.status || ''}:${p.ImageUrl || p.imageUrl || p.image || ''}`;
+    return `${p.ProductId || p.id}:${pr.finalPriceBox}:${pr.finalPriceCard}:${pr.discountPercent}:${pr.isBoxAvailable ? 1 : 0}:${pr.isCardAvailable ? 1 : 0}:${p.Status || p.status || ''}:${p.ImageUrl || p.imageUrl || p.image || ''}`;
   };
 
-  const referencedIds = new Set();
+  const referencedProds = [];
   activeSlides.forEach(s => {
-    if (s.type === 'hotspot' && Array.isArray(s.hotspots)) s.hotspots.forEach(h => { if (h.product_id) referencedIds.add(Number(h.product_id)); });
-    if (s.type === 'spotlight' && s.product_id) referencedIds.add(Number(s.product_id));
-    if (s.type === 'collection' && Array.isArray(s.product_ids)) s.product_ids.forEach(id => referencedIds.add(Number(id)));
+    if (s.type === 'hotspot' && Array.isArray(s.hotspots)) s.hotspots.forEach(h => referencedProds.push(findProd(h.product_id, h.sku)));
+    if (s.type === 'spotlight') referencedProds.push(findProd(s.product_id, s.sku));
+    if (s.type === 'collection' && Array.isArray(s.product_ids)) s.product_ids.forEach(id => referencedProds.push(findProd(id)));
   });
   const sig = JSON.stringify({
     ms: nextAutoMs,
     slides: activeSlides,
-    prods: Array.from(referencedIds).sort((a, b) => a - b).map(id => prodKey(findProd(id)))
+    prods: referencedProds.map(prodKey)
   });
   if (sig === lastHeroBannerRenderSig) {
     resetHeroSlideTimer(heroAutoplayMs);
@@ -4478,6 +4537,16 @@ function renderDynamicHeroBanners(heroCfg) {
   const slidesHtml = activeSlides.map((s, idx) => {
     const actCls = idx === safeIdx ? ' active' : '';
     const ariaHid = idx === safeIdx ? 'false' : 'true';
+    const textTheme = ['light', 'dark'].includes(s.text_theme) ? s.text_theme : 'auto';
+    const textThemeCls = textTheme === 'light' ? ' is-hero-text-light' : (textTheme === 'dark' ? ' is-hero-text-dark' : '');
+    const accentHex = /^#[0-9a-fA-F]{3,8}$/.test(String(s.accent_color || '').trim()) ? String(s.accent_color).trim() : '#e10600';
+    const ctaStyle = accentHex !== '#e10600' ? `style="background:${escapeHtml(accentHex)}; border-color:${escapeHtml(accentHex)};"` : '';
+    const logoPos = ['above_title', 'top_left', 'top_right', 'showcase_corner'].includes(s.logo_position) ? s.logo_position : (s.type === 'hotspot' ? 'top_left' : 'above_title');
+    const logosHtml = buildHeroBannerLogosHtml(s.logos, logoPos);
+    const logoAboveHtml = logoPos === 'above_title' ? logosHtml : '';
+    const logoTopHtml = (logoPos === 'top_left' || logoPos === 'top_right') ? logosHtml : '';
+    const logoCornerHtml = logoPos === 'showcase_corner' ? logosHtml : '';
+
     if (s.type === 'hotspot') {
       const imgSrc = resolveStorefrontImageUrl(s.image_url || 'image/hero-banner.jpg');
       const fit = s.image_fit === 'cover' ? 'cover' : 'contain';
@@ -4485,7 +4554,8 @@ function renderDynamicHeroBanners(heroCfg) {
       const hsList = Array.isArray(s.hotspots) ? s.hotspots : [];
       const hsHtml = hsList.map(h => {
         const pid = parseInt(h.product_id, 10) || 0;
-        const p = findProd(pid);
+        const p = findProd(pid, h.sku);
+        const realId = p ? Number(p.ProductId || p.id) : pid;
         if (pid > 0 && prods.length > 0 && !p) return '';
         const x = Math.max(0, Math.min(100, Number(h.x) || 50));
         const y = Math.max(0, Math.min(100, Number(h.y) || 50));
@@ -4497,7 +4567,7 @@ function renderDynamicHeroBanners(heroCfg) {
         const isPre = p && String(p.Status || p.status || '').toLowerCase() === 'pre_order';
         const ctaTxt = isPre ? 'Đặt cọc ➔' : 'Xem xe ➔';
         return `
-          <button class="hero-hotspot" type="button" data-sku="${escapeHtml(sku)}" style="left:${x}%; top:${y}%; transform:translate(-50%, -50%);" aria-label="Xem ${escapeHtml(title)}" onclick="${pid > 0 ? `openQuickView(${pid})` : ''}">
+          <button class="hero-hotspot" type="button" data-sku="${escapeHtml(sku)}" style="left:${x}%; top:${y}%; transform:translate(-50%, -50%);" aria-label="Xem ${escapeHtml(title)}" onclick="event.stopPropagation(); ${realId > 0 ? `openQuickView(${realId})` : ''}">
             <span class="hero-hotspot-plus">+</span>
             <span class="hotspot-tooltip">
               <span class="hs-tag">#${escapeHtml(sku)} • ${escapeHtml(brand.toUpperCase())}</span>
@@ -4513,6 +4583,7 @@ function renderDynamicHeroBanners(heroCfg) {
         : `style="--hero-banner-scale:${(scale / 100).toFixed(2)};"`;
       return `
         <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
+          ${logoTopHtml || logoAboveHtml}
           <div class="hero-image-stage hero-dynamic-hotspot-stage" ${stageClick}>
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.name || 'Hero Banner')}" class="hero-img-main hero-dynamic-banner-img" style="object-fit:${fit};" ${idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
             ${hsHtml}
@@ -4522,13 +4593,18 @@ function renderDynamicHeroBanners(heroCfg) {
     }
 
     if (s.type === 'spotlight') {
-      const p = findProd(s.product_id);
-      const pid = p ? (p.ProductId || p.id) : (parseInt(s.product_id, 10) || 0);
+      const p = findProd(s.product_id, s.sku);
+      const realId = p ? Number(p.ProductId || p.id) : (parseInt(s.product_id, 10) || 0);
       const bgSrc = resolveStorefrontImageUrl(s.bg_image || 'image/s15_lbwk_live.jpg');
       const bgFit = s.bg_fit === 'contain' ? 'contain' : 'cover';
-      const ovAlpha = Math.max(0, Math.min(95, parseInt(s.overlay_opacity, 10) || 72)) / 100;
-      const prodImgRaw = s.product_image || (p ? (p.ImageUrl || p.imageUrl || p.image) : '') || 'image/hero-banner.jpg';
-      const prodImg = resolveStorefrontImageUrl(prodImgRaw);
+      const bgPos = s.bg_position || 'center right';
+      const ovAlpha = Math.max(0, Math.min(95, Number(s.overlay_opacity ?? 72))) / 100;
+      const boxImgRaw = s.product_image || (p ? (p.ImageUrl || p.imageUrl || p.image) : '') || 'image/hero-banner.jpg';
+      const cardImgRaw = (p && (p.cardImageUrl || p.CardImageUrl)) || boxImgRaw;
+      const boxImgSrc = resolveStorefrontImageUrl(boxImgRaw);
+      const cardImgSrc = resolveStorefrontImageUrl(cardImgRaw);
+      const activePack = p ? getSelectedPackForProduct(p) : 'box';
+      const activeProdSrc = activePack === 'card' ? cardImgSrc : boxImgSrc;
       const pScale = Math.max(60, Math.min(140, parseInt(s.product_scale, 10) || 100));
       const pFit = s.product_fit === 'cover' ? 'cover' : 'contain';
       const styleCls = s.theme_style === 'f1' ? 'hero-slide-f1' : 'hero-slide-lbwk';
@@ -4536,42 +4612,51 @@ function renderDynamicHeroBanners(heroCfg) {
       const titleCls = s.theme_style === 'f1' ? 'hero-f1-title' : 'hero-lbwk-title';
       const descCls = s.theme_style === 'f1' ? 'hero-f1-desc' : 'hero-lbwk-desc';
       const pricing = p ? getProductBoxCardPricing(p) : null;
-      const sku = p ? String(p.Sku || p.sku || '') : '';
+      const sku = p ? String(p.Sku || p.sku || s.sku || '') : String(s.sku || '');
       const discTag = (pricing && pricing.hasDiscount && pricing.discountPercent > 0) ? ` <span style="color:#dc2626; font-weight:800;">(-${pricing.discountPercent}%)</span>` : '';
+      const boxDis = (pricing && !pricing.isBoxAvailable) ? 'disabled' : '';
+      const cardDis = (pricing && !pricing.isCardAvailable) ? 'disabled' : '';
       const pillsHtml = (p && pricing) ? `
         <div class="hero-pack-preview-pills interactive-hero-switch" role="group">
-          <button type="button" class="hero-pack-pill is-box active" onclick="switchHeroSlidePack(${pid}, 'box', this)">
+          <button type="button" class="hero-pack-pill is-box js-hero-box-btn ${activePack === 'box' ? 'active' : ''}" ${boxDis} onclick="switchHeroSlidePack(${realId}, 'box', this, event)">
             <i class="fa-solid fa-cube"></i> <span>Bản Box: <strong>${formatVND(pricing.finalPriceBox)}</strong>${discTag}</span>
           </button>
-          <button type="button" class="hero-pack-pill is-card card-ver" onclick="switchHeroSlidePack(${pid}, 'card', this)">
+          <button type="button" class="hero-pack-pill is-card card-ver js-hero-card-btn ${activePack === 'card' ? 'active' : ''}" ${cardDis} onclick="switchHeroSlidePack(${realId}, 'card', this, event)">
             <i class="fa-solid fa-shield-halved"></i> <span>Bản Card: <strong>${formatVND(pricing.finalPriceCard)}</strong></span>
           </button>
         </div>
       ` : '';
+      const activePrice = pricing ? (activePack === 'card' ? pricing.finalPriceCard : pricing.finalPriceBox) : 0;
+      const badgePackTxt = activePack === 'card'
+        ? `Bản Vỉ Blister Card (${formatVND(activePrice)})`
+        : `Bản Hộp Giấy Box Seal (${formatVND(activePrice)})`;
       const b1Act = escapeHtml(s.btn1_action || 'buy_product');
-      const b1Val = escapeHtml(s.btn1_value || String(pid || '')).replace(/'/g, "\\'");
+      const b1Val = escapeHtml(s.btn1_value || String(realId || '')).replace(/'/g, "\\'");
       const b2Act = escapeHtml(s.btn2_action || 'open_product');
-      const b2Val = escapeHtml(s.btn2_value || String(pid || '')).replace(/'/g, "\\'");
+      const b2Val = escapeHtml(s.btn2_value || String(realId || '')).replace(/'/g, "\\'");
       return `
-        <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
-          <div class="${styleCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
+        <div class="hero-slide${actCls}" data-slide-index="${idx}" ${realId > 0 ? `data-spotlight-product-id="${realId}"` : ''} aria-hidden="${ariaHid}">
+          <div class="${styleCls}${textThemeCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; background-position:${escapeHtml(bgPos)}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
             <div class="hero-slide-backdrop-overlay hero-dynamic-overlay"></div>
+            ${logoTopHtml}
             <div class="hero-lbwk-grid">
               <div class="hero-lbwk-content">
+                ${logoAboveHtml}
                 ${s.badge ? `<div class="${badgeCls}"><i class="fa-solid fa-shield-halved"></i> ${escapeHtml(s.badge)}</div>` : ''}
                 <h2 class="${titleCls}">${escapeHtml(s.title || (p ? (p.Name || p.name) : s.name))}</h2>
                 ${s.desc ? `<p class="${descCls}">${escapeHtml(s.desc)}</p>` : ''}
                 ${pillsHtml}
                 <div class="hero-lbwk-actions">
-                  ${s.btn1_label ? `<button type="button" class="btn-hero-red" onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
-                  ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event)">${escapeHtml(s.btn2_label)}</button>` : ''}
+                  ${s.btn1_label ? `<button type="button" class="btn-hero-red js-hero-buy-btn" data-action="${b1Act}" ${ctaStyle} onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event, ${realId})">${escapeHtml(s.btn1_label)}</button>` : ''}
+                  ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event, ${realId})">${escapeHtml(s.btn2_label)}</button>` : ''}
                 </div>
               </div>
-              <div class="hero-lbwk-showcase" ${pid > 0 ? `onclick="openQuickView(${pid})" style="cursor:pointer;"` : ''}>
+              <div class="hero-lbwk-showcase" ${realId > 0 ? `onclick="openQuickView(${realId})" style="cursor:pointer;"` : ''}>
+                ${logoCornerHtml}
                 <div class="hero-dynamic-prod-frame">
-                  <img src="${escapeHtml(prodImg)}" alt="${escapeHtml(s.title || s.name)}" class="hero-lbwk-img hero-dynamic-prod-img" style="object-fit:${pFit}; --hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+                  <img src="${escapeHtml(activeProdSrc)}" data-box-img="${escapeHtml(boxImgSrc)}" data-card-img="${escapeHtml(cardImgSrc)}" alt="${escapeHtml(s.title || s.name)}" class="hero-lbwk-img hero-dynamic-prod-img js-hero-prod-img" style="object-fit:${pFit}; --hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
                 </div>
-                ${sku && pricing ? `<div class="hero-car-code-badge"><span class="play-icon">▶</span> <strong>#${escapeHtml(sku)}</strong><span style="font-size:11.5px; color:#64748b; font-weight:600; margin-left:6px;">Box ${formatVND(pricing.finalPriceBox)}</span></div>` : ''}
+                ${sku && pricing ? `<div class="hero-car-code-badge js-hero-car-badge" data-sku="${escapeHtml(sku)}"><span class="play-icon">▶</span> <strong>#${escapeHtml(sku)}</strong> <span style="font-size:11.5px; color:${activePack === 'card' ? '#2563eb' : '#64748b'}; font-weight:700; margin-left:6px;">${badgePackTxt}</span></div>` : ''}
               </div>
             </div>
           </div>
@@ -4582,20 +4667,22 @@ function renderDynamicHeroBanners(heroCfg) {
     // collection (2-3 xe)
     const bgSrc = resolveStorefrontImageUrl(s.bg_image || 'image/roxy_rexy_minigt.webp');
     const bgFit = s.bg_fit === 'contain' ? 'contain' : 'cover';
-    const ovAlpha = Math.max(0, Math.min(95, parseInt(s.overlay_opacity, 10) || 72)) / 100;
+    const bgPos = s.bg_position || 'center';
+    const ovAlpha = Math.max(0, Math.min(95, Number(s.overlay_opacity ?? 72))) / 100;
     const pScale = Math.max(60, Math.min(140, parseInt(s.product_scale, 10) || 100));
     const pIds = Array.isArray(s.product_ids) ? s.product_ids.slice(0, 3) : [];
     const cardsHtml = pIds.map(id => {
       const p = findProd(id);
       if (!p) return '';
-      const pid = p.ProductId || p.id;
+      const pid = Number(p.ProductId || p.id);
       const pricing = getProductBoxCardPricing(p);
       const pImg = resolveStorefrontImageUrl(getProductGalleryImages(p)[0] || p.ImageUrl || p.imageUrl || p.image);
       const pName = p.Name || p.name || '';
       const sku = p.Sku || p.sku || '';
+      const accentCls = detectHeroTrioAccentClass(p);
       const discTxt = (pricing.hasDiscount && pricing.discountPercent > 0) ? ` (-${pricing.discountPercent}%)` : '';
       return `
-        <div class="hero-trio-card" data-id="${pid}" onclick="openQuickView(${pid})" title="Xem ${escapeHtml(pName)}">
+        <div class="hero-trio-card${accentCls}" data-id="${pid}" onclick="event.stopPropagation(); openQuickView(${pid})" title="Xem ${escapeHtml(pName)}">
           <div class="trio-img-wrap" style="overflow:hidden;">
             <img src="${escapeHtml(pImg)}" alt="${escapeHtml(pName)}" class="hero-dynamic-prod-img" style="--hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
           </div>
@@ -4610,35 +4697,38 @@ function renderDynamicHeroBanners(heroCfg) {
         </div>
       `;
     }).join('');
-    const posterHtml = s.poster_image ? `
-      <div class="hero-ao-poster-art" onclick="heroBannerExecAction('${escapeHtml(s.btn1_action || 'scroll_section')}', '${escapeHtml(s.btn1_value || 'catalog').replace(/'/g, "\\'")}', event)">
-        <img src="${escapeHtml(resolveStorefrontImageUrl(s.poster_image))}" alt="${escapeHtml(s.title || s.name)}" class="hero-ao-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
-      </div>
-    ` : '';
-    const artHtml = s.art_image ? `
-      <div class="hero-ao-main-art" onclick="heroBannerExecAction('${escapeHtml(s.btn1_action || 'scroll_section')}', '${escapeHtml(s.btn1_value || 'catalog').replace(/'/g, "\\'")}', event)">
-        <img src="${escapeHtml(resolveStorefrontImageUrl(s.art_image))}" alt="${escapeHtml(s.title || s.name)}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
-      </div>
-    ` : '';
     const b1Act = escapeHtml(s.btn1_action || 'scroll_section');
     const b1Val = escapeHtml(s.btn1_value || 'catalog').replace(/'/g, "\\'");
     const b2Act = escapeHtml(s.btn2_action || 'filter_tag');
     const b2Val = escapeHtml(s.btn2_value || '').replace(/'/g, "\\'");
+    const posterHtml = s.poster_image ? `
+      <div class="hero-ao-poster-art" onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">
+        <img src="${escapeHtml(resolveStorefrontImageUrl(s.poster_image))}" alt="${escapeHtml(s.title || s.name)}" class="hero-ao-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+      </div>
+    ` : '';
+    const artHtml = s.art_image ? `
+      <div class="hero-ao-main-art" onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">
+        <img src="${escapeHtml(resolveStorefrontImageUrl(s.art_image))}" alt="${escapeHtml(s.title || s.name)}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+      </div>
+    ` : '';
     return `
       <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
-        <div class="hero-slide-ao" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
+        <div class="hero-slide-ao${textThemeCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; background-position:${escapeHtml(bgPos)}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
           <div class="hero-ao-backdrop-overlay hero-dynamic-overlay"></div>
+          ${logoTopHtml}
           <div class="hero-lbwk-grid hero-ao-grid">
             <div class="hero-lbwk-content hero-ao-content">
+              ${logoAboveHtml}
               ${s.badge ? `<div class="hero-ao-badge"><i class="fa-solid fa-trophy"></i> ${escapeHtml(s.badge)}</div>` : ''}
               <h2 class="hero-ao-title">${escapeHtml(s.title || s.name)}</h2>
               ${s.desc ? `<p class="hero-ao-desc">${escapeHtml(s.desc)}</p>` : ''}
               <div class="hero-lbwk-actions">
-                ${s.btn1_label ? `<button type="button" class="btn-hero-red" onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
+                ${s.btn1_label ? `<button type="button" class="btn-hero-red" ${ctaStyle} onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
                 ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event)">${escapeHtml(s.btn2_label)}</button>` : ''}
               </div>
             </div>
-            <div class="hero-ao-showcase-split" ${!posterHtml ? 'style="grid-template-columns:1fr;"' : ''}>
+            <div class="hero-ao-showcase-split" style="position:relative;${!posterHtml ? ' grid-template-columns:1fr;' : ''}">
+              ${logoCornerHtml}
               ${posterHtml}
               <div class="hero-ao-stack">
                 ${artHtml}
@@ -4651,7 +4741,6 @@ function renderDynamicHeroBanners(heroCfg) {
     `;
   }).join('');
 
-  // Thay thế chỉ các .hero-slide, giữ nguyên nút prev/next và dots
   wrap.querySelectorAll('.hero-slide').forEach(el => el.remove());
   wrap.querySelectorAll('.hero-fleet-mobile-bar').forEach(el => el.remove());
   const tmp = document.createElement('div');
@@ -10185,10 +10274,7 @@ async function fetchCustomerNotificationsFromDb() {
         updateUserHeaderUI();
         if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
           const container = document.getElementById('myOrdersModalContent');
-          const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
-
-    if (container) {
+          if (container) {
             const newOrderSnap = typeof computeOrdersRenderSnapshot === 'function' ? computeOrdersRenderSnapshot(myOrdersCache) : '';
             if (newOrderSnap && newOrderSnap !== window._lastMyOrdersRenderSnapshot) {
               window._lastMyOrdersRenderSnapshot = newOrderSnap;
@@ -10275,9 +10361,6 @@ async function markAllCustomerNotificationsRead() {
   updateUserHeaderUI();
   if (document.getElementById('myOrdersModal')?.classList.contains('active')) {
     const container = document.getElementById('myOrdersModalContent');
-    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
-
     if (container) {
       window._lastMyOrdersRenderSnapshot = typeof computeOrdersRenderSnapshot === 'function' ? computeOrdersRenderSnapshot(myOrdersCache) : '';
       renderMyOrdersCenterUI(container);
@@ -10463,7 +10546,7 @@ function updateUserHeaderUI() {
     const logoutIconSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>';
 
     const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+    const currentUserPts = Math.max(0, Number(currentUser?.loyalty_points ?? currentUser?.points ?? 0));
 
     if (container) {
       container.innerHTML = `
@@ -10592,9 +10675,6 @@ function updateUserHeaderUI() {
       mobBottomUserIcon.style.color = '#dc2626';
     }
   } else {
-    const loyaltySvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    const currentUserPts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
-
     if (container) {
       container.innerHTML = `
         <button class="btn-login-clean" onclick="openAuthModal('login')">
@@ -10721,7 +10801,7 @@ function openUserProfileModal(options = {}) {
     try { localStorage.setItem('minigt_user', JSON.stringify(currentUser)); } catch (_) {}
   }
 
-  const pts = Math.max(0, Number(currentUser.loyalty_points ?? currentUser.points ?? 0));
+  const pts = Math.max(0, Number(currentUser?.loyalty_points ?? currentUser?.points ?? 0));
   const vip = getCustomerVipInfo(totalSpent);
   const allVipMilestones = [
     { level: 1, name: 'Hạng Đồng', icon: 'fa-shield' },

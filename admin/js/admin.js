@@ -10508,6 +10508,16 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     hero_banners_config: { autoplay_seconds: 6, slides: [] }
   };
   let hbEditingSlideIdx = -1;
+  let hbEditorSubTab = 'content'; // 'content' | 'visual' | 'items'
+  let hbPreviewDevice = 'desktop'; // 'desktop' | 'mobile'
+
+  const HB_LOGO_PRESETS = [
+    { label: 'LBWK S15', url: 'image/logoherobanner/logolbwks15.webp', height: 42 },
+    { label: 'F1 Formula 1', url: 'image/logoherobanner/logoformula1.jpg', height: 34 },
+    { label: 'Rexy #80', url: 'image/logoherobanner/logorexy.png', height: 38 },
+    { label: 'Roxy #77', url: 'image/logoherobanner/logoroxy.png', height: 38 },
+    { label: 'Skeleton #77', url: 'image/logoherobanner/logoskeleton.png', height: 38 }
+  ];
 
   async function loadStoreAppearance() {
     if (!isCurrentSuperAdmin()) return;
@@ -10659,9 +10669,19 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       if (panel) panel.style.display = 'none';
       return;
     }
-    listEl.innerHTML = slides.map((s, idx) => `
+    listEl.innerHTML = slides.map((s, idx) => {
+      const thumbRaw = s.type === 'hotspot' ? (s.image_url || 'image/hero-banner.jpg') : (s.bg_image || 'image/hero-banner.jpg');
+      const logoCnt = Array.isArray(s.logos) ? s.logos.length : 0;
+      const itemCnt = s.type === 'hotspot'
+        ? `${(Array.isArray(s.hotspots) ? s.hotspots.length : 0)} điểm +`
+        : (s.type === 'collection' ? `${(Array.isArray(s.product_ids) ? s.product_ids.length : 0)} xe` : (s.product_id ? `SP #${s.product_id}` : 'Chưa gắn SP'));
+      return `
       <div class="hb-slide-row ${idx === hbEditingSlideIdx ? 'is-editing' : ''} ${s.enabled === false ? 'is-disabled' : ''}">
-        <div class="hb-slide-name" title="${escapeHtml(s.name || '')}">${idx + 1}. ${escapeHtml(s.name || s.title || `Slide ${idx + 1}`)}</div>
+        <img class="hb-slide-thumb" src="${escapeHtml(resolveAdminImageUrl(thumbRaw))}" alt="thumb" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';">
+        <div class="hb-slide-meta">
+          <div class="hb-slide-name" title="${escapeHtml(s.name || '')}">${idx + 1}. ${escapeHtml(s.name || s.title || `Slide ${idx + 1}`)}</div>
+          <div class="hb-slide-sub">${itemCnt}${logoCnt ? ` • ${logoCnt} logo` : ''}</div>
+        </div>
         <span class="hb-type-tag">${hbTypeLabel(s.type)}</span>
         <label style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; cursor:pointer; white-space:nowrap;">
           <input type="checkbox" ${s.enabled !== false ? 'checked' : ''} onchange="toggleHeroBannerSlide(${idx}, this.checked)"> Bật
@@ -10669,11 +10689,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         <div class="hb-row-actions">
           <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" ${idx === 0 ? 'disabled' : ''} onclick="moveHeroBannerSlide(${idx}, -1)" title="Lên">↑</button>
           <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" ${idx === slides.length - 1 ? 'disabled' : ''} onclick="moveHeroBannerSlide(${idx}, 1)" title="Xuống">↓</button>
+          <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" onclick="duplicateHeroBannerSlide(${idx})" title="Nhân bản slide">Nhân bản</button>
           <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" onclick="openHeroSlideEditor(${idx})">Sửa</button>
           <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="color:#dc2626;" onclick="deleteHeroBannerSlide(${idx})">Xóa</button>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     if (hbEditingSlideIdx >= 0 && hbEditingSlideIdx < slides.length) {
       renderHeroSlideEditorPanel(hbEditingSlideIdx);
@@ -10735,6 +10757,93 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
   window.deleteHeroBannerSlide = deleteHeroBannerSlide;
 
+  function duplicateHeroBannerSlide(idx) {
+    const cfg = ensureHeroBannersState();
+    const src = cfg.slides[idx];
+    if (!src) return;
+    if (cfg.slides.length >= 12) {
+      adminToast('Tối đa 12 slide Hero Banner.', 'warning');
+      return;
+    }
+    const clone = JSON.parse(JSON.stringify(src));
+    clone.id = `slide_${Date.now()}`;
+    clone.name = `${src.name || 'Slide'} (Bản sao)`;
+    cfg.slides.splice(idx + 1, 0, clone);
+    hbEditingSlideIdx = idx + 1;
+    renderAdminHeroBannerList();
+  }
+  window.duplicateHeroBannerSlide = duplicateHeroBannerSlide;
+
+  function setHbEditorSubTab(tab) {
+    hbEditorSubTab = ['content', 'visual', 'items'].includes(tab) ? tab : 'content';
+    if (hbEditingSlideIdx >= 0) renderHeroSlideEditorPanel(hbEditingSlideIdx);
+  }
+  window.setHbEditorSubTab = setHbEditorSubTab;
+
+  function setHbPreviewDevice(dev) {
+    hbPreviewDevice = dev === 'mobile' ? 'mobile' : 'desktop';
+    if (hbEditingSlideIdx >= 0) renderHeroLivePreview(hbEditingSlideIdx);
+  }
+  window.setHbPreviewDevice = setHbPreviewDevice;
+
+  function addHbLogoToSlide(idx, url, height = 38) {
+    const s = ensureHeroBannersState().slides[idx];
+    if (!s || !url) return;
+    if (!Array.isArray(s.logos)) s.logos = [];
+    if (s.logos.length >= 4) {
+      adminToast('Tối đa 4 logo trên 1 slide.', 'warning');
+      return;
+    }
+    if (!s.logos.some(l => l.url === url)) {
+      s.logos.push({ url, height: Math.max(16, Math.min(96, parseInt(height, 10) || 38)) });
+    }
+    renderHeroSlideEditorPanel(idx);
+  }
+  window.addHbLogoToSlide = addHbLogoToSlide;
+
+  function addHbLogoFromUrlInput(idx) {
+    const el = document.getElementById(`hbLogoUrlAdd_${idx}`);
+    const url = String(el?.value || '').trim();
+    if (!url) return;
+    addHbLogoToSlide(idx, url, 38);
+  }
+  window.addHbLogoFromUrlInput = addHbLogoFromUrlInput;
+
+  async function uploadHbNewLogo(idx, inputEl) {
+    const file = inputEl?.files?.[0];
+    if (!file) return;
+    try {
+      const base64 = await prepareImagePayloadForUpload(file, 800, 0.9);
+      const res = await api.post('/api/admin/upload-product-image', { filename: `hblogo_${file.name}`, data: base64 });
+      const url = res?.success && res.data?.url ? String(res.data.url).trim() : '';
+      if (!url || url.startsWith('data:')) throw new Error(res?.message || 'Upload thất bại');
+      addHbLogoToSlide(idx, url, 38);
+      adminToast('Đã tải & gắn logo vào banner!', 'success');
+    } catch (err) {
+      adminToast('Lỗi tải logo: ' + err.message, 'error');
+    } finally {
+      inputEl.value = '';
+    }
+  }
+  window.uploadHbNewLogo = uploadHbNewLogo;
+
+  function updateHbLogoHeight(idx, lIdx, val) {
+    const s = ensureHeroBannersState().slides[idx];
+    if (!s?.logos?.[lIdx]) return;
+    const h = Math.max(16, Math.min(96, parseInt(val, 10) || 38));
+    s.logos[lIdx].height = h;
+    renderHeroLivePreview(idx);
+  }
+  window.updateHbLogoHeight = updateHbLogoHeight;
+
+  function removeHbLogo(idx, lIdx) {
+    const s = ensureHeroBannersState().slides[idx];
+    if (!s?.logos) return;
+    s.logos.splice(lIdx, 1);
+    renderHeroSlideEditorPanel(idx);
+  }
+  window.removeHbLogo = removeHbLogo;
+
   function openHeroSlideEditor(idx) {
     hbEditingSlideIdx = (hbEditingSlideIdx === idx) ? -1 : idx;
     renderAdminHeroBannerList();
@@ -10782,11 +10891,15 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const s = ensureHeroBannersState().slides[idx];
     if (!s) return;
     s[field] = val;
-    if (rerender) renderHeroSlideEditorPanel(idx);
+    if (rerender) {
+      renderHeroSlideEditorPanel(idx);
+      return;
+    }
     if (field === 'name') {
       const nameEl = document.querySelectorAll('#hbSlidesList .hb-slide-name')[idx];
       if (nameEl) nameEl.textContent = `${idx + 1}. ${val}`;
     }
+    renderHeroLivePreview(idx);
   }
   window.updateHbField = updateHbField;
 
@@ -10802,6 +10915,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const img = document.querySelector('#hbHotspotStage img');
       if (img) img.style.transform = `scale(${(clamped / 100).toFixed(2)})`;
     }
+    renderHeroLivePreview(idx);
   }
   window.updateHbRangePair = updateHbRangePair;
 
@@ -10857,46 +10971,195 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     `;
   }
 
+  function renderHeroLivePreview(idx) {
+    const mount = document.getElementById('hbLivePreviewMount');
+    const s = ensureHeroBannersState().slides[idx];
+    if (!mount || !s) return;
+    const isMob = hbPreviewDevice === 'mobile';
+    const logosArr = Array.isArray(s.logos) ? s.logos : [];
+    const logoPos = s.logo_position || (s.type === 'hotspot' ? 'top_left' : 'above_title');
+    const logosHtml = logosArr.length ? `<div class="hb-pv-logos ${logoPos === 'top_left' ? 'is-abs-tl' : (logoPos === 'top_right' ? 'is-abs-tr' : '')}">${logosArr.map(l => `<img src="${escapeHtml(resolveAdminImageUrl(l.url))}" style="height:${Math.round((Number(l.height) || 38) * 0.55)}px;" onerror="this.style.display='none'">`).join('')}</div>` : '';
+    const isLightText = s.text_theme === 'light';
+    const ovAlpha = Math.max(0, Math.min(95, Number(s.overlay_opacity ?? 72))) / 100;
+    const ovColor = isLightText ? `15,23,42` : `255,255,255`;
+    const titleCol = isLightText ? '#ffffff' : '#0f172a';
+    const descCol = isLightText ? '#e2e8f0' : '#475569';
+    const accent = /^#[0-9a-fA-F]{3,8}$/.test(String(s.accent_color || '')) ? s.accent_color : '#e10600';
+
+    let inner = '';
+    if (s.type === 'hotspot') {
+      const imgSrc = resolveAdminImageUrl(s.image_url || 'image/hero-banner.jpg');
+      const sc = Math.max(50, Math.min(130, Number(s.image_scale) || 100)) / 100;
+      const pins = (Array.isArray(s.hotspots) ? s.hotspots : []).map((h, i) => `<span style="position:absolute; left:${h.x}%; top:${h.y}%; transform:translate(-50%,-50%); width:14px; height:14px; border-radius:50%; background:#e10600; color:#fff; font-size:8px; font-weight:800; display:flex; align-items:center; justify-content:center; border:1.5px solid #fff;">+</span>`).join('');
+      inner = `<div style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#fff;">${logosHtml}<div style="position:relative; display:inline-block; transform:scale(${sc.toFixed(2)}); max-width:100%; max-height:100%;"><img src="${escapeHtml(imgSrc)}" style="max-width:100%; max-height:210px; object-fit:${s.image_fit === 'cover' ? 'cover' : 'contain'}; display:block;" onerror="this.src='../image/hero-banner.jpg'">${pins}</div></div>`;
+    } else if (s.type === 'spotlight') {
+      const bg = resolveAdminImageUrl(s.bg_image || 'image/s15_lbwk_live.jpg');
+      const p = findHbProductById(s.product_id);
+      const pImgRaw = s.product_image || (p ? (p.image || p.imageUrl || p.ImageUrl) : 'image/hero-banner.jpg');
+      const pSc = Math.max(60, Math.min(140, Number(s.product_scale) || 100)) / 100;
+      inner = `
+        <div class="hb-pv-bg" style="background-image:url('${escapeHtml(bg)}'); background-size:${s.bg_fit === 'contain' ? 'contain' : 'cover'}; background-position:${escapeHtml(s.bg_position || 'center right')};">
+          <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.65).toFixed(2)}) 60%, rgba(${ovColor},${(ovAlpha * 0.2).toFixed(2)}) 100%);"></div>
+          ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
+          <div class="hb-pv-grid">
+            <div>
+              ${logoPos === 'above_title' ? logosHtml : ''}
+              ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
+              <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề banner')}</h5>
+              <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
+              <div class="hb-pv-btns">
+                ${s.btn1_label ? `<span class="hb-pv-btn1" style="background:${escapeHtml(accent)};">${escapeHtml(s.btn1_label)}</span>` : ''}
+                ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
+              </div>
+            </div>
+            <div class="hb-pv-showcase"><img src="${escapeHtml(resolveAdminImageUrl(pImgRaw))}" style="transform:scale(${pSc.toFixed(2)}); object-fit:${s.product_fit === 'cover' ? 'cover' : 'contain'};" onerror="this.src='../image/hero-banner.jpg'"></div>
+          </div>
+        </div>
+      `;
+    } else {
+      const bg = resolveAdminImageUrl(s.bg_image || 'image/roxy_rexy_minigt.webp');
+      const pSc = Math.max(60, Math.min(140, Number(s.product_scale) || 100)) / 100;
+      const trio = (Array.isArray(s.product_ids) ? s.product_ids : []).slice(0, 3).map(pid => {
+        const p = findHbProductById(pid);
+        const im = p ? (p.image || p.imageUrl || p.ImageUrl || 'image/hero-banner.jpg') : 'image/hero-banner.jpg';
+        return `<div class="hb-pv-trio-item"><img src="${escapeHtml(resolveAdminImageUrl(im))}" style="transform:scale(${pSc.toFixed(2)});" onerror="this.src='../image/hero-banner.jpg'"><div style="font-size:6.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p ? (p.sku || p.Sku || '') : `#${pid}`)}</div></div>`;
+      }).join('');
+      inner = `
+        <div class="hb-pv-bg" style="background-image:url('${escapeHtml(bg)}'); background-size:${s.bg_fit === 'contain' ? 'contain' : 'cover'}; background-position:${escapeHtml(s.bg_position || 'center')};">
+          <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.65).toFixed(2)}) 60%, rgba(${ovColor},${(ovAlpha * 0.2).toFixed(2)}) 100%);"></div>
+          ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
+          <div class="hb-pv-grid">
+            <div>
+              ${logoPos === 'above_title' ? logosHtml : ''}
+              ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
+              <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề bộ sưu tập')}</h5>
+              <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
+              <div class="hb-pv-btns">
+                ${s.btn1_label ? `<span class="hb-pv-btn1" style="background:${escapeHtml(accent)};">${escapeHtml(s.btn1_label)}</span>` : ''}
+                ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
+              </div>
+            </div>
+            <div class="hb-pv-trio">${trio || '<div style="font-size:9px; color:#64748b; grid-column:1/-1; text-align:center;">Chọn 2–3 xe</div>'}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    mount.innerHTML = `
+      <div class="hb-preview-card">
+        <div class="hb-preview-head">
+          <span>Xem trước trực tiếp</span>
+          <div class="admin-logo-orient-btns">
+            <button type="button" class="admin-logo-orient-btn ${!isMob ? 'active' : ''}" onclick="setHbPreviewDevice('desktop')">Desktop</button>
+            <button type="button" class="admin-logo-orient-btn ${isMob ? 'active' : ''}" onclick="setHbPreviewDevice('mobile')">Mobile</button>
+          </div>
+        </div>
+        <div class="hb-preview-viewport ${isMob ? 'is-mobile' : ''}">${inner}</div>
+        <div class="hb-hint" style="margin-top:6px;">Thay đổi cập nhật tức thì. Nhớ bấm <strong>"Lưu Banner"</strong> để áp dụng lên Storefront.</div>
+      </div>
+    `;
+  }
+
   function renderHeroSlideEditorPanel(idx) {
     const panel = document.getElementById('hbEditorPanel');
     const s = ensureHeroBannersState().slides[idx];
     if (!panel || !s) return;
     panel.style.display = 'block';
 
-    let bodyHtml = '';
-    if (s.type === 'hotspot') {
-      const hsList = Array.isArray(s.hotspots) ? s.hotspots : [];
-      const imgResolved = resolveAdminImageUrl(s.image_url || 'image/hero-banner.jpg');
-      const scaleVal = Math.max(50, Math.min(130, parseInt(s.image_scale, 10) || 100));
-      const pinsHtml = hsList.map((h, hi) => `
-        <div class="hb-pin" data-hb-slide="${idx}" data-hb-pin="${hi}" style="left:${h.x}%; top:${h.y}%;" title="Kéo để di chuyển • #${escapeHtml(h.sku || String(h.product_id || ''))}">${hi + 1}</div>
-      `).join('');
-      const rowsHtml = hsList.map((h, hi) => {
-        const p = findHbProductById(h.product_id);
-        const prodVal = p ? formatHbProductLabel(p) : (h.product_id ? `#${h.product_id}` : '');
-        return `
-          <tr>
-            <td style="font-weight:700;">#${hi + 1}</td>
-            <td><input type="number" step="0.5" min="0" max="100" class="form-control hb-num-sm" value="${h.x}" onchange="updateHbHotspot(${idx}, ${hi}, 'x', this.value)"></td>
-            <td><input type="number" step="0.5" min="0" max="100" class="form-control hb-num-sm" value="${h.y}" onchange="updateHbHotspot(${idx}, ${hi}, 'y', this.value)"></td>
-            <td><input type="text" list="hbProductSearchList" class="form-control" value="${escapeHtml(prodVal)}" placeholder="Tìm theo SKU hoặc tên xe..." onchange="updateHbHotspotProduct(${idx}, ${hi}, this.value)"></td>
-            <td style="width:42px;"><button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="color:#dc2626;" onclick="deleteHbHotspot(${idx}, ${hi})">×</button></td>
-          </tr>
-        `;
-      }).join('');
-      bodyHtml = `
+    const logoArr = Array.isArray(s.logos) ? s.logos : [];
+    const logoPickerHtml = `
+      <div class="hb-field" style="margin-bottom:10px; padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+        <label>Logo hiển thị trên Hero Banner (tối đa 4 logo)</label>
+        <div class="hb-logo-presets">
+          ${HB_LOGO_PRESETS.map(lp => `<button type="button" class="hb-logo-chip" onclick="addHbLogoToSlide(${idx}, '${lp.url}', ${lp.height})"><img src="${escapeHtml(resolveAdminImageUrl(lp.url))}" alt="${escapeHtml(lp.label)}" onerror="this.style.display='none'"><span>+ ${escapeHtml(lp.label)}</span></button>`).join('')}
+        </div>
+        <div class="hb-inline-row">
+          <input type="text" id="hbLogoUrlAdd_${idx}" class="form-control" placeholder="Hoặc dán URL logo khác...">
+          <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="white-space:nowrap;" onclick="addHbLogoFromUrlInput(${idx})">Thêm URL</button>
+          <input type="file" accept="image/*" style="display:none;" id="hbLogoFileAdd_${idx}" onchange="uploadHbNewLogo(${idx}, this)">
+          <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="white-space:nowrap;" onclick="document.getElementById('hbLogoFileAdd_${idx}').click()">Tải logo</button>
+        </div>
+        ${logoArr.length ? `
+          <div class="hb-attached-logos">
+            ${logoArr.map((l, li) => `
+              <div class="hb-attached-logo-row">
+                <img src="${escapeHtml(resolveAdminImageUrl(l.url))}" alt="logo" onerror="this.style.display='none'">
+                <input type="range" min="16" max="96" value="${parseInt(l.height, 10) || 38}" oninput="updateHbLogoHeight(${idx}, ${li}, this.value); this.nextElementSibling.value=this.value;">
+                <input type="number" class="form-control hb-num-sm" min="16" max="96" value="${parseInt(l.height, 10) || 38}" onchange="updateHbLogoHeight(${idx}, ${li}, this.value)">
+                <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="color:#dc2626;" onclick="removeHbLogo(${idx}, ${li})">×</button>
+              </div>
+            `).join('')}
+          </div>
+          <div class="hb-field" style="margin-top:8px;">
+            <label>Vị trí logo</label>
+            <select class="form-control" onchange="updateHbField(${idx}, 'logo_position', this.value, true)">
+              <option value="above_title" ${(s.logo_position || 'above_title') === 'above_title' ? 'selected' : ''}>Trên tiêu đề (Khuyên dùng)</option>
+              <option value="top_left" ${s.logo_position === 'top_left' ? 'selected' : ''}>Góc trái trên banner</option>
+              <option value="top_right" ${s.logo_position === 'top_right' ? 'selected' : ''}>Góc phải trên banner</option>
+              <option value="showcase_corner" ${s.logo_position === 'showcase_corner' ? 'selected' : ''}>Góc khung trưng bày xe</option>
+            </select>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    // Tab 1: Nội dung & Logo
+    const contentTabHtml = `
+      <div class="hb-grid-2">
+        <div class="hb-field">
+          <label>Tên slide (nội bộ)</label>
+          <input type="text" class="form-control" value="${escapeHtml(s.name || '')}" oninput="updateHbField(${idx}, 'name', this.value)">
+        </div>
+        <div class="hb-field">
+          <label>Loại bố cục</label>
+          <select class="form-control" onchange="changeHeroSlideType(${idx}, this.value)">
+            <option value="hotspot" ${s.type === 'hotspot' ? 'selected' : ''}>hotspot — Ảnh Banner + Dấu +</option>
+            <option value="spotlight" ${s.type === 'spotlight' ? 'selected' : ''}>spotlight — 1 xe nổi bật</option>
+            <option value="collection" ${s.type === 'collection' ? 'selected' : ''}>collection — 2–3 xe</option>
+          </select>
+        </div>
+      </div>
+      ${logoPickerHtml}
+      ${s.type !== 'hotspot' ? `
+        <div class="hb-grid-2">
+          <div class="hb-field"><label>Nhãn badge</label><input type="text" class="form-control" value="${escapeHtml(s.badge || '')}" oninput="updateHbField(${idx}, 'badge', this.value)"></div>
+          <div class="hb-field"><label>Tiêu đề banner</label><input type="text" class="form-control" value="${escapeHtml(s.title || '')}" oninput="updateHbField(${idx}, 'title', this.value)"></div>
+        </div>
+        <div class="hb-field" style="margin-bottom:10px;">
+          <label>Mô tả ngắn</label>
+          <textarea class="form-control" rows="2" oninput="updateHbField(${idx}, 'desc', this.value)">${escapeHtml(s.desc || '')}</textarea>
+        </div>
         <div class="hb-grid-2">
           <div class="hb-field">
-            <label>Ảnh Banner (URL hoặc tải lên)</label>
-            <div class="hb-inline-row">
-              <input type="text" class="form-control" value="${escapeHtml(s.image_url || '')}" onchange="updateHbField(${idx}, 'image_url', this.value, true)">
-              <input type="file" accept="image/*" style="display:none;" id="hbUploadMain_${idx}" onchange="uploadHbImageField(${idx}, 'image_url', this)">
-              <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="white-space:nowrap;" onclick="document.getElementById('hbUploadMain_${idx}').click()">Tải ảnh</button>
-            </div>
+            <label>Tông màu chữ banner</label>
+            <select class="form-control" onchange="updateHbField(${idx}, 'text_theme', this.value)">
+              <option value="auto" ${(s.text_theme || 'auto') === 'auto' ? 'selected' : ''}>Tự động theo Light/Dark</option>
+              <option value="dark" ${s.text_theme === 'dark' ? 'selected' : ''}>Chữ tối (nền sáng)</option>
+              <option value="light" ${s.text_theme === 'light' ? 'selected' : ''}>Chữ sáng trắng (nền tối)</option>
+            </select>
           </div>
           <div class="hb-field">
-            <label>Link bấm (dùng khi không gắn dấu +)</label>
-            <input type="text" class="form-control" value="${escapeHtml(s.link_url || '')}" placeholder="#catalog hoặc https://..." oninput="updateHbField(${idx}, 'link_url', this.value)">
+            <label>Màu nhấn nút chính (CTA)</label>
+            <div class="hb-inline-row">
+              <input type="color" value="${escapeHtml(/^#[0-9a-fA-F]{3,8}$/.test(s.accent_color || '') ? s.accent_color : '#e10600')}" style="width:40px; height:32px; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer;" oninput="updateHbField(${idx}, 'accent_color', this.value)">
+              <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" onclick="updateHbField(${idx}, 'accent_color', '#e10600', true)">Đỏ mặc định</button>
+            </div>
+          </div>
+        </div>
+      ` : '<div class="hb-hint">Chuyển sang tab <strong>"Ảnh &amp; Hiệu ứng"</strong> để chỉnh ảnh/kích thước, hoặc <strong>"Điểm Hotspot +"</strong> để thêm &amp; kéo thả dấu +.</div>'}
+    `;
+
+    // Tab 2: Ảnh & Hiệu ứng
+    let visualTabHtml = '';
+    if (s.type === 'hotspot') {
+      const scaleVal = Math.max(50, Math.min(130, parseInt(s.image_scale, 10) || 100));
+      visualTabHtml = `
+        <div class="hb-field" style="margin-bottom:10px;">
+          <label>Ảnh Banner (URL hoặc tải lên)</label>
+          <div class="hb-inline-row">
+            <input type="text" class="form-control" value="${escapeHtml(s.image_url || '')}" onchange="updateHbField(${idx}, 'image_url', this.value, true)">
+            <input type="file" accept="image/*" style="display:none;" id="hbUploadMain_${idx}" onchange="uploadHbImageField(${idx}, 'image_url', this)">
+            <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="white-space:nowrap;" onclick="document.getElementById('hbUploadMain_${idx}').click()">Tải ảnh</button>
           </div>
         </div>
         <div class="hb-grid-2">
@@ -10916,26 +11179,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             </div>
           </div>
         </div>
-        <div class="hb-hint">Click trực tiếp lên ảnh để thêm dấu <strong>+</strong>; kéo thả các chấm số đỏ để chỉnh vị trí chính xác.</div>
-        <div class="hb-hotspot-stage-wrap">
-          <div class="hb-hotspot-stage" id="hbHotspotStage" onclick="handleHbStageClick(event, ${idx})">
-            <img src="${escapeHtml(imgResolved)}" alt="Hotspot preview" style="object-fit:${s.image_fit === 'cover' ? 'cover' : 'contain'}; transform:scale(${(scaleVal / 100).toFixed(2)});" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';">
-            ${pinsHtml}
-          </div>
-        </div>
-        ${hsList.length ? `
-          <table class="hb-hotspot-table">
-            <thead><tr><th>#</th><th>X%</th><th>Y%</th><th>Sản phẩm liên kết (SKU / Tên)</th><th></th></tr></thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        ` : '<div class="hb-hint" style="margin-top:8px;">Chưa có dấu +. Banner sẽ hoạt động như banner ảnh thường (bấm vào ảnh mở link nếu có).</div>'}
       `;
     } else if (s.type === 'spotlight') {
-      const p = findHbProductById(s.product_id);
-      const prodVal = p ? formatHbProductLabel(p) : (s.product_id ? `#${s.product_id}` : '');
-      const ovVal = Math.max(0, Math.min(95, parseInt(s.overlay_opacity, 10) || 72));
+      const ovVal = Math.max(0, Math.min(95, Number(s.overlay_opacity ?? 72)));
       const pScale = Math.max(60, Math.min(140, parseInt(s.product_scale, 10) || 100));
-      bodyHtml = `
+      visualTabHtml = `
         <div class="hb-grid-2">
           <div class="hb-field">
             <label>Ảnh nền banner</label>
@@ -10946,9 +11194,21 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             </div>
           </div>
           <div class="hb-field">
-            <label>Khung nền &amp; Độ tối lớp phủ (${ovVal}%)</label>
+            <label>Vị trí ảnh nền</label>
+            <select class="form-control" onchange="updateHbField(${idx}, 'bg_position', this.value)">
+              <option value="center right" ${(s.bg_position || 'center right') === 'center right' ? 'selected' : ''}>Giữa phải</option>
+              <option value="center" ${s.bg_position === 'center' ? 'selected' : ''}>Chính giữa</option>
+              <option value="center left" ${s.bg_position === 'center left' ? 'selected' : ''}>Giữa trái</option>
+              <option value="top center" ${s.bg_position === 'top center' ? 'selected' : ''}>Phía trên</option>
+              <option value="bottom center" ${s.bg_position === 'bottom center' ? 'selected' : ''}>Phía dưới</option>
+            </select>
+          </div>
+        </div>
+        <div class="hb-grid-2">
+          <div class="hb-field">
+            <label>Khung nền &amp; Độ đậm lớp phủ (${ovVal}%)</label>
             <div class="hb-inline-row">
-              <select class="form-control" style="max-width:110px;" onchange="updateHbField(${idx}, 'bg_fit', this.value)">
+              <select class="form-control" style="max-width:100px;" onchange="updateHbField(${idx}, 'bg_fit', this.value)">
                 <option value="cover" ${s.bg_fit !== 'contain' ? 'selected' : ''}>cover</option>
                 <option value="contain" ${s.bg_fit === 'contain' ? 'selected' : ''}>contain</option>
               </select>
@@ -10956,22 +11216,6 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
               <input type="number" id="hbOvN_${idx}" class="form-control hb-num-sm" min="0" max="95" value="${ovVal}" onchange="updateHbRangePair(${idx}, 'overlay_opacity', this.value, 0, 95, 'hbOvR_${idx}', 'hbOvN_${idx}')">
             </div>
           </div>
-        </div>
-        <div class="hb-grid-2">
-          <div class="hb-field">
-            <label>Sản phẩm nổi bật (từ kho)</label>
-            <input type="text" list="hbProductSearchList" class="form-control" value="${escapeHtml(prodVal)}" placeholder="Tìm theo SKU hoặc tên xe..." onchange="updateHbSpotlightProduct(${idx}, this.value)">
-          </div>
-          <div class="hb-field">
-            <label>Ảnh sản phẩm riêng (tùy chọn)</label>
-            <div class="hb-inline-row">
-              <input type="text" class="form-control" value="${escapeHtml(s.product_image || '')}" placeholder="Để trống dùng ảnh gốc từ kho" onchange="updateHbField(${idx}, 'product_image', this.value)">
-              <input type="file" accept="image/*" style="display:none;" id="hbUploadProd_${idx}" onchange="uploadHbImageField(${idx}, 'product_image', this)">
-              <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="white-space:nowrap;" onclick="document.getElementById('hbUploadProd_${idx}').click()">Tải ảnh</button>
-            </div>
-          </div>
-        </div>
-        <div class="hb-grid-2">
           <div class="hb-field">
             <label>Kích thước ảnh sản phẩm (60% – 140%)</label>
             <div class="hb-inline-row">
@@ -10980,46 +11224,35 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
               <span style="font-size:12px;">%</span>
             </div>
           </div>
+        </div>
+        <div class="hb-grid-2">
           <div class="hb-field">
-            <label>Khung ảnh sản phẩm &amp; Phong cách</label>
+            <label>Ảnh sản phẩm riêng (tùy chọn)</label>
+            <div class="hb-inline-row">
+              <input type="text" class="form-control" value="${escapeHtml(s.product_image || '')}" placeholder="Để trống dùng ảnh gốc từ kho" onchange="updateHbField(${idx}, 'product_image', this.value)">
+              <input type="file" accept="image/*" style="display:none;" id="hbUploadProd_${idx}" onchange="uploadHbImageField(${idx}, 'product_image', this)">
+              <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="white-space:nowrap;" onclick="document.getElementById('hbUploadProd_${idx}').click()">Tải ảnh</button>
+            </div>
+          </div>
+          <div class="hb-field">
+            <label>Khung ảnh SP &amp; Phong cách</label>
             <div class="hb-inline-row">
               <select class="form-control" onchange="updateHbField(${idx}, 'product_fit', this.value)">
                 <option value="contain" ${s.product_fit !== 'cover' ? 'selected' : ''}>contain</option>
                 <option value="cover" ${s.product_fit === 'cover' ? 'selected' : ''}>cover</option>
               </select>
               <select class="form-control" onchange="updateHbField(${idx}, 'theme_style', this.value)">
-                <option value="lbwk" ${s.theme_style !== 'f1' ? 'selected' : ''}>Phong cách S15 / LBWK</option>
-                <option value="f1" ${s.theme_style === 'f1' ? 'selected' : ''}>Phong cách F1</option>
+                <option value="lbwk" ${s.theme_style !== 'f1' ? 'selected' : ''}>LBWK / S15</option>
+                <option value="f1" ${s.theme_style === 'f1' ? 'selected' : ''}>F1 Racing</option>
               </select>
             </div>
           </div>
         </div>
-        <div class="hb-grid-2">
-          <div class="hb-field"><label>Nhãn badge</label><input type="text" class="form-control" value="${escapeHtml(s.badge || '')}" oninput="updateHbField(${idx}, 'badge', this.value)"></div>
-          <div class="hb-field"><label>Tiêu đề banner</label><input type="text" class="form-control" value="${escapeHtml(s.title || '')}" oninput="updateHbField(${idx}, 'title', this.value)"></div>
-        </div>
-        <div class="hb-field" style="margin-bottom:10px;">
-          <label>Mô tả ngắn</label>
-          <textarea class="form-control" rows="2" oninput="updateHbField(${idx}, 'desc', this.value)">${escapeHtml(s.desc || '')}</textarea>
-        </div>
-        ${renderHbTwoButtonsHtml(s, idx)}
       `;
     } else {
-      const ids = Array.isArray(s.product_ids) ? s.product_ids : [];
-      const ovVal = Math.max(0, Math.min(95, parseInt(s.overlay_opacity, 10) || 72));
+      const ovVal = Math.max(0, Math.min(95, Number(s.overlay_opacity ?? 72)));
       const pScale = Math.max(60, Math.min(140, parseInt(s.product_scale, 10) || 100));
-      const slots = [0, 1, 2].map(si => {
-        const pid = ids[si] || 0;
-        const p = findHbProductById(pid);
-        const val = p ? formatHbProductLabel(p) : (pid ? `#${pid}` : '');
-        return `
-          <div class="hb-inline-row">
-            <span style="font-size:11.5px; font-weight:700; width:46px;">Xe #${si + 1}</span>
-            <input type="text" list="hbProductSearchList" class="form-control" value="${escapeHtml(val)}" placeholder="Tìm theo SKU hoặc tên xe..." onchange="updateHbCollectionProduct(${idx}, ${si}, this.value)">
-          </div>
-        `;
-      }).join('');
-      bodyHtml = `
+      visualTabHtml = `
         <div class="hb-grid-2">
           <div class="hb-field">
             <label>Ảnh nền banner</label>
@@ -11030,14 +11263,34 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             </div>
           </div>
           <div class="hb-field">
-            <label>Khung nền &amp; Độ tối lớp phủ (${ovVal}%)</label>
+            <label>Vị trí ảnh nền</label>
+            <select class="form-control" onchange="updateHbField(${idx}, 'bg_position', this.value)">
+              <option value="center" ${(s.bg_position || 'center') === 'center' ? 'selected' : ''}>Chính giữa</option>
+              <option value="center right" ${s.bg_position === 'center right' ? 'selected' : ''}>Giữa phải</option>
+              <option value="center left" ${s.bg_position === 'center left' ? 'selected' : ''}>Giữa trái</option>
+              <option value="top center" ${s.bg_position === 'top center' ? 'selected' : ''}>Phía trên</option>
+              <option value="bottom center" ${s.bg_position === 'bottom center' ? 'selected' : ''}>Phía dưới</option>
+            </select>
+          </div>
+        </div>
+        <div class="hb-grid-2">
+          <div class="hb-field">
+            <label>Khung nền &amp; Độ đậm lớp phủ (${ovVal}%)</label>
             <div class="hb-inline-row">
-              <select class="form-control" style="max-width:110px;" onchange="updateHbField(${idx}, 'bg_fit', this.value)">
+              <select class="form-control" style="max-width:100px;" onchange="updateHbField(${idx}, 'bg_fit', this.value)">
                 <option value="cover" ${s.bg_fit !== 'contain' ? 'selected' : ''}>cover</option>
                 <option value="contain" ${s.bg_fit === 'contain' ? 'selected' : ''}>contain</option>
               </select>
               <input type="range" id="hbColOvR_${idx}" min="0" max="95" value="${ovVal}" oninput="updateHbRangePair(${idx}, 'overlay_opacity', this.value, 0, 95, 'hbColOvR_${idx}', 'hbColOvN_${idx}')">
               <input type="number" id="hbColOvN_${idx}" class="form-control hb-num-sm" min="0" max="95" value="${ovVal}" onchange="updateHbRangePair(${idx}, 'overlay_opacity', this.value, 0, 95, 'hbColOvR_${idx}', 'hbColOvN_${idx}')">
+            </div>
+          </div>
+          <div class="hb-field">
+            <label>Kích thước ảnh thẻ xe (60% – 140%)</label>
+            <div class="hb-inline-row">
+              <input type="range" id="hbColPsR_${idx}" min="60" max="140" value="${pScale}" oninput="updateHbRangePair(${idx}, 'product_scale', this.value, 60, 140, 'hbColPsR_${idx}', 'hbColPsN_${idx}')">
+              <input type="number" id="hbColPsN_${idx}" class="form-control hb-num-sm" min="60" max="140" value="${pScale}" onchange="updateHbRangePair(${idx}, 'product_scale', this.value, 60, 140, 'hbColPsR_${idx}', 'hbColPsN_${idx}')">
+              <span style="font-size:12px;">%</span>
             </div>
           </div>
         </div>
@@ -11059,57 +11312,104 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             </div>
           </div>
         </div>
-        <div class="hb-grid-2">
-          <div class="hb-field">
-            <label>Chọn 2–3 sản phẩm từ kho</label>
-            <div class="hb-collection-prods">${slots}</div>
-          </div>
-          <div class="hb-field">
-            <label>Kích thước ảnh sản phẩm (60% – 140%)</label>
-            <div class="hb-inline-row">
-              <input type="range" id="hbColPsR_${idx}" min="60" max="140" value="${pScale}" oninput="updateHbRangePair(${idx}, 'product_scale', this.value, 60, 140, 'hbColPsR_${idx}', 'hbColPsN_${idx}')">
-              <input type="number" id="hbColPsN_${idx}" class="form-control hb-num-sm" min="60" max="140" value="${pScale}" onchange="updateHbRangePair(${idx}, 'product_scale', this.value, 60, 140, 'hbColPsR_${idx}', 'hbColPsN_${idx}')">
-              <span style="font-size:12px;">%</span>
-            </div>
-            <div class="hb-hint">Áp dụng đồng đều cho các thẻ xe hiển thị trên slide này.</div>
+      `;
+    }
+
+    // Tab 3: Sản phẩm & Nút / Hotspot +
+    let itemsTabHtml = '';
+    if (s.type === 'hotspot') {
+      const hsList = Array.isArray(s.hotspots) ? s.hotspots : [];
+      const imgResolved = resolveAdminImageUrl(s.image_url || 'image/hero-banner.jpg');
+      const scaleVal = Math.max(50, Math.min(130, parseInt(s.image_scale, 10) || 100));
+      const pinsHtml = hsList.map((h, hi) => `
+        <div class="hb-pin" data-hb-slide="${idx}" data-hb-pin="${hi}" style="left:${h.x}%; top:${h.y}%;" title="Kéo để di chuyển • #${escapeHtml(h.sku || String(h.product_id || ''))}">${hi + 1}</div>
+      `).join('');
+      const rowsHtml = hsList.map((h, hi) => {
+        const p = findHbProductById(h.product_id);
+        const prodVal = p ? formatHbProductLabel(p) : (h.product_id ? `#${h.product_id}` : '');
+        return `
+          <tr>
+            <td style="font-weight:700;">#${hi + 1}</td>
+            <td><input type="number" step="0.5" min="0" max="100" class="form-control hb-num-sm" value="${h.x}" onchange="updateHbHotspot(${idx}, ${hi}, 'x', this.value)"></td>
+            <td><input type="number" step="0.5" min="0" max="100" class="form-control hb-num-sm" value="${h.y}" onchange="updateHbHotspot(${idx}, ${hi}, 'y', this.value)"></td>
+            <td><input type="text" list="hbProductSearchList" class="form-control" value="${escapeHtml(prodVal)}" placeholder="Tìm SKU / tên..." onchange="updateHbHotspotProduct(${idx}, ${hi}, this.value)"></td>
+            <td style="width:40px;"><button type="button" class="btn-admin btn-admin-outline hb-btn-xs" style="color:#dc2626;" onclick="deleteHbHotspot(${idx}, ${hi})">×</button></td>
+          </tr>
+        `;
+      }).join('');
+      itemsTabHtml = `
+        <div class="hb-field" style="margin-bottom:8px;">
+          <label>Link bấm (dùng khi không gắn dấu +)</label>
+          <input type="text" class="form-control" value="${escapeHtml(s.link_url || '')}" placeholder="#catalog hoặc https://..." oninput="updateHbField(${idx}, 'link_url', this.value)">
+        </div>
+        <div class="hb-hint">Click trực tiếp lên ảnh để thêm dấu <strong>+</strong>; kéo thả các chấm đỏ để chỉnh tọa độ.</div>
+        <div class="hb-hotspot-stage-wrap">
+          <div class="hb-hotspot-stage" id="hbHotspotStage" onclick="handleHbStageClick(event, ${idx})">
+            <img src="${escapeHtml(imgResolved)}" alt="Hotspot preview" style="object-fit:${s.image_fit === 'cover' ? 'cover' : 'contain'}; transform:scale(${(scaleVal / 100).toFixed(2)});" onerror="this.onerror=null; this.src='../image/hero-banner.jpg';">
+            ${pinsHtml}
           </div>
         </div>
-        <div class="hb-grid-2">
-          <div class="hb-field"><label>Nhãn badge</label><input type="text" class="form-control" value="${escapeHtml(s.badge || '')}" oninput="updateHbField(${idx}, 'badge', this.value)"></div>
-          <div class="hb-field"><label>Tiêu đề banner</label><input type="text" class="form-control" value="${escapeHtml(s.title || '')}" oninput="updateHbField(${idx}, 'title', this.value)"></div>
-        </div>
+        ${hsList.length ? `
+          <table class="hb-hotspot-table">
+            <thead><tr><th>#</th><th>X%</th><th>Y%</th><th>Sản phẩm liên kết (SKU / Tên)</th><th></th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        ` : '<div class="hb-hint" style="margin-top:8px;">Chưa có dấu +. Banner sẽ hoạt động như banner ảnh thường.</div>'}
+      `;
+    } else if (s.type === 'spotlight') {
+      const p = findHbProductById(s.product_id);
+      const prodVal = p ? formatHbProductLabel(p) : (s.product_id ? `#${s.product_id}` : '');
+      itemsTabHtml = `
         <div class="hb-field" style="margin-bottom:10px;">
-          <label>Mô tả ngắn</label>
-          <textarea class="form-control" rows="2" oninput="updateHbField(${idx}, 'desc', this.value)">${escapeHtml(s.desc || '')}</textarea>
+          <label>Sản phẩm nổi bật (từ kho)</label>
+          <input type="text" list="hbProductSearchList" class="form-control" value="${escapeHtml(prodVal)}" placeholder="Tìm theo SKU hoặc tên xe..." onchange="updateHbSpotlightProduct(${idx}, this.value)">
+        </div>
+        ${renderHbTwoButtonsHtml(s, idx)}
+      `;
+    } else {
+      const ids = Array.isArray(s.product_ids) ? s.product_ids : [];
+      const slots = [0, 1, 2].map(si => {
+        const pid = ids[si] || 0;
+        const p = findHbProductById(pid);
+        const val = p ? formatHbProductLabel(p) : (pid ? `#${pid}` : '');
+        return `
+          <div class="hb-inline-row">
+            <span style="font-size:11.5px; font-weight:700; width:46px;">Xe #${si + 1}</span>
+            <input type="text" list="hbProductSearchList" class="form-control" value="${escapeHtml(val)}" placeholder="Tìm theo SKU hoặc tên xe..." onchange="updateHbCollectionProduct(${idx}, ${si}, this.value)">
+          </div>
+        `;
+      }).join('');
+      itemsTabHtml = `
+        <div class="hb-field" style="margin-bottom:10px;">
+          <label>Chọn 2–3 sản phẩm từ kho</label>
+          <div class="hb-collection-prods">${slots}</div>
         </div>
         ${renderHbTwoButtonsHtml(s, idx)}
       `;
     }
 
+    const activeBody = hbEditorSubTab === 'visual' ? visualTabHtml : (hbEditorSubTab === 'items' ? itemsTabHtml : contentTabHtml);
     panel.innerHTML = `
       ${buildHbProductDatalistHtml()}
       <div class="hb-editor-head">
-        <strong style="font-size:13px; color:#0f172a;">Chỉnh sửa Slide ${idx + 1}</strong>
+        <strong style="font-size:13px; color:#0f172a;">Chỉnh sửa Slide ${idx + 1} — ${escapeHtml(hbTypeLabel(s.type))}</strong>
         <button type="button" class="btn-admin btn-admin-outline hb-btn-xs" onclick="closeHeroSlideEditor()">Đóng</button>
       </div>
-      <div class="hb-grid-2">
-        <div class="hb-field">
-          <label>Tên slide (nội bộ)</label>
-          <input type="text" class="form-control" value="${escapeHtml(s.name || '')}" oninput="updateHbField(${idx}, 'name', this.value)">
+      <div class="hb-editor-layout">
+        <div>
+          <div class="hb-subtabs" role="tablist">
+            <button type="button" class="hb-subtab-btn ${hbEditorSubTab === 'content' ? 'active' : ''}" onclick="setHbEditorSubTab('content')">1. Nội dung &amp; Logo</button>
+            <button type="button" class="hb-subtab-btn ${hbEditorSubTab === 'visual' ? 'active' : ''}" onclick="setHbEditorSubTab('visual')">2. Ảnh &amp; Hiệu ứng</button>
+            <button type="button" class="hb-subtab-btn ${hbEditorSubTab === 'items' ? 'active' : ''}" onclick="setHbEditorSubTab('items')">${s.type === 'hotspot' ? '3. Điểm Hotspot +' : '3. Sản phẩm &amp; Nút'}</button>
+          </div>
+          ${activeBody}
         </div>
-        <div class="hb-field">
-          <label>Loại bố cục</label>
-          <select class="form-control" onchange="changeHeroSlideType(${idx}, this.value)">
-            <option value="hotspot" ${s.type === 'hotspot' ? 'selected' : ''}>hotspot — Ảnh Banner + Dấu +</option>
-            <option value="spotlight" ${s.type === 'spotlight' ? 'selected' : ''}>spotlight — 1 xe nổi bật</option>
-            <option value="collection" ${s.type === 'collection' ? 'selected' : ''}>collection — 2–3 xe</option>
-          </select>
-        </div>
+        <div class="hb-preview-col" id="hbLivePreviewMount"></div>
       </div>
-      ${bodyHtml}
     `;
 
-    if (s.type === 'hotspot') bindHbPinDragging(idx);
+    renderHeroLivePreview(idx);
+    if (s.type === 'hotspot' && hbEditorSubTab === 'items') bindHbPinDragging(idx);
   }
 
   function handleHbStageClick(ev, idx) {
@@ -11201,8 +11501,10 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (!s) return;
     const parsed = parseHbProductIdFromInput(rawVal);
     s.product_id = parsed.id;
+    s.sku = parsed.sku;
     if (parsed.id && !s.btn1_value) s.btn1_value = String(parsed.id);
     if (parsed.id && !s.btn2_value) s.btn2_value = String(parsed.id);
+    renderHeroLivePreview(idx);
   }
   window.updateHbSpotlightProduct = updateHbSpotlightProduct;
 
@@ -11214,6 +11516,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const next = [s.product_ids[0] || 0, s.product_ids[1] || 0, s.product_ids[2] || 0];
     next[slotIdx] = parsed.id || 0;
     s.product_ids = next.filter(id => id > 0);
+    renderHeroLivePreview(idx);
   }
   window.updateHbCollectionProduct = updateHbCollectionProduct;
 

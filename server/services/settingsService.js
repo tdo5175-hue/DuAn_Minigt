@@ -124,6 +124,10 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       image_fit: 'contain',
       image_scale: 100,
       link_url: '',
+      logos: [],
+      logo_position: 'top_left',
+      text_theme: 'auto',
+      accent_color: '#e10600',
       hotspots: [
         { id: 'hs_1', x: 25.0, y: 72.0, product_id: 56, sku: 'MGT01391' },
         { id: 'hs_2', x: 42.0, y: 53.5, product_id: 57, sku: 'MGT01392' },
@@ -142,8 +146,16 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       theme_style: 'lbwk',
       bg_image: 'image/s15_lbwk_live.jpg',
       bg_fit: 'cover',
+      bg_position: 'center right',
       overlay_opacity: 72,
+      text_theme: 'auto',
+      accent_color: '#e10600',
+      logos: [
+        { url: 'image/logoherobanner/logolbwks15.webp', height: 42 }
+      ],
+      logo_position: 'above_title',
       product_id: 10,
+      sku: 'MGT00465',
       product_image: 'image/Minigt_s15chop_lbwk.jpg',
       product_scale: 100,
       product_fit: 'contain',
@@ -165,8 +177,16 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       theme_style: 'f1',
       bg_image: 'image/f1-redbull-live.webp',
       bg_fit: 'cover',
+      bg_position: 'center right',
       overlay_opacity: 72,
+      text_theme: 'auto',
+      accent_color: '#e10600',
+      logos: [
+        { url: 'image/logoherobanner/logoformula1.jpg', height: 34 }
+      ],
+      logo_position: 'above_title',
       product_id: 4,
+      sku: 'MGT00550',
       product_image: 'image/f1_redbull.jpg',
       product_scale: 100,
       product_fit: 'contain',
@@ -187,11 +207,20 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       enabled: true,
       bg_image: 'image/roxy_rexy_minigt.webp',
       bg_fit: 'cover',
+      bg_position: 'center',
       overlay_opacity: 72,
+      text_theme: 'auto',
+      accent_color: '#e10600',
+      logos: [
+        { url: 'image/logoherobanner/logorexy.png', height: 38 },
+        { url: 'image/logoherobanner/logoroxy.png', height: 38 },
+        { url: 'image/logoherobanner/logoskeleton.png', height: 38 }
+      ],
+      logo_position: 'above_title',
       poster_image: 'image/roxy-rexy-ske-3.jpg',
       art_image: 'image/roxy_rexy_minigt.webp',
       product_ids: [8, 7, 6],
-      product_scale: 100,
+      product_scale: 112,
       badge: 'IMSA WEATHERTECH GTD PRO • AO RACING',
       title: 'PORSCHE 911 GT3 R: REXY • ROXY • SKELETON',
       desc: 'Trọn bộ 3 mẫu Porsche 911 GT3 R được săn đón nhất của đội đua AO Racing: Khủng long xanh Rexy #80, Khủng long hồng Roxy #77 và bản giới hạn Skeleton #77 Petit Le Mans.',
@@ -221,9 +250,23 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
     return { autoplay_seconds: autoplaySeconds, slides: JSON.parse(JSON.stringify(DEFAULT_HERO_BANNERS_CONFIG.slides)) };
   }
   const allowedActions = ['open_product', 'buy_product', 'filter_tag', 'scroll_section', 'url'];
+  const allowedLogoPos = ['above_title', 'top_left', 'top_right', 'showcase_corner'];
+  const allowedBgPos = ['center', 'center right', 'center left', 'top center', 'bottom center'];
+  const allowedTextThemes = ['auto', 'dark', 'light'];
   const clamp = (v, min, max, fb) => {
     const n = Number(v);
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n * 10) / 10)) : fb;
+  };
+  const normLogos = (arr) => (Array.isArray(arr) ? arr : [])
+    .filter(l => l && typeof l === 'object' && String(l.url || '').trim())
+    .slice(0, 4)
+    .map(l => ({
+      url: String(l.url).trim().slice(0, 500),
+      height: Math.round(clamp(l.height, 16, 96, 38))
+    }));
+  const normHex = (val) => {
+    const c = String(val || '').trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '';
   };
   const slides = rawSlides.filter(s => s && typeof s === 'object').slice(0, 12).map((s, idx) => {
     const rawType = String(s.type || 'hotspot').trim().toLowerCase();
@@ -232,7 +275,11 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
       id: String(s.id || `slide_${idx + 1}`).trim().slice(0, 60),
       name: String(s.name || s.title || `Slide ${idx + 1}`).trim().slice(0, 100),
       type,
-      enabled: s.enabled !== false
+      enabled: s.enabled !== false,
+      logos: normLogos(s.logos),
+      logo_position: allowedLogoPos.includes(String(s.logo_position || '')) ? String(s.logo_position) : (type === 'hotspot' ? 'top_left' : 'above_title'),
+      text_theme: allowedTextThemes.includes(String(s.text_theme || '')) ? String(s.text_theme) : 'auto',
+      accent_color: normHex(s.accent_color) || '#e10600'
     };
     if (type === 'hotspot') {
       const hotspots = (Array.isArray(s.hotspots) ? s.hotspots : []).filter(h => h && typeof h === 'object').slice(0, 20).map((h, hIdx) => ({
@@ -252,14 +299,17 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
       };
     }
     const cleanAct = (a, fb) => (allowedActions.includes(String(a || '')) ? String(a) : fb);
+    const bgPos = allowedBgPos.includes(String(s.bg_position || '')) ? String(s.bg_position) : (type === 'spotlight' ? 'center right' : 'center');
     if (type === 'spotlight') {
       return {
         ...base,
         theme_style: s.theme_style === 'f1' ? 'f1' : 'lbwk',
         bg_image: String(s.bg_image ?? s.bgImage ?? 'image/s15_lbwk_live.jpg').trim().slice(0, 500),
         bg_fit: s.bg_fit === 'contain' ? 'contain' : 'cover',
+        bg_position: bgPos,
         overlay_opacity: Math.round(clamp(s.overlay_opacity ?? s.overlayOpacity, 0, 95, 72)),
         product_id: parseInt(s.product_id ?? s.productId, 10) || 0,
+        sku: String(s.sku || '').trim().slice(0, 40),
         product_image: String(s.product_image ?? s.productImage ?? '').trim().slice(0, 500),
         product_scale: Math.round(clamp(s.product_scale ?? s.productScale, 60, 140, 100)),
         product_fit: s.product_fit === 'cover' ? 'cover' : 'contain',
@@ -282,6 +332,7 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
       ...base,
       bg_image: String(s.bg_image ?? s.bgImage ?? 'image/roxy_rexy_minigt.webp').trim().slice(0, 500),
       bg_fit: s.bg_fit === 'contain' ? 'contain' : 'cover',
+      bg_position: bgPos,
       overlay_opacity: Math.round(clamp(s.overlay_opacity ?? s.overlayOpacity, 0, 95, 72)),
       poster_image: String(s.poster_image ?? s.posterImage ?? '').trim().slice(0, 500),
       art_image: String(s.art_image ?? s.artImage ?? '').trim().slice(0, 500),
