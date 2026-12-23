@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261223_05">
+  <link rel="stylesheet" href="css/admin.css?v=20261223_06">
   <script>
     (function() {
       try {
@@ -674,40 +674,53 @@
 
       <!-- PANE 4: QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN (SUPER ADMIN ONLY) -->
       <section class="tab-pane" id="pane-users" style="display: none;">
+        <!-- 5 KPI Summary Cards (Bấm để lọc nhanh) -->
+        <div class="users-kpi-grid" id="usersKpiRow"></div>
+
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
-              <h2 class="admin-card-title"><i class="fa-solid fa-users-gear"></i> <span data-i18n="users_title">Danh Sách Tài Khoản &amp; Phân Quyền</span></h2>
-              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="users_subtitle">Quản lý tài khoản Khách hàng, Admin vận hành, mã PIN 6 số và bảo vệ 2 Super Admin cố định</p>
+              <h2 class="admin-card-title"><i class="fa-solid fa-users-gear"></i> <span data-i18n="users_title">Quản Lý Khách Hàng &amp; Phân Quyền</span></h2>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="users_subtitle">Toàn quyền quản lý hồ sơ, điểm tích lũy, mật khẩu, mã PIN 6 số, khóa/mở khóa và bảo vệ 2 Super Admin cố định</p>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <input type="text" id="userSearchInput" class="form-control" placeholder="Tìm theo tên, email, SĐT..." data-i18n-placeholder="users_search_placeholder" style="width:220px;" oninput="handleUserSearchDebounced(this.value)">
-              <select id="userRoleFilter" class="form-control" style="width:155px;" onchange="loadUsers()">
+            <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="userSearchInput" class="form-control" placeholder="Tìm tên, email, SĐT, #ID..." data-i18n-placeholder="users_search_placeholder" style="width:205px;" oninput="handleUserSearchDebounced(this.value)">
+              <select id="userRoleFilter" class="form-control" style="width:142px;" onchange="applyUsersFiltersAndRender()">
                 <option value="all" data-i18n="users_filter_role_all">-- Tất cả vai trò --</option>
-                <option value="admin" data-i18n="users_filter_role_admin">Quản trị (Admin)</option>
+                <option value="super_admin">Super Admin</option>
+                <option value="admin_ops">Admin vận hành</option>
+                <option value="admin" data-i18n="users_filter_role_admin">Tất cả Admin</option>
                 <option value="customer" data-i18n="users_filter_role_customer">Khách hàng</option>
               </select>
-              <button class="btn-admin btn-admin-outline" onclick="loadUsers()"><i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span></button>
+              <select id="userStatusFilter" class="form-control" style="width:132px;" onchange="applyUsersFiltersAndRender()">
+                <option value="all">-- Trạng thái --</option>
+                <option value="active">Đang hoạt động</option>
+                <option value="locked">Đang bị khóa</option>
+                <option value="vip">Khách VIP (Bạc+)</option>
+              </select>
+              <select id="userSortSelect" class="form-control" style="width:145px;" onchange="applyUsersFiltersAndRender()">
+                <option value="newest">Mới nhất</option>
+                <option value="spent_desc">Chi tiêu cao nhất</option>
+                <option value="orders_desc">Nhiều đơn nhất</option>
+                <option value="points_desc">Điểm cao nhất</option>
+              </select>
+              <button type="button" class="btn-admin btn-admin-outline" onclick="exportUsersCsv()" title="Xuất danh sách tài khoản ra Excel/CSV"><i class="fa-solid fa-file-csv"></i> CSV</button>
+              <button class="btn-admin btn-admin-outline" onclick="loadUsers()"><i class="fa-solid fa-rotate-right"></i></button>
               <button type="button" class="btn-admin btn-admin-primary" id="btnOpenCreateUserModal" onclick="openCreateUserModal()">
                 <i class="fa-solid fa-user-plus"></i> <span data-i18n="users_btn_create">Tạo tài khoản</span>
               </button>
             </div>
           </div>
           <div class="table-responsive">
-            <table class="admin-table">
+            <table class="admin-table users-compact-table">
               <thead>
                 <tr>
-                  <th data-i18n="col_id">ID</th>
-                  <th data-i18n="col_customer">Khách hàng</th>
-                  <th data-i18n="col_email">Email (Gmail)</th>
-                  <th data-i18n="col_phone">Điện thoại</th>
-                  <th data-i18n="col_address">Địa chỉ</th>
-                  <th data-i18n="col_total_orders">Tổng đơn</th>
-                  <th data-i18n="col_total_spent">Tổng chi tiêu</th>
-                  <th data-i18n="col_vip_tier">Cấp Bậc VIP</th>
-                  <th data-i18n="col_role">Vai trò</th>
-                  <th data-i18n="col_status">Trạng thái</th>
-                  <th style="text-align:right;" data-i18n="col_actions">Thao tác</th>
+                  <th style="min-width:225px;">Tài khoản</th>
+                  <th style="min-width:190px;">Địa chỉ &amp; Ghi chú</th>
+                  <th style="min-width:128px;">Đơn &amp; Điểm</th>
+                  <th style="min-width:145px;">Vai trò &amp; Hạng</th>
+                  <th style="min-width:92px;">Trạng thái</th>
+                  <th style="text-align:right; min-width:215px;" data-i18n="col_actions">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="usersTbody"></tbody>
@@ -1703,7 +1716,7 @@
 
   <!-- PRODUCT MODAL (ADD / EDIT - 2 COLUMNS WITH LIVE PREVIEW) -->
   <div class="modal-overlay" id="productModal">
-    <div class="modal-card admin-prod-modal-card" style="max-width: 1180px; width: 96%;">
+    <div class="modal-card admin-prod-modal-card" style="max-width: 1340px; width: 97%;">
       <button class="modal-close" onclick="closeAdminModal('productModal')">✕</button>
       <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 1rem;" id="productModalTitle" data-i18n="prod_modal_add_title">Thêm Mô Hình Mới</h3>
       
@@ -2260,6 +2273,42 @@
             </div>
             <div id="adModalImgStatus" class="ad-modal-img-status" style="display:none;"></div>
           </div>
+          <div class="form-group form-full" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+            <label class="form-label" style="margin-bottom:6px;">Kích thước &amp; Tỷ lệ khung hiển thị Popup</label>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+              <button type="button" class="mini-preset-chip" onclick="applyAdWidthPreset(440)">Nhỏ (440px)</button>
+              <button type="button" class="mini-preset-chip" onclick="applyAdWidthPreset(640)">Vừa (640px)</button>
+              <button type="button" class="mini-preset-chip" onclick="applyAdWidthPreset(820)">Lớn (820px)</button>
+              <button type="button" class="mini-preset-chip" onclick="applyAdWidthPreset(960)">Rộng (960px)</button>
+            </div>
+            <div style="display:grid; grid-template-columns:1.25fr 1fr 0.9fr; gap:8px; align-items:end;">
+              <div>
+                <small style="color:#64748b; display:block; margin-bottom:3px;">Chiều rộng tối đa (320–1080px)</small>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input type="range" id="adDisplayWidthRange" min="320" max="1080" step="10" value="640" style="flex:1;" oninput="syncAdDisplayWidth(this.value)">
+                  <input type="number" id="adDisplayWidthInput" class="form-control" min="320" max="1080" value="640" style="width:74px; padding:4px 6px;" onchange="syncAdDisplayWidth(this.value)">
+                </div>
+              </div>
+              <div>
+                <small style="color:#64748b; display:block; margin-bottom:3px;">Tỷ lệ khung ảnh</small>
+                <select id="adAspectRatioSelect" class="form-control" onchange="updateAdPreviewImg()">
+                  <option value="auto">Tự động theo ảnh</option>
+                  <option value="16/9">16:9 (Ngang rộng)</option>
+                  <option value="4/3">4:3 (Chuẩn)</option>
+                  <option value="1/1">1:1 (Vuông)</option>
+                  <option value="4/5">4:5 (Poster dọc)</option>
+                  <option value="9/16">9:16 (Story dọc)</option>
+                </select>
+              </div>
+              <div>
+                <small style="color:#64748b; display:block; margin-bottom:3px;">Kiểu ảnh</small>
+                <select id="adImageFitSelect" class="form-control" onchange="updateAdPreviewImg()">
+                  <option value="contain">Trọn ảnh (contain)</option>
+                  <option value="cover">Phủ kín (cover)</option>
+                </select>
+              </div>
+            </div>
+          </div>
           <div class="form-group">
             <label class="form-label" for="adLinkUrlInput" data-i18n="ad_modal_link_lbl">Link khi bấm ảnh</label>
             <input type="text" id="adLinkUrlInput" class="form-control" placeholder="#catalog hoặc https://...">
@@ -2801,6 +2850,23 @@
             <label class="form-label" for="adminUserNotes" data-i18n="user_modal_notes">Ghi chú nội bộ (Admin Notes)</label>
             <textarea id="adminUserNotes" class="form-control" rows="2" placeholder="Ghi chú phân quyền, ca làm việc hoặc lưu ý khách hàng..."></textarea>
           </div>
+
+          <div class="form-group" id="adminUserEditPointsGroup" style="display:none;">
+            <label class="form-label" for="adminUserPoints">Điểm tích lũy (Loyalty Points)</label>
+            <input type="number" id="adminUserPoints" class="form-control" min="0" max="10000000" placeholder="0">
+          </div>
+
+          <div class="form-group" id="adminUserEditResetPwGroup" style="display:none;">
+            <label class="form-label" for="adminUserResetPw">Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)</label>
+            <input type="password" id="adminUserResetPw" class="form-control" placeholder="Nhập mật khẩu mới ≥ 6 ký tự">
+          </div>
+
+          <div class="form-group form-full" id="adminUserUnlockPinGroup" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:8px 10px;">
+            <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#b91c1c; cursor:pointer; margin:0;">
+              <input type="checkbox" id="adminUserUnlockPin" style="width:16px; height:16px;">
+              <span>Mở khóa tạm thời mã PIN đang bị khóa do nhập sai nhiều lần</span>
+            </label>
+          </div>
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:1rem;">
@@ -3011,7 +3077,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261223_05"></script>
-  <script src="js/admin.js?v=20261223_05"></script>
+  <script src="../js/api.js?v=20261223_06"></script>
+  <script src="js/admin.js?v=20261223_06"></script>
 </body>
 </html>

@@ -278,7 +278,7 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
         mode,
         x: clamp(l.x, 0, 100, Math.min(92, 14 + li * 14)),
         y: clamp(l.y, 0, 100, 16),
-        height: Math.round(clamp(l.height, 16, 140, 44)),
+        height: Math.round(clamp(l.height, 16, 320, 44)),
         rot: Math.round(clamp(l.rot, -45, 45, 0)),
         effect: allowedEffects.includes(String(l.effect || '')) ? String(l.effect) : 'none',
         style

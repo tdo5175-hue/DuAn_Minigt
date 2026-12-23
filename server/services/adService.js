@@ -22,6 +22,9 @@ async function ensureAdsSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_store_ads_active_sort
         ON store_ads (is_active, sort_order ASC, id ASC);
+      ALTER TABLE store_ads ADD COLUMN IF NOT EXISTS display_width INTEGER NOT NULL DEFAULT 640;
+      ALTER TABLE store_ads ADD COLUMN IF NOT EXISTS aspect_ratio VARCHAR(20) NOT NULL DEFAULT 'auto';
+      ALTER TABLE store_ads ADD COLUMN IF NOT EXISTS image_fit VARCHAR(16) NOT NULL DEFAULT 'contain';
     `).catch((err) => {
       _adsSchemaPromise = null;
       console.warn('[ADS SCHEMA INIT]:', err.message);
@@ -82,6 +85,27 @@ function resolveAdWindow(payload = {}, existing = null) {
   return { startAt, endAt, durationDays };
 }
 
+const ALLOWED_AD_ASPECT_RATIOS = ['auto', '16/9', '4/3', '1/1', '4/5', '9/16'];
+
+function normalizeAdSizing(payload = {}, existing = null) {
+  const rawW = payload.display_width !== undefined ? payload.display_width : payload.displayWidth;
+  const fallbackW = Number(existing?.display_width ?? existing?.displayWidth ?? 640) || 640;
+  const parsedW = rawW !== undefined && rawW !== null && String(rawW).trim() !== '' ? parseInt(rawW, 10) : fallbackW;
+  const displayWidth = Number.isFinite(parsedW) ? Math.max(320, Math.min(1080, parsedW)) : 640;
+
+  const rawRatio = payload.aspect_ratio !== undefined ? payload.aspect_ratio : payload.aspectRatio;
+  const fallbackRatio = String(existing?.aspect_ratio ?? existing?.aspectRatio ?? 'auto').trim();
+  const candRatio = rawRatio !== undefined && rawRatio !== null ? String(rawRatio).trim() : fallbackRatio;
+  const aspectRatio = ALLOWED_AD_ASPECT_RATIOS.includes(candRatio) ? candRatio : 'auto';
+
+  const rawFit = payload.image_fit !== undefined ? payload.image_fit : payload.imageFit;
+  const fallbackFit = String(existing?.image_fit ?? existing?.imageFit ?? 'contain').trim().toLowerCase();
+  const candFit = rawFit !== undefined && rawFit !== null ? String(rawFit).trim().toLowerCase() : fallbackFit;
+  const imageFit = candFit === 'cover' ? 'cover' : 'contain';
+
+  return { displayWidth, aspectRatio, imageFit };
+}
+
 function mapAd(r) {
   if (!r) return null;
   const startAt = r.start_at ?? r.startAt ?? null;
@@ -93,6 +117,10 @@ function mapAd(r) {
   const isCurrentlyLive = r.db_is_currently_live !== undefined && r.db_is_currently_live !== null
     ? Boolean(r.db_is_currently_live)
     : (isActive && startOk && endOk);
+  const displayWidth = Math.max(320, Math.min(1080, parseInt(r.display_width ?? r.displayWidth, 10) || 640));
+  const rawRatio = String(r.aspect_ratio ?? r.aspectRatio ?? 'auto').trim();
+  const aspectRatio = ALLOWED_AD_ASPECT_RATIOS.includes(rawRatio) ? rawRatio : 'auto';
+  const imageFit = String(r.image_fit ?? r.imageFit ?? 'contain').trim().toLowerCase() === 'cover' ? 'cover' : 'contain';
 
   return {
     id: Number(r.id),
@@ -103,6 +131,12 @@ function mapAd(r) {
     linkUrl: r.link_url || '',
     sort_order: Number(r.sort_order ?? 1),
     sortOrder: Number(r.sort_order ?? 1),
+    display_width: displayWidth,
+    displayWidth,
+    aspect_ratio: aspectRatio,
+    aspectRatio,
+    image_fit: imageFit,
+    imageFit,
     start_at: startAt,
     startAt,
     end_at: endAt,
@@ -161,13 +195,17 @@ async function createAd(payload = {}) {
   }
 
   const { startAt, endAt, durationDays } = resolveAdWindow(payload, null);
+  const { displayWidth, aspectRatio, imageFit } = normalizeAdSizing(payload, null);
   const res = await db.query(`
-    INSERT INTO store_ads (title, image_url, link_url, sort_order, start_at, end_at, is_active, created_at, updated_at)
+    INSERT INTO store_ads (title, image_url, link_url, sort_order, display_width, aspect_ratio, image_fit, start_at, end_at, is_active, created_at, updated_at)
     VALUES (
       @title,
       @imageUrl,
       @linkUrl,
       @sortOrder,
+      @displayWidth,
+      @aspectRatio,
+      @imageFit,
       COALESCE(@startAt::timestamptz, NOW()),
       CASE
         WHEN @endAt::timestamptz IS NOT NULL THEN @endAt::timestamptz
@@ -182,7 +220,7 @@ async function createAd(payload = {}) {
       TO_CHAR(start_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS start_at_vn,
       TO_CHAR(end_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS end_at_vn,
       (is_active = TRUE AND (start_at IS NULL OR start_at <= NOW()) AND (end_at IS NULL OR end_at >= NOW())) AS db_is_currently_live
-  `, { title, imageUrl, linkUrl, sortOrder, startAt, endAt, durationDays, isActive });
+  `, { title, imageUrl, linkUrl, sortOrder, displayWidth, aspectRatio, imageFit, startAt, endAt, durationDays, isActive });
 
   return mapAd(res.recordset?.[0]);
 }
@@ -216,12 +254,16 @@ async function updateAd(id, payload = {}) {
   if (!imageUrl) throw badRequest('Ảnh quảng cáo không được để trống');
 
   const { startAt, endAt, durationDays } = resolveAdWindow(payload, existing);
+  const { displayWidth, aspectRatio, imageFit } = normalizeAdSizing(payload, existing);
   const res = await db.query(`
     UPDATE store_ads
     SET title = @title,
         image_url = @imageUrl,
         link_url = @linkUrl,
         sort_order = @sortOrder,
+        display_width = @displayWidth,
+        aspect_ratio = @aspectRatio,
+        image_fit = @imageFit,
         start_at = COALESCE(@startAt::timestamptz, start_at, NOW()),
         end_at = CASE
           WHEN @endAt::timestamptz IS NOT NULL THEN @endAt::timestamptz
@@ -235,7 +277,7 @@ async function updateAd(id, payload = {}) {
       TO_CHAR(start_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS start_at_vn,
       TO_CHAR(end_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS end_at_vn,
       (is_active = TRUE AND (start_at IS NULL OR start_at <= NOW()) AND (end_at IS NULL OR end_at >= NOW())) AS db_is_currently_live
-  `, { id: adId, title, imageUrl, linkUrl, sortOrder, startAt, endAt, durationDays, isActive });
+  `, { id: adId, title, imageUrl, linkUrl, sortOrder, displayWidth, aspectRatio, imageFit, startAt, endAt, durationDays, isActive });
 
   return mapAd(res.recordset?.[0]);
 }

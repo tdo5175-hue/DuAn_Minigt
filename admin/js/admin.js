@@ -8841,14 +8841,14 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   async function loadUsers() {
     if (!isCurrentSuperAdmin()) return;
     startProgressBar();
-    renderTableSkeletons('usersTbody', 10, 5);
+    renderTableSkeletons('usersTbody', 6, 5);
     const search = document.getElementById('userSearchInput')?.value.trim() || '';
-    const role = document.getElementById('userRoleFilter')?.value || 'all';
     try {
-      const res = await api.get('/api/admin/users', { search, role });
+      const res = await api.get('/api/admin/users', { search, role: 'all' });
       if (res && res.success && res.data) {
         cachedUsers = res.data;
-        renderUsersTable(cachedUsers);
+        renderUsersKpiSummary(cachedUsers);
+        applyUsersFiltersAndRender();
       }
     } catch (err) {
       adminToast(t('users_load_error', 'Không thể tải danh sách tài khoản: ') + err.message, 'error');
@@ -8857,16 +8857,165 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }
   }
 
+  function renderUsersKpiSummary(allList) {
+    const mount = document.getElementById('usersKpiRow');
+    if (!mount) return;
+    const arr = Array.isArray(allList) ? allList : [];
+    const totalCnt = arr.length;
+    const superCnt = arr.filter(u => isFixedSuperAdminEmail(u.email) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || u.is_super_admin)).length;
+    const opsAdminCnt = arr.filter(u => String(u.role || '').toLowerCase() === 'admin' && !(isFixedSuperAdminEmail(u.email) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || u.is_super_admin))).length;
+    const vipCnt = arr.filter(u => String(u.role || '').toLowerCase() !== 'admin' && getCustomerVipInfo(Number(u.totalSpent || 0)).level >= 2).length;
+    const lockedCnt = arr.filter(u => u.isActive === false).length;
+    const curRole = document.getElementById('userRoleFilter')?.value || 'all';
+    const curStatus = document.getElementById('userStatusFilter')?.value || 'all';
+    mount.innerHTML = `
+      <button type="button" class="users-kpi-card ${curRole === 'all' && curStatus === 'all' ? 'active' : ''}" onclick="quickFilterUsers('all', 'all')">
+        <div class="users-kpi-label"><i class="fa-solid fa-users" style="color:#2563eb;"></i> Tổng tài khoản</div>
+        <div class="users-kpi-val">${totalCnt}</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curRole === 'super_admin' ? 'active' : ''}" onclick="quickFilterUsers('super_admin', 'all')">
+        <div class="users-kpi-label"><i class="fa-solid fa-crown" style="color:#d97706;"></i> Super Admin</div>
+        <div class="users-kpi-val">${superCnt}</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curRole === 'admin_ops' ? 'active' : ''}" onclick="quickFilterUsers('admin_ops', 'all')">
+        <div class="users-kpi-label"><i class="fa-solid fa-user-shield" style="color:#7c3aed;"></i> Admin vận hành</div>
+        <div class="users-kpi-val">${opsAdminCnt}</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curStatus === 'vip' ? 'active' : ''}" onclick="quickFilterUsers('customer', 'vip')">
+        <div class="users-kpi-label"><i class="fa-solid fa-gem" style="color:#059669;"></i> Khách VIP (Bạc+)</div>
+        <div class="users-kpi-val">${vipCnt}</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curStatus === 'locked' ? 'active' : ''}" onclick="quickFilterUsers('all', 'locked')">
+        <div class="users-kpi-label"><i class="fa-solid fa-lock" style="color:#dc2626;"></i> Đang bị khóa</div>
+        <div class="users-kpi-val">${lockedCnt}</div>
+      </button>
+    `;
+  }
+
+  function quickFilterUsers(roleVal, statusVal) {
+    const rEl = document.getElementById('userRoleFilter');
+    const sEl = document.getElementById('userStatusFilter');
+    if (rEl) rEl.value = roleVal || 'all';
+    if (sEl) sEl.value = statusVal || 'all';
+    renderUsersKpiSummary(cachedUsers);
+    applyUsersFiltersAndRender();
+  }
+  window.quickFilterUsers = quickFilterUsers;
+
+  function getFilteredSortedUsers() {
+    const q = (document.getElementById('userSearchInput')?.value || '').trim().toLowerCase();
+    const roleFilter = document.getElementById('userRoleFilter')?.value || 'all';
+    const statusFilter = document.getElementById('userStatusFilter')?.value || 'all';
+    const sortBy = document.getElementById('userSortSelect')?.value || 'newest';
+    let list = Array.isArray(cachedUsers) ? [...cachedUsers] : [];
+
+    if (q) {
+      const cleanId = q.replace(/^#/, '');
+      list = list.filter(u =>
+        String(u.fullName || u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.phone || '').toLowerCase().includes(q) ||
+        String(u.userId || u.id || '') === cleanId
+      );
+    }
+    if (roleFilter !== 'all') {
+      list = list.filter(u => {
+        const isSuper = isFixedSuperAdminEmail(u.email) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || u.is_super_admin);
+        const r = String(u.role || 'customer').toLowerCase();
+        if (roleFilter === 'super_admin') return isSuper;
+        if (roleFilter === 'admin_ops') return r === 'admin' && !isSuper;
+        if (roleFilter === 'admin') return r === 'admin' || isSuper;
+        return r === 'customer' && !isSuper;
+      });
+    }
+    if (statusFilter === 'active') list = list.filter(u => u.isActive !== false);
+    else if (statusFilter === 'locked') list = list.filter(u => u.isActive === false);
+    else if (statusFilter === 'vip') list = list.filter(u => String(u.role || '').toLowerCase() !== 'admin' && getCustomerVipInfo(Number(u.totalSpent || 0)).level >= 2);
+
+    list.sort((a, b) => {
+      if (sortBy === 'spent_desc') return Number(b.totalSpent || 0) - Number(a.totalSpent || 0);
+      if (sortBy === 'orders_desc') return Number(b.totalOrders || 0) - Number(a.totalOrders || 0);
+      if (sortBy === 'points_desc') return Number(b.loyalty_points ?? b.points ?? 0) - Number(a.loyalty_points ?? a.points ?? 0);
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+    return list;
+  }
+
+  function applyUsersFiltersAndRender() {
+    renderUsersKpiSummary(cachedUsers);
+    renderUsersTable(getFilteredSortedUsers());
+  }
+  window.applyUsersFiltersAndRender = applyUsersFiltersAndRender;
+
+  function exportUsersCsv() {
+    const rows = getFilteredSortedUsers();
+    if (!rows.length) {
+      adminToast('Không có dữ liệu tài khoản để xuất CSV.', 'warning');
+      return;
+    }
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['ID', 'Họ tên', 'Email', 'SĐT', 'Địa chỉ', 'Vai trò', 'Trạng thái', 'Tổng đơn', 'Tổng chi tiêu (VNĐ)', 'Điểm tích lũy', 'Ghi chú'];
+    const lines = [header.map(esc).join(',')];
+    rows.forEach(u => {
+      const isSuper = isFixedSuperAdminEmail(u.email) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin);
+      const roleLbl = isSuper ? 'Super Admin' : (String(u.role || '').toLowerCase() === 'admin' ? 'Admin vận hành' : 'Khách hàng');
+      lines.push([
+        u.userId || u.id || '',
+        u.fullName || u.name || '',
+        u.email || '',
+        u.phone || '',
+        u.address || '',
+        roleLbl,
+        u.isActive === false ? 'Đã khóa' : 'Hoạt động',
+        u.totalOrders || 0,
+        Number(u.totalSpent || 0),
+        Number(u.loyalty_points ?? u.points ?? 0),
+        u.notes || u.adminNotes || u.admin_notes || ''
+      ].map(esc).join(','));
+    });
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `minigt_users_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    adminToast(`Đã xuất ${rows.length} tài khoản ra file CSV!`, 'success');
+  }
+  window.exportUsersCsv = exportUsersCsv;
+
+  async function openResetUserPasswordModal(userId) {
+    if (!isCurrentSuperAdmin()) return;
+    const u = (cachedUsers || []).find(x => Number(x.userId || x.id) === Number(userId));
+    if (!u) return;
+    const newPw = window.prompt(`Nhập mật khẩu mới (tối thiểu 6 ký tự) cho "${u.fullName || u.email}":`);
+    if (newPw === null) return;
+    if (String(newPw).length < 6) {
+      adminToast('Mật khẩu mới phải có ít nhất 6 ký tự!', 'error');
+      return;
+    }
+    try {
+      const res = await api.put(`/api/admin/users/${encodeURIComponent(userId)}/password`, { password: newPw });
+      if (!res || res.success === false) throw new Error(res?.message || res?.error || 'Đặt lại mật khẩu thất bại');
+      adminToast(res.message || 'Đã đặt lại mật khẩu thành công!', 'success');
+    } catch (err) {
+      adminToast('Lỗi đặt lại mật khẩu: ' + err.message, 'error');
+    }
+  }
+  window.openResetUserPasswordModal = openResetUserPasswordModal;
+
   const handleUserSearchDebounced = debounce(() => {
-    loadUsers();
-  }, 350);
+    applyUsersFiltersAndRender();
+  }, 200);
 
   function renderUsersTable(users) {
     const tbody = document.getElementById('usersTbody');
     if (!tbody) return;
 
     if (!users || !users.length) {
-      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem; color:#64748b;">${t('no_customers_found', 'Không tìm thấy tài khoản nào')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b;">${t('no_customers_found', 'Không tìm thấy tài khoản nào')}</td></tr>`;
       return;
     }
 
@@ -8879,11 +9028,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const uEmail = u.email || '-';
       const uPhone = u.phone || '-';
       const uAddress = u.address || '-';
+      const uAvatar = resolveAdminImageUrl(u.avatarUrl || 'image/anh-clone.jpg');
       const uNotes = u.notes || u.adminNotes || u.admin_notes || '';
       const uIsOldAddr = isOrderOldAddress(u);
       const uOldNote = u.oldAddressNote || u.oldWardNote || '';
       const uOrders = u.totalOrders != null ? u.totalOrders : 0;
       const uSpent = Number(u.totalSpent || 0);
+      const uPoints = Math.max(0, Number(u.loyalty_points ?? u.points ?? 0));
       const uRole = String(u.role || 'customer').toLowerCase();
       const uIsActive = u.isActive !== false;
       const isFixedSuper = isFixedSuperAdminEmail(uEmail) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || u.is_super_admin);
@@ -8900,116 +9051,126 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         } catch (_) {}
       }
 
-      // Badge loại địa chỉ
       const addrTypeBadge = uIsOldAddr
-        ? `<span class="badge" style="font-size:10px; background:#fffbeb; color:#b45309; border:1px solid #fde68a; border-radius:4px; padding:1px 5px; font-weight:700; margin-right:4px;" title="Địa chỉ cũ trước sáp nhập ĐVHC"><i class="fa-solid fa-clock-rotate-left"></i> ${t('cust_addr_old', 'Địa chỉ CŨ (Trước sáp nhập)')}</span>`
-        : `<span class="badge" style="font-size:10px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:4px; padding:1px 5px; font-weight:700; margin-right:4px;" title="Địa chỉ mới sau sáp nhập ĐVHC"><i class="fa-solid fa-circle-check"></i> ${t('cust_addr_new', 'Địa chỉ MỚI (Sau sáp nhập)')}</span>`;
+        ? `<span class="badge" style="font-size:10px; background:#fffbeb; color:#b45309; border:1px solid #fde68a; border-radius:4px; padding:1px 5px; font-weight:700;"><i class="fa-solid fa-clock-rotate-left"></i> Địa chỉ CŨ</span>`
+        : `<span class="badge" style="font-size:10px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:4px; padding:1px 5px; font-weight:700;"><i class="fa-solid fa-circle-check"></i> Địa chỉ MỚI</span>`;
 
       const oldNoteHtml = uOldNote
-        ? `<div style="font-size:10.5px; color:#b45309; font-style:italic; margin-top:2px;" title="Ghi chú: ${escapeHtml(uOldNote)}"><i class="fa-solid fa-info-circle"></i> ${escapeHtml(uOldNote)}</div>`
+        ? `<div style="font-size:10.5px; color:#b45309; font-style:italic; margin-top:2px;"><i class="fa-solid fa-info-circle"></i> ${escapeHtml(uOldNote)}</div>`
         : '';
 
       const adminNotesHtml = uNotes
         ? `<div class="user-admin-note" title="${escapeHtml(uNotes)}"><i class="fa-solid fa-note-sticky"></i> ${escapeHtml(uNotes)}</div>`
         : '';
 
-      let roleBadgeHtml = '';
+      let roleAndTierHtml = '';
       if (isFixedSuper) {
-        roleBadgeHtml = `<span class="badge-super-admin-fixed"><i class="fa-solid fa-crown"></i> ${escapeHtml(t('badge_super_admin_fixed', 'Super Admin (Cố định)'))}</span>`;
+        roleAndTierHtml = `<span class="badge-super-admin-fixed"><i class="fa-solid fa-crown"></i> Super Admin</span>`;
       } else if (uRole === 'admin') {
-        roleBadgeHtml = `<span class="badge-role-admin"><i class="fa-solid fa-user-shield"></i> ${escapeHtml(t('user_role_admin_short', 'Admin'))}</span>`;
+        roleAndTierHtml = `<span class="badge-role-admin"><i class="fa-solid fa-user-shield"></i> Admin vận hành</span>`;
       } else {
-        roleBadgeHtml = `<span class="badge-role-customer">${escapeHtml(t('user_role_customer_short', 'Customer'))}</span>`;
+        roleAndTierHtml = `
+          <span class="vip-badge vip-${vip.level}" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; padding:3px 8px; border-radius:12px; font-weight:800; font-size:11px; display:inline-flex; align-items:center; gap:4px;">
+            <i class="fa-solid ${vip.icon}"></i> ${vip.label}
+          </span>
+          <div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:2px;">Khách hàng • ${vip.tierName}</div>
+        `;
       }
 
       let pinBadgeHtml = '';
-      if (uRole === 'admin') {
+      if (uRole === 'admin' || isFixedSuper) {
         if (isPinLocked) {
-          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-locked"><i class="fa-solid fa-lock"></i> ${escapeHtml(t('pin_status_locked', 'PIN tạm khóa'))}</span></div>`;
+          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-locked"><i class="fa-solid fa-lock"></i> PIN tạm khóa</span></div>`;
         } else if (!hasPin) {
-          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-missing"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(t('pin_status_none', 'Chưa có PIN'))}</span></div>`;
+          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-missing"><i class="fa-solid fa-triangle-exclamation"></i> Chưa có PIN</span></div>`;
         } else {
-          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-ok"><i class="fa-solid fa-key"></i> ${escapeHtml(t('pin_status_has', 'Đã có PIN'))}</span></div>`;
+          pinBadgeHtml = `<div style="margin-top:4px;"><span class="badge-pin-status is-ok"><i class="fa-solid fa-key"></i> Đã có PIN 6 số</span></div>`;
         }
       }
 
-      const pinActionHtml = uRole === 'admin'
-        ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#b45309; border-color:#fcd34d;" onclick="openUserPinModal('${escapeHtml(String(uId))}', 'change_pin')" title="${escapeHtml(t('btn_change_pin_tip', 'Đổi / Đặt lại mã PIN 6 số'))}">
-             <i class="fa-solid fa-key"></i> ${escapeHtml(t('btn_change_pin', 'Đổi PIN'))}
+      const pinActionHtml = (uRole === 'admin' || isFixedSuper)
+        ? `<button type="button" class="btn-admin btn-admin-outline" style="color:#b45309; border-color:#fcd34d;" onclick="openUserPinModal('${escapeHtml(String(uId))}', 'change_pin')" title="Đổi / Đặt lại mã PIN 6 số">
+             <i class="fa-solid fa-key"></i> PIN
+           </button>`
+        : '';
+
+      const canResetPw = !isFixedSuper || isSelf;
+      const resetPwBtnHtml = canResetPw
+        ? `<button type="button" class="btn-admin btn-admin-outline" style="color:#7c3aed; border-color:#ddd6fe;" onclick="openResetUserPasswordModal('${escapeHtml(String(uId))}')" title="Đặt lại mật khẩu mới cho tài khoản này">
+             <i class="fa-solid fa-unlock-keyhole"></i> MK
            </button>`
         : '';
 
       const canMutateLifecycle = !isFixedSuper && !isSelf;
       const lockUnlockBtnHtml = canMutateLifecycle
-        ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="toggleUserStatus('${escapeHtml(String(uId))}', ${!uIsActive})" title="${uIsActive ? t('btn_lock', 'Khóa') : t('btn_unlock', 'Mở')}">
-             ${uIsActive ? `<i class="fa-solid fa-lock" style="color:#dc2626;"></i> ${t('btn_lock', 'Khóa')}` : `<i class="fa-solid fa-lock-open" style="color:#059669;"></i> ${t('btn_unlock', 'Mở')}`}
+        ? `<button type="button" class="btn-admin btn-admin-outline" onclick="toggleUserStatus('${escapeHtml(String(uId))}', ${!uIsActive})" title="${uIsActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}">
+             ${uIsActive ? `<i class="fa-solid fa-lock" style="color:#dc2626;"></i> Khóa` : `<i class="fa-solid fa-lock-open" style="color:#059669;"></i> Mở`}
            </button>`
         : '';
 
       const roleSwitchBtnHtml = canMutateLifecycle
         ? (uRole === 'admin'
-            ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="changeUserRole('${escapeHtml(String(uId))}', 'customer')" title="${escapeHtml(t('btn_demote_cust', 'Hạ Cust'))}">
-                 <i class="fa-solid fa-arrow-down" style="color:#475569;"></i> ${t('btn_demote_cust', 'Hạ Cust')}
+            ? `<button type="button" class="btn-admin btn-admin-outline" onclick="changeUserRole('${escapeHtml(String(uId))}', 'customer')" title="Hạ xuống Khách hàng">
+                 <i class="fa-solid fa-arrow-down" style="color:#475569;"></i> Hạ quyền
                </button>`
-            : `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="openUserPinModal('${escapeHtml(String(uId))}', 'promote_admin')" title="${escapeHtml(t('btn_promote_admin', 'Lên Admin'))}">
-                 <i class="fa-solid fa-shield" style="color:#2563eb;"></i> ${t('btn_promote_admin', 'Lên Admin')}
+            : `<button type="button" class="btn-admin btn-admin-outline" onclick="openUserPinModal('${escapeHtml(String(uId))}', 'promote_admin')" title="Nâng lên Admin vận hành">
+                 <i class="fa-solid fa-shield" style="color:#2563eb;"></i> Lên Admin
                </button>`)
         : '';
 
       const deleteBtnHtml = canMutateLifecycle
-        ? `<button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#dc2626; border-color:#fecaca;" onclick="deleteUserAction('${escapeHtml(String(uId))}')" title="${escapeHtml(t('btn_delete_account', 'Xóa tài khoản'))}">
+        ? `<button type="button" class="btn-admin btn-admin-outline" style="color:#dc2626; border-color:#fecaca;" onclick="deleteUserAction('${escapeHtml(String(uId))}')" title="Xóa tài khoản">
              <i class="fa-solid fa-trash-can"></i>
            </button>`
         : '';
 
       return `
         <tr>
-          <td><strong style="color:var(--admin-text-main);">#${escapeHtml(String(uId))}</strong></td>
           <td>
-            <div style="font-weight:700; color:var(--admin-text-main);">${escapeHtml(uFullName)}</div>
-            <div style="font-size:11px; color:var(--admin-text-muted);">${t('cust_joined', 'Tham gia')}: ${createdDate}</div>
-            ${adminNotesHtml}
-          </td>
-          <td><span style="font-size:12px; color:var(--admin-text-main);">${escapeHtml(uEmail)}</span></td>
-          <td><span style="font-size:12px; font-weight:600; color:var(--admin-text-main);">${escapeHtml(uPhone)}</span></td>
-          <td style="max-width:220px;">
-            <div style="display:flex; align-items:center; gap:4px; margin-bottom:2px;">
-              ${addrTypeBadge}
+            <div class="user-cell-identity">
+              <img class="user-cell-avatar" src="${escapeHtml(uAvatar)}" alt="${escapeHtml(uFullName)}" onerror="this.src='../image/anh-clone.jpg'">
+              <div style="min-width:0;">
+                <div style="font-weight:800; color:var(--admin-text-main); font-size:13px;">${escapeHtml(uFullName)} <span style="font-weight:600; color:#64748b; font-size:11px;">#${escapeHtml(String(uId))}</span></div>
+                <div style="font-size:11.5px; color:#334155; word-break:break-all;">${escapeHtml(uEmail)}</div>
+                <div style="font-size:11px; color:#64748b; margin-top:1px;">
+                  <i class="fa-solid fa-phone" style="font-size:10px;"></i> ${escapeHtml(uPhone)} • ${createdDate}
+                </div>
+              </div>
             </div>
-            <div style="font-size:12px; color:var(--admin-text-main); line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(uAddress)}">
+          </td>
+          <td style="max-width:230px;">
+            <div style="margin-bottom:3px;">${addrTypeBadge}</div>
+            <div style="font-size:11.5px; color:var(--admin-text-main); line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;" title="${escapeHtml(uAddress)}">
               ${escapeHtml(uAddress)}
             </div>
             ${oldNoteHtml}
+            ${adminNotesHtml}
           </td>
           <td>
-            <button type="button" class="btn-admin btn-admin-outline" style="padding:2px 8px; font-size:12px; font-weight:700; border-color:#cbd5e1;" onclick="viewUserOrders('${escapeHtml(String(uId))}')" title="${t('view_user_orders_title', 'Xem lịch sử mua hàng của khách')}">
-              ${uOrders} ${t('orders_unit', 'đơn')} ➔
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:2px 8px; font-size:11.5px; font-weight:700; border-color:#cbd5e1; margin-bottom:4px;" onclick="viewUserOrders('${escapeHtml(String(uId))}')">
+              ${uOrders} đơn ➔
             </button>
-          </td>
-          <td><strong style="color:#e10600; font-size:13px;">${formatVND(uSpent)}</strong></td>
-          <td>
-            <span class="vip-badge vip-${vip.level}" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; padding:3px 8px; border-radius:12px; font-weight:800; font-size:11px; display:inline-flex; align-items:center; gap:4px;">
-              <i class="fa-solid ${vip.icon}"></i> ${vip.label}
-            </span>
-            <div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:2px;">${vip.tierName}</div>
+            <div style="font-weight:800; color:#e10600; font-size:12.5px;">${formatVND(uSpent)}</div>
+            <div style="font-size:11px; color:#d97706; font-weight:700; margin-top:1px;"><i class="fa-solid fa-star"></i> ${uPoints.toLocaleString('vi-VN')} điểm</div>
           </td>
           <td>
-            ${roleBadgeHtml}
+            ${roleAndTierHtml}
             ${pinBadgeHtml}
           </td>
           <td>
-            <span style="font-size:12px; font-weight:700; color:${uIsActive ? '#059669' : '#dc2626'};">
-              ${uIsActive ? `● ${t('user_active', 'Hoạt động')}` : `● ${t('user_locked', 'Bị khóa')}`}
+            <span style="font-size:11.5px; font-weight:700; color:${uIsActive ? '#059669' : '#dc2626'}; white-space:nowrap;">
+              ${uIsActive ? '● Hoạt động' : '● Bị khóa'}
             </span>
           </td>
-          <td style="text-align:right; white-space:nowrap;">
-            <div style="display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
-              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${escapeHtml(String(uId))}')" title="${t('view_user_orders_title', 'Xem lịch sử mua hàng của khách')}">
-                <i class="fa-solid fa-clock-rotate-left"></i> ${t('btn_view_history', 'Lịch sử')}
+          <td style="text-align:right;">
+            <div class="user-cell-actions">
+              <button type="button" class="btn-admin btn-admin-outline" style="color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${escapeHtml(String(uId))}')" title="Xem lịch sử mua hàng">
+                <i class="fa-solid fa-clock-rotate-left"></i> Đơn
               </button>
-              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px;" onclick="openEditUserModal('${escapeHtml(String(uId))}')" title="${escapeHtml(t('btn_edit', 'Sửa'))}">
-                <i class="fa-solid fa-pen-to-square"></i> ${escapeHtml(t('btn_edit', 'Sửa'))}
+              <button type="button" class="btn-admin btn-admin-outline" onclick="openEditUserModal('${escapeHtml(String(uId))}')" title="Sửa hồ sơ, điểm & ghi chú">
+                <i class="fa-solid fa-pen-to-square"></i> Sửa
               </button>
+              ${resetPwBtnHtml}
               ${pinActionHtml}
               ${lockUnlockBtnHtml}
               ${roleSwitchBtnHtml}
@@ -9224,6 +9385,12 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (roleGroup) roleGroup.style.display = '';
     const roleEl = document.getElementById('adminUserRole');
     if (roleEl) roleEl.value = 'customer';
+    const ptsGrp = document.getElementById('adminUserEditPointsGroup');
+    if (ptsGrp) ptsGrp.style.display = 'none';
+    const rstPwGrp = document.getElementById('adminUserEditResetPwGroup');
+    if (rstPwGrp) rstPwGrp.style.display = 'none';
+    const unlGrp = document.getElementById('adminUserUnlockPinGroup');
+    if (unlGrp) unlGrp.style.display = 'none';
 
     handleAdminUserRoleSelectChange();
     modal.classList.add('active');
@@ -9258,6 +9425,22 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (roleGroup) roleGroup.style.display = 'none';
     const pinGroup = document.getElementById('adminUserCreatePinGroup');
     if (pinGroup) pinGroup.style.display = 'none';
+
+    const currentUid = Number(currentAdminUser?.userId || currentAdminUser?.id || 0);
+    const isOtherFixedSuper = isFixedSuperAdminEmail(user.email) && Number(user.userId || user.id) !== currentUid;
+    const isPinLocked = Boolean(user.pinLockedUntil && new Date(user.pinLockedUntil).getTime() > Date.now());
+    const ptsGrp = document.getElementById('adminUserEditPointsGroup');
+    const ptsInp = document.getElementById('adminUserPoints');
+    if (ptsGrp) ptsGrp.style.display = '';
+    if (ptsInp) ptsInp.value = String(Math.max(0, Number(user.loyalty_points ?? user.points ?? 0)));
+    const rstPwGrp = document.getElementById('adminUserEditResetPwGroup');
+    const rstPwInp = document.getElementById('adminUserResetPw');
+    if (rstPwGrp) rstPwGrp.style.display = isOtherFixedSuper ? 'none' : '';
+    if (rstPwInp) rstPwInp.value = '';
+    const unlGrp = document.getElementById('adminUserUnlockPinGroup');
+    const unlCb = document.getElementById('adminUserUnlockPin');
+    if (unlGrp) unlGrp.style.display = isPinLocked ? '' : 'none';
+    if (unlCb) unlCb.checked = false;
 
     const titleEl = document.getElementById('adminUserModalTitle');
     if (titleEl) {
@@ -9330,7 +9513,23 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         }
         adminToast(res.message || t('user_create_success', 'Đã tạo tài khoản thành công!'), 'success');
       } else {
-        const res = await api.updateAdminUser(editId, { fullName, phone, address, notes });
+        const editPayload = { fullName, phone, address, notes };
+        const ptsRaw = document.getElementById('adminUserPoints')?.value;
+        if (ptsRaw !== undefined && String(ptsRaw).trim() !== '') {
+          editPayload.loyaltyPoints = Math.max(0, parseInt(ptsRaw, 10) || 0);
+        }
+        const resetPwVal = document.getElementById('adminUserResetPw')?.value || '';
+        if (resetPwVal.length > 0) {
+          if (resetPwVal.length < 6) {
+            adminToast('Mật khẩu mới phải có ít nhất 6 ký tự.', 'error');
+            return;
+          }
+          editPayload.newPassword = resetPwVal;
+        }
+        if (document.getElementById('adminUserUnlockPin')?.checked) {
+          editPayload.unlockPin = true;
+        }
+        const res = await api.updateAdminUser(editId, editPayload);
         if (!res || res.success === false) {
           throw new Error(res?.message || res?.error || 'Không thể cập nhật tài khoản');
         }
@@ -10315,7 +10514,20 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       return;
     }
     img.dataset.loadFailed = '0';
-    if (wrap) wrap.style.display = 'flex';
+    const ratioVal = document.getElementById('adAspectRatioSelect')?.value || 'auto';
+    const fitVal = document.getElementById('adImageFitSelect')?.value === 'cover' ? 'cover' : 'contain';
+    if (wrap) {
+      wrap.style.display = 'flex';
+      if (ratioVal !== 'auto') {
+        wrap.style.aspectRatio = ratioVal;
+        wrap.style.maxHeight = '240px';
+      } else {
+        wrap.style.removeProperty('aspect-ratio');
+        wrap.style.maxHeight = '';
+      }
+    }
+    img.style.objectFit = fitVal;
+    img.style.height = ratioVal !== 'auto' ? '100%' : 'auto';
     setAdPreviewStatus('loading', 'Đang tải xem trước ảnh...');
     img.onload = () => {
       img.dataset.loadFailed = '0';
@@ -10378,6 +10590,20 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
   window.handleAdImageUpload = handleAdImageUpload;
 
+  function syncAdDisplayWidth(val) {
+    const n = Math.max(320, Math.min(1080, parseInt(val, 10) || 640));
+    const r = document.getElementById('adDisplayWidthRange');
+    const num = document.getElementById('adDisplayWidthInput');
+    if (r) r.value = String(n);
+    if (num) num.value = String(n);
+  }
+  window.syncAdDisplayWidth = syncAdDisplayWidth;
+
+  function applyAdWidthPreset(w) {
+    syncAdDisplayWidth(w);
+  }
+  window.applyAdWidthPreset = applyAdWidthPreset;
+
   function openAdModal(adId = null) {
     const ad = adId ? cachedAdminAds.find(a => Number(a.id) === Number(adId)) : null;
     document.getElementById('editAdId').value = ad ? String(ad.id) : '';
@@ -10386,6 +10612,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     document.getElementById('adImageUrlInput').value = ad?.image_url || '';
     document.getElementById('adLinkUrlInput').value = ad?.link_url || '#catalog';
     document.getElementById('adSortOrderInput').value = String(ad?.sort_order || (cachedAdminAds.length + 1));
+    syncAdDisplayWidth(ad?.display_width ?? ad?.displayWidth ?? 640);
+    const ratioSel = document.getElementById('adAspectRatioSelect');
+    if (ratioSel) ratioSel.value = ad?.aspect_ratio || ad?.aspectRatio || 'auto';
+    const fitSel = document.getElementById('adImageFitSelect');
+    if (fitSel) fitSel.value = ad?.image_fit || ad?.imageFit || 'contain';
     document.getElementById('adStartDateInput').value = ad?.start_at_vn ? ad.start_at_vn.slice(0, 10) : '';
     document.getElementById('adEndDateInput').value = ad?.end_at_vn ? ad.end_at_vn.slice(0, 10) : '';
     document.getElementById('adIsActiveCheckbox').checked = ad ? Boolean(ad.is_active) : true;
@@ -10402,6 +10633,9 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const imageUrl = document.getElementById('adImageUrlInput')?.value.trim();
     const linkUrl = document.getElementById('adLinkUrlInput')?.value.trim() || '';
     const sortOrder = Math.max(1, parseInt(document.getElementById('adSortOrderInput')?.value, 10) || 1);
+    const displayWidth = Math.max(320, Math.min(1080, parseInt(document.getElementById('adDisplayWidthInput')?.value, 10) || 640));
+    const aspectRatio = document.getElementById('adAspectRatioSelect')?.value || 'auto';
+    const imageFit = document.getElementById('adImageFitSelect')?.value === 'cover' ? 'cover' : 'contain';
     const startAt = document.getElementById('adStartDateInput')?.value || null;
     const endAt = document.getElementById('adEndDateInput')?.value || null;
     const isActive = Boolean(document.getElementById('adIsActiveCheckbox')?.checked);
@@ -10420,7 +10654,18 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       return;
     }
 
-    const payload = { title, image_url: imageUrl, link_url: linkUrl, sort_order: sortOrder, start_at: startAt, end_at: endAt, is_active: isActive };
+    const payload = {
+      title,
+      image_url: imageUrl,
+      link_url: linkUrl,
+      sort_order: sortOrder,
+      display_width: displayWidth,
+      aspect_ratio: aspectRatio,
+      image_fit: imageFit,
+      start_at: startAt,
+      end_at: endAt,
+      is_active: isActive
+    };
     const saveBtn = document.getElementById('btnSaveAd');
     const prevBtnHtml = saveBtn ? saveBtn.innerHTML : '';
     if (saveBtn) {
@@ -10510,7 +10755,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   let hbEditingSlideIdx = -1;
   let hbEditorSubTab = 'content'; // 'content' | 'visual' | 'items'
   let hbPreviewDevice = 'desktop'; // 'desktop' | 'mobile'
-  let hbPreviewExpanded = false;
+  let hbPreviewExpanded = true;
 
   const HB_LOGO_PRESETS = [
     { label: 'LBWK Crest', url: 'image/logoherobanner/logolbwk2.png', height: 62, rot: 5, effect: 'glow', style: 'clean' },
@@ -10818,7 +11063,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         mode: extra.mode === 'flow' ? 'flow' : 'free',
         x: Math.max(0, Math.min(100, Math.round(nextX * 10) / 10)),
         y: Math.max(0, Math.min(100, Math.round(nextY * 10) / 10)),
-        height: Math.max(16, Math.min(140, parseInt(height, 10) || 48)),
+        height: Math.max(16, Math.min(320, parseInt(height, 10) || 48)),
         rot: Math.max(-45, Math.min(45, Math.round(Number(extra.rot) || 0))),
         effect: ['none', 'float', 'pulse', 'glow', 'tilt'].includes(String(extra.effect || '')) ? String(extra.effect) : 'float',
         style: styleKey
@@ -10868,7 +11113,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const n = Number(val);
       if (Number.isFinite(n)) logo[prop] = Math.max(0, Math.min(100, Math.round(n * 10) / 10));
     } else if (prop === 'height') {
-      logo.height = Math.max(16, Math.min(140, parseInt(val, 10) || 44));
+      logo.height = Math.max(16, Math.min(320, parseInt(val, 10) || 44));
     } else if (prop === 'rot') {
       logo.rot = Math.max(-45, Math.min(45, Math.round(Number(val) || 0)));
     } else if (prop === 'effect') {
@@ -11152,7 +11397,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const freeLogos = [];
     logosArr.forEach((l, li) => {
       if (!l || !l.url) return;
-      const hPx = Math.max(16, Math.min(140, parseInt(l.height, 10) || 44));
+      const hPx = Math.max(16, Math.min(320, parseInt(l.height, 10) || 44));
       const rot = Math.max(-45, Math.min(45, Math.round(Number(l.rot) || 0)));
       const fx = allowedFx.includes(String(l.effect || '')) ? ` hb-fx-${l.effect}` : '';
       const styleKey = allowedStyles.includes(String(l.style || '')) ? String(l.style) : hbDefaultLogoStyleForUrl(l.url);
@@ -11363,7 +11608,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
                   ` : ''}
                 </div>
                 <div class="hb-attached-logo-controls">
-                  <label>Cỡ <input type="range" min="16" max="140" value="${lH}" oninput="updateHbLogoProp(${idx}, ${li}, 'height', this.value); this.nextElementSibling.value=this.value;"><input type="number" min="16" max="140" class="form-control" value="${lH}" onchange="updateHbLogoProp(${idx}, ${li}, 'height', this.value)"></label>
+                  <label>Cỡ <input type="range" min="16" max="320" value="${lH}" oninput="updateHbLogoProp(${idx}, ${li}, 'height', this.value); this.nextElementSibling.value=this.value;"><input type="number" min="16" max="320" class="form-control" value="${lH}" onchange="updateHbLogoProp(${idx}, ${li}, 'height', this.value)"></label>
                   <label>Xoay <input type="range" min="-45" max="45" value="${lRot}" oninput="updateHbLogoProp(${idx}, ${li}, 'rot', this.value); this.nextElementSibling.value=this.value;"><input type="number" min="-45" max="45" class="form-control" value="${lRot}" onchange="updateHbLogoProp(${idx}, ${li}, 'rot', this.value)"></label>
                   ${lMode === 'free' ? `
                     <label>X% <input type="number" step="0.5" min="0" max="100" id="hbLogoX_${idx}_${li}" class="form-control" value="${lX}" onchange="updateHbLogoProp(${idx}, ${li}, 'x', this.value)"></label>

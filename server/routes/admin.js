@@ -2140,37 +2140,116 @@ router.put('/users/:id', requireSuperAdmin, async (req, res, next) => {
     if (fullName.length < 2) throw badRequest('Họ tên phải có ít nhất 2 ký tự');
     if (phone && !v.isPhone(phone)) throw badRequest('Số điện thoại không đúng định dạng Việt Nam');
 
-    const updRes = await db.query(`
-      UPDATE Users
-      SET FullName = @fullName,
-          Phone = @phone,
-          Address = @address,
-          admin_notes = @notes
-      WHERE UserId = @userId
-      RETURNING UserId, FullName, Email, Role, AvatarUrl, AuthProvider, Phone, Address,
-                admin_notes, is_super_admin, pin_locked_until,
-                (admin_pin_hash IS NOT NULL AND TRIM(admin_pin_hash) <> '') AS "HasPin",
-                address_type, province_code, province_name, district_code, district_name,
-                ward_code, ward_name, street_detail, IsActive, CreatedAt, LastLoginAt
-    `, {
+    const targetEmail = String(existing.Email ?? existing.email ?? '').trim();
+    const newPassword = req.body?.newPassword !== undefined ? String(req.body.newPassword || '') : '';
+    const hasNewPassword = newPassword.length > 0;
+    if (hasNewPassword) {
+      if (isFixedSuperAdminEmail(targetEmail) && userId !== Number(req.dbUser.UserId)) {
+        throw forbidden('Không thể đặt lại mật khẩu của Super Admin cố định khác.', 'PROTECTED_SUPER_ADMIN');
+      }
+      if (newPassword.length < 6) throw badRequest('Mật khẩu mới phải có ít nhất 6 ký tự');
+    }
+
+    const rawPoints = req.body?.loyaltyPoints !== undefined ? req.body.loyaltyPoints : req.body?.loyalty_points;
+    const hasPointsUpdate = rawPoints !== undefined && rawPoints !== null && String(rawPoints).trim() !== '';
+    let nextPoints = null;
+    if (hasPointsUpdate) {
+      const pNum = parseInt(rawPoints, 10);
+      if (!Number.isFinite(pNum) || pNum < 0 || pNum > 10000000) {
+        throw badRequest('Điểm tích lũy phải là số nguyên từ 0 đến 10.000.000');
+      }
+      nextPoints = pNum;
+    }
+
+    const unlockPin = Boolean(req.body?.unlockPin);
+    const passwordHash = hasNewPassword ? await bcrypt.hash(newPassword, 10) : null;
+
+    const setParts = [
+      'FullName = @fullName',
+      'Phone = @phone',
+      'Address = @address',
+      'admin_notes = @notes'
+    ];
+    const qParams = {
       userId,
       fullName,
       phone: phone || null,
       address: address || null,
       notes: notes || null
-    });
+    };
+    if (passwordHash) {
+      setParts.push('PasswordHash = @passwordHash');
+      qParams.passwordHash = passwordHash;
+    }
+    if (nextPoints !== null) {
+      setParts.push('loyalty_points = @nextPoints');
+      qParams.nextPoints = nextPoints;
+    }
+    if (unlockPin) {
+      setParts.push('pin_failed_attempts = 0', 'pin_locked_until = NULL');
+    }
+
+    const updRes = await db.query(`
+      UPDATE Users
+      SET ${setParts.join(', ')}
+      WHERE UserId = @userId
+      RETURNING UserId, FullName, Email, Role, AvatarUrl, AuthProvider, Phone, Address,
+                admin_notes, is_super_admin, pin_locked_until,
+                COALESCE(loyalty_points, 0)::int AS loyalty_points,
+                (admin_pin_hash IS NOT NULL AND TRIM(admin_pin_hash) <> '') AS "HasPin",
+                address_type, province_code, province_name, district_code, district_name,
+                ward_code, ward_name, street_detail, IsActive, CreatedAt, LastLoginAt
+    `, qParams);
 
     const sanitizedUser = mapAdminUserRecord(updRes.recordset[0]);
+    const extras = [];
+    if (hasNewPassword) extras.push('đặt lại mật khẩu');
+    if (nextPoints !== null) extras.push(`cập nhật điểm -> ${nextPoints}`);
+    if (unlockPin) extras.push('mở khóa PIN');
     await auditService.logAdminAction({
       req,
       adminUser: req.dbUser,
       action: 'UPDATE_USER',
       targetType: 'user',
       targetId: String(userId),
-      summary: `Cập nhật thông tin tài khoản ${sanitizedUser.email} (${sanitizedUser.fullName})`
+      summary: `Cập nhật tài khoản ${sanitizedUser.email} (${sanitizedUser.fullName})${extras.length ? ' [' + extras.join(', ') + ']' : ''}`
     });
 
     return ok(res, sanitizedUser, 'Đã cập nhật thông tin tài khoản thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/users/:id/password', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
+    const password = String(req.body?.password ?? req.body?.newPassword ?? '');
+    if (password.length < 6) throw badRequest('Mật khẩu mới phải có ít nhất 6 ký tự');
+
+    const check = await db.query('SELECT UserId, FullName, Email FROM Users WHERE UserId = @userId LIMIT 1', { userId });
+    if (!check.recordset || check.recordset.length === 0) throw notFound('Không tìm thấy tài khoản người dùng');
+    const targetUser = check.recordset[0];
+    const targetEmail = String(targetUser.Email ?? targetUser.email ?? '').trim();
+
+    if (isFixedSuperAdminEmail(targetEmail) && userId !== Number(req.dbUser.UserId)) {
+      throw forbidden('Không thể đặt lại mật khẩu của Super Admin cố định khác.', 'PROTECTED_SUPER_ADMIN');
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    await db.query('UPDATE Users SET PasswordHash = @passwordHash WHERE UserId = @userId', { userId, passwordHash });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'RESET_USER_PASSWORD',
+      targetType: 'user',
+      targetId: String(userId),
+      summary: `Super Admin đặt lại mật khẩu cho tài khoản ${targetEmail}`
+    });
+
+    return ok(res, { userId }, `Đã đặt lại mật khẩu mới cho "${targetUser.FullName || targetUser.fullname || targetEmail}" thành công!`);
   } catch (error) {
     next(error);
   }

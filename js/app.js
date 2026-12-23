@@ -4506,7 +4506,7 @@ function buildHeroBannerLogosParts(logos, posClass) {
   const flowItems = [];
   const freeItems = [];
   list.forEach((l, li) => {
-    const h = Math.max(16, Math.min(140, parseInt(l.height, 10) || 44));
+    const h = Math.max(16, Math.min(320, parseInt(l.height, 10) || 44));
     const rot = Math.max(-45, Math.min(45, Math.round(Number(l.rot) || 0)));
     const fx = allowedFx.includes(String(l.effect || '')) ? ` hb-fx-${l.effect}` : '';
     const styleKey = allowedStyles.includes(String(l.style || '')) ? String(l.style) : defaultStyleForUrl(l.url);
@@ -16283,12 +16283,32 @@ function renderCurrentStoreAd() {
     overlay.style.display = 'none';
     return;
   }
+  const cardEl = overlay.querySelector('.store-ad-popup-card');
   const img = document.getElementById('storeAdPopupImg');
   const titleEl = document.getElementById('storeAdPopupTitle');
   const linkEl = document.getElementById('storeAdImageLink');
   const counterEl = document.getElementById('storeAdCounterBadge');
   const cbEl = document.getElementById('storeAdDismiss24h');
+  const displayW = Math.max(320, Math.min(1080, parseInt(ad.display_width ?? ad.displayWidth, 10) || 640));
+  const rawRatio = String(ad.aspect_ratio ?? ad.aspectRatio ?? 'auto').trim();
+  const validRatios = ['16/9', '4/3', '1/1', '4/5', '9/16'];
+  const ratioVal = validRatios.includes(rawRatio) ? rawRatio : 'auto';
+  const fitVal = String(ad.image_fit ?? ad.imageFit ?? 'contain').trim().toLowerCase() === 'cover' ? 'cover' : 'contain';
+  if (cardEl) {
+    cardEl.style.maxWidth = `${displayW}px`;
+  }
+  if (linkEl) {
+    if (ratioVal !== 'auto') {
+      linkEl.style.aspectRatio = ratioVal;
+      linkEl.classList.add('has-fixed-ratio');
+    } else {
+      linkEl.style.removeProperty('aspect-ratio');
+      linkEl.classList.remove('has-fixed-ratio');
+    }
+  }
   if (img) {
+    img.style.objectFit = fitVal;
+    img.style.height = ratioVal !== 'auto' ? '100%' : 'auto';
     img.dataset.fallbackTried = '0';
     img.onload = () => { img.classList.remove('is-fallback'); };
     img.onerror = () => {
