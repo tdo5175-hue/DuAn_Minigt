@@ -674,12 +674,17 @@ header nav.desktop-only,
   }
 
   .hero-lbwk-showcase {
-    padding: 10px !important;
+    padding: 8px !important;
     border-radius: 12px !important;
   }
 
+  .hero-dynamic-prod-frame {
+    height: 165px !important;
+    border-radius: 8px !important;
+  }
+
   .hero-lbwk-img {
-    height: 140px !important;
+    height: 165px !important;
     width: 100% !important;
     object-fit: contain !important;
   }
@@ -789,8 +794,8 @@ header nav.desktop-only,
   }
 
   .trio-img-wrap {
-    height: 44px !important;
-    margin-bottom: 2px !important;
+    height: 56px !important;
+    margin-bottom: 3px !important;
   }
 
   .trio-title {

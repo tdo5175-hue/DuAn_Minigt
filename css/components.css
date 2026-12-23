@@ -5401,8 +5401,11 @@ body.dark-mode .btn-mega-action {
   transform-origin: center center;
 }
 .hero-dynamic-prod-frame {
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   border-radius: 10px;
+  background: #f8fafc;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5563,7 +5566,7 @@ html.is-hero-booting #heroSliderWrap {
   color: #334155 !important;
 }
 .hero-trio-card .trio-img-wrap {
-  height: 84px;
+  height: 112px;
 }
 .hero-pack-pill:disabled {
   opacity: 0.48;

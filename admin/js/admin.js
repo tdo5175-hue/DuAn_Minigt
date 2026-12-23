@@ -11824,20 +11824,21 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const pSc = Math.max(60, Math.min(140, Number(s.product_scale) || 100)) / 100;
       const pillsHtml = pr ? `
         <div class="hb-pv-pack-pills">
-          <span class="hb-pv-pack-pill is-box">Bản Box: <strong>${formatVND(pr.finalBox)}</strong>${pr.disc > 0 ? ` (-${pr.disc}%)` : ''}</span>
-          <span class="hb-pv-pack-pill is-card">Bản Card: <strong>${formatVND(pr.finalCard)}</strong></span>
+          <span class="hb-pv-pack-pill is-box"><i class="fa-solid fa-cube"></i> <span>Bản Box: <strong>${formatVND(pr.finalBox)}</strong>${pr.disc > 0 ? ` <span style="color:#dc2626; font-weight:800;">(-${pr.disc}%)</span>` : ''}</span></span>
+          <span class="hb-pv-pack-pill is-card"><i class="fa-solid fa-shield-halved"></i> <span>Bản Card: <strong>${formatVND(pr.finalCard)}</strong></span></span>
         </div>
       ` : '';
+      const badgeCls = s.theme_style === 'f1' ? 'hb-pv-badge is-f1' : 'hb-pv-badge';
       inner = `
         <div class="hb-pv-bg" style="background-image:url('${escapeHtml(bg)}'); background-size:${s.bg_fit === 'contain' ? 'contain' : 'cover'}; background-position:${escapeHtml(s.bg_position || 'center right')};">
-          <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.65).toFixed(2)}) 60%, rgba(${ovColor},${(ovAlpha * 0.2).toFixed(2)}) 100%);"></div>
+          <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.72).toFixed(2)}) 58%, rgba(${ovColor},${(ovAlpha * 0.3).toFixed(2)}) 100%);"></div>
           <div class="hb-pv-stage-inner">
             ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
             ${freeLogosHtml}
             <div class="hb-pv-grid">
               <div>
                 ${logoPos === 'above_title' ? logosHtml : ''}
-                ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
+                ${s.badge ? `<span class="${badgeCls}"><i class="fa-solid fa-shield-halved"></i> ${escapeHtml(s.badge)}</span>` : ''}
                 <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề banner')}</h5>
                 <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
                 ${pillsHtml}
@@ -11846,7 +11847,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
                   ${s.btn2_label ? `<span class="hb-pv-btn2">${escapeHtml(s.btn2_label)}</span>` : ''}
                 </div>
               </div>
-              <div class="hb-pv-showcase"><img src="${escapeHtml(resolveAdminImageUrl(pImgRaw))}" style="transform:scale(${pSc.toFixed(2)}); object-fit:${s.product_fit === 'cover' ? 'cover' : 'contain'};" onerror="this.src='../image/hero-banner.jpg'"></div>
+              <div class="hb-pv-showcase"><div class="hb-pv-prod-frame"><img src="${escapeHtml(resolveAdminImageUrl(pImgRaw))}" style="transform:scale(${pSc.toFixed(2)}); object-fit:${s.product_fit === 'cover' ? 'cover' : 'contain'};" onerror="this.src='../image/hero-banner.jpg'"></div></div>
             </div>
           </div>
         </div>
@@ -11862,20 +11863,20 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         const low = `${pName} ${sku}`.toLowerCase();
         const tint = low.includes('rexy') ? ' is-rexy' : (low.includes('roxy') ? ' is-roxy' : (low.includes('skeleton') || low.includes('ske') ? ' is-ske' : ''));
         const pr = getHbProductPrices(p);
-        return `<div class="hb-pv-trio-item${tint}"><img src="${escapeHtml(resolveAdminImageUrl(im))}" style="transform:scale(${pSc.toFixed(2)});" onerror="this.src='../image/hero-banner.jpg'"><div class="hb-pv-trio-name">#${escapeHtml(sku)}</div>${pr ? `<div class="hb-pv-trio-prices">${formatVND(pr.finalBox)}<span>${formatVND(pr.finalCard)}</span></div>` : ''}</div>`;
+        return `<div class="hb-pv-trio-item${tint}"><div class="hb-pv-trio-img-wrap"><img src="${escapeHtml(resolveAdminImageUrl(im))}" style="transform:scale(${pSc.toFixed(2)});" onerror="this.src='../image/hero-banner.jpg'"></div><span class="hb-pv-trio-badge">#${escapeHtml(sku)}</span><div class="hb-pv-trio-name">${escapeHtml(pName || sku)}</div>${pr ? `<div class="hb-pv-trio-prices"><span class="p-box">Box ${formatVND(pr.finalBox)}</span><span class="p-card">Card ${formatVND(pr.finalCard)}</span></div>` : ''}</div>`;
       }).join('');
       const posterHtml = s.poster_image ? `<div class="hb-pv-ao-poster"><img src="${escapeHtml(resolveAdminImageUrl(s.poster_image))}" onerror="this.parentElement.style.display='none'"></div>` : '';
       const artHtml = s.art_image ? `<div class="hb-pv-ao-art"><img src="${escapeHtml(resolveAdminImageUrl(s.art_image))}" onerror="this.parentElement.style.display='none'"></div>` : '';
       inner = `
         <div class="hb-pv-bg" style="background-image:url('${escapeHtml(bg)}'); background-size:${s.bg_fit === 'contain' ? 'contain' : 'cover'}; background-position:${escapeHtml(s.bg_position || 'center')};">
-          <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.65).toFixed(2)}) 60%, rgba(${ovColor},${(ovAlpha * 0.2).toFixed(2)}) 100%);"></div>
+          <div class="hb-pv-overlay" style="background:linear-gradient(90deg, rgba(${ovColor},${ovAlpha.toFixed(2)}) 0%, rgba(${ovColor},${(ovAlpha * 0.72).toFixed(2)}) 58%, rgba(${ovColor},${(ovAlpha * 0.3).toFixed(2)}) 100%);"></div>
           <div class="hb-pv-stage-inner">
             ${logoPos === 'top_left' || logoPos === 'top_right' ? logosHtml : ''}
             ${freeLogosHtml}
             <div class="hb-pv-grid is-ao">
               <div>
                 ${logoPos === 'above_title' ? logosHtml : ''}
-                ${s.badge ? `<span class="hb-pv-badge">${escapeHtml(s.badge)}</span>` : ''}
+                ${s.badge ? `<span class="hb-pv-badge is-ao"><i class="fa-solid fa-trophy"></i> ${escapeHtml(s.badge)}</span>` : ''}
                 <h5 class="hb-pv-title" style="color:${titleCol};">${escapeHtml(s.title || s.name || 'Tiêu đề bộ sưu tập')}</h5>
                 <p class="hb-pv-desc" style="color:${descCol};">${escapeHtml(s.desc || '')}</p>
                 <div class="hb-pv-btns">

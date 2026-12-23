@@ -513,36 +513,40 @@
 .hero-lbwk-showcase {
   position: relative;
   text-align: center;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-radius: 16px;
-  padding: 1.75rem;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.07);
-  border: 1px solid #e2e8f0;
+  padding: 10px;
+  box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .hero-lbwk-img {
   width: 100%;
-  height: 310px;
+  height: 360px;
   object-fit: contain;
   display: block;
   transition: transform 0.4s ease;
 }
 
 .hero-lbwk-showcase:hover .hero-lbwk-img {
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 
 .hero-car-code-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #0f172a;
-  margin-top: 12px;
+  margin-top: 6px;
   background: #f8fafc;
-  padding: 4px 12px;
-  border-radius: 999px;
+  padding: 3.5px 10px;
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
 }
 
@@ -764,8 +768,8 @@
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background-color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
@@ -775,7 +779,7 @@
   align-items: center;
   justify-content: center;
   color: #0f172a;
-  font-size: 15px;
+  font-size: 14px;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.1);
   z-index: 25;
   cursor: pointer;
@@ -794,8 +798,8 @@
   transform: translateY(-50%) scale(0.95);
 }
 
-.hero-prev { left: 16px; }
-.hero-next { right: 16px; }
+.hero-prev { left: 10px; }
+.hero-next { right: 10px; }
 
 .hero-prev:hover i {
   transform: translateX(-2px);
@@ -926,100 +930,132 @@
     max-width: 1360px;
     height: 100%;
     margin: 0 auto;
-    padding: 0 clamp(22px, 5cqw, 68px);
+    padding: 0;
     display: flex;
     align-items: center;
     box-sizing: border-box;
     container-type: inline-size;
   }
+  /* NOTE: padding sits on inner grid (NOT on container-type box) so 100cqw === exact 1360px reference width! */
   .hero-banner-stage-box .hero-lbwk-grid {
-    grid-template-columns: 1.12fr 0.88fr;
-    gap: clamp(16px, 3.2cqw, 44px);
+    grid-template-columns: 47fr 53fr;
+    gap: clamp(16px, 2.65cqw, 36px);
     max-width: 100%;
     width: 100%;
+    padding: 0 clamp(22px, 3.85cqw, 52px);
+    box-sizing: border-box;
   }
   .hero-banner-stage-box .hero-ao-grid {
     grid-template-columns: 0.72fr 1.28fr;
-    gap: clamp(14px, 2cqw, 28px);
+    gap: clamp(14px, 1.92cqw, 26px);
     max-width: 100%;
     width: 100%;
+    padding: 0 clamp(22px, 3.85cqw, 52px);
+    box-sizing: border-box;
   }
   .hero-banner-stage-box .hero-lbwk-badge,
   .hero-banner-stage-box .hero-f1-badge,
   .hero-banner-stage-box .hero-ao-badge {
-    font-size: clamp(9px, 0.85cqw, 11.5px);
-    padding: clamp(3px, 0.38cqw, 5px) clamp(8px, 1cqw, 14px);
-    margin-bottom: clamp(6px, 1cqw, 14px);
+    font-size: clamp(9.5px, 0.88cqw, 12px);
+    padding: clamp(3.5px, 0.44cqw, 6px) clamp(9px, 1.1cqw, 15px);
+    margin-bottom: clamp(7px, 1.1cqw, 15px);
   }
   .hero-banner-stage-box .hero-lbwk-title,
   .hero-banner-stage-box .hero-f1-title {
-    font-size: clamp(18px, 2.85cqw, 39px);
-    line-height: 1.16;
-    margin-bottom: clamp(6px, 0.9cqw, 12px);
+    font-size: clamp(20px, 3.05cqw, 41.5px);
+    line-height: 1.14;
+    letter-spacing: -0.02em;
+    margin-bottom: clamp(7px, 1.03cqw, 14px);
+    font-family: var(--font-heading);
   }
   .hero-banner-stage-box .hero-ao-title {
-    font-size: clamp(17px, 2.55cqw, 35px);
-    line-height: 1.18;
-    margin-bottom: clamp(6px, 0.9cqw, 12px);
+    font-size: clamp(19px, 2.72cqw, 37px);
+    line-height: 1.16;
+    letter-spacing: -0.02em;
+    margin-bottom: clamp(7px, 1.03cqw, 14px);
+    font-family: var(--font-heading);
   }
   .hero-banner-stage-box .hero-lbwk-desc,
-  .hero-banner-stage-box .hero-f1-desc,
+  .hero-banner-stage-box .hero-f1-desc {
+    font-size: clamp(11px, 1.12cqw, 15.2px);
+    line-height: 1.6;
+    max-width: clamp(320px, 42cqw, 570px);
+    margin-bottom: clamp(9px, 1.47cqw, 20px);
+  }
   .hero-banner-stage-box .hero-ao-desc {
-    font-size: clamp(10.5px, 1.07cqw, 14.5px);
-    line-height: 1.55;
-    margin-bottom: clamp(8px, 1.3cqw, 18px);
+    font-size: clamp(11px, 1.09cqw, 14.8px);
+    line-height: 1.58;
+    margin-bottom: clamp(9px, 1.47cqw, 20px);
   }
   .hero-banner-stage-box .hero-pack-preview-pills {
-    gap: clamp(5px, 0.75cqw, 10px);
-    margin-bottom: clamp(8px, 1.5cqw, 20px);
+    gap: clamp(6px, 0.74cqw, 10px);
+    margin-bottom: clamp(10px, 1.62cqw, 22px);
   }
   .hero-banner-stage-box .hero-pack-pill {
-    font-size: clamp(9.5px, 0.92cqw, 12.5px);
-    padding: clamp(3px, 0.45cqw, 6px) clamp(7px, 0.9cqw, 12px);
+    font-size: clamp(10px, 0.96cqw, 13px);
+    padding: clamp(4px, 0.52cqw, 7px) clamp(8px, 1.03cqw, 14px);
   }
   .hero-banner-stage-box .hero-lbwk-actions {
-    gap: clamp(6px, 0.9cqw, 12px);
+    gap: clamp(7px, 0.88cqw, 12px);
   }
   .hero-banner-stage-box .btn-hero-red,
   .hero-banner-stage-box .btn-hero-white {
-    font-size: clamp(10px, 1cqw, 13.5px);
-    padding: clamp(6px, 0.88cqw, 12px) clamp(11px, 1.55cqw, 22px);
-    border-radius: clamp(6px, 0.74cqw, 10px);
+    font-size: clamp(10.5px, 1.03cqw, 14px);
+    padding: clamp(7px, 0.92cqw, 12.5px) clamp(12px, 1.76cqw, 24px);
+    border-radius: clamp(7px, 0.74cqw, 10px);
   }
   .hero-banner-stage-box .hero-lbwk-showcase {
-    padding: clamp(12px, 1.8cqw, 26px);
-    border-radius: clamp(10px, 1.2cqw, 16px);
+    padding: clamp(8px, 0.74cqw, 10px);
+    border-radius: clamp(12px, 1.18cqw, 16px);
+  }
+  .hero-banner-stage-box .hero-dynamic-prod-frame {
+    width: 100%;
+    height: clamp(190px, 28.5cqw, 388px);
+    border-radius: clamp(8px, 0.88cqw, 12px);
+    background: #f8fafc;
   }
   .hero-banner-stage-box .hero-lbwk-img {
-    height: clamp(145px, 21cqw, 285px);
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
   .hero-banner-stage-box .hero-ao-showcase-split {
-    grid-template-columns: clamp(96px, 13.8cqw, 188px) 1fr;
-    gap: clamp(7px, 0.9cqw, 12px);
+    grid-template-columns: clamp(115px, 15.45cqw, 210px) 1fr;
+    gap: clamp(8px, 0.88cqw, 12px);
   }
   .hero-banner-stage-box .hero-ao-poster-art {
-    min-height: clamp(160px, 21cqw, 285px);
-    max-height: clamp(205px, 26.5cqw, 360px);
+    min-height: clamp(195px, 28.8cqw, 392px);
+    max-height: clamp(220px, 31.5cqw, 428px);
+  }
+  .hero-banner-stage-box .hero-ao-stack {
+    gap: clamp(8px, 0.88cqw, 12px);
   }
   .hero-banner-stage-box .hero-ao-main-art {
-    height: clamp(72px, 9.2cqw, 125px);
+    height: clamp(88px, 12.2cqw, 166px);
   }
   .hero-banner-stage-box .hero-trio-showcase {
-    gap: clamp(6px, 0.75cqw, 10px);
+    gap: clamp(6px, 0.8cqw, 11px);
   }
   .hero-banner-stage-box .hero-trio-card {
-    padding: clamp(5px, 0.7cqw, 10px) clamp(4px, 0.6cqw, 8px);
-    border-radius: clamp(7px, 0.9cqw, 12px);
+    padding: clamp(6px, 0.66cqw, 9px) clamp(5px, 0.59cqw, 8px);
+    border-radius: clamp(8px, 0.88cqw, 12px);
+    min-height: 0;
   }
   .hero-banner-stage-box .hero-trio-card .trio-img-wrap {
-    height: clamp(46px, 6.2cqw, 84px);
+    height: clamp(56px, 8.2cqw, 112px);
+    padding: 2px;
+    background: #f8fafc;
+    border-radius: 7px;
+  }
+  .hero-banner-stage-box .trio-badge {
+    font-size: clamp(8px, 0.77cqw, 10.5px);
   }
   .hero-banner-stage-box .trio-title {
-    font-size: clamp(9px, 0.88cqw, 12px);
+    font-size: clamp(9.5px, 0.92cqw, 12.5px);
   }
   .hero-banner-stage-box .trio-price,
   .hero-banner-stage-box .trio-price-card {
-    font-size: clamp(8px, 0.8cqw, 11px);
+    font-size: clamp(8.5px, 0.82cqw, 11.2px);
   }
 }
 
@@ -1106,9 +1142,14 @@ body.dark-mode .btn-hero-white:hover {
 
 [data-theme="dark"] .hero-lbwk-showcase,
 body.dark-mode .hero-lbwk-showcase {
-  background: rgba(15, 23, 42, 0.82) !important;
-  border: 1px solid rgba(51, 65, 85, 0.6) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
+  background: rgba(15, 23, 42, 0.86) !important;
+  border: 1px solid rgba(51, 65, 85, 0.75) !important;
+  box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.65) !important;
+}
+
+[data-theme="dark"] .hero-dynamic-prod-frame,
+body.dark-mode .hero-dynamic-prod-frame {
+  background: rgba(11, 17, 32, 0.9) !important;
 }
 
 [data-theme="dark"] .hero-car-code-badge,

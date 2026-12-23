@@ -9161,7 +9161,7 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   overflow: hidden;
   box-sizing: border-box;
   background: #ffffff;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 .hb-pv-real-stage.is-mob {
   width: 390px;
@@ -9178,18 +9178,19 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   justify-content: center;
   box-sizing: border-box;
 }
+/* Padding lives on .hb-pv-grid (NOT here) so 1360x560 free-logo x%/y% matches Storefront .hero-banner-stage-box 1:1! */
 .hb-pv-stage-inner {
   position: relative;
   z-index: 2;
   width: 100%;
   height: 100%;
-  padding: 0 68px;
+  padding: 0;
   display: flex;
   align-items: center;
   box-sizing: border-box;
 }
 .hb-pv-real-stage.is-mob .hb-pv-stage-inner {
-  padding: 14px 14px 28px;
+  padding: 0;
 }
 .hb-pv-overlay {
   position: absolute;
@@ -9200,19 +9201,23 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 1.12fr 0.88fr;
-  gap: 44px;
+  grid-template-columns: 47fr 53fr;
+  gap: 36px;
   align-items: center;
   width: 100%;
+  padding: 0 52px;
+  box-sizing: border-box;
 }
 .hb-pv-grid.is-ao {
   grid-template-columns: 0.72fr 1.28fr;
-  gap: 28px;
+  gap: 26px;
+  padding: 0 52px;
 }
 .hb-pv-real-stage.is-mob .hb-pv-grid,
 .hb-pv-real-stage.is-mob .hb-pv-grid.is-ao {
   grid-template-columns: 1fr;
   gap: 12px;
+  padding: 14px 14px 28px;
   text-align: left;
 }
 .hb-pv-logos {
@@ -9368,57 +9373,91 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 .hb-pv-pack-pill {
-  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 700;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 8px;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
-  color: #0f172a;
+  color: #334155;
   white-space: nowrap;
 }
+.hb-pv-pack-pill i {
+  font-size: 13px;
+  color: #3b82f6;
+}
+.hb-pv-pack-pill strong {
+  color: #0f172a;
+}
 .hb-pv-pack-pill.is-box {
-  border-color: #ef4444;
-  color: #b91c1c;
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
 }
 .hb-pv-pack-pill.is-card {
   background: #eff6ff;
   border-color: #bfdbfe;
+  color: #1e40af;
+}
+.hb-pv-pack-pill.is-card i {
+  color: #2563eb;
+}
+.hb-pv-pack-pill.is-card strong {
   color: #1d4ed8;
 }
 .hb-pv-badge {
-  display: inline-block;
-  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 800;
   background: #fee2e2;
   color: #dc2626;
   border: 1px solid #fecaca;
-  padding: 5px 14px;
+  padding: 6px 15px;
   border-radius: 999px;
-  margin-bottom: 14px;
+  margin-bottom: 15px;
+  letter-spacing: 0.03em;
+}
+.hb-pv-badge.is-f1 {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+.hb-pv-badge.is-ao {
+  background: rgba(236, 253, 245, 0.95);
+  color: #047857;
+  border-color: #a7f3d0;
 }
 .hb-pv-title {
-  font-size: 39px;
+  font-size: 41.5px;
   font-weight: 900;
-  line-height: 1.16;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
   text-transform: uppercase;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
 }
 .hb-pv-grid.is-ao .hb-pv-title {
-  font-size: 35px;
+  font-size: 37px;
+  line-height: 1.16;
 }
 .hb-pv-desc {
-  font-size: 14.5px;
-  line-height: 1.55;
-  margin: 0 0 18px;
-  max-width: 540px;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-size: 15.2px;
+  line-height: 1.6;
+  margin: 0 0 20px;
+  max-width: 570px;
+  font-weight: 500;
+}
+.hb-pv-grid.is-ao .hb-pv-desc {
+  font-size: 14.8px;
+  line-height: 1.58;
+  max-width: none;
 }
 .hb-pv-btns {
   display: flex;
@@ -9426,43 +9465,62 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   flex-wrap: wrap;
 }
 .hb-pv-btn1, .hb-pv-btn2 {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
-  padding: 12px 22px;
+  padding: 12.5px 24px;
   border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.hb-pv-btn1 { background: #e10600; color: #fff; }
+.hb-pv-btn1 { background: #e10600; color: #fff; box-shadow: 0 4px 14px rgba(225, 6, 0, 0.25); }
 .hb-pv-btn2 { background: #fff; color: #0f172a; border: 1.5px solid #cbd5e1; }
 .hb-pv-showcase {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-radius: 16px;
-  padding: 26px;
+  padding: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+  box-sizing: border-box;
+  width: 100%;
+}
+.hb-pv-prod-frame {
+  width: 100%;
+  height: 388px;
+  border-radius: 12px;
+  background: #f8fafc;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .hb-pv-showcase img {
   width: 100%;
-  height: 285px;
+  height: 100%;
   object-fit: contain;
+  display: block;
 }
 .hb-pv-ao-split {
   display: grid;
-  grid-template-columns: 188px 1fr;
+  grid-template-columns: 210px 1fr;
   gap: 12px;
   align-items: stretch;
+  min-width: 0;
 }
 .hb-pv-ao-poster {
   border-radius: 12px;
   overflow: hidden;
   border: 2px solid #ffffff;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-  background: #0f172a;
-  min-height: 285px;
-  max-height: 360px;
+  background: #ffffff;
+  min-height: 392px;
+  max-height: 428px;
 }
 .hb-pv-ao-poster img {
   width: 100%;
@@ -9473,17 +9531,17 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 .hb-pv-ao-stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   justify-content: space-between;
 }
 .hb-pv-ao-art {
   border-radius: 12px;
   overflow: hidden;
-  height: 125px;
+  height: 166px;
   border: 2px solid #ffffff;
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
-  background: #0f172a;
+  background: #ffffff;
 }
 .hb-pv-ao-art img {
   width: 100%;
@@ -9493,63 +9551,107 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 }
 .hb-pv-trio {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
 }
 .hb-pv-trio-item {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.98);
   border-radius: 12px;
-  padding: 10px 8px;
+  padding: 9px 8px;
   text-align: center;
-  border: 1px solid #e2e8f0;
+  border: 1.5px solid #e2e8f0;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
   overflow: hidden;
 }
-.hb-pv-trio-item.is-rexy { border-color: #16a34a; border-top: 3.5px solid #16a34a; }
-.hb-pv-trio-item.is-roxy { border-color: #ec4899; border-top: 3.5px solid #ec4899; }
-.hb-pv-trio-item.is-ske { border-color: #334155; border-top: 3.5px solid #0f172a; }
+.hb-pv-trio-item.is-rexy { border-top: 3.5px solid #16a34a; }
+.hb-pv-trio-item.is-roxy { border-top: 3.5px solid #ec4899; }
+.hb-pv-trio-item.is-ske { border-top: 3.5px solid #0f172a; }
+.hb-pv-trio-img-wrap {
+  width: 100%;
+  height: 112px;
+  padding: 2px;
+  background: #f8fafc;
+  border-radius: 7px;
+  border: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
 .hb-pv-trio-item img {
   width: 100%;
-  height: 84px;
+  height: 100%;
   object-fit: contain;
 }
+.hb-pv-trio-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  margin: 0 auto 2px;
+  display: inline-block;
+  white-space: nowrap;
+}
 .hb-pv-trio-name {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #0f172a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 4px;
+  line-height: 1.25;
 }
 .hb-pv-trio-prices {
-  font-size: 11px;
-  font-weight: 700;
-  color: #dc2626;
-  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+  font-size: 11.2px;
+  font-weight: 800;
 }
-.hb-pv-trio-prices span {
+.hb-pv-trio-prices .p-box {
+  color: #0f172a;
+  background: #f1f5f9;
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.hb-pv-trio-prices .p-card {
   color: #2563eb;
-  margin-left: 4px;
+  background: #eff6ff;
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
 }
 .hb-pv-real-stage.is-mob .hb-pv-badge { font-size: 9.5px; padding: 3px 9px; margin-bottom: 6px; }
 .hb-pv-real-stage.is-mob .hb-pv-title,
-.hb-pv-real-stage.is-mob .hb-pv-grid.is-ao .hb-pv-title { font-size: 20px; margin-bottom: 6px; }
-.hb-pv-real-stage.is-mob .hb-pv-desc { font-size: 12px; -webkit-line-clamp: 2; margin-bottom: 10px; }
+.hb-pv-real-stage.is-mob .hb-pv-grid.is-ao .hb-pv-title { font-size: 20px; line-height: 1.25; margin-bottom: 6px; }
+.hb-pv-real-stage.is-mob .hb-pv-desc { font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 10px; }
 .hb-pv-real-stage.is-mob .hb-pv-pack-pills { gap: 6px; margin-bottom: 10px; }
 .hb-pv-real-stage.is-mob .hb-pv-pack-pill { font-size: 10.5px; padding: 4px 8px; }
 .hb-pv-real-stage.is-mob .hb-pv-btns { gap: 8px; }
 .hb-pv-real-stage.is-mob .hb-pv-btn1,
-.hb-pv-real-stage.is-mob .hb-pv-btn2 { flex: 1; text-align: center; font-size: 11.5px; padding: 9px 8px; }
-.hb-pv-real-stage.is-mob .hb-pv-showcase { padding: 10px; }
-.hb-pv-real-stage.is-mob .hb-pv-showcase img { height: 140px; }
+.hb-pv-real-stage.is-mob .hb-pv-btn2 { flex: 1; justify-content: center; text-align: center; font-size: 12px; padding: 10px 8px; }
+.hb-pv-real-stage.is-mob .hb-pv-showcase { padding: 8px; border-radius: 12px; }
+.hb-pv-real-stage.is-mob .hb-pv-prod-frame { height: 165px; border-radius: 8px; }
 .hb-pv-real-stage.is-mob .hb-pv-ao-split { grid-template-columns: 1fr; gap: 8px; }
 .hb-pv-real-stage.is-mob .hb-pv-ao-poster { min-height: 88px; max-height: 88px; }
 .hb-pv-real-stage.is-mob .hb-pv-ao-art { display: none; }
 .hb-pv-real-stage.is-mob .hb-pv-trio { gap: 6px; }
-.hb-pv-real-stage.is-mob .hb-pv-trio-item { padding: 5px 4px; border-radius: 10px; }
-.hb-pv-real-stage.is-mob .hb-pv-trio-item img { height: 44px; }
-.hb-pv-real-stage.is-mob .hb-pv-trio-name { font-size: 9px; }
-.hb-pv-real-stage.is-mob .hb-pv-trio-prices { font-size: 8.5px; }
+.hb-pv-real-stage.is-mob .hb-pv-trio-item { padding: 5px 4px 6px; border-radius: 10px; }
+.hb-pv-real-stage.is-mob .hb-pv-trio-img-wrap { height: 56px; margin-bottom: 3px; }
+.hb-pv-real-stage.is-mob .hb-pv-trio-badge { font-size: 8.5px; }
+.hb-pv-real-stage.is-mob .hb-pv-trio-name { font-size: 10px; }
+.hb-pv-real-stage.is-mob .hb-pv-trio-prices { flex-direction: column; gap: 1px; font-size: 9px; }
 @media (max-width: 1080px) {
   .hb-editor-layout {
     grid-template-columns: 1fr;
