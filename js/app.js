@@ -4498,22 +4498,28 @@ function buildHeroBannerLogosParts(logos, posClass) {
   const list = (Array.isArray(logos) ? logos : []).filter(l => l && l.url);
   if (!list.length) return { flowHtml: '', freeHtml: '' };
   const allowedFx = ['float', 'pulse', 'glow', 'tilt'];
+  const allowedStyles = ['clean', 'pill', 'glass', 'multiply'];
+  const defaultStyleForUrl = (u) => {
+    const low = String(u || '').toLowerCase();
+    return (/\.(jpe?g)(\?|$)/.test(low) || low.includes('logolbwks15')) ? 'pill' : 'clean';
+  };
   const flowItems = [];
   const freeItems = [];
   list.forEach((l, li) => {
     const h = Math.max(16, Math.min(140, parseInt(l.height, 10) || 44));
     const rot = Math.max(-45, Math.min(45, Math.round(Number(l.rot) || 0)));
     const fx = allowedFx.includes(String(l.effect || '')) ? ` hb-fx-${l.effect}` : '';
+    const styleKey = allowedStyles.includes(String(l.style || '')) ? String(l.style) : defaultStyleForUrl(l.url);
     const src = resolveStorefrontImageUrl(l.url);
     const hasCoords = l.x !== undefined || l.y !== undefined;
     const isFree = l.mode === 'free' || (l.mode !== 'flow' && hasCoords);
     if (isFree) {
       const x = Math.max(0, Math.min(100, Number.isFinite(Number(l.x)) ? Number(l.x) : Math.min(92, 14 + li * 14)));
       const y = Math.max(0, Math.min(100, Number.isFinite(Number(l.y)) ? Number(l.y) : 16));
-      freeItems.push(`<div class="hero-banner-free-logo" style="left:${x}%; top:${y}%; --hb-logo-rot:${rot}deg;"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></div>`);
+      freeItems.push(`<div class="hero-banner-free-logo hb-style-${styleKey}" style="left:${x}%; top:${y}%; --hb-logo-rot:${rot}deg;"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></div>`);
     } else {
       const rotStyle = rot ? ` transform:rotate(${rot}deg);` : '';
-      flowItems.push(`<img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;${rotStyle}" loading="lazy" decoding="async" onerror="this.style.display='none'">`);
+      flowItems.push(`<span class="hero-banner-flow-logo hb-style-${styleKey}"><img src="${escapeHtml(src)}" alt="Brand logo" class="hero-banner-logo-img${fx}" style="height:${h}px;${rotStyle}" loading="lazy" decoding="async" onerror="this.parentElement.style.display='none'"></span>`);
     }
   });
   return {
@@ -4631,6 +4637,16 @@ function renderDynamicHeroBanners(heroCfg) {
           </button>
         `;
       }).join('');
+      const mobileChipsHtml = hsList.map(h => {
+        const pid = parseInt(h.product_id, 10) || 0;
+        const p = findProd(pid, h.sku);
+        const realId = p ? Number(p.ProductId || p.id) : pid;
+        if (!realId || (pid > 0 && prods.length > 0 && !p)) return '';
+        const sku = p ? String(p.Sku || p.sku || h.sku || '') : String(h.sku || `#${realId}`);
+        const pricing = p ? getProductBoxCardPricing(p) : null;
+        const priceTxt = pricing ? formatVND(pricing.finalPriceBox) : '';
+        return `<button type="button" class="hero-mobile-hs-chip" onclick="event.stopPropagation(); openQuickView(${realId})"><strong>#${escapeHtml(sku)}</strong>${priceTxt ? `<span>${priceTxt}</span>` : ''}</button>`;
+      }).filter(Boolean).join('');
       const hasValidHs = hsHtml.trim().length > 0;
       const stageClick = (!hasValidHs && s.link_url)
         ? `onclick="heroBannerExecAction('url', '${escapeHtml(s.link_url).replace(/'/g, "\\'")}', event)" style="cursor:pointer; --hero-banner-scale:${(scale / 100).toFixed(2)};"`
@@ -4642,6 +4658,20 @@ function renderDynamicHeroBanners(heroCfg) {
           <div class="hero-image-stage hero-dynamic-hotspot-stage" ${stageClick}>
             <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.name || 'Hero Banner')}" class="hero-img-main hero-dynamic-banner-img" style="object-fit:${fit};" ${idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
             ${hsHtml}
+          </div>
+          <div class="hero-fleet-mobile-bar">
+            <span class="fleet-mobile-badge"><i class="fa-solid fa-flag-checkered"></i> MINI GT SHOWROOM 2026</span>
+            <h3 class="fleet-mobile-title">${escapeHtml(s.name && idx > 0 ? s.name : 'HẠM ĐỘI SIÊU XE DIECAST 1:64')}</h3>
+            <p class="fleet-mobile-desc">Chạm dấu <strong style="color:var(--color-primary);">(+)</strong> trên ảnh${mobileChipsHtml ? ' hoặc chọn nhanh xe bên dưới' : ''} để xem giá &amp; đặt cọc!</p>
+            ${mobileChipsHtml ? `<div class="hero-mobile-hs-chips">${mobileChipsHtml}</div>` : ''}
+            <div class="fleet-mobile-actions">
+              <button type="button" class="btn btn-sm btn-primary" onclick="scrollToSection(event, 'catalog')">
+                <i class="fa-solid fa-bag-shopping"></i> Xem Catalogue
+              </button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="filterAndScroll(event, 'pre_order')">
+                <i class="fa-solid fa-bolt"></i> Pre-Order 2026
+              </button>
+            </div>
           </div>
         </div>
       `;

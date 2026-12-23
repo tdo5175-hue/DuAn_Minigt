@@ -9031,6 +9031,17 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   width: auto;
   object-fit: contain;
 }
+.hb-editor-layout.is-preview-expanded {
+  grid-template-columns: 1fr;
+}
+.hb-editor-layout.is-preview-expanded .hb-preview-col {
+  order: -1;
+  position: static;
+}
+.hb-editor-layout.is-preview-expanded .hb-preview-viewport:not(.is-mobile) {
+  aspect-ratio: 16 / 6.8;
+  min-height: 300px;
+}
 .hb-attached-logos {
   display: flex;
   flex-direction: column;
@@ -9041,14 +9052,14 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 7px 9px;
+  padding: 8px 10px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border-radius: 9px;
 }
 .hb-attached-logo-top {
   display: grid;
-  grid-template-columns: 44px minmax(90px, 1fr) minmax(90px, 1fr) 26px;
+  grid-template-columns: 44px minmax(95px, 1fr) minmax(95px, 1fr) 26px;
   gap: 6px;
   align-items: center;
 }
@@ -9058,10 +9069,31 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   object-fit: contain;
   margin: 0 auto;
 }
-.hb-attached-logo-controls {
+.hb-snap-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
+  align-items: center;
+}
+.hb-snap-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+.hb-snap-btn:hover {
+  border-color: #0284c7;
+  color: #0284c7;
+  background: #f0f9ff;
+}
+.hb-attached-logo-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 6px 10px;
   align-items: center;
   font-size: 11px;
   color: #475569;
@@ -9069,9 +9101,13 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 .hb-attached-logo-controls label {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   margin: 0;
   font-weight: 600;
+}
+.hb-attached-logo-controls input[type="range"] {
+  flex: 1;
+  min-width: 52px;
 }
 .hb-attached-logo-controls input[type="number"] {
   width: 50px;
@@ -9179,11 +9215,82 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
 .hb-pv-free-logo img {
   display: block;
   width: auto;
-  max-width: 110px;
+  max-width: 140px;
   object-fit: contain;
   border-radius: 4px;
   pointer-events: none;
-  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.24));
+}
+.hb-pv-flow-logo {
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+.hb-style-clean img {
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.28));
+}
+.hb-style-pill {
+  background: rgba(255, 255, 255, 0.94);
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+}
+.hb-style-glass {
+  background: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+}
+.hb-style-multiply img {
+  mix-blend-mode: multiply;
+  filter: none;
+}
+.hb-pv-logo-coords {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.88);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.hb-pv-free-logo:hover .hb-pv-logo-coords,
+.hb-pv-free-logo.is-dragging .hb-pv-logo-coords {
+  opacity: 1;
+}
+.hb-pv-logo-del {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  padding: 0;
+  transition: opacity 0.12s ease;
+}
+.hb-pv-free-logo:hover .hb-pv-logo-del {
+  opacity: 1;
 }
 @keyframes hbLogoFloat {
   0%, 100% { transform: translateY(0); }

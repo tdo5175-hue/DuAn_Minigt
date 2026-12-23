@@ -114,6 +114,7 @@ function normalizeMenuConfig(raw) {
 
 const DEFAULT_HERO_BANNERS_CONFIG = {
   autoplay_seconds: 6,
+  logos_curated_v2: true,
   slides: [
     {
       id: 'slide_hotspot_default',
@@ -151,8 +152,8 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       text_theme: 'auto',
       accent_color: '#e10600',
       logos: [
-        { url: 'image/logoherobanner/logolbwk2.png', mode: 'free', x: 92, y: 15, height: 64, rot: 6, effect: 'glow' },
-        { url: 'image/logoherobanner/logolbwks15.webp', mode: 'free', x: 56, y: 14, height: 42, rot: -5, effect: 'float' }
+        { url: 'image/logoherobanner/logolbwk2.png', mode: 'free', x: 93, y: 16, height: 62, rot: 5, effect: 'glow', style: 'clean' },
+        { url: 'image/logoherobanner/logolbwks15.webp', mode: 'free', x: 52, y: 13, height: 36, rot: -3, effect: 'float', style: 'pill' }
       ],
       logo_position: 'above_title',
       product_id: 10,
@@ -183,7 +184,7 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       text_theme: 'auto',
       accent_color: '#e10600',
       logos: [
-        { url: 'image/logoherobanner/logoformula1.jpg', mode: 'free', x: 88, y: 14, height: 44, rot: -2, effect: 'pulse' }
+        { url: 'image/logoherobanner/logoformula1.jpg', mode: 'free', x: 90, y: 14, height: 36, rot: 0, effect: 'pulse', style: 'pill' }
       ],
       logo_position: 'above_title',
       product_id: 4,
@@ -213,9 +214,9 @@ const DEFAULT_HERO_BANNERS_CONFIG = {
       text_theme: 'auto',
       accent_color: '#e10600',
       logos: [
-        { url: 'image/logoherobanner/logorexy.png', mode: 'free', x: 34, y: 15, height: 58, rot: -8, effect: 'float' },
-        { url: 'image/logoherobanner/logoroxy.png', mode: 'free', x: 93, y: 14, height: 58, rot: 8, effect: 'float' },
-        { url: 'image/logoherobanner/logoskeleton.png', mode: 'free', x: 35, y: 86, height: 54, rot: -6, effect: 'glow' }
+        { url: 'image/logoherobanner/logorexy.png', mode: 'free', x: 34, y: 14, height: 54, rot: -7, effect: 'float', style: 'clean' },
+        { url: 'image/logoherobanner/logoroxy.png', mode: 'free', x: 94, y: 13, height: 54, rot: 7, effect: 'float', style: 'clean' },
+        { url: 'image/logoherobanner/logoskeleton.png', mode: 'free', x: 34, y: 87, height: 50, rot: -5, effect: 'glow', style: 'clean' }
       ],
       logo_position: 'above_title',
       poster_image: 'image/roxy-rexy-ske-3.jpg',
@@ -259,22 +260,48 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n * 10) / 10)) : fb;
   };
   const allowedEffects = ['none', 'float', 'pulse', 'glow', 'tilt'];
+  const allowedLogoStyles = ['clean', 'pill', 'glass', 'multiply'];
+  const defaultStyleForUrl = (u) => {
+    const low = String(u || '').toLowerCase();
+    return (/\.(jpe?g)(\?|$)/.test(low) || low.includes('logolbwks15')) ? 'pill' : 'clean';
+  };
   const normLogos = (arr) => (Array.isArray(arr) ? arr : [])
     .filter(l => l && typeof l === 'object' && String(l.url || '').trim())
     .slice(0, 6)
     .map((l, li) => {
+      const url = String(l.url).trim().slice(0, 500);
       const hasCoords = l.x !== undefined || l.y !== undefined;
       const mode = l.mode === 'free' ? 'free' : (l.mode === 'flow' ? 'flow' : (hasCoords ? 'free' : 'flow'));
+      const style = allowedLogoStyles.includes(String(l.style || '')) ? String(l.style) : defaultStyleForUrl(url);
       return {
-        url: String(l.url).trim().slice(0, 500),
+        url,
         mode,
         x: clamp(l.x, 0, 100, Math.min(92, 14 + li * 14)),
         y: clamp(l.y, 0, 100, 16),
         height: Math.round(clamp(l.height, 16, 140, 44)),
         rot: Math.round(clamp(l.rot, -45, 45, 0)),
-        effect: allowedEffects.includes(String(l.effect || '')) ? String(l.effect) : 'none'
+        effect: allowedEffects.includes(String(l.effect || '')) ? String(l.effect) : 'none',
+        style
       };
     });
+  const shouldAutoCurateLogos = !obj.logos_curated_v2;
+  const pickCuratedLogos = (s) => {
+    if (!shouldAutoCurateLogos || s.type === 'hotspot') return null;
+    const hasFree = Array.isArray(s.logos) && s.logos.some(l => l && l.mode === 'free');
+    if (hasFree) return null;
+    const idLow = String(s.id || '').toLowerCase();
+    const nameLow = String(s.name || s.title || '').toLowerCase();
+    if (s.type === 'spotlight' && (idLow.includes('s15') || s.theme_style === 'lbwk' || nameLow.includes('silvia') || nameLow.includes('lbwk'))) {
+      return DEFAULT_HERO_BANNERS_CONFIG.slides[1].logos;
+    }
+    if (s.type === 'spotlight' && (idLow.includes('f1') || s.theme_style === 'f1' || nameLow.includes('red bull') || nameLow.includes('formula'))) {
+      return DEFAULT_HERO_BANNERS_CONFIG.slides[2].logos;
+    }
+    if (s.type === 'collection' && (idLow.includes('ao') || nameLow.includes('rexy') || nameLow.includes('roxy') || nameLow.includes('ao racing'))) {
+      return DEFAULT_HERO_BANNERS_CONFIG.slides[3].logos;
+    }
+    return null;
+  };
   const normHex = (val) => {
     const c = String(val || '').trim();
     return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '';
@@ -287,7 +314,7 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
       name: String(s.name || s.title || `Slide ${idx + 1}`).trim().slice(0, 100),
       type,
       enabled: s.enabled !== false,
-      logos: normLogos(s.logos),
+      logos: normLogos(pickCuratedLogos(s) || s.logos),
       logo_position: allowedLogoPos.includes(String(s.logo_position || '')) ? String(s.logo_position) : (type === 'hotspot' ? 'top_left' : 'above_title'),
       text_theme: allowedTextThemes.includes(String(s.text_theme || '')) ? String(s.text_theme) : 'auto',
       accent_color: normHex(s.accent_color) || '#e10600'
@@ -360,7 +387,7 @@ function normalizeHeroBannersConfig(raw, { reset = false } = {}) {
       btn2_value: String(s.btn2_value ?? '').trim().slice(0, 200)
     };
   });
-  return { autoplay_seconds: autoplaySeconds, slides };
+  return { autoplay_seconds: autoplaySeconds, logos_curated_v2: Boolean(obj.logos_curated_v2), slides };
 }
 
 const DEFAULT_SETTINGS = {
