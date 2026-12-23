@@ -8895,3 +8895,223 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   color: #334155;
   margin-bottom: 6px;
 }
+
+/* =====================================================================
+   HERO BANNER MANAGER (Tối giản, gọn sạch trong Cài đặt cửa hàng)
+   ===================================================================== */
+.hb-manager {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 1rem;
+  background: #f8fafc;
+}
+.hb-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.hb-toolbar-left,
+.hb-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hb-autoplay-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #475569;
+  font-weight: 600;
+}
+.hb-num-sm {
+  width: 62px !important;
+  height: 30px !important;
+  padding: 2px 6px !important;
+  text-align: center;
+  font-size: 12px !important;
+}
+.hb-slides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hb-slide-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 92px auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.hb-slide-row.is-editing {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+.hb-slide-row.is-disabled {
+  opacity: 0.6;
+}
+.hb-slide-name {
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hb-type-tag {
+  display: inline-block;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  text-transform: uppercase;
+}
+.hb-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hb-btn-xs {
+  padding: 3px 8px !important;
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+}
+.hb-editor {
+  margin-top: 12px;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+.hb-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.hb-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.hb-field label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 4px;
+}
+.hb-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hb-inline-row input[type="range"] {
+  flex: 1;
+  min-width: 70px;
+  accent-color: #e10600;
+}
+.hb-hotspot-stage-wrap {
+  margin-top: 10px;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+.hb-hotspot-stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  cursor: crosshair;
+  user-select: none;
+  line-height: 0;
+  background: #ffffff;
+}
+.hb-hotspot-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+.hb-pin {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: #e10600;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  touch-action: none;
+  z-index: 5;
+}
+.hb-pin:active {
+  cursor: grabbing;
+}
+.hb-hotspot-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.hb-hotspot-table th,
+.hb-hotspot-table td {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 5px 6px;
+  text-align: left;
+  vertical-align: middle;
+}
+.hb-hotspot-table th {
+  font-size: 11px;
+  color: #475569;
+  font-weight: 700;
+  background: #f8fafc;
+}
+.hb-collection-prods {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.hb-hint {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 3px;
+}
+@media (max-width: 768px) {
+  .hb-slide-row {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+}

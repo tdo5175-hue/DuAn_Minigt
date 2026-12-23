@@ -655,6 +655,13 @@ function applyStoreSettingsUI() {
   } catch (err) {
     console.warn('applyStoreMenuAndLayout fallback:', err.message);
   }
+  try {
+    if (typeof renderDynamicHeroBanners === 'function' && storeSettings.hero_banners_config) {
+      renderDynamicHeroBanners(storeSettings.hero_banners_config);
+    }
+  } catch (err) {
+    console.warn('renderDynamicHeroBanners fallback:', err.message);
+  }
 }
 
 // Khởi tạo wishlist (phân lập theo từng tài khoản hội viên; khách chưa đăng nhập mặc định rỗng)
@@ -2223,6 +2230,9 @@ async function _loadProductsImpl() {
     renderPreOrderQuickRow();
     syncStaticShowcaseProducts();
     updateFilterCounts();
+    if (typeof renderDynamicHeroBanners === 'function' && storeSettings?.hero_banners_config) {
+      renderDynamicHeroBanners(storeSettings.hero_banners_config);
+    }
   }
 
   const wishModalEl = document.getElementById('wishlistModal');
@@ -4317,7 +4327,10 @@ function pauseHeroSlider() {
 }
 window.pauseHeroSlider = pauseHeroSlider;
 
-function resumeHeroSlider(delay = 10000) {
+let heroAutoplayMs = 6000;
+let lastHeroBannerRenderSig = '';
+
+function resumeHeroSlider(delay = heroAutoplayMs) {
   isHeroSliderPaused = false;
   const wrap = document.getElementById('heroSliderWrap');
   if (wrap) wrap.classList.remove('is-paused');
@@ -4327,11 +4340,21 @@ function resumeHeroSlider(delay = 10000) {
 }
 window.resumeHeroSlider = resumeHeroSlider;
 
-function resetHeroSlideTimer(delay = 10000) {
+function resetHeroSlideTimer(delay = heroAutoplayMs) {
   if (heroSlideTimer) {
     clearInterval(heroSlideTimer);
     heroSlideTimer = null;
   }
+  const dotsWrap = document.getElementById('heroDotsWrap');
+  if (dotsWrap) {
+    if (heroAutoplayMs <= 0) {
+      dotsWrap.classList.add('is-autoplay-off');
+    } else {
+      dotsWrap.classList.remove('is-autoplay-off');
+      dotsWrap.style.setProperty('--hero-dot-duration', `${heroAutoplayMs / 1000}s`);
+    }
+  }
+  if (!delay || delay <= 0) return;
   // Nếu người dùng đang rê chuột, đang tương tác xe, hoặc popup QuickView đang mở: tuyệt đối dừng không tự chuyển!
   if (isHeroSliderHovered || isHeroSliderPaused) return;
 
@@ -4379,9 +4402,273 @@ function goToHeroSlide(index, manual = false) {
   });
 
   if (!isHeroSliderHovered && !isHeroSliderPaused) {
-    resetHeroSlideTimer(10000);
+    resetHeroSlideTimer(heroAutoplayMs);
   }
 }
+
+function heroBannerExecAction(action, value, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  const act = String(action || '').trim();
+  const val = String(value || '').trim();
+  if (act === 'open_product') {
+    const pid = parseInt(val, 10);
+    if (pid > 0) openQuickView(pid);
+  } else if (act === 'buy_product') {
+    const pid = parseInt(val, 10);
+    if (pid > 0) handleCardAction(pid, ev);
+  } else if (act === 'filter_tag') {
+    if (val) filterAndScroll(ev, val);
+  } else if (act === 'scroll_section') {
+    scrollToSection(ev, val.replace(/^#/, '') || 'catalog');
+  } else if (act === 'url' && val) {
+    if (/^https?:\/\//i.test(val)) window.open(val, '_blank', 'noopener,noreferrer');
+    else if (val.startsWith('#')) scrollToSection(ev, val.slice(1));
+    else window.location.href = val;
+  }
+}
+window.heroBannerExecAction = heroBannerExecAction;
+
+function renderDynamicHeroBanners(heroCfg) {
+  if (!heroCfg || typeof heroCfg !== 'object') return;
+  const wrap = document.getElementById('heroSliderWrap');
+  const dotsWrap = document.getElementById('heroDotsWrap');
+  const prevBtn = document.getElementById('heroPrevBtn');
+  if (!wrap || !dotsWrap) return;
+
+  const rawSec = Number(heroCfg.autoplay_seconds ?? heroCfg.autoplaySeconds);
+  const nextAutoMs = Number.isFinite(rawSec) ? Math.max(0, Math.min(60, Math.round(rawSec))) * 1000 : 6000;
+  heroAutoplayMs = nextAutoMs;
+
+  const rawSlides = Array.isArray(heroCfg.slides) ? heroCfg.slides : [];
+  const activeSlides = rawSlides.filter(s => s && typeof s === 'object' && s.enabled !== false);
+  if (!activeSlides.length) {
+    resetHeroSlideTimer(heroAutoplayMs);
+    return;
+  }
+
+  const prods = Array.isArray(allProducts) ? allProducts : [];
+  const findProd = (id) => {
+    const num = parseInt(id, 10);
+    return num > 0 ? (prods.find(p => Number(p.ProductId || p.id) === num) || null) : null;
+  };
+  const prodKey = (p) => {
+    if (!p) return '0';
+    const pr = getProductBoxCardPricing(p);
+    return `${p.ProductId || p.id}:${pr.finalPriceBox}:${pr.finalPriceCard}:${pr.discountPercent}:${p.Status || p.status || ''}:${p.ImageUrl || p.imageUrl || p.image || ''}`;
+  };
+
+  const referencedIds = new Set();
+  activeSlides.forEach(s => {
+    if (s.type === 'hotspot' && Array.isArray(s.hotspots)) s.hotspots.forEach(h => { if (h.product_id) referencedIds.add(Number(h.product_id)); });
+    if (s.type === 'spotlight' && s.product_id) referencedIds.add(Number(s.product_id));
+    if (s.type === 'collection' && Array.isArray(s.product_ids)) s.product_ids.forEach(id => referencedIds.add(Number(id)));
+  });
+  const sig = JSON.stringify({
+    ms: nextAutoMs,
+    slides: activeSlides,
+    prods: Array.from(referencedIds).sort((a, b) => a - b).map(id => prodKey(findProd(id)))
+  });
+  if (sig === lastHeroBannerRenderSig) {
+    resetHeroSlideTimer(heroAutoplayMs);
+    return;
+  }
+  lastHeroBannerRenderSig = sig;
+
+  const safeIdx = Math.min(currentHeroSlideIndex, activeSlides.length - 1);
+  const slidesHtml = activeSlides.map((s, idx) => {
+    const actCls = idx === safeIdx ? ' active' : '';
+    const ariaHid = idx === safeIdx ? 'false' : 'true';
+    if (s.type === 'hotspot') {
+      const imgSrc = resolveStorefrontImageUrl(s.image_url || 'image/hero-banner.jpg');
+      const fit = s.image_fit === 'cover' ? 'cover' : 'contain';
+      const scale = Math.max(50, Math.min(130, parseInt(s.image_scale, 10) || 100));
+      const hsList = Array.isArray(s.hotspots) ? s.hotspots : [];
+      const hsHtml = hsList.map(h => {
+        const pid = parseInt(h.product_id, 10) || 0;
+        const p = findProd(pid);
+        if (pid > 0 && prods.length > 0 && !p) return '';
+        const x = Math.max(0, Math.min(100, Number(h.x) || 50));
+        const y = Math.max(0, Math.min(100, Number(h.y) || 50));
+        const sku = p ? String(p.Sku || p.sku || h.sku || '') : String(h.sku || '');
+        const brand = p ? String(p.Brand || p.brand || 'MINI GT') : 'MINI GT';
+        const title = p ? String(p.Name || p.name || sku) : (sku || 'Xem sản phẩm');
+        const pricing = p ? getProductBoxCardPricing(p) : null;
+        const priceTxt = pricing ? formatVND(pricing.finalPriceBox) : '';
+        const isPre = p && String(p.Status || p.status || '').toLowerCase() === 'pre_order';
+        const ctaTxt = isPre ? 'Đặt cọc ➔' : 'Xem xe ➔';
+        return `
+          <button class="hero-hotspot" type="button" data-sku="${escapeHtml(sku)}" style="left:${x}%; top:${y}%; transform:translate(-50%, -50%);" aria-label="Xem ${escapeHtml(title)}" onclick="${pid > 0 ? `openQuickView(${pid})` : ''}">
+            <span class="hero-hotspot-plus">+</span>
+            <span class="hotspot-tooltip">
+              <span class="hs-tag">#${escapeHtml(sku)} • ${escapeHtml(brand.toUpperCase())}</span>
+              <span class="hs-title">${escapeHtml(title)}</span>
+              <span class="hs-price"><span>${priceTxt}</span> <span class="hs-cta">${ctaTxt}</span></span>
+            </span>
+          </button>
+        `;
+      }).join('');
+      const hasValidHs = hsHtml.trim().length > 0;
+      const stageClick = (!hasValidHs && s.link_url)
+        ? `onclick="heroBannerExecAction('url', '${escapeHtml(s.link_url).replace(/'/g, "\\'")}', event)" style="cursor:pointer; --hero-banner-scale:${(scale / 100).toFixed(2)};"`
+        : `style="--hero-banner-scale:${(scale / 100).toFixed(2)};"`;
+      return `
+        <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
+          <div class="hero-image-stage hero-dynamic-hotspot-stage" ${stageClick}>
+            <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(s.name || 'Hero Banner')}" class="hero-img-main hero-dynamic-banner-img" style="object-fit:${fit};" ${idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+            ${hsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    if (s.type === 'spotlight') {
+      const p = findProd(s.product_id);
+      const pid = p ? (p.ProductId || p.id) : (parseInt(s.product_id, 10) || 0);
+      const bgSrc = resolveStorefrontImageUrl(s.bg_image || 'image/s15_lbwk_live.jpg');
+      const bgFit = s.bg_fit === 'contain' ? 'contain' : 'cover';
+      const ovAlpha = Math.max(0, Math.min(95, parseInt(s.overlay_opacity, 10) || 72)) / 100;
+      const prodImgRaw = s.product_image || (p ? (p.ImageUrl || p.imageUrl || p.image) : '') || 'image/hero-banner.jpg';
+      const prodImg = resolveStorefrontImageUrl(prodImgRaw);
+      const pScale = Math.max(60, Math.min(140, parseInt(s.product_scale, 10) || 100));
+      const pFit = s.product_fit === 'cover' ? 'cover' : 'contain';
+      const styleCls = s.theme_style === 'f1' ? 'hero-slide-f1' : 'hero-slide-lbwk';
+      const badgeCls = s.theme_style === 'f1' ? 'hero-f1-badge' : 'hero-lbwk-badge';
+      const titleCls = s.theme_style === 'f1' ? 'hero-f1-title' : 'hero-lbwk-title';
+      const descCls = s.theme_style === 'f1' ? 'hero-f1-desc' : 'hero-lbwk-desc';
+      const pricing = p ? getProductBoxCardPricing(p) : null;
+      const sku = p ? String(p.Sku || p.sku || '') : '';
+      const discTag = (pricing && pricing.hasDiscount && pricing.discountPercent > 0) ? ` <span style="color:#dc2626; font-weight:800;">(-${pricing.discountPercent}%)</span>` : '';
+      const pillsHtml = (p && pricing) ? `
+        <div class="hero-pack-preview-pills interactive-hero-switch" role="group">
+          <button type="button" class="hero-pack-pill is-box active" onclick="switchHeroSlidePack(${pid}, 'box', this)">
+            <i class="fa-solid fa-cube"></i> <span>Bản Box: <strong>${formatVND(pricing.finalPriceBox)}</strong>${discTag}</span>
+          </button>
+          <button type="button" class="hero-pack-pill is-card card-ver" onclick="switchHeroSlidePack(${pid}, 'card', this)">
+            <i class="fa-solid fa-shield-halved"></i> <span>Bản Card: <strong>${formatVND(pricing.finalPriceCard)}</strong></span>
+          </button>
+        </div>
+      ` : '';
+      const b1Act = escapeHtml(s.btn1_action || 'buy_product');
+      const b1Val = escapeHtml(s.btn1_value || String(pid || '')).replace(/'/g, "\\'");
+      const b2Act = escapeHtml(s.btn2_action || 'open_product');
+      const b2Val = escapeHtml(s.btn2_value || String(pid || '')).replace(/'/g, "\\'");
+      return `
+        <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
+          <div class="${styleCls}" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
+            <div class="hero-slide-backdrop-overlay hero-dynamic-overlay"></div>
+            <div class="hero-lbwk-grid">
+              <div class="hero-lbwk-content">
+                ${s.badge ? `<div class="${badgeCls}"><i class="fa-solid fa-shield-halved"></i> ${escapeHtml(s.badge)}</div>` : ''}
+                <h2 class="${titleCls}">${escapeHtml(s.title || (p ? (p.Name || p.name) : s.name))}</h2>
+                ${s.desc ? `<p class="${descCls}">${escapeHtml(s.desc)}</p>` : ''}
+                ${pillsHtml}
+                <div class="hero-lbwk-actions">
+                  ${s.btn1_label ? `<button type="button" class="btn-hero-red" onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
+                  ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event)">${escapeHtml(s.btn2_label)}</button>` : ''}
+                </div>
+              </div>
+              <div class="hero-lbwk-showcase" ${pid > 0 ? `onclick="openQuickView(${pid})" style="cursor:pointer;"` : ''}>
+                <div class="hero-dynamic-prod-frame">
+                  <img src="${escapeHtml(prodImg)}" alt="${escapeHtml(s.title || s.name)}" class="hero-lbwk-img hero-dynamic-prod-img" style="object-fit:${pFit}; --hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+                </div>
+                ${sku && pricing ? `<div class="hero-car-code-badge"><span class="play-icon">▶</span> <strong>#${escapeHtml(sku)}</strong><span style="font-size:11.5px; color:#64748b; font-weight:600; margin-left:6px;">Box ${formatVND(pricing.finalPriceBox)}</span></div>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // collection (2-3 xe)
+    const bgSrc = resolveStorefrontImageUrl(s.bg_image || 'image/roxy_rexy_minigt.webp');
+    const bgFit = s.bg_fit === 'contain' ? 'contain' : 'cover';
+    const ovAlpha = Math.max(0, Math.min(95, parseInt(s.overlay_opacity, 10) || 72)) / 100;
+    const pScale = Math.max(60, Math.min(140, parseInt(s.product_scale, 10) || 100));
+    const pIds = Array.isArray(s.product_ids) ? s.product_ids.slice(0, 3) : [];
+    const cardsHtml = pIds.map(id => {
+      const p = findProd(id);
+      if (!p) return '';
+      const pid = p.ProductId || p.id;
+      const pricing = getProductBoxCardPricing(p);
+      const pImg = resolveStorefrontImageUrl(getProductGalleryImages(p)[0] || p.ImageUrl || p.imageUrl || p.image);
+      const pName = p.Name || p.name || '';
+      const sku = p.Sku || p.sku || '';
+      const discTxt = (pricing.hasDiscount && pricing.discountPercent > 0) ? ` (-${pricing.discountPercent}%)` : '';
+      return `
+        <div class="hero-trio-card" data-id="${pid}" onclick="openQuickView(${pid})" title="Xem ${escapeHtml(pName)}">
+          <div class="trio-img-wrap" style="overflow:hidden;">
+            <img src="${escapeHtml(pImg)}" alt="${escapeHtml(pName)}" class="hero-dynamic-prod-img" style="--hero-prod-scale:${(pScale / 100).toFixed(2)};" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+          </div>
+          <div class="hero-trio-meta">
+            <span class="trio-badge">#${escapeHtml(sku)}</span>
+            <strong class="trio-title">${escapeHtml(pName)}</strong>
+            <div class="trio-price-row">
+              <span class="trio-price ${pricing.hasDiscount ? 'highlight' : ''}">Box ${formatVND(pricing.finalPriceBox)}${discTxt}</span>
+              <span class="trio-price-card">Card ${formatVND(pricing.finalPriceCard)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    const posterHtml = s.poster_image ? `
+      <div class="hero-ao-poster-art" onclick="heroBannerExecAction('${escapeHtml(s.btn1_action || 'scroll_section')}', '${escapeHtml(s.btn1_value || 'catalog').replace(/'/g, "\\'")}', event)">
+        <img src="${escapeHtml(resolveStorefrontImageUrl(s.poster_image))}" alt="${escapeHtml(s.title || s.name)}" class="hero-ao-poster-img" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+      </div>
+    ` : '';
+    const artHtml = s.art_image ? `
+      <div class="hero-ao-main-art" onclick="heroBannerExecAction('${escapeHtml(s.btn1_action || 'scroll_section')}', '${escapeHtml(s.btn1_value || 'catalog').replace(/'/g, "\\'")}', event)">
+        <img src="${escapeHtml(resolveStorefrontImageUrl(s.art_image))}" alt="${escapeHtml(s.title || s.name)}" loading="lazy" decoding="async" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+      </div>
+    ` : '';
+    const b1Act = escapeHtml(s.btn1_action || 'scroll_section');
+    const b1Val = escapeHtml(s.btn1_value || 'catalog').replace(/'/g, "\\'");
+    const b2Act = escapeHtml(s.btn2_action || 'filter_tag');
+    const b2Val = escapeHtml(s.btn2_value || '').replace(/'/g, "\\'");
+    return `
+      <div class="hero-slide${actCls}" data-slide-index="${idx}" aria-hidden="${ariaHid}">
+        <div class="hero-slide-ao" style="background-image:url('${escapeHtml(bgSrc)}'); background-size:${bgFit}; --hero-overlay-alpha:${ovAlpha.toFixed(2)};">
+          <div class="hero-ao-backdrop-overlay hero-dynamic-overlay"></div>
+          <div class="hero-lbwk-grid hero-ao-grid">
+            <div class="hero-lbwk-content hero-ao-content">
+              ${s.badge ? `<div class="hero-ao-badge"><i class="fa-solid fa-trophy"></i> ${escapeHtml(s.badge)}</div>` : ''}
+              <h2 class="hero-ao-title">${escapeHtml(s.title || s.name)}</h2>
+              ${s.desc ? `<p class="hero-ao-desc">${escapeHtml(s.desc)}</p>` : ''}
+              <div class="hero-lbwk-actions">
+                ${s.btn1_label ? `<button type="button" class="btn-hero-red" onclick="heroBannerExecAction('${b1Act}', '${b1Val}', event)">${escapeHtml(s.btn1_label)}</button>` : ''}
+                ${s.btn2_label ? `<button type="button" class="btn-hero-white" onclick="heroBannerExecAction('${b2Act}', '${b2Val}', event)">${escapeHtml(s.btn2_label)}</button>` : ''}
+              </div>
+            </div>
+            <div class="hero-ao-showcase-split" ${!posterHtml ? 'style="grid-template-columns:1fr;"' : ''}>
+              ${posterHtml}
+              <div class="hero-ao-stack">
+                ${artHtml}
+                <div class="hero-trio-showcase">${cardsHtml}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Thay thế chỉ các .hero-slide, giữ nguyên nút prev/next và dots
+  wrap.querySelectorAll('.hero-slide').forEach(el => el.remove());
+  wrap.querySelectorAll('.hero-fleet-mobile-bar').forEach(el => el.remove());
+  const tmp = document.createElement('div');
+  tmp.innerHTML = slidesHtml;
+  const anchor = prevBtn || dotsWrap;
+  while (tmp.firstElementChild) {
+    wrap.insertBefore(tmp.firstElementChild, anchor);
+  }
+
+  dotsWrap.innerHTML = activeSlides.map((_, idx) =>
+    `<button type="button" class="hero-dot ${idx === safeIdx ? 'active' : ''}" aria-label="Hiện slide ${idx + 1}" aria-current="${idx === safeIdx ? 'true' : 'false'}" onclick="goToHeroSlide(${idx})"></button>`
+  ).join('');
+
+  currentHeroSlideIndex = safeIdx;
+  resetHeroSlideTimer(heroAutoplayMs);
+}
+window.renderDynamicHeroBanners = renderDynamicHeroBanners;
 
 function nextHeroSlide(manual = true) {
   goToHeroSlide(currentHeroSlideIndex + 1, manual);
@@ -13947,7 +14234,7 @@ function initCustomerRealtimeOrderWatcher() {
     }
 
     if (detail.type === 'SETTINGS_UPDATED' || detail.type === 'APPEARANCE_UPDATED') {
-      if (detail.payload?.store_theme_config || detail.payload?.store_menu_config) {
+      if (detail.payload?.store_theme_config || detail.payload?.store_menu_config || detail.payload?.hero_banners_config) {
         storeSettings = Object.assign(storeSettings, detail.payload);
         applyStoreSettingsUI();
       } else if (typeof loadStoreSettings === 'function') {
@@ -16761,7 +17048,8 @@ function applyStoreMenuAndLayout(menuCfg = {}) {
   }
 
   const hb = menuCfg.hero_banner;
-  if (hb && hb.image_url) {
+  const hasDynamicHeroSlides = Boolean(storeSettings?.hero_banners_config?.slides?.some(s => s && s.enabled !== false));
+  if (hb && hb.image_url && !hasDynamicHeroSlides) {
     const slide1Img = document.querySelector('.hero-slide[data-slide-index="0"] .hero-img-main');
     if (slide1Img) {
       const nextSrc = resolveStorefrontImageUrl(hb.image_url);

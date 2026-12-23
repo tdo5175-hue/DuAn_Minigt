@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261221_06">
+  <link rel="stylesheet" href="css/admin.css?v=20261223_01">
   <script>
     (function() {
       try {
@@ -1419,6 +1419,28 @@
                 </button>
               </div>
             </div>
+          </div>
+
+          <!-- QUẢN LÝ HERO BANNER (SLIDES: HOTSPOT / SPOTLIGHT / COLLECTION) -->
+          <div class="hb-manager" id="adminHeroBannerManager">
+            <div class="hb-toolbar">
+              <div class="hb-toolbar-left">
+                <strong style="font-size:13.5px; color:#0f172a;">Quản lý Hero Banner (Trang chủ)</strong>
+                <label class="hb-autoplay-lbl" title="Đặt 0 để tắt tự động chuyển slide">
+                  <span>Tự chuyển sau</span>
+                  <input type="number" id="hbAutoplaySeconds" class="form-control hb-num-sm" min="0" max="60" value="6" onchange="updateHeroAutoplaySeconds(this.value)">
+                  <span>giây (0 = tắt)</span>
+                </label>
+              </div>
+              <div class="hb-toolbar-actions">
+                <button type="button" class="btn-admin btn-admin-outline" onclick="addHeroBannerSlide()">+ Thêm Slide</button>
+                <button type="button" class="btn-admin btn-admin-outline" onclick="resetHeroBannersToDefault()">Khôi phục mặc định</button>
+                <button type="button" class="btn-admin btn-admin-primary" onclick="saveHeroBannersConfig()">Lưu Banner</button>
+              </div>
+            </div>
+
+            <div id="hbSlidesList" class="hb-slides-list"></div>
+            <div id="hbEditorPanel" class="hb-editor" style="display:none;"></div>
           </div>
 
           <div>
@@ -2988,7 +3010,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261221_06"></script>
-  <script src="js/admin.js?v=20261221_06"></script>
+  <script src="../js/api.js?v=20261223_01"></script>
+  <script src="js/admin.js?v=20261223_01"></script>
 </body>
 </html>

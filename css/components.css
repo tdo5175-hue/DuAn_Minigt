@@ -5387,6 +5387,36 @@ body.dark-mode .btn-mega-action {
 .checkout-stepper-container .checkout-review-card > div { gap: 10px; }
 .checkout-stepper-container .checkout-review-card span:last-child { overflow-wrap: anywhere; }
 .hero-dot { appearance: none; -webkit-appearance: none; border: 0; padding: 0; }
+.hero-dot.active::after {
+  animation-duration: var(--hero-dot-duration, 6s) !important;
+}
+#heroDotsWrap.is-autoplay-off .hero-dot.active::after {
+  animation: none !important;
+  width: 100% !important;
+}
+.hero-dynamic-hotspot-stage {
+  transform: scale(var(--hero-banner-scale, 1));
+  transform-origin: center center;
+}
+.hero-dynamic-prod-frame {
+  overflow: hidden;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hero-dynamic-prod-img {
+  transform: scale(var(--hero-prod-scale, 1));
+  transform-origin: center center;
+  transition: transform 0.25s ease;
+}
+.hero-dynamic-overlay {
+  background: linear-gradient(90deg, rgba(255, 255, 255, var(--hero-overlay-alpha, 0.72)) 0%, rgba(255, 255, 255, calc(var(--hero-overlay-alpha, 0.72) * 0.72)) 58%, rgba(255, 255, 255, calc(var(--hero-overlay-alpha, 0.72) * 0.3)) 100%) !important;
+}
+[data-theme="dark"] .hero-dynamic-overlay,
+body.dark-mode .hero-dynamic-overlay {
+  background: linear-gradient(90deg, rgba(15, 23, 42, var(--hero-overlay-alpha, 0.72)) 0%, rgba(15, 23, 42, calc(var(--hero-overlay-alpha, 0.72) * 0.72)) 58%, rgba(15, 23, 42, calc(var(--hero-overlay-alpha, 0.72) * 0.3)) 100%) !important;
+}
 
 body.checkout-modal-open { overflow: hidden; }
 

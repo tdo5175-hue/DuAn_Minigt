@@ -2794,7 +2794,8 @@ router.get('/settings/appearance', async (req, res, next) => {
     const all = await settingsService.getAll();
     return ok(res, {
       store_theme_config: all.store_theme_config,
-      store_menu_config: all.store_menu_config
+      store_menu_config: all.store_menu_config,
+      hero_banners_config: all.hero_banners_config
     }, 'Lấy cấu hình giao diện & menu CMS thành công');
   } catch (error) {
     next(error);
@@ -2804,19 +2805,22 @@ router.get('/settings/appearance', async (req, res, next) => {
 router.put('/settings/appearance', async (req, res, next) => {
   try {
     const isReset = Boolean(req.body?.reset) || String(req.body?.action || '').toLowerCase() === 'reset';
+    const isHeroOnly = req.body?.hero_banners_config !== undefined || req.body?.resetHeroBanners === true;
     const updated = await settingsService.updateAppearance(req.body);
     aiChatService.invalidateStoreCache();
     await auditService.logAdminAction({
       req,
       adminUser: req.dbUser,
-      action: isReset ? 'RESET_THEME_DEFAULT' : 'UPDATE_APPEARANCE',
+      action: isReset ? 'RESET_THEME_DEFAULT' : (isHeroOnly ? 'UPDATE_HERO_BANNERS' : 'UPDATE_APPEARANCE'),
       targetType: 'appearance',
-      targetId: updated.store_theme_config?.theme_key || 'default',
+      targetId: isHeroOnly ? 'hero_banners' : (updated.store_theme_config?.theme_key || 'default'),
       summary: isReset
         ? 'Khôi phục giao diện Storefront & Chatbox về mặc định (default)'
-        : `Cập nhật giao diện/menu CMS (theme=${updated.store_theme_config?.theme_key}, effects=${updated.store_theme_config?.enable_effects}, theme_chatbot=${updated.store_theme_config?.theme_chatbot})`
+        : (isHeroOnly
+          ? `Cập nhật Hero Banners (${updated.hero_banners_config?.slides?.length || 0} slide, autoplay=${updated.hero_banners_config?.autoplay_seconds ?? 6}s)`
+          : `Cập nhật giao diện/menu CMS (theme=${updated.store_theme_config?.theme_key}, effects=${updated.store_theme_config?.enable_effects}, theme_chatbot=${updated.store_theme_config?.theme_chatbot})`)
     });
-    return ok(res, updated, isReset ? 'Đã khôi phục giao diện & Chatbox về mặc định!' : 'Cập nhật giao diện & menu CMS thành công!');
+    return ok(res, updated, isReset ? 'Đã khôi phục giao diện & Chatbox về mặc định!' : 'Cập nhật giao diện & Hero Banner thành công!');
   } catch (error) {
     next(error);
   }
