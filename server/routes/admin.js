@@ -274,12 +274,15 @@ function stripMonetaryFieldsFromOrder(ord) {
 router.get(['/stats', '/dashboard', '/analytics'], async (req, res, next) => {
   try {
     const superAdmin = isSuperAdmin(req.dbUser);
-    const analytics = await analyticsService.getAnalyticsData({
-      query: req.query,
-      isSuperAdmin: superAdmin,
-      stripMonetaryOrderFn: stripMonetaryFieldsFromOrder
-    });
-    return ok(res, analytics, 'Lấy dữ liệu thống kê thành công');
+    const [analytics, sla] = await Promise.all([
+      analyticsService.getAnalyticsData({
+        query: req.query,
+        isSuperAdmin: superAdmin,
+        stripMonetaryOrderFn: stripMonetaryFieldsFromOrder
+      }),
+      orderService.getOrdersSlaSummary().catch(() => null)
+    ]);
+    return ok(res, { ...analytics, sla }, 'Lấy dữ liệu thống kê thành công');
   } catch (err) {
     next(err);
   }
@@ -1469,17 +1472,18 @@ router.get('/orders/export', requireSuperAdmin, async (req, res, next) => {
 
 router.get('/orders', async (req, res, next) => {
   try {
-    const { status, paymentStatus, paymentMethod, addressType, search, spxStatus, userId, preStage, sortBy, dateRange, page = 1, limit = 50 } = req.query;
+    const { status, paymentStatus, paymentMethod, addressType, search, spxStatus, slaFilter, userId, preStage, sortBy, dateRange, page = 1, limit = 50 } = req.query;
 
     await orderService.autoCancelExpiredUnpaidOrders().catch(() => {});
 
-    const [result, countsRes] = await Promise.all([
+    const [result, countsRes, sla] = await Promise.all([
       orderService.listOrders({
         status,
         paymentStatus,
         paymentMethod,
         addressType,
         spxStatus,
+        slaFilter,
         preStage,
         sortBy,
         dateRange,
@@ -1504,13 +1508,15 @@ router.get('/orders', async (req, res, next) => {
           COALESCE(SUM(CASE WHEN HasPreOrder = TRUE AND ((PreOrderNotified = TRUE) OR (Status = 'PREPARING')) AND Status NOT IN ('SHIPPING', 'DELIVERED', 'CANCELLED') THEN 1 ELSE 0 END), 0) AS "preGoodsArrived",
           COALESCE(SUM(CASE WHEN HasPreOrder = TRUE AND Status IN ('SHIPPING', 'DELIVERED', 'COMPLETED') THEN 1 ELSE 0 END), 0) AS "preShipped"
         FROM Orders
-      `)
+      `),
+      orderService.getOrdersSlaSummary()
     ]);
     const c = countsRes.recordset[0] || {};
 
     return ok(res, result.items, 'Lấy danh sách đơn hàng thành công', {
       counts: {
         all: Number(c.totalAll ?? c.totalall ?? 0),
+        today: Number(sla?.todayTotal || 0),
         pending: Number(c.countPending ?? c.countpending ?? 0),
         confirmed: Number(c.countConfirmed ?? c.countconfirmed ?? 0),
         preparing: Number(c.countPreparing ?? c.countpreparing ?? 0),
@@ -1526,6 +1532,7 @@ router.get('/orders', async (req, res, next) => {
           shipped: Number(c.preShipped ?? c.preshipped ?? 0)
         }
       },
+      sla,
       pagination: {
         page: result.page,
         limit: result.pageSize,

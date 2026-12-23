@@ -1842,7 +1842,29 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
   return mapOrder(o, items, hRes.recordset);
 }
 
-async function listOrders({ status, paymentStatus, paymentMethod, addressType, q, userId, userEmail, userPhone, phone, codes, preStage, spxStatus, sortBy = 'newest', dateRange = 'ALL', page = 1, pageSize = 50, skipAutoCancel = false } = {}) {
+async function getOrdersSlaSummary() {
+  const res = await db.query(`
+    SELECT
+      COALESCE(SUM(CASE WHEN (CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date THEN 1 ELSE 0 END), 0) AS "todayTotal",
+      COALESCE(SUM(CASE WHEN (CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND Status = 'PENDING' THEN 1 ELSE 0 END), 0) AS "todayPending",
+      COALESCE(SUM(CASE WHEN Status = 'PENDING' AND CreatedAt <= NOW() - INTERVAL '24 hours' THEN 1 ELSE 0 END), 0) AS "pendingOver24h",
+      COALESCE(SUM(CASE WHEN Status = 'PENDING' AND CreatedAt <= NOW() - INTERVAL '48 hours' THEN 1 ELSE 0 END), 0) AS "pendingOver48h",
+      COALESCE(SUM(CASE WHEN Status IN ('CONFIRMED', 'PREPARING') AND COALESCE(UPPER(ShippingMethod), '') <> 'PICKUP' AND NOT (HasPreOrder = TRUE AND COALESCE(PreOrderNotified, FALSE) = FALSE) AND (TrackingCode IS NULL OR TRIM(TrackingCode) = '') AND CreatedAt <= NOW() - INTERVAL '48 hours' THEN 1 ELSE 0 END), 0) AS "spxOver48h",
+      COALESCE(SUM(CASE WHEN PaymentStatus = 'REFUND_PENDING' OR (Status NOT IN ('CANCELLED', 'DELIVERED', 'COMPLETED') AND (PaymentStatus = 'UNPAID' OR PaymentStatus IS NULL) AND UPPER(COALESCE(PaymentMethod, '')) IN ('VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT')) THEN 1 ELSE 0 END), 0) AS "paymentReview"
+    FROM Orders
+  `);
+  const r = (res.recordset && res.recordset[0]) || {};
+  return {
+    todayTotal: Number(r.todayTotal ?? r.todaytotal ?? 0),
+    todayPending: Number(r.todayPending ?? r.todaypending ?? 0),
+    pendingOver24h: Number(r.pendingOver24h ?? r.pendingover24h ?? 0),
+    pendingOver48h: Number(r.pendingOver48h ?? r.pendingover48h ?? 0),
+    spxOver48h: Number(r.spxOver48h ?? r.spxover48h ?? 0),
+    paymentReview: Number(r.paymentReview ?? r.paymentreview ?? 0)
+  };
+}
+
+async function listOrders({ status, paymentStatus, paymentMethod, addressType, q, userId, userEmail, userPhone, phone, codes, preStage, spxStatus, slaFilter, sortBy = 'newest', dateRange = 'ALL', page = 1, pageSize = 50, skipAutoCancel = false } = {}) {
   // Tự động quét và hủy các đơn chờ thanh toán / chuyển cọc quá 5 phút (đã có cooldown 30s)
   if (!skipAutoCancel) {
     try {
@@ -1856,7 +1878,8 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
   const params = {};
 
   // Lọc theo trạng thái và giai đoạn Pre-Order
-  const isPreOrder = status === 'PRE_ORDER' || status === 'PREORDER';
+  const normStatus = String(status || '').toUpperCase();
+  const isPreOrder = normStatus === 'PRE_ORDER' || normStatus === 'PREORDER';
   if (isPreOrder) {
     where.push('o.HasPreOrder = TRUE');
     if (preStage && preStage !== 'ALL') {
@@ -1871,9 +1894,25 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
         where.push("o.Status IN ('SHIPPING', 'DELIVERED', 'COMPLETED')");
       }
     }
+  } else if (normStatus === 'TODAY') {
+    where.push("(o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date");
   } else if (status && status !== 'all' && status !== 'ALL') {
     where.push('o.Status = @status');
-    params.status = String(status).toUpperCase();
+    params.status = normStatus;
+  }
+
+  // Lọc nhanh theo cảnh báo SLA tồn đọng (UTC+7)
+  if (slaFilter && slaFilter !== 'ALL' && slaFilter !== 'all') {
+    const sf = String(slaFilter).toLowerCase();
+    if (sf === 'today') {
+      where.push("(o.CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date");
+    } else if (sf === 'pending_24h') {
+      where.push("o.Status = 'PENDING' AND o.CreatedAt <= NOW() - INTERVAL '24 hours'");
+    } else if (sf === 'spx_48h') {
+      where.push("o.Status IN ('CONFIRMED', 'PREPARING') AND COALESCE(UPPER(o.ShippingMethod), '') <> 'PICKUP' AND NOT (o.HasPreOrder = TRUE AND COALESCE(o.PreOrderNotified, FALSE) = FALSE) AND (o.TrackingCode IS NULL OR TRIM(o.TrackingCode) = '') AND o.CreatedAt <= NOW() - INTERVAL '48 hours'");
+    } else if (sf === 'payment_review') {
+      where.push("(o.PaymentStatus = 'REFUND_PENDING' OR (o.Status NOT IN ('CANCELLED', 'DELIVERED', 'COMPLETED') AND (o.PaymentStatus = 'UNPAID' OR o.PaymentStatus IS NULL) AND UPPER(COALESCE(o.PaymentMethod, '')) IN ('VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT')))");
+    }
   }
 
   if (paymentStatus && paymentStatus !== 'all' && paymentStatus !== 'ALL') {
@@ -2119,5 +2158,6 @@ module.exports = {
   updateOrderItemQuantities,
   autoCancelExpiredUnpaidOrders,
   getOrderByCodeOrId,
+  getOrdersSlaSummary,
   listOrders
 };

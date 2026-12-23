@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261223_06">
+  <link rel="stylesheet" href="css/admin.css?v=20261223_07">
   <script>
     (function() {
       try {
@@ -17,6 +17,9 @@
         document.documentElement.setAttribute('data-theme', savedTheme);
         const savedLang = localStorage.getItem('minigt_lang') || 'vi';
         document.documentElement.setAttribute('lang', savedLang);
+        if (localStorage.getItem('minigt_admin_sidebar_collapsed') === '1' && window.innerWidth > 992) {
+          document.documentElement.classList.add('sidebar-collapsed-init');
+        }
       } catch (_) {}
       window.addProductImageFromPreset = window.addProductImageFromPreset || function(){};
       window.addProductImageFromUrlInput = window.addProductImageFromUrlInput || function(){};
@@ -28,85 +31,111 @@
   <div id="adminTopProgressBar" class="admin-top-progress-bar"></div>
 
   <!-- =====================================================================
-       1. SIDEBAR NAVIGATION
+       1. SIDEBAR NAVIGATION (MODERN SAAS GROUPED + COLLAPSIBLE)
        ===================================================================== -->
   <aside class="admin-sidebar" id="adminSidebar">
     <div class="sidebar-header">
-      <img src="../image/logo-minigt.webp" alt="MINI GT" class="sidebar-logo">
-      <span class="sidebar-badge">ADMIN</span>
+      <div class="sidebar-brand-wrap">
+        <img src="../image/logo-minigt.webp" alt="MINI GT" class="sidebar-logo">
+        <span class="sidebar-badge">ADMIN</span>
+      </div>
+      <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" onclick="toggleSidebarCollapse()" title="Thu gọn / Mở rộng thanh điều hướng" aria-label="Thu gọn menu">
+        <i class="fa-solid fa-angles-left" id="sidebarCollapseIcon"></i>
+      </button>
       <button type="button" class="sidebar-close-btn" onclick="toggleSidebar()" aria-label="Đóng menu" data-i18n-title="btn_close_menu">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
 
-    <nav class="sidebar-nav">
-      <button class="nav-item active" id="nav-dashboard" onclick="switchTab('dashboard')">
-        <i class="fa-solid fa-chart-pie"></i>
-        <span class="nav-label" data-i18n="nav_dashboard">Tổng quan hệ thống</span>
-      </button>
-      <button class="nav-item" id="nav-products" onclick="switchTab('products')">
-        <i class="fa-solid fa-car-side"></i>
-        <span class="nav-label" data-i18n="nav_products">Quản lý Mô hình</span>
-      </button>
-      <button class="nav-item" id="nav-orders" onclick="switchTab('orders')">
-        <i class="fa-solid fa-box-archive"></i>
-        <span class="nav-label" data-i18n="nav_orders">Quản lý Đơn cọc</span>
-        <span class="badge-count" id="sidebarPendingCount" style="display:none; margin-left:auto; background:#ef4444; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; font-weight:700;">0</span>
-      </button>
-      <button class="nav-item" id="nav-users" onclick="switchTab('users')">
-        <i class="fa-solid fa-users"></i>
-        <span class="nav-label" data-i18n="nav_users">Khách hàng</span>
-      </button>
-      <button class="nav-item" id="nav-coupons" onclick="switchTab('coupons')">
-        <i class="fa-solid fa-ticket"></i>
-        <span class="nav-label" data-i18n="nav_coupons">Mã giảm giá &amp; Voucher</span>
-        <span class="badge-count" id="sidebarCouponsCount" style="margin-left:auto; background:#10b981; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; font-weight:700;">VIP</span>
-      </button>
-      <button class="nav-item" id="nav-chat" onclick="switchTab('chat')">
-        <i class="fa-solid fa-headset"></i>
-        <span class="nav-label" data-i18n="nav_chat">Hỗ trợ &amp; AI Chat</span>
-        <span class="badge-count" id="sidebarChatCount" style="display:none; margin-left:auto; background:#ef4444; color:#fff; font-size:10px; padding:1px 6px; border-radius:10px; font-weight:700;">0</span>
-      </button>
-      <button class="nav-item" id="nav-subscribers" onclick="switchTab('subscribers')">
-        <i class="fa-solid fa-envelope-open-text"></i>
-        <span class="nav-label" data-i18n="nav_subscribers">Đăng ký bản tin</span>
-      </button>
-      <button class="nav-item" id="nav-ads" onclick="switchTab('ads')">
-        <i class="fa-solid fa-rectangle-ad"></i>
-        <span class="nav-label" data-i18n="nav_ads">Quảng cáo Popup</span>
-      </button>
-      <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
-        <i class="fa-solid fa-sliders"></i>
-        <span class="nav-label" data-i18n="nav_settings">Thiết lập Store</span>
-      </button>
-      <button class="nav-item" id="nav-audit-logs" onclick="switchTab('audit-logs')" style="display:none;">
-        <i class="fa-solid fa-shield-halved"></i>
-        <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký hoạt động</span>
-      </button>
-      <button class="nav-item" id="nav-user-insights" onclick="switchTab('user-insights')" style="display:none;">
-        <i class="fa-solid fa-chart-simple"></i>
-        <span class="nav-label" data-i18n="nav_user_insights">Phân tích quan tâm</span>
-      </button>
-      <button class="nav-item" id="nav-about" onclick="switchTab('about')" style="border:1px dashed rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:#fde68a; margin-top:6px;">
-        <i class="fa-solid fa-graduation-cap" style="color:#fbbf24;"></i>
-        <span class="nav-label" data-i18n="nav_about">Đề tài &amp; Tác giả</span>
-      </button>
+    <nav class="sidebar-nav" id="adminSidebarNav">
+      <!-- NHÓM 1: VẬN HÀNH -->
+      <div class="sidebar-nav-group" data-nav-group="ops">
+        <div class="sidebar-group-label" data-i18n="nav_group_ops">VẬN HÀNH</div>
+        <button type="button" class="nav-item active" id="nav-dashboard" data-tooltip="Tổng quan hệ thống" onclick="switchTab('dashboard')">
+          <i class="fa-solid fa-chart-pie"></i>
+          <span class="nav-label" data-i18n="nav_dashboard">Tổng quan hệ thống</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-orders" data-tooltip="Đơn hàng & SPX" onclick="switchTab('orders')">
+          <i class="fa-solid fa-box-archive"></i>
+          <span class="nav-label" data-i18n="nav_orders">Đơn hàng &amp; SPX</span>
+          <span class="badge-count badge-count-danger" id="sidebarPendingCount" style="display:none;">0</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-products" data-tooltip="Sản phẩm & Kho hàng" onclick="switchTab('products')">
+          <i class="fa-solid fa-car-side"></i>
+          <span class="nav-label" data-i18n="nav_products">Sản phẩm &amp; Kho hàng</span>
+        </button>
+      </div>
+
+      <!-- NHÓM 2: KHÁCH HÀNG & ƯU ĐÃI -->
+      <div class="sidebar-nav-group" data-nav-group="customers">
+        <div class="sidebar-group-label" data-i18n="nav_group_customers">KHÁCH HÀNG &amp; ƯU ĐÃI</div>
+        <button type="button" class="nav-item" id="nav-users" data-tooltip="Tài khoản & Phân quyền" onclick="switchTab('users')">
+          <i class="fa-solid fa-users"></i>
+          <span class="nav-label" data-i18n="nav_users">Tài khoản &amp; Phân quyền</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-coupons" data-tooltip="Mã giảm giá & Voucher" onclick="switchTab('coupons')">
+          <i class="fa-solid fa-ticket"></i>
+          <span class="nav-label" data-i18n="nav_coupons">Mã giảm giá &amp; Voucher</span>
+          <span class="badge-count badge-count-emerald" id="sidebarCouponsCount">VIP</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-chat" data-tooltip="Hỗ trợ & AI Chat" onclick="switchTab('chat')">
+          <i class="fa-solid fa-headset"></i>
+          <span class="nav-label" data-i18n="nav_chat">Hỗ trợ &amp; AI Chat</span>
+          <span class="badge-count badge-count-danger" id="sidebarChatCount" style="display:none;">0</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-subscribers" data-tooltip="Đăng ký Bản tin" onclick="switchTab('subscribers')">
+          <i class="fa-solid fa-envelope-open-text"></i>
+          <span class="nav-label" data-i18n="nav_subscribers">Đăng ký Bản tin</span>
+        </button>
+      </div>
+
+      <!-- NHÓM 3: CỬA HÀNG -->
+      <div class="sidebar-nav-group" data-nav-group="store">
+        <div class="sidebar-group-label" data-i18n="nav_group_store">CỬA HÀNG</div>
+        <button type="button" class="nav-item" id="nav-ads" data-tooltip="Quảng cáo Popup" onclick="switchTab('ads')">
+          <i class="fa-solid fa-rectangle-ad"></i>
+          <span class="nav-label" data-i18n="nav_ads">Quảng cáo Popup</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-settings" data-tooltip="Cài đặt cửa hàng" onclick="switchTab('settings')">
+          <i class="fa-solid fa-sliders"></i>
+          <span class="nav-label" data-i18n="nav_settings">Cài đặt cửa hàng</span>
+        </button>
+      </div>
+
+      <!-- NHÓM 4: QUẢN TRỊ -->
+      <div class="sidebar-nav-group" data-nav-group="governance">
+        <div class="sidebar-group-label" data-i18n="nav_group_governance">QUẢN TRỊ</div>
+        <button type="button" class="nav-item" id="nav-audit-logs" data-tooltip="Nhật ký hoạt động" onclick="switchTab('audit-logs')" style="display:none;">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span class="nav-label" data-i18n="nav_audit_logs">Nhật ký hoạt động</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-user-insights" data-tooltip="Phân tích quan tâm" onclick="switchTab('user-insights')" style="display:none;">
+          <i class="fa-solid fa-chart-simple"></i>
+          <span class="nav-label" data-i18n="nav_user_insights">Phân tích quan tâm</span>
+        </button>
+        <button type="button" class="nav-item nav-item-about" id="nav-about" data-tooltip="Giới thiệu Đề tài & Tác giả" onclick="switchTab('about')">
+          <i class="fa-solid fa-graduation-cap"></i>
+          <span class="nav-label" data-i18n="nav_about">Giới thiệu Đề tài &amp; Tác giả</span>
+        </button>
+      </div>
     </nav>
 
     <div class="sidebar-footer">
       <div class="admin-user-info">
         <img src="../image/DoQuocThinh_anhthe.jpg" alt="Admin" class="admin-avatar" id="sidebarAdminAvatar">
-        <div style="overflow:hidden;">
-          <div class="admin-name" id="sidebarAdminName">Đỗ Quốc Thịnh (Admin)</div>
-          <div class="admin-role" id="sidebarAdminEmail">quocthinh.admin@minigt.vn</div>
+        <div class="admin-user-meta">
+          <div class="admin-name" id="sidebarAdminName" title="Đỗ Quốc Thịnh (Admin)">Đỗ Quốc Thịnh (Admin)</div>
+          <div class="admin-role" id="sidebarAdminEmail" title="quocthinh.admin@minigt.vn">quocthinh.admin@minigt.vn</div>
         </div>
       </div>
-      <div style="display: flex; gap: 6px;">
-        <a href="../index.html" class="btn-admin btn-admin-outline" style="flex: 1; font-size: 11px; justify-content: center; text-decoration:none;">
-          <i class="fa-solid fa-eye"></i> <span data-i18n="sidebar_view_store">Xem Store</span>
+      <div class="sidebar-footer-actions">
+        <a href="../index.html" class="sidebar-footer-btn sidebar-footer-store" title="Mở giao diện cửa hàng">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <span class="footer-btn-text" data-i18n="sidebar_view_store">Xem Store</span>
         </a>
-        <button class="btn-admin btn-admin-outline" style="color: #dc2626; padding: 4px 10px;" onclick="adminLogout()" title="Đăng xuất" data-i18n-title="btn_logout">
+        <button type="button" class="sidebar-footer-btn sidebar-footer-logout" onclick="adminLogout()" title="Đăng xuất" data-i18n-title="btn_logout">
           <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          <span class="footer-btn-text" data-i18n="btn_logout">Đăng xuất</span>
         </button>
       </div>
     </div>
@@ -232,6 +261,9 @@
             </a>
           </div>
         </div>
+
+        <!-- ACTIONABLE SLA ALERTS STRIP (Đồng bộ với Trung tâm Đơn hàng & Chuông thông báo) -->
+        <div id="dashboardSlaAlertsStrip" class="dash-sla-alerts-strip" style="display:none;"></div>
 
         <!-- 4 PRIMARY KPI CARDS -->
         <div class="kpi-grid-4" id="dashboardKpiGrid">
@@ -521,49 +553,101 @@
         </div>
       </section>
 
-      <!-- PANE 3: QUẢN LÝ ĐƠN HÀNG (ADMIN ORDERS) -->
+      <!-- PANE 3: QUẢN LÝ ĐƠN HÀNG & VẬN ĐƠN SPX (TRUNG TÂM XỬ LÝ ĐƠN) -->
       <section class="tab-pane" id="pane-orders" style="display: none;">
-        <div class="admin-card">
-          <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
-            <div>
-              <h2 class="admin-card-title"><i class="fa-solid fa-box-archive"></i> <span data-i18n="orders_title">Quản Lý Đơn Cọc & Giao Hàng</span></h2>
-              <p style="font-size:12px; color:#64748b; margin:2px 0 0 0;" data-i18n="orders_subtitle">Xử lý quy trình cọc, duyệt đơn, tạo vận đơn SPX Express và cập nhật lộ trình</p>
+        <!-- KHỐI 1: HÔM NAY & CẢNH BÁO TỒN ĐỌNG (SLA - UTC+7) -->
+        <div class="orders-sla-grid" id="ordersSlaBar">
+          <button type="button" class="sla-card sla-card-today" data-sla="today" onclick="applyOrderSlaFilter('today')">
+            <div class="sla-card-top">
+              <span class="sla-card-label">Đơn Hôm Nay</span>
+              <span class="sla-card-icon sla-icon-blue"><i class="fa-solid fa-calendar-day"></i></span>
             </div>
-            <div style="display:flex; gap:8px;">
-              <button class="btn-admin btn-admin-outline" onclick="loadOrders()">
+            <div class="sla-card-value-row">
+              <strong class="sla-card-val" id="slaTodayTotal">0</strong>
+              <span class="sla-pulse-dot" id="slaTodayDot" style="display:none;" title="Có đơn hôm nay đang chờ duyệt"></span>
+            </div>
+            <div class="sla-card-sub" id="slaTodaySub">0 đơn chờ duyệt hôm nay</div>
+          </button>
+
+          <button type="button" class="sla-card sla-card-pending" data-sla="pending_24h" onclick="applyOrderSlaFilter('pending_24h')">
+            <div class="sla-card-top">
+              <span class="sla-card-label">Chờ Duyệt Quá Hạn (&gt;24h)</span>
+              <span class="sla-card-icon sla-icon-amber"><i class="fa-solid fa-hourglass-end"></i></span>
+            </div>
+            <div class="sla-card-value-row">
+              <strong class="sla-card-val" id="slaPending24h">0</strong>
+              <span class="sla-critical-chip" id="slaPending48hChip" style="display:none;">0 đơn &gt;48h</span>
+            </div>
+            <div class="sla-card-sub" id="slaPendingSub">Cần duyệt sớm tránh trôi đơn</div>
+          </button>
+
+          <button type="button" class="sla-card sla-card-spx" data-sla="spx_48h" onclick="applyOrderSlaFilter('spx_48h')">
+            <div class="sla-card-top">
+              <span class="sla-card-label">Chưa Lên Mã SPX (≥48h)</span>
+              <span class="sla-card-icon sla-icon-orange"><i class="fa-solid fa-truck-fast"></i></span>
+            </div>
+            <div class="sla-card-value-row">
+              <strong class="sla-card-val" id="slaSpx48h">0</strong>
+            </div>
+            <div class="sla-card-sub">Đã duyệt/đóng gói (trừ Showroom &amp; Pre-Order)</div>
+          </button>
+
+          <button type="button" class="sla-card sla-card-payment" data-sla="payment_review" onclick="applyOrderSlaFilter('payment_review')">
+            <div class="sla-card-top">
+              <span class="sla-card-label">Cần Soát TT / Hoàn Tiền</span>
+              <span class="sla-card-icon sla-icon-violet"><i class="fa-solid fa-money-check-dollar"></i></span>
+            </div>
+            <div class="sla-card-value-row">
+              <strong class="sla-card-val" id="slaPaymentReview">0</strong>
+            </div>
+            <div class="sla-card-sub">Chờ hoàn tiền &amp; đối soát chuyển khoản</div>
+          </button>
+        </div>
+
+        <div class="admin-card orders-workspace-card">
+          <div class="admin-card-header orders-card-header">
+            <div>
+              <h2 class="admin-card-title"><i class="fa-solid fa-box-archive"></i> <span data-i18n="orders_title">Quản Lý Đơn Hàng &amp; Vận Đơn SPX</span></h2>
+              <p class="admin-card-sub" data-i18n="orders_subtitle">Xử lý quy trình cọc, duyệt đơn, gán vận đơn SPX Express và theo dõi tiến độ giao hàng</p>
+            </div>
+            <div class="orders-header-actions">
+              <button type="button" class="btn-admin btn-admin-outline" onclick="loadOrders()">
                 <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
               </button>
-              <button class="btn-admin btn-admin-outline" id="btnExportOrdersCsv" onclick="exportOrdersToCSV()">
+              <button type="button" class="btn-admin btn-admin-outline" id="btnExportOrdersCsv" onclick="exportOrdersToCSV()">
                 <i class="fa-solid fa-file-csv"></i> <span data-i18n="orders_btn_export_csv">Xuất CSV</span>
               </button>
             </div>
           </div>
 
-          <!-- Order Tabs -->
+          <!-- KHỐI 2 - HÀNG 1: TABS TRẠNG THÁI GỌN (1 DÒNG CUỘN NGANG) -->
           <div class="order-status-tabs" id="orderStatusTabsBar">
-            <button class="order-tab-btn active" data-status="ALL" onclick="setOrderTab('ALL')">
+            <button type="button" class="order-tab-btn active" data-status="ALL" onclick="setOrderTab('ALL')">
               <span data-i18n="order_tab_all">Tất cả</span> <span class="tab-pill-count" id="tabCountAll">0</span>
             </button>
-            <button class="order-tab-btn" data-status="PENDING" onclick="setOrderTab('PENDING')">
+            <button type="button" class="order-tab-btn order-tab-today" data-status="TODAY" onclick="setOrderTab('TODAY')">
+              <i class="fa-regular fa-calendar-check"></i> <span>Hôm nay</span> <span class="tab-pill-count" id="tabCountToday">0</span>
+            </button>
+            <button type="button" class="order-tab-btn" data-status="PENDING" onclick="setOrderTab('PENDING')">
               <span data-i18n="order_tab_pending">Chờ duyệt</span> <span class="tab-pill-count" id="tabCountPending">0</span>
             </button>
-            <button class="order-tab-btn" data-status="CONFIRMED" onclick="setOrderTab('CONFIRMED')">
+            <button type="button" class="order-tab-btn" data-status="CONFIRMED" onclick="setOrderTab('CONFIRMED')">
               <span data-i18n="order_tab_confirmed">Đã duyệt</span> <span class="tab-pill-count" id="tabCountConfirmed">0</span>
             </button>
-            <button class="order-tab-btn" data-status="PREPARING" onclick="setOrderTab('PREPARING')">
+            <button type="button" class="order-tab-btn" data-status="PREPARING" onclick="setOrderTab('PREPARING')">
               <span data-i18n="order_tab_preparing">Đang đóng gói</span> <span class="tab-pill-count" id="tabCountPreparing">0</span>
             </button>
-            <button class="order-tab-btn" data-status="SHIPPING" onclick="setOrderTab('SHIPPING')">
+            <button type="button" class="order-tab-btn" data-status="SHIPPING" onclick="setOrderTab('SHIPPING')">
               <span data-i18n="order_tab_shipping">Đang giao SPX</span> <span class="tab-pill-count" id="tabCountShipping">0</span>
             </button>
-            <button class="order-tab-btn" data-status="DELIVERED" onclick="setOrderTab('DELIVERED')">
-              <span data-i18n="order_tab_delivered">Đã giao</span> <span class="tab-pill-count" id="tabCountDelivered">0</span>
+            <button type="button" class="order-tab-btn" data-status="DELIVERED" onclick="setOrderTab('DELIVERED')">
+              <span data-i18n="order_tab_delivered">Hoàn tất</span> <span class="tab-pill-count" id="tabCountDelivered">0</span>
             </button>
-            <button class="order-tab-btn" data-status="CANCELLED" onclick="setOrderTab('CANCELLED')">
+            <button type="button" class="order-tab-btn" data-status="CANCELLED" onclick="setOrderTab('CANCELLED')">
               <span data-i18n="order_tab_cancelled">Đã hủy</span> <span class="tab-pill-count" id="tabCountCancelled">0</span>
             </button>
-            <button class="order-tab-btn pre-order-tab-highlight" data-status="PRE_ORDER" onclick="setOrderTab('PRE_ORDER')">
-              <i class="fa-solid fa-bolt"></i> <span data-i18n="order_tab_pre_order">Đơn Pre-Order</span> <span class="tab-pill-count" id="tabCountPreOrder">0</span>
+            <button type="button" class="order-tab-btn pre-order-tab-highlight" data-status="PRE_ORDER" onclick="setOrderTab('PRE_ORDER')">
+              <i class="fa-solid fa-bolt"></i> <span data-i18n="order_tab_pre_order">Pre-Order</span> <span class="tab-pill-count" id="tabCountPreOrder">0</span>
             </button>
           </div>
 
@@ -572,7 +656,7 @@
             <div class="preorder-sub-filter-header">
               <span class="preorder-stage-icon"><i class="fa-solid fa-bolt"></i></span>
               <span class="preorder-stage-title" data-i18n="preorder_filter_title">Quy trình xử lý đơn Pre-Order:</span>
-              <span class="preorder-stage-hint" data-i18n="preorder_filter_hint">Theo dõi & cập nhật từng bước đặt cọc, chờ hàng, về kho để không bao giờ bị trôi đơn</span>
+              <span class="preorder-stage-hint" data-i18n="preorder_filter_hint">Theo dõi &amp; cập nhật từng bước đặt cọc, chờ hàng, về kho để không bao giờ bị trôi đơn</span>
             </div>
             <div class="preorder-sub-filter-pills">
               <button type="button" class="preorder-sub-btn active" data-prestage="ALL" onclick="setPreOrderSubStage('ALL')">
@@ -593,75 +677,117 @@
             </div>
           </div>
 
-          <!-- Order Search & Smart Filters Toolbar (Bố cục 2 tầng khoa học, chống trôi đơn) -->
-          <div class="admin-filters-bar" style="background:#f8fafc; padding:12px; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:1rem; display:flex; flex-direction:column; gap:10px;">
-            <!-- Tầng 1: Tìm kiếm nhanh + Lọc thời gian + Sắp xếp thông minh chống trôi đơn -->
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-              <div style="flex:1; min-width:240px; position:relative;">
-                <input type="text" id="orderSearchInput" class="form-control" placeholder="Tìm theo mã đơn (MGT-...), Tên, SĐT, mã SPX..." data-i18n-placeholder="orders_search_placeholder" oninput="handleOrderSearchDebounced(this.value)">
-              </div>
-              <select id="orderDateRangeFilter" class="form-control" style="max-width:175px; font-weight:600; color:#1e293b;" onchange="handleOrderFilterChange()">
-                <option value="ALL" data-i18n="filter_date_all">Tất cả thời gian</option>
-                <option value="today" data-i18n="filter_date_today">Hôm nay</option>
-                <option value="yesterday" data-i18n="filter_date_yesterday">Hôm qua</option>
-                <option value="last_7_days" data-i18n="filter_date_7d">7 ngày gần đây</option>
-                <option value="last_30_days" data-i18n="filter_date_30d">30 ngày gần đây</option>
-              </select>
-              <select id="orderSortFilter" class="form-control" style="max-width:205px; font-weight:700; color:#0f172a; border-color:#93c5fd; background:#f0f9ff;" onchange="handleOrderFilterChange()">
-                <option value="newest" data-i18n="sort_orders_newest">Mới nhất (Mặc định)</option>
-                <option value="oldest" data-i18n="sort_orders_oldest">Cũ nhất trước (Chống trôi đơn)</option>
-                <option value="pending_longest" data-i18n="sort_orders_pending_longest">Chờ duyệt lâu nhất (&gt;24h)</option>
-                <option value="total_desc" data-i18n="sort_orders_total_desc">Giá trị: Cao đến Thấp</option>
-                <option value="total_asc" data-i18n="sort_orders_total_asc">Giá trị: Thấp đến Cao</option>
-              </select>
-              <button type="button" id="btnRefreshOrders" class="btn-admin btn-admin-outline" style="padding:6px 12px; font-size:12px;" onclick="loadOrders()" title="Tải lại danh sách đơn hàng" data-i18n-title="orders_refresh_tooltip">
-                <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_refresh">Làm mới</span>
-              </button>
+          <!-- KHỐI 2 - HÀNG 2: THANH TÌM KIẾM, SẮP XẾP, LỌC NHANH & BỘ LỌC NÂNG CAO (1 HÀNG GỌN) -->
+          <div class="orders-toolbar-row" id="ordersToolbarRow">
+            <div class="orders-search-box">
+              <i class="fa-solid fa-magnifying-glass orders-search-ico"></i>
+              <input type="text" id="orderSearchInput" class="form-control orders-search-input" placeholder="Tìm mã đơn, SĐT, tên khách, mã SPX..." data-i18n-placeholder="orders_search_placeholder" oninput="handleOrderSearchDebounced(this.value)">
             </div>
 
-            <!-- Tầng 2: Các bộ lọc nghiệp vụ (Thanh toán, Phương thức, Địa chỉ, SPX) -->
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-              <select id="orderPayStatusFilter" class="form-control" style="max-width:175px; font-size:12px;" onchange="handleOrderFilterChange()">
-                <option value="ALL" data-i18n="filter_pay_all">-- Tất cả thanh toán --</option>
-                <option value="UNPAID" data-i18n="filter_pay_unpaid">Chưa thanh toán / Chờ CK</option>
-                <option value="PARTIALLY_PAID" data-i18n="filter_pay_partial">Đã nhận cọc (30%)</option>
-                <option value="PAID" data-i18n="filter_pay_paid">Đã thanh toán đủ 100%</option>
-                <option value="REFUND_PENDING" data-i18n="filter_pay_refund_pending">Chờ hoàn tiền</option>
-                <option value="REFUNDED" data-i18n="filter_pay_refunded">Đã hoàn tiền</option>
-              </select>
-              <select id="orderPayMethodFilter" class="form-control" style="max-width:175px; font-size:12px;" onchange="handleOrderFilterChange()">
-                <option value="ALL" data-i18n="filter_method_all">-- Tất cả phương thức --</option>
-                <option value="VIETQR_PAYOS" data-i18n="filter_method_payos">PayOS VietQR tự động</option>
-                <option value="COD" data-i18n="filter_method_cod">Ship COD (Khi nhận hàng)</option>
-                <option value="DEPOSIT" data-i18n="filter_method_deposit">Đặt cọc MB Bank</option>
-                <option value="BANK_TRANSFER" data-i18n="filter_method_bank">Chuyển khoản Full</option>
-              </select>
-              <button type="button" class="btn-admin" style="background:#eff6ff; color:#0284c7; border:1px solid #bae6fd; font-weight:700; font-size:12px; padding:6px 10px; display:inline-flex; align-items:center; gap:5px;" onclick="filterPayosOrders()" title="Lọc nhanh các đơn thanh toán PayOS tự động" data-i18n-title="filter_payos_tooltip">
-                <i class="fa-solid fa-bolt"></i> <span data-i18n="btn_payos_orders">Đơn PayOS</span>
+            <select id="orderSortFilter" class="form-control orders-sort-select" onchange="handleOrderFilterChange()" aria-label="Sắp xếp đơn hàng">
+              <option value="newest" data-i18n="sort_orders_newest">Mới nhất (Mặc định)</option>
+              <option value="oldest" data-i18n="sort_orders_oldest">Cũ nhất trước (Chống trôi đơn)</option>
+              <option value="pending_longest" data-i18n="sort_orders_pending_longest">Chờ duyệt lâu nhất (&gt;24h)</option>
+              <option value="total_desc" data-i18n="sort_orders_total_desc">Giá trị: Cao → Thấp</option>
+              <option value="total_asc" data-i18n="sort_orders_total_asc">Giá trị: Thấp → Cao</option>
+            </select>
+
+            <button type="button" id="btnQuickFilterUnassignedSpx" class="orders-quick-toggle" onclick="toggleOrderQuickFilter('unassigned_spx')" title="Lọc các đơn chưa gán mã vận đơn SPX">
+              <i class="fa-solid fa-barcode"></i> <span>Chưa có mã SPX</span>
+            </button>
+
+            <button type="button" id="btnQuickFilterPayos" class="orders-quick-toggle" onclick="toggleOrderQuickFilter('payos')" title="Lọc nhanh các đơn thanh toán PayOS tự động" data-i18n-title="filter_payos_tooltip">
+              <i class="fa-solid fa-bolt"></i> <span>PayOS</span>
+            </button>
+
+            <!-- Popover Bộ lọc nâng cao -->
+            <div class="order-adv-filter-wrap" id="orderAdvFilterWrap">
+              <button type="button" id="btnOrderAdvFilter" class="orders-adv-btn" onclick="toggleOrderAdvFilterPopover(event)">
+                <i class="fa-solid fa-filter"></i>
+                <span>Bộ lọc nâng cao</span>
+                <span class="adv-filter-count" id="orderAdvFilterCount" style="display:none;">0</span>
               </button>
-              <select id="orderAddressTypeFilter" class="form-control" style="max-width:210px; font-size:12px;" onchange="handleOrderFilterChange()">
-                <option value="ALL" data-i18n="filter_addr_all">-- Tất cả địa chỉ --</option>
-                <option value="new" data-i18n="filter_addr_new">Địa chỉ MỚI (Sau sáp nhập)</option>
-                <option value="old" data-i18n="filter_addr_old">Địa chỉ CŨ (Trước sáp nhập)</option>
-              </select>
-              <select id="orderSpxFilter" class="form-control" style="max-width:150px; font-size:12px;" onchange="handleOrderFilterChange()">
-                <option value="ALL" data-i18n="filter_spx_all">-- Trạng thái SPX --</option>
-                <option value="UNASSIGNED" data-i18n="filter_spx_unassigned">Chưa gán SPX</option>
-                <option value="ASSIGNED" data-i18n="filter_spx_assigned">Đã gán mã SPX</option>
-              </select>
+              <div class="order-adv-filter-popover" id="orderAdvFilterPopover" onclick="event.stopPropagation()">
+                <div class="adv-popover-header">
+                  <strong><i class="fa-solid fa-sliders"></i> Bộ lọc nâng cao</strong>
+                  <button type="button" class="adv-popover-close" onclick="closeOrderAdvFilterPopover()" aria-label="Đóng">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+                <div class="adv-popover-grid">
+                  <div class="adv-filter-field">
+                    <label for="orderDateRangeFilter">Khoảng thời gian</label>
+                    <select id="orderDateRangeFilter" class="form-control" onchange="handleOrderFilterChange()">
+                      <option value="ALL" data-i18n="filter_date_all">Tất cả thời gian</option>
+                      <option value="today" data-i18n="filter_date_today">Hôm nay</option>
+                      <option value="yesterday" data-i18n="filter_date_yesterday">Hôm qua</option>
+                      <option value="last_7_days" data-i18n="filter_date_7d">7 ngày gần đây</option>
+                      <option value="last_30_days" data-i18n="filter_date_30d">30 ngày gần đây</option>
+                    </select>
+                  </div>
+                  <div class="adv-filter-field">
+                    <label for="orderPayStatusFilter">Trạng thái thanh toán</label>
+                    <select id="orderPayStatusFilter" class="form-control" onchange="handleOrderFilterChange()">
+                      <option value="ALL" data-i18n="filter_pay_all">Tất cả thanh toán</option>
+                      <option value="UNPAID" data-i18n="filter_pay_unpaid">Chưa thanh toán / Chờ CK</option>
+                      <option value="PARTIALLY_PAID" data-i18n="filter_pay_partial">Đã nhận cọc (30%)</option>
+                      <option value="PAID" data-i18n="filter_pay_paid">Đã thanh toán đủ 100%</option>
+                      <option value="REFUND_PENDING" data-i18n="filter_pay_refund_pending">Chờ hoàn tiền</option>
+                      <option value="REFUNDED" data-i18n="filter_pay_refunded">Đã hoàn tiền</option>
+                    </select>
+                  </div>
+                  <div class="adv-filter-field">
+                    <label for="orderPayMethodFilter">Phương thức thanh toán</label>
+                    <select id="orderPayMethodFilter" class="form-control" onchange="handleOrderFilterChange()">
+                      <option value="ALL" data-i18n="filter_method_all">Tất cả phương thức</option>
+                      <option value="VIETQR_PAYOS" data-i18n="filter_method_payos">PayOS VietQR tự động</option>
+                      <option value="COD" data-i18n="filter_method_cod">Ship COD (Khi nhận hàng)</option>
+                      <option value="DEPOSIT" data-i18n="filter_method_deposit">Đặt cọc MB Bank</option>
+                      <option value="BANK_TRANSFER" data-i18n="filter_method_bank">Chuyển khoản Full</option>
+                    </select>
+                  </div>
+                  <div class="adv-filter-field">
+                    <label for="orderAddressTypeFilter">Loại địa chỉ (Cũ / Mới)</label>
+                    <select id="orderAddressTypeFilter" class="form-control" onchange="handleOrderFilterChange()">
+                      <option value="ALL" data-i18n="filter_addr_all">Tất cả địa chỉ</option>
+                      <option value="new" data-i18n="filter_addr_new">Địa chỉ MỚI (Sau sáp nhập)</option>
+                      <option value="old" data-i18n="filter_addr_old">Địa chỉ CŨ (Trước sáp nhập)</option>
+                    </select>
+                  </div>
+                  <div class="adv-filter-field adv-filter-field-full">
+                    <label for="orderSpxFilter">Trạng thái vận đơn SPX</label>
+                    <select id="orderSpxFilter" class="form-control" onchange="handleOrderFilterChange()">
+                      <option value="ALL" data-i18n="filter_spx_all">Tất cả vận đơn SPX</option>
+                      <option value="UNASSIGNED" data-i18n="filter_spx_unassigned">Chưa gán mã SPX</option>
+                      <option value="ASSIGNED" data-i18n="filter_spx_assigned">Đã gán mã SPX</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="adv-popover-footer">
+                  <button type="button" class="btn-admin btn-admin-outline" style="font-size:12px;" onclick="clearAllOrderFilters()">Đặt lại bộ lọc</button>
+                  <button type="button" class="btn-admin btn-admin-primary" style="font-size:12px;" onclick="closeOrderAdvFilterPopover()">Áp dụng</button>
+                </div>
+              </div>
             </div>
+
+            <button type="button" id="btnClearOrderFilters" class="orders-clear-btn" style="display:none;" onclick="clearAllOrderFilters()">
+              <i class="fa-solid fa-rotate-left"></i> <span>Xóa bộ lọc</span>
+            </button>
           </div>
 
-          <div class="table-responsive" style="overflow-x:auto;">
-            <table class="admin-table admin-orders-table" style="width:100%; border-collapse:collapse;">
+          <!-- Active SLA Filter Pill (when filtering via SLA card) -->
+          <div id="ordersActiveSlaBanner" class="orders-active-sla-banner" style="display:none;"></div>
+
+          <!-- KHỐI 3: BẢNG ĐƠN HÀNG 5 CỘT CÂN ĐỐI (KHÔNG CẮT CHỮ TRÊN 1280-1440px) -->
+          <div class="table-responsive orders-table-wrap">
+            <table class="admin-table admin-orders-table" id="adminOrdersTable">
               <thead>
                 <tr>
-                  <th style="width:16%; min-width:135px;" data-i18n="col_order_code_time">Mã Đơn &amp; Thời Gian</th>
-                  <th style="width:20%; min-width:165px;" data-i18n="col_customer_phone">Khách Hàng &amp; Nhận Hàng</th>
-                  <th style="width:22%; min-width:190px;" data-i18n="col_model_pack">Mô Hình Xe Đặt</th>
-                  <th style="width:16%; min-width:145px;" data-i18n="col_total_deposit">Tài Chính &amp; Thanh Toán</th>
-                  <th style="width:13%; min-width:125px;" data-i18n="col_status_spx">Tiến Trình &amp; SPX</th>
-                  <th style="width:13%; min-width:120px; text-align:right;" data-i18n="col_action_processing">Thao Tác</th>
+                  <th class="col-ord-id" data-i18n="col_order_code_time">Đơn hàng</th>
+                  <th class="col-ord-cust" data-i18n="col_customer_phone">Khách hàng &amp; Giao nhận</th>
+                  <th class="col-ord-items" data-i18n="col_model_pack">Sản phẩm</th>
+                  <th class="col-ord-finance" id="ordersColFinance" data-i18n="col_total_deposit">Thanh toán &amp; Cọc</th>
+                  <th class="col-ord-ops" data-i18n="col_status_spx">Trạng thái, SPX &amp; Thao tác</th>
                 </tr>
               </thead>
               <tbody id="ordersTbody"></tbody>
@@ -3078,6 +3204,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261223_06"></script>
-  <script src="js/admin.js?v=20261223_06"></script>
+  <script src="js/admin.js?v=20261223_07"></script>
 </body>
 </html>

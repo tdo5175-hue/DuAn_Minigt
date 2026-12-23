@@ -30,6 +30,7 @@
     paymentMethod: 'ALL',
     addressType: 'ALL',
     spxStatus: 'ALL',
+    slaFilter: 'ALL',
     sortBy: 'newest',
     dateRange: 'ALL',
     search: '',
@@ -39,6 +40,8 @@
 
   let cachedProducts = [];
   let cachedOrders = [];
+  let cachedOrderSla = null;
+  let activeInlineSpxOrderId = null;
   let cachedDashboardStats = null;
   let cachedRecentOrders = [];
   let cachedBestSellers = [];
@@ -63,6 +66,10 @@
   vi: {
     "sidebar_brand_title": "MINI GT BIÊN HÒA",
     "sidebar_brand_subtitle": "Hệ Thống Quản Trị Store",
+    "nav_group_ops": "VẬN HÀNH",
+    "nav_group_customers": "KHÁCH HÀNG & ƯU ĐÃI",
+    "nav_group_store": "CỬA HÀNG",
+    "nav_group_governance": "QUẢN TRỊ",
     "nav_dashboard": "Tổng quan hệ thống",
     "nav_products": "Sản phẩm & Kho hàng",
     "nav_orders": "Đơn hàng & SPX",
@@ -939,6 +946,10 @@
   en: {
     "sidebar_brand_title": "MINI GT BIEN HOA",
     "sidebar_brand_subtitle": "Store Admin Portal",
+    "nav_group_ops": "OPERATIONS",
+    "nav_group_customers": "CUSTOMERS & PROMOS",
+    "nav_group_store": "STOREFRONT",
+    "nav_group_governance": "GOVERNANCE",
     "nav_dashboard": "Dashboard Overview",
     "nav_products": "Products & Stock",
     "nav_orders": "Orders & SPX",
@@ -2364,26 +2375,85 @@
     playOrderChimeSound();
   }
 
+  function buildSlaAlertItems(sla = cachedOrderSla) {
+    if (!sla || typeof sla !== 'object') return [];
+    const items = [];
+    if (Number(sla.todayPending || 0) > 0) {
+      items.push({
+        key: 'today',
+        tone: 'is-blue',
+        icon: 'fa-solid fa-calendar-day',
+        text: `Có ${sla.todayPending} đơn hôm nay chưa duyệt`,
+        count: Number(sla.todayPending)
+      });
+    }
+    if (Number(sla.pendingOver24h || 0) > 0) {
+      const over48 = Number(sla.pendingOver48h || 0);
+      items.push({
+        key: 'pending_24h',
+        tone: over48 > 0 ? 'is-red' : 'is-amber',
+        icon: 'fa-solid fa-hourglass-end',
+        text: `Có ${sla.pendingOver24h} đơn chờ duyệt quá 24h${over48 > 0 ? ` (${over48} đơn >48h)` : ''}`,
+        count: Number(sla.pendingOver24h)
+      });
+    }
+    if (Number(sla.spxOver48h || 0) > 0) {
+      items.push({
+        key: 'spx_48h',
+        tone: 'is-orange',
+        icon: 'fa-solid fa-truck-fast',
+        text: `Có ${sla.spxOver48h} đơn đã duyệt quá 2 ngày chưa có mã vận đơn SPX`,
+        count: Number(sla.spxOver48h)
+      });
+    }
+    if (Number(sla.paymentReview || 0) > 0) {
+      items.push({
+        key: 'payment_review',
+        tone: 'is-violet',
+        icon: 'fa-solid fa-money-check-dollar',
+        text: `Có ${sla.paymentReview} đơn cần đối soát thanh toán / hoàn tiền`,
+        count: Number(sla.paymentReview)
+      });
+    }
+    return items;
+  }
+
   function renderAdminNotifications() {
     const badge = document.getElementById('adminNotifBadge');
     const list = document.getElementById('adminNotifList');
     if (!list) return;
 
+    const slaItems = buildSlaAlertItems(cachedOrderSla);
     const unreadCount = Math.max(
       Number(adminNotifUnreadCount || 0),
       adminNotifications.filter(n => !n.read).length
     );
+    const slaAttentionCount = Number(cachedOrderSla?.pendingOver24h || 0) + Number(cachedOrderSla?.spxOver48h || 0);
+    const badgeTotal = unreadCount > 0 ? unreadCount : slaAttentionCount;
+
     if (badge) {
-      if (unreadCount > 0) {
-        badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+      if (badgeTotal > 0) {
+        badge.textContent = badgeTotal > 99 ? '99+' : String(badgeTotal);
         badge.style.display = 'inline-flex';
       } else {
         badge.style.display = 'none';
       }
     }
 
+    const slaHtml = slaItems.length ? `
+      <div class="notif-sla-section">
+        <div class="notif-sla-heading"><i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i> Cảnh báo tồn đọng cần xử lý (SLA)</div>
+        ${slaItems.map(item => `
+          <button type="button" class="notif-sla-row ${item.tone === 'is-amber' ? 'is-orange' : item.tone}" onclick="jumpToOrdersWithSla('${item.key}')">
+            <span><i class="${item.icon}" style="margin-right:6px;"></i>${escapeHtml(item.text)}</span>
+            <i class="fa-solid fa-arrow-right" style="font-size:10px; opacity:0.8;"></i>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+
     if (!adminNotifications.length) {
-      list.innerHTML = `
+      list.innerHTML = slaHtml + `
         <div class="notif-empty-state">
           <i class="fa-regular fa-bell-slash"></i>
           <div>${escapeHtml(t('topbar_notif_empty', 'Chưa có thông báo đơn hàng mới'))}</div>
@@ -2393,7 +2463,7 @@
     }
 
     const isEn = (localStorage.getItem('minigt_lang') || 'vi') === 'en';
-    list.innerHTML = adminNotifications.map(n => {
+    list.innerHTML = slaHtml + adminNotifications.map(n => {
       const isUnread = !n.read;
       const ev = String(n.eventType || '').toUpperCase();
       const isTransfer = ev === 'CUSTOMER_TRANSFER_REPORTED' || ev === 'CUSTOMER_REPORTED_TRANSFER' || ev === 'PAYMENT_UPDATED';
@@ -3059,6 +3129,17 @@
     superShow(document.getElementById('btnDashOpenSwagger'), isSuper);
     superShow(document.getElementById('btnExportOrdersCsv'), isSuper);
     superShow(document.getElementById('recentOrdersTotalCol'), isSuper);
+    superShow(document.getElementById('ordersColFinance'), isSuper);
+
+    const ordersTable = document.getElementById('adminOrdersTable');
+    if (ordersTable) ordersTable.classList.toggle('is-subordinate-table', !isSuper);
+
+    // Ẩn nhãn nhóm sidebar nếu toàn bộ item trong nhóm đều bị ẩn theo phân quyền
+    document.querySelectorAll('.sidebar-nav-group').forEach(group => {
+      const items = Array.from(group.querySelectorAll('.nav-item'));
+      const hasVisible = items.some(el => el.style.display !== 'none');
+      group.style.display = hasVisible ? '' : 'none';
+    });
 
     const kpiGrid = document.getElementById('dashboardKpiGrid');
     if (kpiGrid) kpiGrid.classList.toggle('is-subordinate-grid', !isSuper);
@@ -3499,8 +3580,8 @@
     const displayName = currentAdminUser.fullName || currentAdminUser.FullName || 'Đỗ Quốc Thịnh (Admin)';
     const displayEmail = currentAdminUser.email || currentAdminUser.Email || 'quocthinh.admin@minigt.vn';
 
-    if (nameEl) nameEl.textContent = displayName;
-    if (emailEl) emailEl.textContent = displayEmail;
+    if (nameEl) { nameEl.textContent = displayName; nameEl.title = displayName; }
+    if (emailEl) { emailEl.textContent = displayEmail; emailEl.title = displayEmail; }
     if (topNameEl) topNameEl.textContent = displayName;
     const av = currentAdminUser.avatarUrl || currentAdminUser.AvatarUrl;
     if (avatarEl && av) {
@@ -3602,6 +3683,31 @@
       if (backdrop) backdrop.classList.remove('active');
       document.body.style.overflow = '';
     }
+  }
+
+  function initSidebarCollapseState() {
+    try {
+      const collapsed = localStorage.getItem('minigt_admin_sidebar_collapsed') === '1' && window.innerWidth > 992;
+      document.body.classList.toggle('sidebar-collapsed', collapsed);
+      document.documentElement.classList.remove('sidebar-collapsed-init');
+      const btn = document.getElementById('sidebarCollapseBtn');
+      if (btn) btn.title = collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng';
+    } catch (_) {}
+  }
+
+  function toggleSidebarCollapse() {
+    if (window.innerWidth <= 992) {
+      toggleSidebar();
+      return;
+    }
+    const nextCollapsed = !document.body.classList.contains('sidebar-collapsed');
+    document.body.classList.toggle('sidebar-collapsed', nextCollapsed);
+    document.documentElement.classList.remove('sidebar-collapsed-init');
+    try {
+      localStorage.setItem('minigt_admin_sidebar_collapsed', nextCollapsed ? '1' : '0');
+    } catch (_) {}
+    const btn = document.getElementById('sidebarCollapseBtn');
+    if (btn) btn.title = nextCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng';
   }
 
   // =====================================================================
@@ -4060,8 +4166,12 @@
         range_meta: rangeMeta, financial, growth_pct: growthPct,
         order_kpis: orderKpis, timeseries, status_breakdown: statusBreakdown,
         payment_breakdown: paymentBreakdown, top_products: topProducts,
-        low_stock_items: lowStockItems
+        low_stock_items: lowStockItems, sla
       } = res.data;
+
+      if (sla && typeof sla === 'object') {
+        renderOrderSlaViews(sla);
+      }
 
       cachedDashboardStats = stats;
       cachedRecentOrders = recentOrders || [];
@@ -6772,9 +6882,324 @@
   }
 
   // =====================================================================
-  // 6. TAB 3: QUẢN LÝ ĐƠN HÀNG (ADMIN ORDERS)
+  // 6. TAB 3: QUẢN LÝ ĐƠN HÀNG & VẬN ĐƠN SPX (TRUNG TÂM XỬ LÝ ĐƠN)
   // =====================================================================
   let _isLoadingOrders = false;
+
+  const SLA_LABELS = {
+    today: 'Đơn hàng tạo trong hôm nay (UTC+7)',
+    pending_24h: 'Đơn Chờ duyệt quá hạn > 24 giờ',
+    spx_48h: 'Đơn đã duyệt/đóng gói quá 48 giờ chưa có mã SPX',
+    payment_review: 'Đơn cần đối soát thanh toán / chờ hoàn tiền'
+  };
+
+  function renderOrderSlaViews(sla) {
+    if (!sla || typeof sla !== 'object') return;
+    cachedOrderSla = sla;
+
+    // 1. Cập nhật 4 thẻ SLA đầu trang Quản lý Đơn hàng
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    const todayTotal = Number(sla.todayTotal || 0);
+    const todayPending = Number(sla.todayPending || 0);
+    const pending24 = Number(sla.pendingOver24h || 0);
+    const pending48 = Number(sla.pendingOver48h || 0);
+    const spx48 = Number(sla.spxOver48h || 0);
+    const payRev = Number(sla.paymentReview || 0);
+
+    setTxt('slaTodayTotal', todayTotal);
+    setTxt('slaTodaySub', todayPending > 0 ? `${todayPending} đơn hôm nay đang chờ duyệt` : 'Tất cả đơn hôm nay đã được duyệt');
+    setTxt('slaPending24h', pending24);
+    setTxt('slaPendingSub', pending48 > 0 ? `Nguy cấp: ${pending48} đơn tồn quá 48h!` : (pending24 > 0 ? 'Cần duyệt ngay để tránh trôi đơn' : 'Không có đơn chờ duyệt quá hạn'));
+    setTxt('slaSpx48h', spx48);
+    setTxt('slaPaymentReview', payRev);
+
+    const todayDot = document.getElementById('slaTodayDot');
+    if (todayDot) todayDot.style.display = todayPending > 0 ? 'inline-block' : 'none';
+
+    const chip48 = document.getElementById('slaPending48hChip');
+    if (chip48) {
+      chip48.style.display = pending48 > 0 ? 'inline-flex' : 'none';
+      chip48.textContent = `${pending48} đơn >48h`;
+    }
+
+    const bar = document.getElementById('ordersSlaBar');
+    if (bar) {
+      bar.querySelectorAll('.sla-card').forEach(card => {
+        const key = card.dataset.sla;
+        card.classList.toggle('is-active', orderFilter.slaFilter === key);
+        card.classList.remove('is-urgent', 'is-critical');
+        if (key === 'pending_24h') {
+          if (pending48 > 0) card.classList.add('is-critical');
+          else if (pending24 > 0) card.classList.add('is-urgent');
+        } else if (key === 'spx_48h' && spx48 > 0) {
+          card.classList.add('is-urgent');
+        } else if (key === 'payment_review' && payRev > 0) {
+          card.classList.add('is-urgent');
+        }
+      });
+    }
+
+    // 2. Đồng bộ sang Trang Tổng Quan (Dashboard Alerts Strip)
+    const dashStrip = document.getElementById('dashboardSlaAlertsStrip');
+    const slaItems = buildSlaAlertItems(sla);
+    if (dashStrip) {
+      if (slaItems.length) {
+        dashStrip.style.display = 'flex';
+        dashStrip.innerHTML = slaItems.map(item => `
+          <button type="button" class="dash-sla-pill ${item.tone}" onclick="jumpToOrdersWithSla('${item.key}')">
+            <i class="${item.icon}"></i>
+            <span>${escapeHtml(item.text)}</span>
+            <i class="fa-solid fa-arrow-right" style="font-size:10px; opacity:0.75;"></i>
+          </button>
+        `).join('');
+      } else {
+        dashStrip.style.display = 'none';
+        dashStrip.innerHTML = '';
+      }
+    }
+
+    // 3. Đồng bộ sang Chuông Thông Báo Header
+    renderAdminNotifications();
+  }
+
+  function syncOrderFilterControlsUI() {
+    const spxBtn = document.getElementById('btnQuickFilterUnassignedSpx');
+    const payosBtn = document.getElementById('btnQuickFilterPayos');
+    const advBtn = document.getElementById('btnOrderAdvFilter');
+    const advBadge = document.getElementById('orderAdvFilterCount');
+    const clearBtn = document.getElementById('btnClearOrderFilters');
+    const slaBanner = document.getElementById('ordersActiveSlaBanner');
+
+    if (spxBtn) spxBtn.classList.toggle('is-active', orderFilter.spxStatus === 'UNASSIGNED');
+    if (payosBtn) payosBtn.classList.toggle('is-active', orderFilter.paymentMethod === 'VIETQR_PAYOS');
+
+    let advCount = 0;
+    if (orderFilter.dateRange && orderFilter.dateRange !== 'ALL') advCount++;
+    if (orderFilter.paymentStatus && orderFilter.paymentStatus !== 'ALL') advCount++;
+    if (orderFilter.paymentMethod && orderFilter.paymentMethod !== 'ALL') advCount++;
+    if (orderFilter.addressType && orderFilter.addressType !== 'ALL') advCount++;
+    if (orderFilter.spxStatus && orderFilter.spxStatus !== 'ALL') advCount++;
+
+    if (advBadge) {
+      advBadge.style.display = advCount > 0 ? 'inline-flex' : 'none';
+      advBadge.textContent = String(advCount);
+    }
+    if (advBtn) advBtn.classList.toggle('has-filters', advCount > 0);
+
+    const hasAnyFilter = advCount > 0
+      || (orderFilter.slaFilter && orderFilter.slaFilter !== 'ALL')
+      || Boolean(orderFilter.search)
+      || (orderFilter.status && orderFilter.status !== 'ALL')
+      || (orderFilter.sortBy && orderFilter.sortBy !== 'newest');
+
+    if (clearBtn) clearBtn.style.display = hasAnyFilter ? 'inline-flex' : 'none';
+
+    if (slaBanner) {
+      if (orderFilter.slaFilter && orderFilter.slaFilter !== 'ALL') {
+        slaBanner.style.display = 'flex';
+        slaBanner.innerHTML = `
+          <span><i class="fa-solid fa-filter" style="margin-right:6px;"></i>Đang lọc cảnh báo SLA: <strong>${escapeHtml(SLA_LABELS[orderFilter.slaFilter] || orderFilter.slaFilter)}</strong></span>
+          <button type="button" class="ord-act-btn" onclick="applyOrderSlaFilter('ALL')"><i class="fa-solid fa-xmark"></i> Bỏ lọc SLA</button>
+        `;
+      } else {
+        slaBanner.style.display = 'none';
+        slaBanner.innerHTML = '';
+      }
+    }
+
+    const bar = document.getElementById('ordersSlaBar');
+    if (bar) {
+      bar.querySelectorAll('.sla-card').forEach(card => {
+        card.classList.toggle('is-active', orderFilter.slaFilter === card.dataset.sla);
+      });
+    }
+  }
+
+  function applyOrderSlaFilter(slaKey) {
+    const nextKey = (slaKey === 'ALL' || orderFilter.slaFilter === slaKey) ? 'ALL' : slaKey;
+    orderFilter.slaFilter = nextKey;
+    orderFilter.page = 1;
+
+    if (nextKey !== 'ALL') {
+      orderFilter.status = nextKey === 'today' ? 'TODAY' : 'ALL';
+      delete orderFilter.preStage;
+      const subBar = document.getElementById('preorderSubFilterBar');
+      if (subBar) subBar.style.display = 'none';
+      document.querySelectorAll('.order-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.status === orderFilter.status);
+      });
+      if (nextKey === 'pending_24h') {
+        orderFilter.sortBy = 'oldest';
+        const sortEl = document.getElementById('orderSortFilter');
+        if (sortEl) sortEl.value = 'oldest';
+      }
+    } else if (orderFilter.status === 'TODAY') {
+      orderFilter.status = 'ALL';
+      document.querySelectorAll('.order-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.status === 'ALL');
+      });
+    }
+
+    syncOrderFilterControlsUI();
+    loadOrders();
+  }
+
+  function jumpToOrdersWithSla(slaKey) {
+    closeAdminNotifDropdown();
+    orderFilter.slaFilter = 'ALL';
+    if (activeTab !== 'orders') {
+      switchTab('orders');
+    }
+    applyOrderSlaFilter(slaKey);
+  }
+
+  function toggleOrderQuickFilter(kind) {
+    if (kind === 'unassigned_spx') {
+      const next = orderFilter.spxStatus === 'UNASSIGNED' ? 'ALL' : 'UNASSIGNED';
+      orderFilter.spxStatus = next;
+      const el = document.getElementById('orderSpxFilter');
+      if (el) el.value = next;
+    } else if (kind === 'payos') {
+      const next = orderFilter.paymentMethod === 'VIETQR_PAYOS' ? 'ALL' : 'VIETQR_PAYOS';
+      orderFilter.paymentMethod = next;
+      const el = document.getElementById('orderPayMethodFilter');
+      if (el) el.value = next;
+    }
+    orderFilter.page = 1;
+    syncOrderFilterControlsUI();
+    loadOrders();
+  }
+
+  function toggleOrderAdvFilterPopover(event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    const pop = document.getElementById('orderAdvFilterPopover');
+    if (pop) pop.classList.toggle('is-open');
+  }
+
+  function closeOrderAdvFilterPopover() {
+    const pop = document.getElementById('orderAdvFilterPopover');
+    if (pop) pop.classList.remove('is-open');
+  }
+
+  function clearAllOrderFilters() {
+    orderFilter.status = 'ALL';
+    orderFilter.paymentStatus = 'ALL';
+    orderFilter.paymentMethod = 'ALL';
+    orderFilter.addressType = 'ALL';
+    orderFilter.spxStatus = 'ALL';
+    orderFilter.slaFilter = 'ALL';
+    orderFilter.dateRange = 'ALL';
+    orderFilter.sortBy = 'newest';
+    orderFilter.search = '';
+    orderFilter.page = 1;
+    delete orderFilter.preStage;
+
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal('orderSearchInput', '');
+    setVal('orderDateRangeFilter', 'ALL');
+    setVal('orderSortFilter', 'newest');
+    setVal('orderPayStatusFilter', 'ALL');
+    setVal('orderPayMethodFilter', 'ALL');
+    setVal('orderAddressTypeFilter', 'ALL');
+    setVal('orderSpxFilter', 'ALL');
+
+    document.querySelectorAll('.order-tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.status === 'ALL');
+    });
+    const subBar = document.getElementById('preorderSubFilterBar');
+    if (subBar) subBar.style.display = 'none';
+
+    closeOrderAdvFilterPopover();
+    syncOrderFilterControlsUI();
+    loadOrders();
+  }
+
+  function toggleInlineSpxPopover(orderId, event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    const oid = Number(orderId);
+    activeInlineSpxOrderId = (activeInlineSpxOrderId === oid) ? null : oid;
+    renderOrdersTable(cachedOrders);
+    if (activeInlineSpxOrderId === oid) {
+      setTimeout(() => {
+        const input = document.getElementById(`inlineSpxInput_${oid}`);
+        if (input) input.focus();
+      }, 20);
+    }
+  }
+
+  function closeInlineSpxPopover() {
+    if (activeInlineSpxOrderId == null) return;
+    activeInlineSpxOrderId = null;
+    renderOrdersTable(cachedOrders);
+  }
+
+  async function pasteInlineSpxCode(orderId, event) {
+    if (event) event.stopPropagation();
+    const input = document.getElementById(`inlineSpxInput_${orderId}`);
+    if (!input) return;
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (txt && txt.trim()) {
+        input.value = txt.trim().toUpperCase();
+        input.focus();
+      }
+    } catch (_) {
+      adminToast('Không thể đọc clipboard, vui lòng dán trực tiếp (Ctrl+V)', 'info');
+    }
+  }
+
+  async function saveInlineSpxTracking(orderId, event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    const input = document.getElementById(`inlineSpxInput_${orderId}`);
+    const code = String(input?.value || '').trim().toUpperCase();
+    if (!code || code.length < 4) {
+      adminToast('Vui lòng nhập mã vận đơn SPX hợp lệ (tối thiểu 4 ký tự).', 'warning');
+      if (input) input.focus();
+      return;
+    }
+    const saveBtn = document.getElementById(`inlineSpxSaveBtn_${orderId}`);
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+    try {
+      const res = await api.put(`/api/admin/orders/${orderId}/tracking`, {
+        trackingCode: code,
+        carrier: 'SPX Express',
+        autoShip: true
+      });
+      if (res && res.success) {
+        activeInlineSpxOrderId = null;
+        adminToast(res.message || `Đã gán mã SPX ${code} và chuyển Đang giao!`, 'success');
+        if (res.data) applyLocalOrderUpdate(res.data);
+        if (api && typeof api.emitRealtimeSync === 'function') {
+          api.emitRealtimeSync('ORDER_UPDATED', { order: res.data, orderCode: res.data?.code });
+        }
+        loadOrders(true);
+        scheduleQuietAdminRefresh({ includeDashboard: true });
+      } else {
+        throw new Error(res?.message || 'Không thể lưu mã SPX');
+      }
+    } catch (err) {
+      adminToast(err.message || 'Lỗi gán mã vận đơn SPX', 'error');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Lưu &amp; Giao';
+      }
+    }
+  }
 
   async function loadOrders(silent = false) {
     if (_isLoadingOrders) return;
@@ -6784,7 +7209,7 @@
       startProgressBar();
       const tbody = document.getElementById('ordersTbody');
       if (tbody && (!cachedOrders || cachedOrders.length === 0)) {
-        renderTableSkeletons('ordersTbody', 8, 6);
+        renderTableSkeletons('ordersTbody', 8, isCurrentSuperAdmin() ? 5 : 4);
       }
     }
     try {
@@ -6801,6 +7226,8 @@
 
         renderOrdersTable(cachedOrders);
         updateOrderTabBadges(res.counts);
+        if (res.sla) renderOrderSlaViews(res.sla);
+        syncOrderFilterControlsUI();
         renderOrdersPagination(res.pagination);
       }
     } catch (err) {
@@ -6813,6 +7240,7 @@
 
   function setOrderTab(status) {
     orderFilter.status = status;
+    orderFilter.slaFilter = status === 'TODAY' ? 'today' : 'ALL';
     orderFilter.page = 1;
 
     document.querySelectorAll('.order-tab-btn').forEach(btn => {
@@ -6833,6 +7261,7 @@
       }
     }
 
+    syncOrderFilterControlsUI();
     loadOrders(true);
   }
 
@@ -6850,6 +7279,7 @@
   const handleOrderSearchDebounced = debounce((val) => {
     orderFilter.search = val.trim();
     orderFilter.page = 1;
+    syncOrderFilterControlsUI();
     loadOrders();
   }, 350);
 
@@ -6861,29 +7291,19 @@
     orderFilter.dateRange = document.getElementById('orderDateRangeFilter')?.value || 'ALL';
     orderFilter.sortBy = document.getElementById('orderSortFilter')?.value || 'newest';
     orderFilter.page = 1;
+    syncOrderFilterControlsUI();
     loadOrders();
   }
 
   function filterPayosOrders() {
-    const select = document.getElementById('orderPayMethodFilter');
-    if (!select) return;
-    if (orderFilter.paymentMethod === 'VIETQR_PAYOS') {
-      select.value = 'ALL';
-      orderFilter.paymentMethod = 'ALL';
-      adminToast('Đã bỏ lọc PayOS', 'info');
-    } else {
-      select.value = 'VIETQR_PAYOS';
-      orderFilter.paymentMethod = 'VIETQR_PAYOS';
-      adminToast('Đang lọc danh sách đơn thanh toán tự động qua PayOS', 'success');
-    }
-    orderFilter.page = 1;
-    loadOrders();
+    toggleOrderQuickFilter('payos');
   }
 
   function updateOrderTabBadges(counts) {
     if (!counts) return;
     const map = {
       tabCountAll: counts.all,
+      tabCountToday: counts.today ?? cachedOrderSla?.todayTotal ?? 0,
       tabCountPending: counts.pending,
       tabCountConfirmed: counts.confirmed,
       tabCountPreparing: counts.preparing,
@@ -7309,8 +7729,11 @@
     const tbody = document.getElementById('ordersTbody');
     if (!tbody) return;
 
+    const isSuper = isCurrentSuperAdmin();
+    const colSpan = isSuper ? 5 : 4;
+
     if (!orders || !orders.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2.5rem; color:#64748b;">${t('orders_empty', 'Không tìm thấy đơn hàng nào phù hợp với bộ lọc')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center; padding:2.5rem; color:#64748b;">${t('orders_empty', 'Không tìm thấy đơn hàng nào phù hợp với bộ lọc')}</td></tr>`;
       return;
     }
 
@@ -7343,7 +7766,7 @@
         const countInGroup = groupCounts[currentGroup] || 1;
         rowsHtml.push(`
           <tr class="order-date-divider-row">
-            <td colspan="6">
+            <td colspan="${colSpan}">
               <div class="order-date-divider-content">
                 <span class="date-badge">
                   <i class="fa-regular fa-calendar-check"></i> <strong>${currentGroup}</strong>
@@ -7355,106 +7778,12 @@
         `);
       }
 
-      // Phân bổ nhóm thao tác thành 2 dòng ma trận rõ ràng, ngăn nắp, không bị che mất
-      const actionsPrimary = [];
-      const actionsSecondary = [];
-
       const isPreOrder = Boolean(o.hasPreOrder || o.HasPreOrder);
       const isGoodsArrived = Boolean(o.preOrderNotified || o.PreOrderNotified);
       const isWaitingPreOrder = isPreOrder && !isGoodsArrived;
-
-      // 1. Thao tác tiến trình xử lý đơn chính (Workflow Primary)
+      const isPickupOrder = String(o.shippingMethod || '').toUpperCase() === 'PICKUP';
       const isTransferOrDeposit = ['VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT'].includes(String(o.paymentMethod || '').toUpperCase());
       const isUnpaid = o.paymentStatus === 'UNPAID' || !o.paymentStatus;
-
-      const isPickupOrder = String(o.shippingMethod || '').toUpperCase() === 'PICKUP';
-      if (isPickupOrder && !['DELIVERED', 'COMPLETED', 'CANCELLED'].includes(o.status)) {
-        const rawPd = o.pickupDate || o.pickup_date || '';
-        const pdMatch = String(rawPd).match(/^(\d{4})-(\d{2})-(\d{2})/);
-        const pdLabel = pdMatch ? `${pdMatch[3]}/${pdMatch[2]}` : '';
-        actionsSecondary.push(`<span style="font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"><i class="fa-solid fa-store"></i> Showroom${pdLabel ? ` • Hẹn ${pdLabel}` : ''}</span>`);
-      }
-
-      if (o.status === 'PENDING') {
-        if (isTransferOrDeposit && isUnpaid) {
-          // BẢO VỆ CHỐNG THẤT THOÁT: Nút Nhận cọc / Nhận tiền & duyệt nhanh:
-          if (o.paymentMethod === 'DEPOSIT' || (o.depositAmount && Number(o.depositAmount) > 0)) {
-            actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#2563eb; border-color:#2563eb;" onclick="confirmPaymentAction(${o.id}, 'deposit')" title="${t('btn_receive_deposit_approve', 'Nhận Cọc & Duyệt')}"><i class="fa-solid fa-money-bill-transfer"></i> ${t('btn_receive_deposit_approve', 'Nhận Cọc & Duyệt')}</button>`);
-          } else {
-            actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#059669; border-color:#059669;" onclick="confirmPaymentAction(${o.id}, 'full')" title="${t('btn_receive_full_approve', 'Nhận Tiền & Duyệt')}"><i class="fa-solid fa-circle-dollar-to-slot"></i> ${t('btn_receive_full_approve', 'Nhận Tiền & Duyệt')}</button>`);
-          }
-          // Nút Duyệt thủ công trực tiếp nếu admin đã check MB Bank thấy tiền vào mà web chưa tự nhảy:
-          actionsSecondary.push(`<button class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px; color:#1d4ed8; border-color:#93c5fd; background:#eff6ff; font-weight:700;" onclick="changeOrderStatus(${o.id}, 'CONFIRMED')" title="${t('btn_manual_approve', 'Duyệt thủ công')}"><i class="fa-solid fa-check-double"></i> ${t('btn_manual_approve', 'Duyệt thủ công')}</button>`);
-        } else {
-          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; ${o.paymentMethod === 'COD' ? 'background:#d97706; border-color:#d97706;' : ''}" onclick="changeOrderStatus(${o.id}, 'CONFIRMED')" title="${t('btn_approve', 'Duyệt')}"><i class="fa-solid fa-check"></i> ${o.paymentMethod === 'COD' ? t('btn_approve_cod', 'Duyệt COD') : t('btn_approve', 'Duyệt')}</button>`);
-        }
-      } else if (o.status === 'CONFIRMED') {
-        if (isWaitingPreOrder) {
-          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 9px; font-size:11px; background:#d97706; border-color:#b45309; font-weight:800; box-shadow:0 2px 4px rgba(217,119,6,0.25);" onclick="markPreOrderArrivedAction(${o.id})" title="${t('btn_preorder_arrived', 'Báo Hàng Về')}"><i class="fa-solid fa-boxes-packing"></i> ${t('btn_preorder_arrived', 'Báo Hàng Về')}</button>`);
-        } else if (isPickupOrder) {
-          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 9px; font-size:11px; background:#059669; border-color:#059669; font-weight:800;" onclick="confirmShowroomPickupAction(${o.id})" title="Xác nhận khách đã đến Showroom nhận xe & thanh toán đủ"><i class="fa-solid fa-store"></i> Khách Đã Nhận & TT</button>`);
-        } else {
-          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#7e22ce; border-color:#7e22ce;" onclick="changeOrderStatus(${o.id}, 'PREPARING')" title="${t('btn_pack', 'Đóng gói')}"><i class="fa-solid fa-box"></i> ${t('btn_pack', 'Đóng gói')}</button>`);
-        }
-      } else if (o.status === 'PREPARING') {
-        if (isPickupOrder) {
-          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 9px; font-size:11px; background:#059669; border-color:#059669; font-weight:800;" onclick="confirmShowroomPickupAction(${o.id})" title="Xác nhận khách đã đến Showroom nhận xe & thanh toán đủ"><i class="fa-solid fa-store"></i> Khách Đã Nhận & TT</button>`);
-        } else {
-          actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#ea580c; border-color:#ea580c;" onclick="openShipSpxModal(${o.id})" title="${t('btn_assign_spx', 'Gán SPX')}"><i class="fa-solid fa-truck-fast"></i> ${o.trackingCode ? t('btn_edit_spx', 'Sửa SPX') : t('btn_assign_spx', 'Gán SPX')}</button>`);
-        }
-      } else if (o.status === 'SHIPPING') {
-        actionsPrimary.push(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#059669; border-color:#059669;" onclick="changeOrderStatus(${o.id}, 'DELIVERED')" title="${t('btn_delivered', 'Đã giao')}"><i class="fa-solid fa-circle-check"></i> ${t('btn_delivered', 'Đã giao')}</button>`);
-      }
-
-      // Các nút tiện ích tra cứu luôn sẵn sàng ở hàng 1
-      actionsPrimary.push(`<button class="btn-admin btn-admin-outline" style="padding:4px 7px; font-size:11px;" onclick="viewOrderDetail(${o.id})" title="${t('btn_detail', 'Chi tiết')}"><i class="fa-solid fa-eye"></i> ${t('btn_detail', 'Chi tiết')}</button>`);
-      actionsPrimary.push(`<button class="btn-admin btn-admin-outline" style="padding:4px 7px; font-size:11px;" onclick="printOrderInvoice(${o.id})" title="${t('btn_print', 'In đơn')}"><i class="fa-solid fa-print"></i> ${t('btn_print', 'In đơn')}</button>`);
-
-      // 2. Thao tác tài chính & bổ sung ở hàng 2 (Secondary row)
-      if (['CONFIRMED', 'SHIPPING'].includes(o.status)) {
-        if (!isWaitingPreOrder) {
-          actionsSecondary.push(`<button class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px; color:#ea580c; border-color:#fdba74;" onclick="openShipSpxModal(${o.id})" title="${t('btn_assign_spx', 'Gán SPX')}"><i class="fa-solid fa-truck-fast"></i> ${o.trackingCode ? t('btn_edit_spx', 'Sửa SPX') : t('btn_assign_spx', 'Gán SPX')}</button>`);
-        } else {
-          actionsSecondary.push(`<button class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px; color:#94a3b8; border-color:#cbd5e1; cursor:not-allowed; opacity:0.65;" disabled><i class="fa-solid fa-lock"></i> ${t('btn_lock_spx', 'Gán SPX (Khóa)')}</button>`);
-        }
-      }
-
-      // Xác nhận tiền cọc hoặc thanh toán full
-      if (o.status !== 'CANCELLED' && o.status !== 'PENDING' && o.paymentStatus !== 'PAID' && o.paymentMethod !== 'COD') {
-        if (o.paymentMethod === 'DEPOSIT') {
-          if (o.paymentStatus === 'PARTIALLY_PAID') {
-            actionsSecondary.push(`<button class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px; color:#059669; border-color:#a7f3d0;" onclick="confirmPaymentAction(${o.id}, 'full')" title="${t('btn_receive_full', 'Nhận Đủ')}"><i class="fa-solid fa-circle-dollar-to-slot"></i> ${t('btn_receive_full', 'Nhận Đủ')}</button>`);
-          }
-        }
-      }
-
-      // Báo hàng Pre-Order đã về kho
-      if (isPreOrder) {
-        if (isGoodsArrived) {
-          actionsSecondary.push(`<span class="badge-arrived" style="font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; background:#ecfdf5; color:#059669; border:1px solid #a7f3d0;"><i class="fa-solid fa-circle-check"></i> ${t('badge_arrived', 'Đã về kho')}</span>`);
-        } else if (o.status === 'PENDING') {
-          actionsSecondary.push(`<span style="font-size:10px; color:#6d28d9; font-weight:700; padding:2px 5px; background:#f5f3ff; border:1px solid #ddd6fe; border-radius:4px;"><i class="fa-solid fa-hourglass-start"></i> ${t('pre_waiting_deposit', 'Chờ duyệt cọc')}</span>`);
-        }
-      }
-
-      // Hoàn tiền nếu đơn hủy đang chờ hoàn tiền
-      if (o.paymentStatus === 'REFUND_PENDING') {
-        actionsSecondary.push(`<button class="btn-admin btn-admin-primary" style="padding:3px 7px; font-size:11px; background:#b45309; border-color:#b45309;" onclick="markRefundedAction(${o.id})" title="${t('pay_refunded', 'Đã hoàn tiền')}"><i class="fa-solid fa-hand-holding-dollar"></i> ${t('pay_refunded', 'Đã hoàn tiền')}</button>`);
-      }
-
-      // Hủy đơn
-      if (['PENDING', 'CONFIRMED', 'PREPARING'].includes(o.status)) {
-        actionsSecondary.push(`<button class="btn-admin btn-admin-outline" style="padding:3px 7px; font-size:11px; color:#dc2626; border-color:#fca5a5;" onclick="openCancelOrderModal(${o.id})" title="${t('btn_cancel_order', 'Hủy đơn')}"><i class="fa-solid fa-ban"></i> ${t('btn_cancel', 'Hủy')}</button>`);
-      }
-
-      // Khôi phục đơn bị hủy nếu khách thực tế đã chuyển khoản MB Bank
-      if (o.status === 'CANCELLED') {
-        const isTransferType = ['VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT'].includes(String(o.paymentMethod || '').toUpperCase()) || Number(o.depositAmount || 0) > 0;
-        if (isTransferType) {
-          const kind = (o.paymentMethod === 'DEPOSIT' || Number(o.depositAmount || 0) > 0) ? 'deposit' : 'full';
-          actionsPrimary.unshift(`<button class="btn-admin btn-admin-primary" style="padding:4px 8px; font-size:11px; background:#059669; border-color:#059669; font-weight:800;" onclick="confirmPaymentAction(${o.id}, '${kind}')" title="${t('btn_restore_approve', 'Khôi phục & Duyệt')}"><i class="fa-solid fa-rotate-left"></i> ${t('btn_restore_approve', 'Khôi phục & Duyệt')}</button>`);
-        }
-      }
 
       const custName = (o.customer && o.customer.fullName) || o.fullName || t('cust_fallback_name', 'Khách hàng');
       const custAddr = (o.customer && o.customer.address) || o.address || '';
@@ -7464,39 +7793,179 @@
       const preOrderExpected = o.preOrderExpected || o.PreOrderExpected || '';
 
       const createdTime = new Date(o.createdAt || o.created_at || Date.now()).getTime();
-      const hoursPending = (Date.now() - createdTime) / (1000 * 60 * 60);
-      const isUrgentPending = o.status === 'PENDING' && hoursPending >= 24;
+      const hoursAge = (Date.now() - createdTime) / (1000 * 60 * 60);
+      const isUrgentPending = o.status === 'PENDING' && hoursAge >= 24;
+      const isSpxOverdue = ['CONFIRMED', 'PREPARING'].includes(o.status)
+        && !isPickupOrder
+        && !isWaitingPreOrder
+        && !o.trackingCode
+        && hoursAge >= 48;
+      const daysNoSpx = Math.max(2, Math.floor(hoursAge / 24));
+
+      // Nút thao tác nhanh gọn, phân cấp rõ ràng
+      const quickActions = [];
+      if (o.status === 'PENDING') {
+        if (isTransferOrDeposit && isUnpaid) {
+          if (o.paymentMethod === 'DEPOSIT' || (o.depositAmount && Number(o.depositAmount) > 0)) {
+            quickActions.push(`<button type="button" class="ord-act-btn is-blue" onclick="confirmPaymentAction(${o.id}, 'deposit')" title="${t('btn_receive_deposit_approve', 'Nhận Cọc & Duyệt')}"><i class="fa-solid fa-money-bill-transfer"></i> Nhận cọc &amp; Duyệt</button>`);
+          } else {
+            quickActions.push(`<button type="button" class="ord-act-btn is-emerald" onclick="confirmPaymentAction(${o.id}, 'full')" title="${t('btn_receive_full_approve', 'Nhận Tiền & Duyệt')}"><i class="fa-solid fa-circle-dollar-to-slot"></i> Nhận tiền &amp; Duyệt</button>`);
+          }
+          quickActions.push(`<button type="button" class="ord-act-btn" onclick="changeOrderStatus(${o.id}, 'CONFIRMED')" title="${t('btn_manual_approve', 'Duyệt thủ công')}"><i class="fa-solid fa-check-double"></i> Duyệt</button>`);
+        } else {
+          quickActions.push(`<button type="button" class="ord-act-btn ${o.paymentMethod === 'COD' ? 'is-amber' : 'is-primary'}" onclick="changeOrderStatus(${o.id}, 'CONFIRMED')" title="${t('btn_approve', 'Duyệt')}"><i class="fa-solid fa-check"></i> ${o.paymentMethod === 'COD' ? 'Duyệt COD' : 'Duyệt'}</button>`);
+        }
+      } else if (o.status === 'CONFIRMED') {
+        if (isWaitingPreOrder) {
+          quickActions.push(`<button type="button" class="ord-act-btn is-amber" onclick="markPreOrderArrivedAction(${o.id})" title="${t('btn_preorder_arrived', 'Báo Hàng Về')}"><i class="fa-solid fa-boxes-packing"></i> Báo hàng về</button>`);
+        } else if (isPickupOrder) {
+          quickActions.push(`<button type="button" class="ord-act-btn is-emerald" onclick="confirmShowroomPickupAction(${o.id})" title="Xác nhận khách đã đến Showroom nhận xe & thanh toán đủ"><i class="fa-solid fa-store"></i> Đã nhận &amp; TT</button>`);
+        } else {
+          quickActions.push(`<button type="button" class="ord-act-btn is-violet" onclick="changeOrderStatus(${o.id}, 'PREPARING')" title="${t('btn_pack', 'Đóng gói')}"><i class="fa-solid fa-box"></i> Đóng gói</button>`);
+        }
+      } else if (o.status === 'PREPARING') {
+        if (isPickupOrder) {
+          quickActions.push(`<button type="button" class="ord-act-btn is-emerald" onclick="confirmShowroomPickupAction(${o.id})" title="Xác nhận khách đã đến Showroom nhận xe & thanh toán đủ"><i class="fa-solid fa-store"></i> Đã nhận &amp; TT</button>`);
+        }
+      } else if (o.status === 'SHIPPING') {
+        quickActions.push(`<button type="button" class="ord-act-btn is-emerald" onclick="changeOrderStatus(${o.id}, 'DELIVERED')" title="${t('btn_delivered', 'Đã giao')}"><i class="fa-solid fa-circle-check"></i> Đã giao</button>`);
+      } else if (o.status === 'CANCELLED') {
+        const isTransferType = ['VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT'].includes(String(o.paymentMethod || '').toUpperCase()) || Number(o.depositAmount || 0) > 0;
+        if (isTransferType) {
+          const kind = (o.paymentMethod === 'DEPOSIT' || Number(o.depositAmount || 0) > 0) ? 'deposit' : 'full';
+          quickActions.push(`<button type="button" class="ord-act-btn is-emerald" onclick="confirmPaymentAction(${o.id}, '${kind}')" title="${t('btn_restore_approve', 'Khôi phục & Duyệt')}"><i class="fa-solid fa-rotate-left"></i> Khôi phục</button>`);
+        }
+      }
+
+      if (o.status !== 'CANCELLED' && o.status !== 'PENDING' && o.paymentStatus === 'PARTIALLY_PAID' && o.paymentMethod === 'DEPOSIT') {
+        quickActions.push(`<button type="button" class="ord-act-btn" onclick="confirmPaymentAction(${o.id}, 'full')" title="${t('btn_receive_full', 'Xác nhận đã nhận đủ 100%')}"><i class="fa-solid fa-circle-dollar-to-slot"></i> Nhận đủ</button>`);
+      }
+
+      if (o.paymentStatus === 'REFUND_PENDING') {
+        quickActions.push(`<button type="button" class="ord-act-btn is-amber" onclick="markRefundedAction(${o.id})" title="${t('pay_refunded', 'Đánh dấu đã hoàn tiền')}"><i class="fa-solid fa-hand-holding-dollar"></i> Đã hoàn tiền</button>`);
+      }
+
+      quickActions.push(`<button type="button" class="ord-act-btn" onclick="viewOrderDetail(${o.id})" title="${t('btn_detail', 'Xem chi tiết đơn')}"><i class="fa-solid fa-eye"></i> Chi tiết</button>`);
+      quickActions.push(`<button type="button" class="ord-act-btn ord-act-icon-only" onclick="printOrderInvoice(${o.id})" title="${t('btn_print', 'In phiếu đơn hàng')}"><i class="fa-solid fa-print"></i></button>`);
+
+      if (['PENDING', 'CONFIRMED', 'PREPARING'].includes(o.status)) {
+        quickActions.push(`<button type="button" class="ord-act-btn ord-act-icon-only is-danger-outline" onclick="openCancelOrderModal(${o.id})" title="${t('btn_cancel_order', 'Hủy đơn hàng')}"><i class="fa-solid fa-ban"></i></button>`);
+      }
+
+      const canInlineSpx = ['CONFIRMED', 'PREPARING'].includes(o.status) && !isPickupOrder && !isWaitingPreOrder && !o.trackingCode;
+      const isInlinePopoverOpen = Number(activeInlineSpxOrderId) === Number(o.id);
+
+      let spxBlockHtml = '';
+      if (o.status === 'CANCELLED') {
+        const cm = parseAdminCancelMeta(o);
+        spxBlockHtml = `
+          <div class="admin-cancel-reason-pill ${cm.actorClass}" title="${escapeHtml(cm.actorTitle + ': ' + cm.cleanReason)}">
+            <i class="fa-solid ${cm.actorIcon}"></i>
+            <strong>${cm.actorTag}:</strong> ${escapeHtml(cm.cleanReason)}
+          </div>
+        `;
+      } else if (isPickupOrder) {
+        const rawPd = o.pickupDate || o.pickup_date || '';
+        const pdMatch = String(rawPd).match(/^(\d{4})-(\d{2})-(\d{2})/);
+        const pdLabel = pdMatch ? ` • Hẹn ${pdMatch[3]}/${pdMatch[2]}` : '';
+        spxBlockHtml = ['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase())
+          ? `<span class="badge-spx-assigned" style="background:#ecfdf5; color:#047857; border-color:#a7f3d0;"><i class="fa-solid fa-store"></i> Showroom • Đã nhận</span>`
+          : `<span class="badge-spx-unassigned" style="background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; cursor:default;"><i class="fa-solid fa-store"></i> Showroom${pdLabel}</span>`;
+      } else if (o.trackingCode) {
+        spxBlockHtml = `
+          <a href="https://spx.vn/vi" target="_blank" rel="noopener noreferrer" class="badge-spx-assigned" style="text-decoration:none;" title="Tra cứu vận đơn SPX Express">
+            <i class="fa-solid fa-truck-fast"></i>
+            <span class="spx-code-text">${escapeHtml(o.trackingCode)}</span>
+            <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:9px; opacity:0.75;"></i>
+          </a>
+          ${['CONFIRMED', 'PREPARING', 'SHIPPING'].includes(o.status) ? `
+            <button type="button" class="ord-act-btn ord-act-icon-only" onclick="openShipSpxModal(${o.id})" title="${t('btn_edit_spx', 'Sửa mã SPX')}"><i class="fa-solid fa-pen"></i></button>
+          ` : ''}
+        `;
+      } else if (isWaitingPreOrder) {
+        spxBlockHtml = `<span class="badge-spx-unassigned badge-spx-locked" style="cursor:not-allowed; opacity:0.8;"><i class="fa-solid fa-lock" style="color:#d97706;"></i> Chờ hàng về kho</span>`;
+      } else if (canInlineSpx) {
+        spxBlockHtml = `
+          <button type="button" class="btn-inline-spx-trigger" onclick="toggleInlineSpxPopover(${o.id}, event)" title="Nhập nhanh mã vận đơn SPX ngay tại dòng này">
+            <i class="fa-solid fa-plus"></i> Nhập mã SPX
+          </button>
+          ${isInlinePopoverOpen ? `
+            <div class="inline-spx-popover" onclick="event.stopPropagation()">
+              <div class="inline-spx-popover-title">
+                <span><i class="fa-solid fa-truck-fast" style="color:#ea580c; margin-right:5px;"></i>Gán mã SPX #${escapeHtml(o.code)}</span>
+                <button type="button" class="adv-popover-close" onclick="closeInlineSpxPopover()" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <div class="inline-spx-input-row">
+                <input type="text" id="inlineSpxInput_${o.id}" placeholder="VD: SPXVN05612345..." onkeydown="if(event.key==='Enter'){saveInlineSpxTracking(${o.id}, event);}">
+                <button type="button" class="ord-act-btn ord-act-icon-only" onclick="pasteInlineSpxCode(${o.id}, event)" title="Dán mã từ clipboard"><i class="fa-regular fa-paste"></i></button>
+              </div>
+              <div class="inline-spx-actions">
+                <button type="button" class="ord-act-btn" onclick="openShipSpxModal(${o.id})">Form đầy đủ</button>
+                <button type="button" id="inlineSpxSaveBtn_${o.id}" class="ord-act-btn is-orange" onclick="saveInlineSpxTracking(${o.id}, event)"><i class="fa-solid fa-check"></i> Lưu &amp; Giao</button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+      } else if (o.status === 'PENDING') {
+        spxBlockHtml = `<span style="font-size:11px; color:var(--saas-text-muted);"><i class="fa-regular fa-clock"></i> Chờ duyệt đơn</span>`;
+      }
+
+      const financeCellHtml = isSuper ? `
+        <td>
+          <div class="ord-finance-total">${formatVND(orderTotal)}</div>
+          ${(() => {
+            const deposit = Number(o.depositAmount || 0);
+            const payableOnDeliv = Number(o.payableOnDelivery !== undefined ? o.payableOnDelivery : (o.codAmount !== undefined ? o.codAmount : (deposit > 0 ? Math.max(0, orderTotal - deposit) : (o.paymentMethod === 'COD' ? orderTotal : (o.shippingFee || 11000)))));
+            const isPaid = o.paymentStatus === 'PAID';
+            const isDeposit = Boolean(o.isPartialDeposit || o.paymentMethod === 'DEPOSIT' || (deposit > 0 && !isPaid));
+
+            if (isDeposit && deposit > 0) {
+              return `<div class="ord-finance-sub">Cọc <strong style="color:#2563eb;">${formatVND(deposit)}</strong> • Thu <strong style="color:#c2410c;">${formatVND(payableOnDeliv)}</strong></div>`;
+            }
+            if (o.paymentMethod === 'COD') {
+              return `<div class="ord-finance-sub">${isPickupOrder ? 'Thu Showroom:' : 'COD:'} <strong style="color:#c2410c;">${formatVND(payableOnDeliv)}</strong></div>`;
+            }
+            return `<div class="ord-finance-sub">${isPaid ? '<span style="color:#059669; font-weight:700;">Đã CK xe</span>' : 'CK 100%'} • Thu <strong>${formatVND(payableOnDeliv)}</strong></div>`;
+          })()}
+          <div style="margin-top:5px;">
+            ${renderPaymentBadge(o.paymentStatus, o.paymentMethod, o)}
+          </div>
+        </td>
+      ` : '';
 
       rowsHtml.push(`
         <tr>
-          <!-- 1. Mã đơn & Thời gian (Chống trôi đơn với cảnh báo >24h) -->
-          <td style="white-space:nowrap;">
+          <!-- 1. Đơn hàng -->
+          <td>
             <div class="col-order-code">
               <span>#${escapeHtml(o.code)}</span>
               <button type="button" class="btn-copy-code" onclick="copyOrderCode('${escapeHtml(o.code)}', event)" title="${escapeHtml(t('order_copy_code_tip', 'Sao chép mã đơn'))}">
                 <i class="fa-regular fa-copy"></i>
               </button>
             </div>
-            <div style="font-size:11px; color:var(--admin-text-muted); margin-top:2px;">
+            <div style="font-size:11px; color:var(--admin-text-muted); margin-top:3px;">
               <i class="fa-regular fa-clock" style="font-size:10px;"></i> ${formatOrderDateTime(o.createdAt || o.created_at)}
             </div>
             ${isUrgentPending ? `
-              <div style="margin-top:3px;">
-                <span style="font-size:10px; font-weight:800; color:#b91c1c; background:#fee2e2; border:1px solid #fca5a5; padding:1px 6px; border-radius:4px; display:inline-flex; align-items:center; gap:3px;" title="${escapeHtml(t('order_pending_urgent_tip', 'Đơn đã đặt hơn 24 giờ chưa được duyệt - Cần ưu tiên xử lý gấp để tránh trôi đơn!'))}">
-                  <i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(t('order_pending_urgent', 'Chờ duyệt >'))}${Math.floor(hoursPending)}h
-                </span>
+              <div class="ord-sla-chip is-danger" title="Đơn chờ duyệt quá 24 giờ — ưu tiên xử lý ngay">
+                <i class="fa-solid fa-triangle-exclamation"></i> Chờ duyệt &gt;${Math.floor(hoursAge)}h
+              </div>
+            ` : ''}
+            ${isSpxOverdue ? `
+              <div class="ord-sla-chip is-warn" title="Đơn đã duyệt/đóng gói quá 48 giờ nhưng chưa có mã SPX">
+                <i class="fa-solid fa-truck-fast"></i> Quá ${daysNoSpx} ngày chưa có SPX
               </div>
             ` : ''}
             ${isPreOrder ? `
-              <div style="margin-top:3px;">
-                <span style="font-size:10px; font-weight:800; color:#7c3aed; background:#f5f3ff; border:1px solid #ddd6fe; padding:1px 6px; border-radius:4px; display:inline-flex; align-items:center; gap:3px;">
-                  <i class="fa-solid fa-bolt"></i> PRE-ORDER ${preOrderExpected ? `• ${escapeHtml(preOrderExpected)}` : ''}
+              <div style="margin-top:4px;">
+                <span style="font-size:10px; font-weight:700; color:#7c3aed; background:#f5f3ff; border:1px solid #ddd6fe; padding:1px 6px; border-radius:4px; display:inline-flex; align-items:center; gap:3px;">
+                  <i class="fa-solid fa-bolt"></i> PRE-ORDER${preOrderExpected ? ` • ${escapeHtml(preOrderExpected)}` : ''}
                 </span>
               </div>
             ` : ''}
           </td>
 
-          <!-- 2. Khách hàng & Địa chỉ nhận hàng -->
+          <!-- 2. Khách hàng & Giao nhận -->
           <td>
             <div style="font-weight:700; color:var(--admin-text-main); font-size:12.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${escapeHtml(custName)}</span>
@@ -7505,137 +7974,55 @@
                 const custMatch = (o.userId && userByIdMap.get(Number(o.userId))) || (cleanCustPhone && userByPhoneMap.get(cleanCustPhone)) || null;
                 const custTotalSpent = Number((custMatch ? custMatch.totalSpent : 0) || o.userTotalSpent || (o.customer && o.customer.userTotalSpent) || 0);
                 const custVip = (o.vip && o.vip.level) ? o.vip : getCustomerVipInfo(custTotalSpent);
-                return `<span class="vip-badge vip-${custVip.level}" style="background:${custVip.bg}; color:${custVip.color}; border:1px solid ${custVip.border}; padding:1px 6px; border-radius:10px; font-weight:800; font-size:10px; display:inline-flex; align-items:center; gap:3px;" title="${custVip.label} (${custVip.tierName}) — ${formatVND(custTotalSpent)}"><i class="fa-solid ${custVip.icon}"></i> ${custVip.label}</span>`;
+                return `<span class="vip-badge vip-${custVip.level}" style="background:${custVip.bg}; color:${custVip.color}; border:1px solid ${custVip.border}; padding:1px 6px; border-radius:99px; font-weight:700; font-size:10px; display:inline-flex; align-items:center; gap:3px;" title="${custVip.label} (${custVip.tierName})"><i class="fa-solid ${custVip.icon}"></i> ${custVip.label}</span>`;
               })()}
             </div>
             <div class="phone-privacy-wrapper" style="margin-top:2px;">
               <span class="phone-masked-text" id="phoneMask_${o.id}">
                 ${isPhoneRevealed ? escapeHtml(custPhone) : maskPhoneNumber(custPhone)}
               </span>
-              <button type="button" class="btn-toggle-mask" id="btnPhoneMask_${o.id}" onclick="togglePhoneMask(${o.id})" title="${escapeHtml(isPhoneRevealed ? t('order_phone_hide_tip', 'Ẩn số điện thoại bảo mật') : t('order_phone_show_tip', 'Hiện đầy đủ số điện thoại'))}">
+              <button type="button" class="btn-toggle-mask" id="btnPhoneMask_${o.id}" onclick="togglePhoneMask(${o.id})" title="${escapeHtml(isPhoneRevealed ? t('order_phone_hide_tip', 'Ẩn số điện thoại') : t('order_phone_show_tip', 'Hiện số điện thoại'))}">
                 <i class="fa-solid ${isPhoneRevealed ? 'fa-eye-slash' : 'fa-eye'}"></i>
               </button>
             </div>
-            <div style="font-size:11px; color:var(--admin-text-muted); margin-top:2px; max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(custAddr)}">
-              ${escapeHtml(custAddr || t('order_at_shop', 'Tại shop'))}
+            <div class="ord-addr-line" title="${escapeHtml(custAddr)}">
+              ${escapeHtml(custAddr || t('order_at_shop', 'Tại Showroom Biên Hòa'))}
             </div>
-            <div style="margin-top:3px; display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <div class="ord-cust-meta-row">
               ${isOrderOldAddress(o)
-                ? `<span class="badge-addr-old" title="${escapeHtml(t('cust_addr_old_hint', 'Khách chọn Địa chỉ CŨ trước sáp nhập'))}"><i class="fa-solid fa-triangle-exclamation"></i> ${t('cust_addr_old', 'Địa chỉ CŨ (Trước sáp nhập)')}</span>`
-                : `<span class="badge-addr-new" title="${escapeHtml(t('cust_addr_new_hint', 'Địa chỉ MỚI chuẩn sau sáp nhập'))}"><i class="fa-solid fa-circle-check"></i> ${t('cust_addr_new', 'Địa chỉ MỚI (Sau sáp nhập)')}</span>`
+                ? `<span class="ord-addr-tag is-old" title="Địa chỉ CŨ trước sáp nhập">ĐC Cũ</span>`
+                : `<span class="ord-addr-tag is-new" title="Địa chỉ MỚI sau sáp nhập">ĐC Mới</span>`
               }
-              <button type="button" class="btn-copy-cust-3lines" onclick="copyOrderCustomer3Lines(${o.id}, event)" title="${escapeHtml(t('copy_info_title', 'Copy SĐT, Họ tên, Địa chỉ (3 dòng)'))}">
-                <i class="fa-regular fa-copy"></i> ${t('copy_info_btn', 'Copy thông tin')}
+              <button type="button" class="ord-icon-copy-btn" onclick="copyOrderCustomer3Lines(${o.id}, event)" title="Copy 3 dòng (SĐT, Họ tên, Địa chỉ) dán vào SPX">
+                <i class="fa-regular fa-copy"></i>
               </button>
-              ${o.oldAddressNote ? `<span style="font-size:10px; color:#c2410c; background:#ffedd5; padding:1px 4px; border-radius:3px; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(o.oldAddressNote)}">${escapeHtml(o.oldAddressNote)}</span>` : ''}
+              ${o.oldAddressNote ? `<span style="font-size:10px; color:#c2410c; background:#ffedd5; padding:1px 5px; border-radius:4px; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(o.oldAddressNote)}">${escapeHtml(o.oldAddressNote)}</span>` : ''}
             </div>
           </td>
 
-          <!-- 3. Mô hình xe & Quy cách (Box / Card) -->
+          <!-- 3. Sản phẩm -->
           <td>
             <div class="order-product-list-preview">
               ${renderOrderItemsPreview(o.items)}
             </div>
           </td>
 
-          <!-- 4. Tài chính & Thanh toán (Gộp gọn gàng, rõ ràng, tách bạch Shop vs Ship SPX 11k) -->
+          <!-- 4. Thanh toán & Cọc (Ẩn sạch với Admin cấp dưới) -->
+          ${financeCellHtml}
+
+          <!-- 5. Trạng thái, SPX & Thao tác nhanh -->
           <td>
-            <div style="font-size:13.5px; font-weight:800; color:var(--admin-text-main);">${formatVND(orderTotal)}</div>
-            ${(() => {
-              const deposit = Number(o.depositAmount || 0);
-              const payableOnDeliv = Number(o.payableOnDelivery !== undefined ? o.payableOnDelivery : (o.codAmount !== undefined ? o.codAmount : (deposit > 0 ? Math.max(0, orderTotal - deposit) : (o.paymentMethod === 'COD' ? orderTotal : (o.shippingFee || 11000)))));
-              const isPaid = o.paymentStatus === 'PAID';
-              const isDeposit = Boolean(o.isPartialDeposit || o.paymentMethod === 'DEPOSIT' || (deposit > 0 && !isPaid));
-
-              if (isDeposit && deposit > 0) {
-                return `
-                  <div style="font-size:11px; color:#2563eb; font-weight:700; margin-top:2px;">
-                    <i class="fa-solid fa-hand-holding-dollar"></i> ${t('deposit_lbl', 'Cọc')}: ${formatVND(deposit)}
-                  </div>
-                  <div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:1px;">
-                    ${t('order_shipper_collect', 'Shipper thu:')} <strong style="color:#c2410c;">${formatVND(payableOnDeliv)}</strong>
-                  </div>
-                `;
-              }
-              if (o.paymentMethod === 'COD') {
-                const isPickupCol = String(o.shippingMethod || '').toUpperCase() === 'PICKUP';
-                return `
-                  <div style="font-size:10.5px; color:#c2410c; margin-top:1px; font-weight:700;">
-                    ${isPickupCol ? 'Thu tại Showroom:' : t('order_collect_cod', 'Thu COD:')} <strong>${formatVND(payableOnDeliv)}</strong>
-                  </div>
-                `;
-              }
-              return `
-                <div style="font-size:10.5px; color:#059669; margin-top:1px; font-weight:700;">
-                  ${isPaid ? t('order_paid_to_shop', 'Đã CK tiền xe cho Shop') : t('order_bank_100', 'CK 100% tiền xe')}
-                </div>
-                <div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:1px;">
-                  ${t('order_shipper_collect', 'Shipper thu:')} <strong>${formatVND(payableOnDeliv)}</strong>
-                </div>
-              `;
-            })()}
-            <div style="margin-top:4px;">
-              ${renderPaymentBadge(o.paymentStatus, o.paymentMethod, o)}
-            </div>
-          </td>
-
-          <!-- 5. Tiến trình xử lý & Vận đơn SPX Express -->
-          <td>
-            <div style="margin-bottom:5px;">
-              ${renderOrderBadge(o.status, isPreOrder, isGoodsArrived)}
-            </div>
-            ${o.status === 'CANCELLED' ? (() => {
-              const cm = parseAdminCancelMeta(o);
-              return `
-                <div class="admin-cancel-reason-pill ${cm.actorClass}" title="${escapeHtml(cm.actorTitle + ': ' + cm.cleanReason)}">
-                  <i class="fa-solid ${cm.actorIcon}"></i>
-                  <strong>${cm.actorTag}:</strong> ${escapeHtml(cm.cleanReason)}
-                </div>
-              `;
-            })() : (String(o.shippingMethod || '').toUpperCase() === 'PICKUP' ? (
-              ['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase()) ? `
-                <div class="badge-spx-assigned" style="background:#ecfdf5; color:#047857; border-color:#a7f3d0;" title="Khách đã đến Showroom Biên Hòa nhận xe">
-                  <i class="fa-solid fa-circle-check"></i>
-                  <span>Đã xác nhận</span>
-                </div>
-                <div style="font-size:10px; color:#059669; margin-top:2px; font-weight:600;">Showroom Biên Hòa</div>
-              ` : `
-                <div class="badge-spx-unassigned" style="background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; cursor:default;" title="Đơn nhận trực tiếp tại Showroom Biên Hòa — không cần mã SPX">
-                  <i class="fa-solid fa-store"></i>
-                  <span>Đang chờ xác nhận</span>
-                </div>
-                <div style="font-size:10px; color:#1e40af; margin-top:2px; font-weight:600;">Showroom Biên Hòa</div>
-              `
-            ) : (o.trackingCode ? `
-              <div class="badge-spx-assigned" title="SPX Express">
-                <i class="fa-solid fa-truck-fast"></i>
-                <span class="spx-code-text">${escapeHtml(o.trackingCode)}</span>
+            <div class="ord-ops-cell">
+              <div class="ord-ops-status-row">
+                ${renderOrderBadge(o.status, isPreOrder, isGoodsArrived)}
+                ${isPreOrder && isGoodsArrived && !['SHIPPING', 'DELIVERED', 'CANCELLED'].includes(o.status) ? `<span class="ord-addr-tag is-new">Đã về kho</span>` : ''}
               </div>
-              <div style="margin-top:2px;">
-                <a href="https://spx.vn/vi" target="_blank" class="spx-track-link">${t('order_track_spx', 'Tra cứu SPX ↗')}</a>
+              <div class="ord-ops-spx-row">
+                ${spxBlockHtml}
               </div>
-            ` : (isWaitingPreOrder ? `
-              <div class="badge-spx-unassigned badge-spx-locked" style="cursor:not-allowed; opacity:0.75;" title="${escapeHtml(t('btn_preorder_arrived', 'Báo Hàng Về'))}">
-                <i class="fa-solid fa-lock" style="color:#d97706;"></i> ${t('order_spx_waiting_stock', 'Chờ hàng về kho')}
+              <div class="ord-ops-actions">
+                ${quickActions.join('')}
               </div>
-            ` : `
-              <div class="badge-spx-unassigned" onclick="openShipSpxModal(${o.id})" title="${escapeHtml(t('order_spx_assign_tip', 'Nhấn để gán mã vận đơn SPX Express cho đơn này'))}">
-                <i class="fa-solid fa-box-archive"></i> ${t('order_spx_unassigned', 'Chưa gán SPX')}
-              </div>
-            `)))}
-          </td>
-
-          <!-- 6. Thao tác xử lý (Sticky bên phải — màu nền theo admin.css Light/Dark mode) -->
-          <td style="text-align:right; padding:8px 10px;">
-            <div class="order-action-matrix">
-              <div class="action-row primary-actions">
-                ${actionsPrimary.join('')}
-              </div>
-              ${actionsSecondary.length ? `
-                <div class="action-row secondary-actions" style="margin-top:4px;">
-                  ${actionsSecondary.join('')}
-                </div>
-              ` : ''}
             </div>
           </td>
         </tr>
@@ -12664,11 +13051,23 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   window.addEventListener('DOMContentLoaded', () => {
+    initSidebarCollapseState();
     applyAdminTheme(localStorage.getItem('minigt_theme') || 'light');
     applyAdminLang(localStorage.getItem('minigt_lang') || 'vi');
     applyAdminTierPermissions();
     updateAdminSoundButtonState();
     checkAdminAuth();
+
+    // Đóng Popover bộ lọc nâng cao & Popover nhập mã SPX khi click ra ngoài
+    document.addEventListener('click', (e) => {
+      const advWrap = document.getElementById('orderAdvFilterWrap');
+      if (advWrap && !advWrap.contains(e.target)) {
+        closeOrderAdvFilterPopover();
+      }
+      if (activeInlineSpxOrderId != null && !e.target.closest('.inline-spx-popover') && !e.target.closest('.btn-inline-spx-trigger')) {
+        closeInlineSpxPopover();
+      }
+    });
 
     // Đóng modal khi click vào overlay (phần nền tối) — bảo vệ login/PIN gate & upload ảnh
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
@@ -12681,9 +13080,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       });
     });
 
-    // Cho phép nhấn Escape để đóng modal thông thường, KHÔNG đóng #adminPinGateModal / #adminLoginModal
+    // Cho phép nhấn Escape để đóng popover / modal thông thường, KHÔNG đóng #adminPinGateModal / #adminLoginModal
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      closeOrderAdvFilterPopover();
+      closeInlineSpxPopover();
       const activeModals = Array.from(document.querySelectorAll('.modal-overlay.active'))
         .filter(m => m.id !== 'adminLoginModal' && m.id !== 'adminPinGateModal' && m.id !== 'adminConfirmModal');
       if (activeModals.length) {
@@ -12698,6 +13099,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   // Export các hàm ra window để inline HTML event listeners gọi được
   window.switchTab = switchTab;
   window.toggleSidebar = toggleSidebar;
+  window.toggleSidebarCollapse = toggleSidebarCollapse;
   window.handleAdminLogin = handleAdminLogin;
   window.handleAdminPinVerify = handleAdminPinVerify;
   window.handleCustomerKpiClick = handleCustomerKpiClick;
@@ -12821,6 +13223,16 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.handleOrderSearchDebounced = handleOrderSearchDebounced;
   window.handleOrderFilterChange = handleOrderFilterChange;
   window.filterPayosOrders = filterPayosOrders;
+  window.applyOrderSlaFilter = applyOrderSlaFilter;
+  window.jumpToOrdersWithSla = jumpToOrdersWithSla;
+  window.toggleOrderQuickFilter = toggleOrderQuickFilter;
+  window.toggleOrderAdvFilterPopover = toggleOrderAdvFilterPopover;
+  window.closeOrderAdvFilterPopover = closeOrderAdvFilterPopover;
+  window.clearAllOrderFilters = clearAllOrderFilters;
+  window.toggleInlineSpxPopover = toggleInlineSpxPopover;
+  window.closeInlineSpxPopover = closeInlineSpxPopover;
+  window.pasteInlineSpxCode = pasteInlineSpxCode;
+  window.saveInlineSpxTracking = saveInlineSpxTracking;
   window.goToOrderPage = goToOrderPage;
   window.viewOrderDetail = viewOrderDetail;
   window.changeOrderStatus = changeOrderStatus;
