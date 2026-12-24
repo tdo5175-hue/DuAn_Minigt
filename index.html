@@ -54,7 +54,7 @@
 
   <!-- Modular CSS Bundle -->
   <link rel="stylesheet" href="css/style.css?v=20261223_08">
-  <link rel="stylesheet" href="css/chat.css?v=20261223_06">
+  <link rel="stylesheet" href="css/chat.css?v=20261224_04">
 </head>
 <body>
 
@@ -2679,15 +2679,15 @@
       </div>
     </div>
 
-    <!-- Banner thông báo câu hỏi khó đang chờ Admin (Non-blocking: vẫn hỏi Bé Bot tiếp được) -->
+    <!-- Banner trạng thái chờ Admin / Admin đang chat trực tiếp (kèm nút chuyển về Bé Bot AI) -->
     <div class="ai-chat-escalated-banner" id="aiChatEscalatedBanner">
       <div class="ai-banner-content">
-        <i class="fa-solid fa-paper-plane"></i>
-        <span id="aiChatBannerText">Đã chuyển câu hỏi khó tới <strong>Admin Thịnh &amp; Nam</strong> • Bạn vẫn hỏi <strong>Bé Bot AI</strong> tiếp ở dưới được nhé!</span>
+        <i class="fa-solid fa-headset" id="aiChatBannerIcon"></i>
+        <span id="aiChatBannerText">Đang chờ <strong>Admin Thịnh &amp; Nam</strong> phản hồi • Cần <strong>Bé Bot AI</strong> tư vấn ngay bấm nút bên cạnh!</span>
       </div>
-      <a href="https://zalo.me/0981903400" target="_blank" rel="noopener noreferrer" class="btn-resume-bot-ai" title="Nhắn Zalo trực tiếp 0981.903.400">
-        <i class="fa-solid fa-bolt"></i> Zalo gấp
-      </a>
+      <button type="button" class="btn-resume-bot-ai" id="btnResumeBotBanner" onclick="resumeBotChat()" title="Chuyển ngay sang Bé Bot AI để được tư vấn tức thì">
+        <i class="fa-solid fa-robot"></i> <span id="btnResumeBotBannerLabel">Gọi Bé Bot AI</span>
+      </button>
     </div>
 
     <!-- Quick action chips -->
@@ -2796,6 +2796,6 @@
   <!-- Unified API Client & Application Script -->
   <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261224_01"></script>
+  <script src="js/app.js?v=20261224_04"></script>
 </body>
 </html>

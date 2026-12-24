@@ -18156,30 +18156,44 @@ function updateChatStatusUI(status, pendingCount = 0) {
   const textEl = document.getElementById('aiChatStatusText');
   const bannerEl = document.getElementById('aiChatEscalatedBanner');
   const bannerTextEl = document.getElementById('aiChatBannerText');
+  const bannerIconEl = document.getElementById('aiChatBannerIcon');
+  const bannerBtnLbl = document.getElementById('btnResumeBotBannerLabel');
   const btnEsc = document.getElementById('btnEscalateHuman');
   if (!textEl) return;
 
   const pCnt = Number(pendingCount || 0);
 
-  if (status === 'waiting_admin' || pCnt > 0) {
-    textEl.innerHTML = `<span class="ai-chat-status-dot" style="background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,0.6);"></span> Bé Bot trực tuyến • ${pCnt > 0 ? pCnt + ' câu chờ Admin' : 'Đã báo Admin'}`;
+  if (status === 'waiting_admin') {
+    textEl.innerHTML = `<span class="ai-chat-status-dot" style="background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,0.6);"></span> Đang chờ Admin phản hồi${pCnt > 0 ? ` (${pCnt})` : ''}`;
     textEl.style.color = '#d97706';
-    if (bannerEl) bannerEl.classList.add('show');
-    if (bannerTextEl) {
-      bannerTextEl.innerHTML = pCnt > 1
-        ? `Đang có <strong>${pCnt} câu hỏi</strong> chờ <strong>Admin Thịnh &amp; Nam</strong> trả lời • Bạn vẫn hỏi <strong>Bé Bot AI</strong> tiếp ở dưới được nhé!`
-        : `Đã gửi câu hỏi khó lên <strong>Admin Thịnh &amp; Nam</strong> • Bạn vẫn hỏi <strong>Bé Bot AI</strong> tiếp ở dưới thoải mái nhé!`;
+    if (bannerEl) {
+      bannerEl.classList.add('show');
+      bannerEl.classList.remove('is-admin-joined');
     }
+    if (bannerIconEl) bannerIconEl.className = 'fa-solid fa-clock';
+    if (bannerTextEl) {
+      bannerTextEl.innerHTML = `Đang chờ <strong>Admin Thịnh &amp; Nam</strong> phản hồi — cần <strong>Bé Bot AI</strong> tư vấn ngay bấm nút bên cạnh nhé!`;
+    }
+    if (bannerBtnLbl) bannerBtnLbl.textContent = 'Gọi Bé Bot AI';
     if (btnEsc) btnEsc.style.display = 'none';
   } else if (status === 'admin_joined') {
-    textEl.innerHTML = '<span class="ai-chat-status-dot" style="background:#059669;box-shadow:0 0 8px rgba(16,185,129,0.6);"></span> Admin &amp; Bé Bot đang hỗ trợ bạn';
+    textEl.innerHTML = '<span class="ai-chat-status-dot" style="background:#059669;box-shadow:0 0 8px rgba(16,185,129,0.6);"></span> Admin Showroom đang hỗ trợ trực tiếp';
     textEl.style.color = '#059669';
-    if (bannerEl) bannerEl.classList.remove('show');
+    if (bannerEl) {
+      bannerEl.classList.add('show', 'is-admin-joined');
+    }
+    if (bannerIconEl) bannerIconEl.className = 'fa-solid fa-headset';
+    if (bannerTextEl) {
+      bannerTextEl.innerHTML = `Đang chat trực tiếp với <strong>Admin Showroom</strong> (Bé Bot tạm nhường).`;
+    }
+    if (bannerBtnLbl) bannerBtnLbl.textContent = 'Về Bé Bot AI';
     if (btnEsc) btnEsc.style.display = 'none';
   } else {
-    textEl.innerHTML = '<span class="ai-chat-status-dot"></span> Thông minh • Trực tuyến 24/7';
+    textEl.innerHTML = '<span class="ai-chat-status-dot"></span> Bé Bot AI 1:64 • Trực tuyến 24/7';
     textEl.style.color = '#059669';
-    if (bannerEl) bannerEl.classList.remove('show');
+    if (bannerEl) {
+      bannerEl.classList.remove('show', 'is-admin-joined');
+    }
     if (btnEsc) btnEsc.style.display = 'none';
   }
 }
@@ -18317,7 +18331,11 @@ async function handleSendChatMessage(e) {
         });
       }
 
-      scrollChatSmartForRow(botRowEl);
+      if (botRowEl) {
+        scrollChatSmartForRow(botRowEl);
+      } else {
+        scrollChatToBottom();
+      }
     }
   } catch (err) {
     const indicator = document.getElementById('aiTypingIndicator');

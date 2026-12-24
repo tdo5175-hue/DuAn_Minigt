@@ -13429,6 +13429,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   let isAdminSendingReply = false;
   let activeReplyToMessageId = null;
   let activeReplyToPreviewText = '';
+  let isAdminPendingPanelExpanded = false;
+  let lastPendingQuestionsCache = [];
   let lastRenderedThreadSig = '';
   let lastAdminConvsHash = '';
   let lastAdminThreadServerSig = '';
@@ -13676,11 +13678,37 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
   function toggleAiQuotaEditBox(forceState) {
     if (!isCurrentSuperAdmin()) return;
+    const card = document.getElementById('aiQuotaMonitorCard');
+    if (card && card.classList.contains('is-collapsed') && forceState !== false) {
+      toggleAiQuotaCollapse(false);
+    }
     const drawer = document.getElementById('aiQuotaConfigDrawer');
     if (!drawer) return;
     const nextOpen = typeof forceState === 'boolean' ? forceState : drawer.style.display === 'none';
     drawer.style.display = nextOpen ? 'block' : 'none';
   }
+
+  function toggleAiQuotaCollapse(forceCollapsed) {
+    const card = document.getElementById('aiQuotaMonitorCard');
+    const icon = document.getElementById('iconCollapseAiQuota');
+    const lbl = document.getElementById('lblCollapseAiQuota');
+    if (!card) return;
+    const nextCollapsed = typeof forceCollapsed === 'boolean'
+      ? forceCollapsed
+      : !card.classList.contains('is-collapsed');
+    card.classList.toggle('is-collapsed', nextCollapsed);
+    if (icon) icon.className = nextCollapsed ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
+    if (lbl) lbl.textContent = nextCollapsed ? 'Mở rộng' : 'Thu gọn';
+    try { localStorage.setItem('minigt_admin_ai_quota_collapsed', nextCollapsed ? '1' : '0'); } catch (_) {}
+  }
+
+  function applySavedAiQuotaCollapseState() {
+    try {
+      const saved = localStorage.getItem('minigt_admin_ai_quota_collapsed');
+      if (saved === '1') toggleAiQuotaCollapse(true);
+    } catch (_) {}
+  }
+  applySavedAiQuotaCollapseState();
 
   async function saveAdminAiQuotaConfig() {
     if (!isCurrentSuperAdmin()) return;
@@ -13707,6 +13735,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
   window.loadAdminAiUsage = loadAdminAiUsage;
   window.toggleAiQuotaEditBox = toggleAiQuotaEditBox;
+  window.toggleAiQuotaCollapse = toggleAiQuotaCollapse;
   window.saveAdminAiQuotaConfig = saveAdminAiQuotaConfig;
 
   async function loadAdminChats(autoSelectFirst = false) {
@@ -13916,17 +13945,34 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   async function resolveSinglePendingQuestion(msgId) {
     if (!activeAdminChatId || !msgId) return;
     try {
-      await api.put(`/api/chat/admin/conversations/${activeAdminChatId}/questions/${msgId}/resolve`, {});
+      const res = await api.put(`/api/chat/admin/conversations/${activeAdminChatId}/questions/${msgId}/resolve`, {});
       if (Number(activeReplyToMessageId) === Number(msgId)) {
         clearAdminReplyQuote();
       }
-      adminToast('Đã đánh dấu câu hỏi này là đã xử lý!', 'success');
+      const handedBack = Boolean(res && res.data && res.data.handedBackToBot);
+      if (handedBack) {
+        isAdminPendingPanelExpanded = false;
+      }
+      adminToast(
+        handedBack
+          ? 'Đã xử lý xong & bàn giao lại cho Bé Bot AI!'
+          : 'Đã đánh dấu câu hỏi này là đã xử lý!',
+        'success'
+      );
       await refreshActiveAdminChatThread(true);
       loadAdminChats(false);
     } catch (err) {
       adminToast('Không thể cập nhật câu hỏi: ' + err.message, 'error');
     }
   }
+
+  function toggleAdminPendingQuestionsPanel(forceOpen) {
+    isAdminPendingPanelExpanded = typeof forceOpen === 'boolean'
+      ? forceOpen
+      : !isAdminPendingPanelExpanded;
+    renderAdminPendingQuestionsPanel(lastPendingQuestionsCache);
+  }
+  window.toggleAdminPendingQuestionsPanel = toggleAdminPendingQuestionsPanel;
 
   function renderAdminHeaderInfo(conv, pendingQuestions = [], totalMsgs = 0) {
     const titleEl = document.getElementById('adminChatCustomerTitle');
@@ -13952,8 +13998,14 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
     if (statusPill) {
       statusPill.style.display = 'inline-flex';
+      statusPill.onclick = null;
+      statusPill.style.cursor = 'default';
+      statusPill.removeAttribute('title');
       if (pendingQuestions.length > 0 || conv.status === 'waiting_admin') {
-        statusPill.className = 'admin-chat-status-pill conv-badge urgent';
+        statusPill.className = 'admin-chat-status-pill conv-badge urgent is-clickable';
+        statusPill.style.cursor = 'pointer';
+        statusPill.title = isEn ? 'Click to show/hide pending questions' : 'Bấm để mở/thu gọn câu hỏi chờ Admin giải đáp';
+        statusPill.onclick = () => toggleAdminPendingQuestionsPanel();
         statusPill.innerHTML = `<i class="fa-solid fa-bell"></i> ${pendingQuestions.length > 0 ? `${pendingQuestions.length} ${isEn ? 'pending' : 'câu hỏi chờ giải đáp'}` : (isEn ? 'Waiting Admin' : 'Chờ Admin phản hồi')}`;
       } else if (conv.status === 'admin_joined') {
         statusPill.className = 'admin-chat-status-pill conv-badge admin';
@@ -14013,67 +14065,93 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const panel = document.getElementById('adminPendingQuestionsPanel');
     if (!panel) return;
 
-    if (!Array.isArray(pendingQuestions) || pendingQuestions.length === 0) {
+    lastPendingQuestionsCache = Array.isArray(pendingQuestions) ? pendingQuestions : [];
+
+    if (lastPendingQuestionsCache.length === 0) {
       panel.style.display = 'none';
+      panel.classList.remove('is-expanded');
       panel.innerHTML = '';
       return;
     }
 
     const isEn = getAdminLang() === 'en';
+    const firstQ = lastPendingQuestionsCache[0];
+    const firstPreview = stripChatMarkdownPlain(firstQ?.question || '').slice(0, 72);
+    const singleQuickDoneBtn = lastPendingQuestionsCache.length === 1
+      ? `<button type="button" class="btn-pq-bar-done" onclick="event.stopPropagation(); resolveSinglePendingQuestion(${Number(firstQ.id)})" title="Đánh dấu đã xử lý & bàn giao lại Bé Bot AI">
+           <i class="fa-solid fa-check"></i> ${escapeHtml(t('chat_btn_mark_done', 'Đã xử lý'))}
+         </button>`
+      : '';
+
     panel.style.display = 'block';
-    panel.innerHTML = `
-      <div class="pending-panel-header">
-        <div class="pending-panel-title">
-          <i class="fa-solid fa-thumbtack"></i>
-          <span>${escapeHtml(t('chat_pending_panel_title', 'CÂU HỎI KHÁCH BÁO LÊN ADMIN CHƯA GIẢI ĐÁP'))} (${pendingQuestions.length})</span>
-        </div>
-        <span class="pending-panel-hint">${escapeHtml(t('chat_pending_panel_hint', 'Kèm ngữ cảnh tin nhắn trước đó • Bấm "Trả lời câu này" để phản hồi đúng câu hỏi'))}</span>
+    panel.classList.toggle('is-expanded', isAdminPendingPanelExpanded);
+
+    const expandedListHtml = isAdminPendingPanelExpanded ? `
+      <div class="pending-panel-drawer">
+        ${lastPendingQuestionsCache.map(pq => {
+          const prior = Array.isArray(pq.priorContext) ? pq.priorContext : [];
+          const priorHtml = prior.length > 0 ? `
+            <div class="pq-prior-context">
+              <div class="pq-prior-title"><i class="fa-solid fa-clock-rotate-left"></i> ${escapeHtml(t('chat_prior_context_title', 'Ngữ cảnh tin nhắn ngay trước đó:'))}</div>
+              ${prior.map(pm => {
+                const roleCls = pm.sender_type === 'admin' ? 'admin' : (pm.sender_type === 'bot' ? 'bot' : 'user');
+                const roleLbl = pm.sender_type === 'admin' ? 'Admin:' : (pm.sender_type === 'bot' ? `${t('chat_bot_name', 'Bé Bot AI')}:` : (isEn ? 'Customer:' : 'Khách hỏi:'));
+                return `<div class="pq-prior-line"><span class="p-role ${roleCls}">${roleLbl}</span> ${escapeHtml(stripChatMarkdownPlain(pm.message))}</div>`;
+              }).join('')}
+            </div>
+          ` : '';
+
+          const followUpHtml = Number(pq.followUpUserMsgs || 0) > 0
+            ? `<span class="pq-followup-note">${isEn ? `+${pq.followUpUserMsgs} follow-ups` : `Khách nhắn thêm ${pq.followUpUserMsgs} tin`}</span>`
+            : '';
+
+          const safeJsQ = JSON.stringify(String(pq.question || '')).replace(/"/g, '&quot;');
+
+          return `
+            <div class="pending-question-card">
+              <div class="pq-top-row">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="pq-reason-badge">${escapeHtml(getEscalationReasonLabel(pq.reason))}</span>
+                  ${followUpHtml}
+                </div>
+                <span class="pq-time"><i class="fa-regular fa-clock"></i> ${escapeHtml(formatAdminChatTimestamp(pq.created_at))}</span>
+              </div>
+              ${priorHtml}
+              <div class="pq-main-row">
+                <div class="pq-question-text">
+                  <span class="q-prefix">${escapeHtml(t('chat_question_prefix', 'Câu hỏi:'))}</span> «${escapeHtml(pq.question)}»
+                </div>
+                <div class="pq-actions">
+                  <button type="button" class="btn-pq-reply" onclick="toggleAdminPendingQuestionsPanel(false); startAdminQuoteReply(${pq.id}, ${safeJsQ})">
+                    <i class="fa-solid fa-reply"></i> ${escapeHtml(t('chat_btn_reply_this', 'Trả lời câu này'))}
+                  </button>
+                  <button type="button" class="btn-pq-done" onclick="resolveSinglePendingQuestion(${pq.id})">
+                    <i class="fa-solid fa-check"></i> ${escapeHtml(t('chat_btn_mark_done', 'Đã xử lý'))}
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
-      ${pendingQuestions.map(pq => {
-        const prior = Array.isArray(pq.priorContext) ? pq.priorContext : [];
-        const priorHtml = prior.length > 0 ? `
-          <div class="pq-prior-context">
-            <div class="pq-prior-title"><i class="fa-solid fa-clock-rotate-left"></i> ${escapeHtml(t('chat_prior_context_title', 'Ngữ cảnh các tin nhắn ngay trước câu hỏi này:'))}</div>
-            ${prior.map(pm => {
-              const roleCls = pm.sender_type === 'admin' ? 'admin' : (pm.sender_type === 'bot' ? 'bot' : 'user');
-              const roleLbl = pm.sender_type === 'admin' ? 'Admin:' : (pm.sender_type === 'bot' ? `${t('chat_bot_name', 'Bé Bot AI')}:` : (isEn ? 'Customer:' : 'Khách hỏi:'));
-              return `<div class="pq-prior-line"><span class="p-role ${roleCls}">${roleLbl}</span> ${escapeHtml(stripChatMarkdownPlain(pm.message))}</div>`;
-            }).join('')}
-          </div>
-        ` : '';
+    ` : '';
 
-        const followUpHtml = Number(pq.followUpUserMsgs || 0) > 0
-          ? `<span class="pq-followup-note">${isEn ? `Customer asked ${pq.followUpUserMsgs} more follow-ups` : `Khách đã hỏi tiếp AI thêm ${pq.followUpUserMsgs} câu sau đó`}</span>`
-          : '';
-
-        const safeJsQ = JSON.stringify(String(pq.question || '')).replace(/"/g, '&quot;');
-
-        return `
-          <div class="pending-question-card">
-            <div class="pq-top-row">
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <span class="pq-reason-badge">${escapeHtml(getEscalationReasonLabel(pq.reason))}</span>
-                ${followUpHtml}
-              </div>
-              <span class="pq-time"><i class="fa-regular fa-clock"></i> ${escapeHtml(t('chat_asked_at', 'Hỏi lúc'))} ${escapeHtml(formatAdminChatTimestamp(pq.created_at))}</span>
-            </div>
-            ${priorHtml}
-            <div class="pq-main-row">
-              <div class="pq-question-text">
-                <span class="q-prefix">${escapeHtml(t('chat_question_prefix', 'Câu hỏi cần giải đáp:'))}</span> «${escapeHtml(pq.question)}»
-              </div>
-              <div class="pq-actions">
-                <button type="button" class="btn-pq-reply" onclick="startAdminQuoteReply(${pq.id}, ${safeJsQ})">
-                  <i class="fa-solid fa-reply"></i> ${escapeHtml(t('chat_btn_reply_this', 'Trả lời câu này'))}
-                </button>
-                <button type="button" class="btn-pq-done" onclick="resolveSinglePendingQuestion(${pq.id})">
-                  <i class="fa-solid fa-check"></i> ${escapeHtml(t('chat_btn_mark_done', 'Đã xử lý'))}
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('')}
+    panel.innerHTML = `
+      <div class="pending-panel-toggle-bar" onclick="toggleAdminPendingQuestionsPanel()" role="button" tabindex="0">
+        <div class="pending-bar-left">
+          <span class="pending-bar-badge"><i class="fa-solid fa-bell"></i> ${lastPendingQuestionsCache.length}</span>
+          <span class="pending-bar-label">${isEn ? 'Needs Admin reply:' : 'Cần Admin giải đáp:'}</span>
+          <span class="pending-bar-preview">«${escapeHtml(firstPreview)}${String(firstQ?.question || '').length > 72 ? '…' : ''}»</span>
+        </div>
+        <div class="pending-bar-right">
+          ${singleQuickDoneBtn}
+          <button type="button" class="btn-pq-bar-toggle" onclick="event.stopPropagation(); toggleAdminPendingQuestionsPanel()">
+            <span>${isAdminPendingPanelExpanded ? (isEn ? 'Collapse' : 'Thu gọn') : (isEn ? 'View details' : 'Xem chi tiết')}</span>
+            <i class="fa-solid ${isAdminPendingPanelExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
+          </button>
+        </div>
+      </div>
+      ${expandedListHtml}
     `;
   }
 
@@ -14216,6 +14294,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
   async function selectAdminConversation(convId) {
     activeAdminChatId = Number(convId);
+    isAdminPendingPanelExpanded = false;
+    lastPendingQuestionsCache = [];
     lastRenderedThreadSig = '';
     lastAdminThreadServerSig = '';
     clearAdminReplyQuote();

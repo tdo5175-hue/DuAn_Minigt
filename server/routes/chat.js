@@ -552,23 +552,59 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
     });
     let savedUserMsg = msgRes.recordset[0];
 
-    // 5. Nếu khách bấm nút "Quay lại chat với Bé Bot"
+    // 5. Nếu khách chủ động gọi lại Bé Bot AI (bấm nút hoặc nhắn yêu cầu)
     const normMsg = String(userMessage || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
-    const isExplicitResumeBot = /^(quay lai chat voi be bot|chat lai voi bot|quay lai voi bot|tro lai bot)$/i.test(normMsg);
+    const isExplicitResumeBot = /^(quay lai chat voi be bot|quay lai voi be bot|chat lai voi bot|chat lai voi be bot|quay lai voi bot|tro lai bot|tro lai be bot|goi be bot|goi be bot ai|chuyen sang be bot|chuyen ve be bot|chuyen ve be bot ai|chat voi be bot|chat voi bot|hoi be bot)$/i.test(normMsg);
 
-    let botResult;
+    const convStatusNow = String(conv.status || 'bot_active');
+    const isAdminHoldingMode = !isExplicitResumeBot && (convStatusNow === 'admin_joined' || convStatusNow === 'waiting_admin');
+
+    let botResult = null;
+    let skipBotBubble = false;
+
     if (isExplicitResumeBot) {
       const currentPending = await getPendingAdminCount(convId);
       botResult = aiChatService.finalizeBotResult({
         message: currentPending > 0
-          ? `Dạ **Bé Bot AI** vẫn luôn trực tuyến ở đây cùng anh/chị ạ! ✨\n*(Câu hỏi trước đó của anh/chị vẫn đang được giữ trên bảng chờ của **Admin Thịnh & Nam** để phản hồi ngay khi anh vào nhé!)*\n\nTrong lúc chờ, anh/chị muốn xem mẫu xe, hỏi giá **Box / Card**, **mã giảm giá** hay thông tin gì cứ nhắn em trả lời ngay lập tức ạ! 💕`
-          : `Dạ **Bé Bot AI** đã sẵn sàng hỗ trợ anh/chị ngay đây ạ! ✨ Anh/chị cần tìm mẫu xe nào, tư vấn tầm giá hay tra cứu đơn hàng cứ nhắn em nhé! 💕`,
+          ? `Dạ **Bé Bot AI** đã quay lại đồng hành cùng anh/chị rồi ạ! ✨\n*(Câu hỏi trước đó của anh/chị vẫn đang được giữ trên bảng chờ của **Admin Thịnh & Nam**.)*\n\nAnh/chị muốn tìm mẫu xe nào, hỏi giá **Box / Card**, **mã giảm giá** hay tra cứu đơn hàng cứ nhắn em hỗ trợ ngay nhé!`
+          : `Dạ **Bé Bot AI** đã quay lại và sẵn sàng hỗ trợ anh/chị ngay đây ạ! ✨ Anh/chị cần tìm mẫu xe nào, tư vấn tầm giá hay kiểm tra đơn hàng cứ nhắn em nhé!`,
         isEscalated: false,
         suggestions: ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'],
         matchedProducts: []
       });
+    } else if (isAdminHoldingMode) {
+      // SMART HANDOFF: Khi Admin đang trực tiếp hỗ trợ hoặc khách đang chờ Admin phản hồi,
+      // Bé Bot AI KHÔNG cắt ngang trả lời thay Admin và KHÔNG đốt quota Gemini/Groq.
+      // Chỉ gửi 1 lời nhắc lịch sự (chống spam nếu đã nhắc ngay trước đó kể từ tin nhắn Admin cuối cùng).
+      const hasRecentHoldingNotice = (() => {
+        for (let i = priorHistory.length - 1; i >= 0; i--) {
+          const pm = priorHistory[i];
+          if (pm.sender_type === 'admin') return false; // Admin vừa nhắn -> cho phép nhắc lại 1 lần khi khách hỏi tiếp
+          if (pm.sender_type === 'bot') {
+            const msgTxt = String(pm.message || '');
+            if (msgTxt.includes('Quay lại chat với Bé Bot') || msgTxt.includes('vui lòng chờ Admin')) {
+              return true;
+            }
+          }
+        }
+        return false;
+      })();
+
+      if (hasRecentHoldingNotice) {
+        skipBotBubble = true;
+      } else {
+        const holdMsg = convStatusNow === 'admin_joined'
+          ? `Dạ em đã gửi tin nhắn này tới **Admin Showroom** rồi ạ. Anh/chị vui lòng chờ Admin phản hồi trong giây lát nhé — còn nếu cần **Bé Bot AI** tư vấn nhanh xe/giá ngay bây giờ, anh/chị bấm nút **Chuyển về Bé Bot AI** phía trên hoặc nhắn **"Quay lại chat với Bé Bot"** ạ!`
+          : `Dạ em đã chuyển thêm nội dung này lên **Admin Thịnh & Nam** rồi ạ. Anh/chị vui lòng chờ Admin phản hồi trong giây lát nhé — còn nếu muốn **Bé Bot AI** tư vấn nhanh xe/giá ngay bây giờ, anh/chị bấm nút **Gọi Bé Bot AI** phía trên hoặc nhắn **"Quay lại chat với Bé Bot"** ạ!`;
+        botResult = aiChatService.finalizeBotResult({
+          message: holdMsg,
+          isEscalated: false,
+          suggestions: ['Quay lại chat với Bé Bot'],
+          matchedProducts: []
+        });
+      }
     } else {
-      // NON-BLOCKING AI: Bé Bot luôn đọc hiểu và trả lời thông minh các câu hỏi tiếp theo của khách
+      // AI MODE (bot_active / resolved): Bé Bot đọc hiểu, tra Tool DB và tư vấn thông minh
       await aiChatService.getStoreData();
       const enrichedPrior = enrichMessagesWithLiveCards(priorHistory);
       const historyForAi = [
@@ -586,12 +622,12 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
         userId: hasVerifiedAuth ? userId : null,
         customerEmail: hasVerifiedAuth ? customerEmail : '',
         customerPhone: hasVerifiedAuth ? customerPhone : '',
-        waitingAdmin: conv.status === 'waiting_admin'
+        waitingAdmin: false
       });
     }
 
     // 6. Nếu câu hỏi này cần chuyển lên Admin (AI không hiểu hoặc vấn đề cá nhân/đơn hàng chuyên sâu)
-    if (botResult.isEscalated) {
+    if (botResult && botResult.isEscalated) {
       const reason = String(botResult.reason || 'not_understood').slice(0, 60);
       const updUserRes = await db.query(`
         UPDATE chat_messages
@@ -612,38 +648,50 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
       }
     }
 
-    // 7. Lưu phản hồi của Bé Bot (is_escalation = FALSE trên dòng bot để cờ escalation định danh đúng câu hỏi của khách)
-    const botMsgRes = await db.query(`
-      INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation)
-      VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg, FALSE)
-      RETURNING *
-    `, {
-      cid: convId,
-      msg: botResult.message
-    });
-    const savedBotRow = botMsgRes.recordset[0];
-    const recProducts = (botResult.recommended_products || botResult.matchedProductCards || []).slice(0, 4);
-    const suggReplies = (botResult.suggested_replies || botResult.suggestions || []).slice(0, 3);
-    const matchedSkus = botResult.matchedProducts || recProducts.map(c => c.sku);
-    const savedBotMsg = {
-      ...savedBotRow,
-      matchedProducts: matchedSkus,
-      matchedProductCards: recProducts,
-      recommended_products: recProducts,
-      suggestions: suggReplies,
-      suggested_replies: suggReplies
-    };
+    // 7. Lưu phản hồi của Bé Bot (bỏ qua nếu đang ở chế độ im lặng nhường Admin để tránh spam)
+    let savedBotMsg = null;
+    let recProducts = [];
+    let suggReplies = isAdminHoldingMode ? ['Quay lại chat với Bé Bot'] : [];
+    let matchedSkus = [];
 
-    // 8. Tính toán số lượng câu hỏi đang chờ Admin giải đáp (giữ nguyên trạng thái chờ Admin nếu vẫn còn câu hỏi cũ chưa giải đáp!)
-    const pendingCount = await getPendingAdminCount(convId);
-    let nextStatus = 'bot_active';
-    if (botResult.isEscalated || pendingCount > 0) {
-      nextStatus = 'waiting_admin';
-    } else if (conv.status === 'admin_joined') {
-      nextStatus = 'admin_joined';
+    if (!skipBotBubble && botResult && botResult.message) {
+      const botMsgRes = await db.query(`
+        INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation)
+        VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg, FALSE)
+        RETURNING *
+      `, {
+        cid: convId,
+        msg: botResult.message
+      });
+      const savedBotRow = botMsgRes.recordset[0];
+      recProducts = (botResult.recommended_products || botResult.matchedProductCards || []).slice(0, 4);
+      suggReplies = (botResult.suggested_replies || botResult.suggestions || []).slice(0, 3);
+      matchedSkus = botResult.matchedProducts || recProducts.map(c => c.sku);
+      savedBotMsg = {
+        ...savedBotRow,
+        matchedProducts: matchedSkus,
+        matchedProductCards: recProducts,
+        recommended_products: recProducts,
+        suggestions: suggReplies,
+        suggested_replies: suggReplies
+      };
     }
 
-    if (botResult.isEscalated) {
+    // 8. Tính toán trạng thái hội thoại chuẩn xác theo ngữ cảnh Handoff
+    const pendingCount = await getPendingAdminCount(convId);
+    let nextStatus = 'bot_active';
+    if (isExplicitResumeBot) {
+      // Khách chủ động gọi lại Bé Bot -> mở khóa AI ngay lập tức
+      nextStatus = 'bot_active';
+    } else if (botResult && botResult.isEscalated) {
+      nextStatus = 'waiting_admin';
+    } else if (isAdminHoldingMode) {
+      nextStatus = convStatusNow;
+    } else if (pendingCount > 0) {
+      nextStatus = 'waiting_admin';
+    }
+
+    if (botResult && botResult.isEscalated) {
       await db.query(`
         UPDATE chat_conversations
         SET status = @st,
@@ -660,7 +708,7 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
         cid: convId
       });
     } else {
-      const bumpAdmin = nextStatus === 'admin_joined' ? 1 : 0;
+      const bumpAdmin = (nextStatus === 'admin_joined' || nextStatus === 'waiting_admin') ? 1 : 0;
       await db.query(`
         UPDATE chat_conversations
         SET status = @st,
@@ -680,17 +728,18 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
       conversationId: convId,
       userMessage: savedUserMsg,
       botMessage: savedBotMsg,
-      reply: botResult.reply || botResult.message,
+      reply: (botResult && (botResult.reply || botResult.message)) || '',
       suggestions: suggReplies,
       suggested_replies: suggReplies,
       matchedProducts: matchedSkus,
       matchedProductCards: recProducts,
       recommended_products: recProducts,
-      catalogSig: botResult.catalogSig || aiChatService.getCatalogSignature(),
+      catalogSig: (botResult && botResult.catalogSig) || aiChatService.getCatalogSignature(),
       status: nextStatus,
-      isEscalated: Boolean(botResult.isEscalated),
-      escalationReason: botResult.reason || null,
-      pendingAdminCount: pendingCount
+      isEscalated: Boolean(botResult && botResult.isEscalated),
+      escalationReason: (botResult && botResult.reason) || null,
+      pendingAdminCount: pendingCount,
+      adminHolding: Boolean(isAdminHoldingMode)
     };
     if (resolveLock) resolveLock(responsePayload);
 
@@ -1335,15 +1384,27 @@ router.put('/admin/conversations/:id/questions/:msgId/resolve', authenticate, re
     `, { mid: msgId, cid: id });
 
     const remainingPending = await getPendingAdminCount(id);
-    const nextStatus = remainingPending > 0 ? 'waiting_admin' : 'admin_joined';
+    const allCleared = remainingPending === 0;
+    const nextStatus = allCleared ? 'bot_active' : 'waiting_admin';
 
     await db.query(`
       UPDATE chat_conversations
       SET pending_admin_count = @pcnt::int,
-          status = CASE WHEN status = 'waiting_admin' AND @pcnt::int = 0 THEN 'admin_joined' ELSE status END,
+          status = CASE WHEN @pcnt::int = 0 THEN 'bot_active' ELSE 'waiting_admin' END,
+          unread_customer = COALESCE(unread_customer, 0) + CASE WHEN @pcnt::int = 0 THEN 1 ELSE 0 END,
           updated_at = NOW()
       WHERE id = @id
     `, { pcnt: remainingPending, id });
+
+    if (allCleared) {
+      await db.query(`
+        INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation)
+        VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg, FALSE)
+      `, {
+        cid: id,
+        msg: 'Admin Showroom đã hoàn tất hỗ trợ yêu cầu vừa rồi ạ. Từ giờ **Bé Bot AI** đã sẵn sàng tiếp tục tư vấn xe, báo giá Box/Card và tra cứu đơn hàng cho anh/chị 24/7 nhé!'
+      });
+    }
 
     await auditService.logAdminAction({
       req,
@@ -1351,10 +1412,14 @@ router.put('/admin/conversations/:id/questions/:msgId/resolve', authenticate, re
       action: 'RESOLVE_CHAT_QUESTION',
       targetType: 'chat_message',
       targetId: `${id}:${msgId}`,
-      summary: `Đánh dấu đã xử lý câu hỏi #${msgId} trong hội thoại #${id}`
+      summary: `Đánh dấu đã xử lý câu hỏi #${msgId} trong hội thoại #${id}${allCleared ? ' (bàn giao lại Bé Bot AI)' : ''}`
     });
 
-    return ok(res, { id, msgId, remainingPending, status: nextStatus }, 'Đã đánh dấu xử lý câu hỏi');
+    return ok(
+      res,
+      { id, msgId, remainingPending, status: nextStatus, handedBackToBot: allCleared },
+      allCleared ? 'Đã đánh dấu xử lý xong & bàn giao lại cho Bé Bot AI' : 'Đã đánh dấu xử lý câu hỏi'
+    );
   } catch (err) {
     next(err);
   }
@@ -1371,6 +1436,9 @@ router.put('/admin/conversations/:id/status', authenticate, requireAdmin, requir
     const newStatus = String(req.body.status || 'resolved').trim();
     if (!id) throw badRequest('ID hội thoại không hợp lệ.');
 
+    const prevRes = await db.query('SELECT status FROM chat_conversations WHERE id = @id LIMIT 1', { id });
+    const prevStatus = prevRes.recordset?.[0]?.status || '';
+
     if (newStatus === 'resolved' || newStatus === 'bot_active') {
       await db.query(`
         UPDATE chat_messages
@@ -1380,15 +1448,28 @@ router.put('/admin/conversations/:id/status', authenticate, requireAdmin, requir
     }
 
     const remainingPending = await getPendingAdminCount(id);
+    const shouldNotifyHandback = (newStatus === 'resolved' || newStatus === 'bot_active')
+      && (prevStatus === 'waiting_admin' || prevStatus === 'admin_joined');
 
     await db.query(`
       UPDATE chat_conversations
       SET status = @st,
           pending_admin_count = @pcnt,
           unread_admin = 0,
+          unread_customer = COALESCE(unread_customer, 0) + @bumpCust,
           updated_at = NOW()
       WHERE id = @id
-    `, { st: newStatus, pcnt: remainingPending, id });
+    `, { st: newStatus, pcnt: remainingPending, bumpCust: shouldNotifyHandback ? 1 : 0, id });
+
+    if (shouldNotifyHandback) {
+      const handbackMsg = newStatus === 'resolved'
+        ? 'Admin Showroom đã đánh dấu hoàn tất phiên hỗ trợ này ạ. Cảm ơn anh/chị đã tin tưởng **MINI GT Biên Hòa** — bất cứ khi nào cần tư vấn xe hay kiểm tra đơn hàng, **Bé Bot AI** luôn sẵn sàng hỗ trợ ngay nhé!'
+        : 'Admin đã bàn giao lại cuộc trò chuyện cho **Bé Bot AI** ạ! Anh/chị cần tìm mẫu xe, xem giá Box/Card hay mã giảm giá cứ nhắn em hỗ trợ ngay lập tức nhé!';
+      await db.query(`
+        INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation)
+        VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg, FALSE)
+      `, { cid: id, msg: handbackMsg });
+    }
 
     await auditService.logAdminAction({
       req,
