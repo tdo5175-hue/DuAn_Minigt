@@ -14,6 +14,7 @@ const adService = require('../services/adService');
 const analyticsService = require('../services/analyticsService');
 const couponService = require('../services/couponService');
 const aiChatService = require('../services/aiChatService');
+const aiAgentService = require('../services/aiAgentService');
 const notificationService = require('../services/notificationService');
 const mailService = require('../services/mailService');
 const auditService = require('../services/auditService');
@@ -3291,6 +3292,44 @@ router.put('/loyalty/redemptions/:id/status', async (req, res, next) => {
       summary: `Cập nhật trạng thái đổi quà #${updated.id} (${updated.redemption_code || updated.order_code || updated.reward_title}) -> ${updated.status}`
     });
     return ok(res, updated, 'Đã cập nhật trạng thái xử lý đổi quà!');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =====================================================================
+// AI CHATBOX ENGINE HEALTH & DAILY QUOTA MONITOR (UTC+7)
+// =====================================================================
+router.get('/ai-usage', async (req, res, next) => {
+  try {
+    const data = await aiAgentService.getAiUsageDashboard();
+    return ok(res, data, 'Lấy thống kê hạn mức AI thành công');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/ai-usage/quota', requireSuperAdmin, async (req, res, next) => {
+  try {
+    const geminiDailyLimit = Math.max(10, Math.min(100000, parseInt(req.body?.geminiDailyLimit, 10) || 500));
+    const groqDailyLimit = Math.max(10, Math.min(100000, parseInt(req.body?.groqDailyLimit, 10) || 1000));
+
+    await settingsService.update({
+      ai_daily_quota_limit: geminiDailyLimit,
+      ai_groq_daily_quota_limit: groqDailyLimit
+    });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_AI_QUOTA_CONFIG',
+      targetType: 'settings',
+      targetId: 'ai_quota',
+      summary: `Cập nhật ngưỡng theo dõi hạn mức AI ngày: Gemini=${geminiDailyLimit} lượt, Groq=${groqDailyLimit} lượt`
+    });
+
+    const data = await aiAgentService.getAiUsageDashboard();
+    return ok(res, data, 'Đã lưu cấu hình hạn mức theo dõi AI!');
   } catch (error) {
     next(error);
   }

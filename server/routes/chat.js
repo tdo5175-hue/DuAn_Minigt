@@ -529,12 +529,12 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
       }
     }
 
-    // 3. Lấy 8 tin nhắn gần nhất TRƯỚC khi chèn tin mới để làm ngữ cảnh hội thoại & snapshot siêu gọn (mảng ID)
+    // 3. Lấy 12 tin nhắn gần nhất TRƯỚC khi chèn tin mới để làm ngữ cảnh hội thoại & snapshot siêu gọn (mảng ID)
     const priorRes = await db.query(`
       SELECT id, sender_type, sender_name, message, created_at
       FROM chat_messages
       WHERE conversation_id = @cid
-      ORDER BY id DESC LIMIT 8
+      ORDER BY id DESC LIMIT 12
     `, { cid: convId });
     const priorHistory = (priorRes.recordset || []).reverse();
     // Lưu mảng ID số nguyên gọn nhẹ (< 25 byte) thay vì lặp lại toàn bộ chuỗi văn bản dài trong JSONB
@@ -581,6 +581,7 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
         { sender_type: 'user', message: userMessage }
       ];
       botResult = await aiChatService.generateBotReply(userMessage, historyForAi, {
+        sessionId: convId,
         customerName,
         userId: hasVerifiedAuth ? userId : null,
         customerEmail: hasVerifiedAuth ? customerEmail : '',

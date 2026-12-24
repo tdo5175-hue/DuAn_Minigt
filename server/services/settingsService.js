@@ -17,9 +17,11 @@ const EDITABLE_KEYS = [
   'newsletter_mail_subject',
   'newsletter_mail_body',
   'custom_ribbon_presets',
-  'custom_ribbon_logos'
+  'custom_ribbon_logos',
+  'ai_daily_quota_limit',
+  'ai_groq_daily_quota_limit'
 ];
-const NUMERIC_KEYS = ['shipping_fee', 'free_shipping_threshold', 'deposit_rate', 'low_stock_threshold'];
+const NUMERIC_KEYS = ['shipping_fee', 'free_shipping_threshold', 'deposit_rate', 'low_stock_threshold', 'ai_daily_quota_limit', 'ai_groq_daily_quota_limit'];
 const LONG_TEXT_KEYS = ['newsletter_mail_body', 'store_theme_config', 'store_menu_config', 'hero_banners_config', 'custom_ribbon_presets', 'custom_ribbon_logos'];
 
 const ALLOWED_THEME_KEYS = ['default', 'christmas', 'tet', 'f1_racing', 'halloween', 'black_friday'];

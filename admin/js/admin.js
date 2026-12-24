@@ -3136,6 +3136,7 @@
     superShow(document.getElementById('btnExportOrdersCsv'), isSuper);
     superShow(document.getElementById('recentOrdersTotalCol'), isSuper);
     superShow(document.getElementById('ordersColFinance'), isSuper);
+    superShow(document.getElementById('btnToggleAiQuotaConfig'), isSuper);
 
     const ordersTable = document.getElementById('adminOrdersTable');
     if (ordersTable) ordersTable.classList.toggle('is-subordinate-table', !isSuper);
@@ -3755,7 +3756,10 @@
     else if (tabId === 'orders') loadOrders();
     else if (tabId === 'users') loadUsers();
     else if (tabId === 'coupons') loadCoupons();
-    else if (tabId === 'chat') loadAdminChats(true);
+    else if (tabId === 'chat') {
+      loadAdminChats(true);
+      loadAdminAiUsage();
+    }
     else if (tabId === 'subscribers') loadSubscribers();
     else if (tabId === 'ads') loadAdminAds();
     else if (tabId === 'settings') {
@@ -13540,6 +13544,170 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       loadAdminChats(false);
     }, 260);
   }
+
+  async function loadAdminAiUsage() {
+    const card = document.getElementById('aiQuotaMonitorCard');
+    if (!card) return;
+    try {
+      const res = await api.get('/api/admin/ai-usage');
+      if (!res || !res.success || !res.data) return;
+      renderAdminAiUsage(res.data);
+    } catch (err) {
+      console.warn('[AI USAGE LOAD]:', err.message);
+    }
+  }
+
+  function renderAdminAiUsage(data) {
+    if (!data || !data.providers) return;
+    const { dateVn, providers } = data;
+    const gem = providers.gemini || {};
+    const groq = providers.groq || {};
+    const local = providers.localFallback || {};
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
+
+    setTxt('aiQuotaDateLabel', `Hôm nay ${dateVn || ''} (UTC+7)`);
+
+    const primaryPill = document.getElementById('aiPrimaryStatusPill');
+    if (primaryPill) {
+      if (gem.configured && !(gem.cooldownSec > 0)) {
+        primaryPill.className = 'ai-engine-status-pill';
+        primaryPill.textContent = 'Đang chạy: Gemini Thinking + Tool DB';
+      } else if (groq.configured) {
+        primaryPill.className = 'ai-engine-status-pill is-warn';
+        primaryPill.textContent = gem.cooldownSec > 0
+          ? `Gemini tạm nghỉ (${gem.cooldownSec}s) • Đang gánh: Groq`
+          : 'Đang chạy: Groq Tool DB';
+      } else {
+        primaryPill.className = 'ai-engine-status-pill is-warn';
+        primaryPill.textContent = 'Chưa gắn API Key • Đang chạy Bộ máy nội bộ';
+      }
+    }
+
+    // Gemini Card
+    setTxt('aiGeminiModelBadge', gem.today?.lastModel || gem.defaultModel || 'gemini-3-flash-preview');
+    const gemState = document.getElementById('aiGeminiStateBadge');
+    if (gemState) {
+      if (!gem.configured) {
+        gemState.className = 'ai-tier-badge is-off';
+        gemState.textContent = 'Chưa gắn Key';
+      } else if (gem.cooldownSec > 0) {
+        gemState.className = 'ai-tier-badge is-warn';
+        gemState.textContent = `Tạm nghỉ ${gem.cooldownSec}s`;
+      } else {
+        gemState.className = 'ai-tier-badge is-ready';
+        gemState.textContent = 'Hoạt động';
+      }
+    }
+    const gemPct = Math.min(100, Math.max(0, Number(gem.usedPct || 0)));
+    const gemBar = document.getElementById('aiGeminiProgressBar');
+    if (gemBar) {
+      gemBar.style.width = `${gemPct}%`;
+      gemBar.className = `ai-progress-fill${gemPct >= 90 ? ' is-danger' : (gemPct >= 75 ? ' is-warn' : '')}`;
+    }
+    setTxt('aiGeminiPctText', `${gemPct}%`);
+    setTxt('aiGeminiUsedCalls', fmtNum(gem.usedCalls));
+    setTxt('aiGeminiLimitCalls', fmtNum(gem.dailyLimit));
+    const gemRemEl = document.getElementById('aiGeminiRemainCalls');
+    if (gemRemEl) {
+      gemRemEl.textContent = fmtNum(gem.remainingCalls);
+      gemRemEl.className = gemPct >= 90 ? 'is-danger' : (gemPct >= 75 ? 'is-warn' : 'is-good');
+    }
+    const gt = gem.today || {};
+    setTxt(
+      'aiGeminiSubMeta',
+      `${fmtNum(gt.chatReplies)} câu trả lời • ${fmtNum(gt.toolCalls)} lượt Tool DB • ${fmtNum(gt.rateLimit429)} lần 429 • TB ${fmtNum(gt.avgLatencyMs)}ms`
+    );
+
+    // Groq Card
+    setTxt('aiGroqModelBadge', groq.today?.lastModel || groq.defaultModel || 'qwen/qwen3.8-27b');
+    const groqState = document.getElementById('aiGroqStateBadge');
+    if (groqState) {
+      if (!groq.configured) {
+        groqState.className = 'ai-tier-badge';
+        groqState.textContent = 'Tùy chọn (Chưa gắn)';
+      } else if (groq.cooldownSec > 0) {
+        groqState.className = 'ai-tier-badge is-warn';
+        groqState.textContent = `Tạm nghỉ ${groq.cooldownSec}s`;
+      } else {
+        groqState.className = 'ai-tier-badge is-ready';
+        groqState.textContent = 'Dự phòng sẵn sàng';
+      }
+    }
+    const groqPct = Math.min(100, Math.max(0, Number(groq.usedPct || 0)));
+    const groqBar = document.getElementById('aiGroqProgressBar');
+    if (groqBar) {
+      groqBar.style.width = `${groqPct}%`;
+      groqBar.className = `ai-progress-fill is-groq${groqPct >= 90 ? ' is-danger' : (groqPct >= 75 ? ' is-warn' : '')}`;
+    }
+    setTxt('aiGroqPctText', `${groqPct}%`);
+    setTxt('aiGroqUsedCalls', fmtNum(groq.usedCalls));
+    setTxt('aiGroqLimitCalls', fmtNum(groq.dailyLimit));
+    const groqRemEl = document.getElementById('aiGroqRemainCalls');
+    if (groqRemEl) {
+      groqRemEl.textContent = fmtNum(groq.remainingCalls);
+      groqRemEl.className = groqPct >= 90 ? 'is-danger' : (groqPct >= 75 ? 'is-warn' : 'is-good');
+    }
+    const grt = groq.today || {};
+    setTxt(
+      'aiGroqSubMeta',
+      grt.apiCalls > 0
+        ? `${fmtNum(grt.chatReplies)} câu trả lời • ${fmtNum(grt.toolCalls)} lượt Tool DB • ${fmtNum(grt.rateLimit429)} lần 429 • TB ${fmtNum(grt.avgLatencyMs)}ms`
+        : 'Tự động kích hoạt khi Gemini chạm hạn mức 429 hoặc phản hồi chậm'
+    );
+
+    // Local & 30d Card
+    const lt = local.today || {};
+    const total30d = Number(gem.last30d?.chatReplies || 0) + Number(groq.last30d?.chatReplies || 0) + Number(local.last30d?.chatReplies || 0);
+    const tokensToday = Number(gt.totalTokens || 0) + Number(grt.totalTokens || 0);
+    setTxt('aiLocalTodayReplies', fmtNum(lt.chatReplies || 0));
+    setTxt('aiTotal30dReplies', fmtNum(total30d));
+    setTxt('aiTotalTokensMeta', `Token hôm nay: ${fmtNum(tokensToday)} • Bộ máy cũ tự chạy khi hết quota`);
+
+    const gemInput = document.getElementById('inputAiGeminiLimit');
+    const groqInput = document.getElementById('inputAiGroqLimit');
+    if (gemInput && document.activeElement !== gemInput) gemInput.value = String(gem.dailyLimit || 500);
+    if (groqInput && document.activeElement !== groqInput) groqInput.value = String(groq.dailyLimit || 1000);
+  }
+
+  function toggleAiQuotaEditBox(forceState) {
+    if (!isCurrentSuperAdmin()) return;
+    const drawer = document.getElementById('aiQuotaConfigDrawer');
+    if (!drawer) return;
+    const nextOpen = typeof forceState === 'boolean' ? forceState : drawer.style.display === 'none';
+    drawer.style.display = nextOpen ? 'block' : 'none';
+  }
+
+  async function saveAdminAiQuotaConfig() {
+    if (!isCurrentSuperAdmin()) return;
+    const gemVal = Math.max(10, parseInt(document.getElementById('inputAiGeminiLimit')?.value, 10) || 500);
+    const groqVal = Math.max(10, parseInt(document.getElementById('inputAiGroqLimit')?.value, 10) || 1000);
+    const btn = document.getElementById('btnSaveAiQuotaLimit');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api.put('/api/admin/ai-usage/quota', {
+        geminiDailyLimit: gemVal,
+        groqDailyLimit: groqVal
+      });
+      if (res && res.success && res.data) {
+        renderAdminAiUsage(res.data);
+        toggleAiQuotaEditBox(false);
+        adminToast('Đã cập nhật ngưỡng theo dõi hạn mức AI!', 'success');
+      }
+    } catch (err) {
+      adminToast(err.message || 'Không thể lưu cấu hình hạn mức AI', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  window.loadAdminAiUsage = loadAdminAiUsage;
+  window.toggleAiQuotaEditBox = toggleAiQuotaEditBox;
+  window.saveAdminAiQuotaConfig = saveAdminAiQuotaConfig;
 
   async function loadAdminChats(autoSelectFirst = false) {
     const listEl = document.getElementById('adminConversationsList');

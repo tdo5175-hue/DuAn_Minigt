@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261224_02">
+  <link rel="stylesheet" href="css/admin.css?v=20261224_03">
   <script>
     (function() {
       try {
@@ -1120,6 +1120,111 @@
 
       <!-- TAB CHAT: HỖ TRỢ KHÁCH HÀNG & AI CHATBOT (PRO SUPPORT CONSOLE v4) -->
       <section class="tab-pane" id="pane-chat" style="display: none;">
+        <!-- BẢNG THEO DÕI TRẠNG THÁI AI ENGINE & HẠN MỨC QUOTA NGÀY (UTC+7) -->
+        <div class="ai-quota-monitor-card" id="aiQuotaMonitorCard">
+          <div class="ai-quota-head">
+            <div class="ai-quota-title-group">
+              <span class="ai-quota-title"><i class="fa-solid fa-microchip"></i> Bộ máy Bé Bot AI &amp; Hạn mức hôm nay</span>
+              <span class="ai-quota-date-pill" id="aiQuotaDateLabel">UTC+7</span>
+              <span class="ai-engine-status-pill" id="aiPrimaryStatusPill">Đang kiểm tra...</span>
+            </div>
+            <div class="ai-quota-actions">
+              <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" id="btnToggleAiQuotaConfig" style="display:none;" onclick="toggleAiQuotaEditBox()">
+                <i class="fa-solid fa-sliders"></i> <span>Đặt hạn mức</span>
+              </button>
+              <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer" class="btn-admin btn-admin-outline ai-quota-btn" title="Xem hạn mức thực tế trên Google AI Studio">
+                <span>AI Studio</span> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:10px;"></i>
+              </a>
+              <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" onclick="loadAdminAiUsage()" title="Làm mới số liệu hạn mức">
+                <i class="fa-solid fa-rotate-right"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="ai-quota-grid">
+            <!-- Tầng 1: Gemini -->
+            <div class="ai-tier-box" id="aiTierGeminiBox">
+              <div class="ai-tier-top">
+                <div>
+                  <strong class="ai-tier-name">Tầng 1 • Google Gemini</strong>
+                  <span class="ai-tier-model" id="aiGeminiModelBadge">gemini-3-flash-preview</span>
+                </div>
+                <span class="ai-tier-badge" id="aiGeminiStateBadge">--</span>
+              </div>
+              <div class="ai-progress-row">
+                <div class="ai-progress-track">
+                  <div class="ai-progress-fill" id="aiGeminiProgressBar" style="width:0%;"></div>
+                </div>
+                <span class="ai-progress-pct" id="aiGeminiPctText">0%</span>
+              </div>
+              <div class="ai-tier-numbers">
+                <span>Đã dùng: <strong id="aiGeminiUsedCalls">0</strong> / <strong id="aiGeminiLimitCalls">500</strong> lượt API</span>
+                <span>Ước tính còn: <strong id="aiGeminiRemainCalls" class="is-good">500</strong> lượt</span>
+              </div>
+              <div class="ai-tier-meta" id="aiGeminiSubMeta">0 câu trả lời • 0 lượt gọi Tool DB • 0 lỗi 429 • TB 0ms</div>
+            </div>
+
+            <!-- Tầng 2: Groq Dự Phòng -->
+            <div class="ai-tier-box" id="aiTierGroqBox">
+              <div class="ai-tier-top">
+                <div>
+                  <strong class="ai-tier-name">Tầng 2 • Groq Dự phòng</strong>
+                  <span class="ai-tier-model" id="aiGroqModelBadge">qwen/qwen3.8-27b</span>
+                </div>
+                <span class="ai-tier-badge" id="aiGroqStateBadge">--</span>
+              </div>
+              <div class="ai-progress-row">
+                <div class="ai-progress-track">
+                  <div class="ai-progress-fill is-groq" id="aiGroqProgressBar" style="width:0%;"></div>
+                </div>
+                <span class="ai-progress-pct" id="aiGroqPctText">0%</span>
+              </div>
+              <div class="ai-tier-numbers">
+                <span>Đã dùng: <strong id="aiGroqUsedCalls">0</strong> / <strong id="aiGroqLimitCalls">1.000</strong> lượt API</span>
+                <span>Ước tính còn: <strong id="aiGroqRemainCalls" class="is-good">1.000</strong> lượt</span>
+              </div>
+              <div class="ai-tier-meta" id="aiGroqSubMeta">Tự động gánh khi Gemini chạm hạn mức 429</div>
+            </div>
+
+            <!-- Tầng 3: Bộ máy nội bộ + Tổng 30 ngày -->
+            <div class="ai-tier-box ai-tier-local">
+              <div class="ai-tier-top">
+                <div>
+                  <strong class="ai-tier-name">Tầng 3 • Bộ máy nội bộ (0-Token)</strong>
+                  <span class="ai-tier-model">PostgreSQL Local Engine</span>
+                </div>
+                <span class="ai-tier-badge is-ready">Luôn sẵn sàng</span>
+              </div>
+              <div class="ai-tier-numbers" style="margin-top:6px;">
+                <span>Fallback hôm nay: <strong id="aiLocalTodayReplies">0</strong> câu</span>
+                <span>30 ngày qua: <strong id="aiTotal30dReplies">0</strong> câu AI</span>
+              </div>
+              <div class="ai-tier-meta" id="aiTotalTokensMeta">Token hôm nay: 0 • Tự động chạy khi hết sạch hạn mức</div>
+            </div>
+          </div>
+
+          <!-- Form chỉnh ngưỡng hạn mức theo dõi (Super Admin) -->
+          <div class="ai-quota-config-drawer" id="aiQuotaConfigDrawer" style="display:none;">
+            <div class="ai-quota-config-fields">
+              <label>
+                <span>Hạn mức Gemini / ngày (RPD trên AI Studio)</span>
+                <input type="number" id="inputAiGeminiLimit" class="form-control" min="10" max="100000" value="500">
+              </label>
+              <label>
+                <span>Hạn mức Groq dự phòng / ngày</span>
+                <input type="number" id="inputAiGroqLimit" class="form-control" min="10" max="100000" value="1000">
+              </label>
+              <div class="ai-quota-config-btns">
+                <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" onclick="toggleAiQuotaEditBox(false)">Đóng</button>
+                <button type="button" class="btn-admin btn-admin-primary ai-quota-btn" id="btnSaveAiQuotaLimit" onclick="saveAdminAiQuotaConfig()">Lưu hạn mức</button>
+              </div>
+            </div>
+            <div class="ai-quota-config-note">
+              Con số hạn mức dùng để tính phần trăm &amp; số lượt ước tính còn lại theo đúng RPD hiển thị trong tài khoản Google AI Studio / Groq của bạn.
+            </div>
+          </div>
+        </div>
+
         <!-- Thanh KPI Tổng Quan Hỗ Trợ Chat -->
         <div class="admin-chat-kpi-grid">
           <div class="admin-chat-kpi-card urgent" onclick="setAdminChatFilter('waiting_admin')" title="Bấm để lọc các cuộc hội thoại có câu hỏi chờ Admin" data-i18n-title="chat_kpi_pending_tip">
@@ -3200,6 +3305,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261224_01"></script>
-  <script src="js/admin.js?v=20261224_01"></script>
+  <script src="js/admin.js?v=20261224_03"></script>
 </body>
 </html>

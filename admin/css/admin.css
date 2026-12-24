@@ -11852,3 +11852,290 @@ body {
 #adminConfirmModal {
   z-index: 2000 !important;
 }
+
+
+/* ---------------------------------------------------------------------
+   8. AI CHATBOX ENGINE & DAILY QUOTA MONITOR (MODERN SAAS PANEL)
+   --------------------------------------------------------------------- */
+.ai-quota-monitor-card {
+  background: var(--saas-surface);
+  border: 1px solid var(--saas-border);
+  border-radius: var(--saas-radius-card);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--saas-shadow-card);
+}
+
+.ai-quota-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ai-quota-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-quota-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--saas-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ai-quota-title i {
+  color: #0f172a;
+}
+
+[data-theme="dark"] .ai-quota-title i {
+  color: #93c5fd;
+}
+
+.ai-quota-date-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--saas-text-muted);
+  background: var(--saas-border-soft);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-engine-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.ai-engine-status-pill.is-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+[data-theme="dark"] .ai-engine-status-pill {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+[data-theme="dark"] .ai-engine-status-pill.is-warn {
+  background: rgba(217, 119, 6, 0.18);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.ai-quota-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-quota-btn {
+  height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  border-radius: 7px !important;
+  text-decoration: none;
+}
+
+.ai-quota-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1.15fr 0.9fr;
+  gap: 10px;
+}
+
+.ai-tier-box {
+  border: 1px solid var(--saas-border);
+  background: #f8fafc;
+  border-radius: 10px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .ai-tier-box {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.ai-tier-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-tier-name {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--saas-text);
+}
+
+.ai-tier-model {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--saas-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.ai-tier-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.ai-tier-badge.is-ready {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.ai-tier-badge.is-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.ai-tier-badge.is-off {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+[data-theme="dark"] .ai-tier-badge.is-ready { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.35); }
+[data-theme="dark"] .ai-tier-badge.is-warn { background: rgba(217, 119, 6, 0.18); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+[data-theme="dark"] .ai-tier-badge.is-off { background: rgba(220, 38, 38, 0.18); color: #fca5a5; border-color: rgba(248, 113, 113, 0.4); }
+
+.ai-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-progress-track {
+  flex: 1;
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .ai-progress-track {
+  background: #1e293b;
+}
+
+.ai-progress-fill {
+  height: 100%;
+  background: #10b981;
+  border-radius: 99px;
+  transition: width 0.28s ease, background-color 0.2s ease;
+}
+
+.ai-progress-fill.is-groq {
+  background: #2563eb;
+}
+
+.ai-progress-fill.is-warn {
+  background: #f59e0b;
+}
+
+.ai-progress-fill.is-danger {
+  background: #ef4444;
+}
+
+.ai-progress-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--saas-text-secondary);
+  min-width: 30px;
+  text-align: right;
+}
+
+.ai-tier-numbers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--saas-text-secondary);
+}
+
+.ai-tier-numbers strong {
+  color: var(--saas-text);
+}
+
+.ai-tier-numbers strong.is-good { color: #059669; }
+.ai-tier-numbers strong.is-warn { color: #d97706; }
+.ai-tier-numbers strong.is-danger { color: #dc2626; }
+
+.ai-tier-meta {
+  font-size: 11px;
+  color: var(--saas-text-muted);
+  line-height: 1.35;
+}
+
+.ai-quota-config-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--saas-border);
+}
+
+.ai-quota-config-fields {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ai-quota-config-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--saas-text-secondary);
+  flex: 1 1 200px;
+  max-width: 260px;
+}
+
+.ai-quota-config-fields input {
+  height: 32px !important;
+  font-size: 12.5px !important;
+}
+
+.ai-quota-config-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-quota-config-note {
+  font-size: 11px;
+  color: var(--saas-text-muted);
+  margin-top: 6px;
+}
+
+@media (max-width: 1024px) {
+  .ai-quota-grid {
+    grid-template-columns: 1fr;
+  }
+}

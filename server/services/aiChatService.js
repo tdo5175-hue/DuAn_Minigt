@@ -24,6 +24,7 @@ const { calcDiscountedPrice } = require('./productService');
 // v6: Bộ đọc hiểu tiếng Việt 0-token + Bản đồ tri thức website (chạy hoàn toàn trên RAM)
 const { normalizeVietnamese, extractSkuCandidates, setVocabulary } = require('./aiVietNormalizer');
 const { searchKnowledge, docPlainText, allKeyPhrases } = require('./aiSiteKnowledge');
+const aiAgentService = require('./aiAgentService');
 
 const SHOP = {
   name: 'MINI GT STORE BIÊN HÒA',
@@ -3531,14 +3532,67 @@ function finalizeBotResult(resObj) {
 }
 
 async function generateBotReply(userMessage, conversationHistory = [], opts = {}) {
+  const startedAt = Date.now();
   // Đảm bảo dữ liệu sản phẩm luôn đồng bộ 100% với PostgreSQL TRƯỚC KHI phân tích câu hỏi
-  await getStoreData();
+  const storeData = await getStoreData();
   const ctx = analyze(userMessage);
-
-  // B1. Phát hiện yêu cầu cần Admin can thiệp trực tiếp (khiếu nại, đơn cá nhân, mua sỉ, đòi gặp Admin)
-  const reason = detectEscalation(ctx, conversationHistory);
   const activeOrderCode = extractOrderCodeFromText(ctx.raw, cachedProducts) || getContextOrderCodeFromHistory(conversationHistory, cachedProducts);
+
+  // TẦNG 1 & 2: AI AGENT CÓ THINKING + TOOL CALLING (Gemini -> Groq/OpenAI dự phòng)
+  // Cho phép Agent tự đọc ngữ cảnh & gọi Tool DB chính xác thay vì bị chặn sớm bởi regex.
+  if (aiAgentService.hasConfiguredLlm()) {
+    try {
+      const agentRes = await aiAgentService.runSmartSalesAgent({
+        userMessage,
+        conversationHistory,
+        storeData,
+        opts
+      });
+
+      if (agentRes) {
+        if (agentRes.rateLimited) {
+          return finalizeBotResult({
+            message: agentRes.message,
+            isEscalated: false,
+            confident: true,
+            suggestions: ['Xe nào đang có sẵn?', 'Shop có mã giảm giá không?'],
+            matchedProducts: []
+          });
+        }
+
+        const explicitHumanAsk = /\b(gap admin|chuyen admin|gap nhan vien|noi chuyen voi nguoi that|goi quan ly)\b/.test(ctx.text);
+        const isEscalated = Boolean(agentRes.isEscalated || explicitHumanAsk);
+        const cleanMsg = sanitizeGeminiSkus(agentRes.message);
+        let skus = extractSkusFromText(cleanMsg);
+        if (!isEscalated && skus.length === 0 && Array.isArray(agentRes.matchedSkus) && agentRes.matchedSkus.length > 0) {
+          skus = agentRes.matchedSkus.slice(0, 3);
+        }
+
+        return finalizeBotResult({
+          message: cleanMsg,
+          isEscalated,
+          confident: !isEscalated,
+          suggestions: [],
+          matchedProducts: isEscalated ? [] : skus,
+          reason: isEscalated ? (agentRes.reason || 'human_requested') : undefined,
+          aiProvider: agentRes.provider,
+          aiModel: agentRes.model
+        });
+      }
+    } catch (agentErr) {
+      console.warn('[AI AGENT] Fallback sang bộ máy nội bộ:', agentErr.message);
+    }
+  }
+
+  // TẦNG 3 (FALLBACK NỘI BỘ 0-TOKEN): Khi thiếu API key hoặc cả Gemini & Groq đều hết hạn mức 429 / lỗi mạng
+  const reason = detectEscalation(ctx, conversationHistory);
   if (reason) {
+    await aiAgentService.recordAiUsage({
+      provider: 'local_fallback',
+      chatReplies: 1,
+      latencyMs: Date.now() - startedAt,
+      model: 'local_rule_engine'
+    });
     return finalizeBotResult({
       message: buildEscalationMessage(reason, ctx.raw, activeOrderCode),
       isEscalated: true,
@@ -3547,64 +3601,52 @@ async function generateBotReply(userMessage, conversationHistory = [], opts = {}
         ? [`Kiểm tra chi tiết đơn #${activeOrderCode}`, 'Xe nào đang giảm giá?']
         : ['Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'],
       matchedProducts: [],
-      reason
+      reason,
+      aiProvider: 'local_fallback'
     });
   }
 
-  // B1b. Chốt chặn bảo mật PII cho khách vãng lai (trước khi gọi LLM)
   const isVerifiedUser = Boolean(opts && opts.userId && Number(opts.userId) > 0);
   if (!isVerifiedUser) {
     const asksPersonalOrderOrVip = ctx.intents.myOrderAsk || ctx.intents.myCartAsk ||
       Boolean(extractOrderCodeFromText(ctx.raw, cachedProducts)) ||
       /\b(vip cua toi|hang vip cua toi|hang hien tai cua toi|don hang cua toi)\b/.test(ctx.text);
     if (asksPersonalOrderOrVip) {
+      await aiAgentService.recordAiUsage({
+        provider: 'local_fallback',
+        chatReplies: 1,
+        latencyMs: Date.now() - startedAt,
+        model: 'local_rule_engine'
+      });
       return finalizeBotResult(answerOrderLookup({ mode: 'auth_required', found: false, orders: [], query: '' }, ctx));
     }
   }
 
-  // B2. Ưu tiên LLM (đọc hiểu + suy luận theo ngữ cảnh DB thực tế) khi có API Key trong .env
-  const llmReply = await callLlmRagApi(ctx, userMessage, conversationHistory, opts);
-  if (llmReply) {
-    const isEscalated = llmReply.includes('[ESCALATE]');
-    const cleanLlmMsg = sanitizeGeminiSkus(llmReply.replace(/\[ESCALATE\]/g, '').trim());
-    let skus = isEscalated ? [] : extractSkusFromText(cleanLlmMsg);
-    if (!isEscalated && skus.length === 0) {
-      const ctxMatches = resolveProductsBySkuCandidates(ctx.skuCandidates || [], cachedProducts).matched;
-      const searchMatches = ctxMatches.length ? ctxMatches : searchProducts(ctx.searchText, cachedProducts);
-      if (searchMatches.length > 0) {
-        skus = searchMatches.slice(0, 3).map(p => p.Sku);
-      }
-    }
-    return finalizeBotResult({
-      message: isEscalated
-        ? `${cleanLlmMsg}\n\n${buildEscalationMessage('not_understood', ctx.raw, activeOrderCode)}`.trim()
-        : cleanLlmMsg,
-      isEscalated,
-      confident: !isEscalated,
-      suggestions: [],
-      matchedProducts: skus,
-      reason: isEscalated ? 'not_understood' : undefined
-    });
-  }
-
-  // B3. Phương án dự phòng nội bộ (khi thiếu API key hoặc LLM lỗi/timeout)
   let engineRes = null;
   try {
     engineRes = await runEngine(ctx, conversationHistory, opts);
   } catch (err) {
     console.warn('[AI CHAT] Lỗi bộ máy suy luận:', err.message);
   }
-  const engineUnderstood = engineRes && !(engineRes.isEscalated && engineRes.reason === 'not_understood');
-  if (engineUnderstood) return finalizeBotResult(engineRes);
 
-  // B4. Nằm ngoài khả năng suy luận -> chuyển Admin kèm ngữ cảnh
+  await aiAgentService.recordAiUsage({
+    provider: 'local_fallback',
+    chatReplies: 1,
+    latencyMs: Date.now() - startedAt,
+    model: 'local_rule_engine'
+  });
+
+  const engineUnderstood = engineRes && !(engineRes.isEscalated && engineRes.reason === 'not_understood');
+  if (engineUnderstood) return finalizeBotResult({ ...engineRes, aiProvider: 'local_fallback' });
+
   return finalizeBotResult(engineRes || {
     message: buildEscalationMessage('not_understood', ctx.raw, activeOrderCode),
     isEscalated: true,
     confident: false,
     suggestions: ['Xe nào đang có sẵn?'],
     matchedProducts: [],
-    reason: 'not_understood'
+    reason: 'not_understood',
+    aiProvider: 'local_fallback'
   });
 }
 
