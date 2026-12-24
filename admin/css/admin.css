@@ -11847,3 +11847,8 @@ body {
   border: 1px solid var(--saas-border) !important;
   box-shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.28) !important;
 }
+
+/* Always keep confirmation modal above auth & PIN gate modals (1280 / 1300) */
+#adminConfirmModal {
+  z-index: 2000 !important;
+}
