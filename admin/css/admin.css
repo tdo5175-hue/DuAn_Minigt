@@ -11476,3 +11476,374 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ---------------------------------------------------------------------
+   7. CLEAN MODERN SAAS ADMIN AUTH (LOGIN, PIN GATE, LOGOUT CONFIRM)
+   No flashy gradients, no pulsing badges, no toy mascots.
+   --------------------------------------------------------------------- */
+.admin-auth-overlay {
+  background: rgba(15, 23, 42, 0.72) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.admin-auth-card {
+  max-width: 408px !important;
+  width: 92% !important;
+  border-radius: 14px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: var(--saas-surface) !important;
+  border: 1px solid var(--saas-border) !important;
+  box-shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.34), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
+  transform: translateY(10px) scale(0.985) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
+}
+
+.admin-auth-overlay.active .admin-auth-card {
+  transform: translateY(0) scale(1) !important;
+}
+
+.admin-auth-card .auth-header {
+  background: #0f172a !important;
+  padding: 24px 24px 20px !important;
+  text-align: left !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.auth-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.admin-auth-card .auth-brand-logo {
+  height: 24px !important;
+  max-height: 24px !important;
+  width: auto;
+  margin: 0 !important;
+  display: block;
+  filter: brightness(0) invert(1);
+}
+
+.auth-brand-pill {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+.admin-auth-card .auth-title {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em;
+  color: #ffffff !important;
+  margin: 0 0 4px !important;
+}
+
+.admin-auth-card .auth-subtitle {
+  font-size: 12.5px !important;
+  color: #94a3b8 !important;
+  margin: 0 !important;
+  line-height: 1.45;
+}
+
+.admin-auth-card .auth-body {
+  padding: 22px 24px 20px !important;
+}
+
+.auth-field-group {
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.auth-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.auth-field-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--saas-text);
+  margin: 0 0 6px;
+}
+
+.auth-label-row .auth-field-label {
+  margin: 0;
+}
+
+.auth-link-btn {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.admin-auth-card .auth-input-wrapper,
+#adminUserModal .auth-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.admin-auth-card .auth-field-icon {
+  position: absolute;
+  left: 12px;
+  color: #94a3b8;
+  font-size: 13px;
+  pointer-events: none;
+  transition: color 0.16s ease;
+}
+
+.admin-auth-card .auth-input-styled {
+  width: 100%;
+  height: 40px !important;
+  padding: 0 12px 0 36px !important;
+  font-size: 13.5px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--saas-border) !important;
+  background: var(--saas-surface) !important;
+  color: var(--saas-text) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+.has-trailing-btn {
+  padding-right: 38px !important;
+}
+
+.admin-auth-card .auth-input-styled:focus {
+  border-color: #0f172a !important;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08) !important;
+  outline: none !important;
+}
+
+[data-theme="dark"] .admin-auth-card .auth-input-styled:focus {
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.18) !important;
+}
+
+.admin-auth-card .auth-input-styled:focus ~ .auth-field-icon {
+  color: var(--saas-text);
+}
+
+.auth-pw-eye-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.auth-pw-eye-btn:hover {
+  background: var(--saas-border-soft);
+  color: var(--saas-text);
+}
+
+.auth-field-hint {
+  font-size: 11.5px;
+  color: var(--saas-text-muted);
+  margin-top: 6px;
+  line-height: 1.4;
+}
+
+.auth-inline-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-bottom: 14px;
+  border: 1px solid transparent;
+}
+
+.auth-inline-alert i {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.auth-inline-alert.is-danger {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.auth-inline-alert.is-neutral {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+
+[data-theme="dark"] .auth-inline-alert.is-danger {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .auth-inline-alert.is-neutral {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.auth-alert-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-weight: 600;
+  color: #991b1b;
+  text-decoration: underline;
+}
+
+.auth-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.auth-remember-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--saas-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.auth-remember-label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #0f172a;
+  cursor: pointer;
+}
+
+.admin-auth-card .btn-admin-auth-submit {
+  width: 100%;
+  height: 42px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #e10600 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 8px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(225, 6, 0, 0.22) !important;
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease !important;
+}
+
+.admin-auth-card .btn-admin-auth-submit:hover:not(:disabled) {
+  background: #c80500 !important;
+  box-shadow: 0 4px 12px rgba(225, 6, 0, 0.28) !important;
+  transform: none !important;
+}
+
+.admin-auth-card .btn-admin-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.admin-auth-card .auth-card-footer {
+  margin-top: 16px !important;
+  padding-top: 14px !important;
+  border-top: 1px solid var(--saas-border-soft) !important;
+  text-align: center;
+}
+
+.auth-card-footer-split {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.auth-footer-logout-link {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 4px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #dc2626;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.auth-footer-logout-link:hover {
+  text-decoration: underline;
+}
+
+.admin-auth-card .auth-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--saas-text-muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.admin-auth-card .auth-back-link:hover {
+  color: var(--saas-text);
+}
+
+/* Clean minimalist Admin Logout confirm dialog icon (replaces toy mascot in Admin) */
+.confirm-icon-wrap.is-logout {
+  width: 52px !important;
+  height: 52px !important;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border: 1px solid #fecaca !important;
+}
+
+[data-theme="dark"] .confirm-icon-wrap.is-logout {
+  background: rgba(220, 38, 38, 0.14) !important;
+  color: #f87171 !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+
+.modal-card.admin-confirm-card {
+  border-radius: 14px !important;
+  border: 1px solid var(--saas-border) !important;
+  box-shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.28) !important;
+}

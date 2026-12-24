@@ -465,14 +465,15 @@
     "settings_lbl_preorder_deadline": "Đợt hàng Pre-Order mặc định",
     "settings_lbl_announcement": "Thông báo nổi bật đầu trang chủ",
     "auth_security_tag": "Bảo mật SSL 256-Bit",
-    "auth_title": "Đăng Nhập Quản Trị Store",
-    "auth_subtitle": "Hệ Thống Phân Phối Mô Hình MINI GT Biên Hòa",
-    "auth_email_lbl": "Email Quản Trị Viên",
-    "auth_password_lbl": "Mật Khẩu",
-    "auth_remember_me": "Ghi nhớ đăng nhập 30 ngày",
+    "auth_title": "Đăng nhập Quản trị",
+    "auth_subtitle": "Nhập tài khoản nội bộ để truy cập hệ thống quản lý cửa hàng.",
+    "auth_email_lbl": "Email hoặc Số điện thoại",
+    "auth_password_lbl": "Mật khẩu",
+    "auth_remember_me": "Duy trì phiên đăng nhập",
     "auth_forgot_password": "Quên mật khẩu?",
-    "auth_btn_submit": "Đăng Nhập Vào Hệ Thống",
-    "auth_back_to_store": "← Quay lại xem Cửa Hàng",
+    "auth_forgot_notice": "Vui lòng liên hệ Super Admin để được đặt lại mật khẩu hoặc mở khóa mã PIN 6 số.",
+    "auth_btn_submit": "Đăng nhập",
+    "auth_back_to_store": "Quay về cửa hàng MINI GT",
     "about_title": "Giới Thiệu Đề Tài & Nhóm Tác Giả",
     "default_title": "Hệ Thống Quản Trị MINI GT",
     "btn_preorder_arrived": "Báo Hàng Về",
@@ -1345,14 +1346,15 @@
     "settings_lbl_preorder_deadline": "Default Pre-Order Release Batch",
     "settings_lbl_announcement": "Storefront Announcement Bar Banner",
     "auth_security_tag": "SSL 256-Bit Encrypted",
-    "auth_title": "Store Admin Sign-In",
-    "auth_subtitle": "MINI GT Bien Hoa Diecast Management",
-    "auth_email_lbl": "Admin Email Address",
+    "auth_title": "Admin Sign In",
+    "auth_subtitle": "Enter your internal account credentials to access the store portal.",
+    "auth_email_lbl": "Email or Phone",
     "auth_password_lbl": "Password",
-    "auth_remember_me": "Remember login for 30 days",
+    "auth_remember_me": "Keep me signed in",
     "auth_forgot_password": "Forgot password?",
-    "auth_btn_submit": "Sign In to Portal",
-    "auth_back_to_store": "← Return to Storefront",
+    "auth_forgot_notice": "Please contact a Super Admin to reset your password or unlock your 6-digit PIN.",
+    "auth_btn_submit": "Sign In",
+    "auth_back_to_store": "Return to MINI GT Store",
     "about_title": "Project Overview & Dev Team",
     "default_title": "MINI GT Store Admin Portal",
     "btn_preorder_arrived": "Pre-Order Arrived",
@@ -2838,7 +2840,11 @@
 
       if (iconWrap) {
         iconWrap.className = `confirm-icon-wrap is-${type || 'warning'}`;
-        iconWrap.innerHTML = getAdminAiMascotSvg(mood || type || 'warning');
+        if (type === 'logout' || mood === 'logout') {
+          iconWrap.innerHTML = '<i class="fa-solid fa-right-from-bracket" style="font-size:20px;" aria-hidden="true"></i>';
+        } else {
+          iconWrap.innerHTML = getAdminAiMascotSvg(mood || type || 'warning');
+        }
       }
       if (titleEl) titleEl.textContent = title;
       if (msgEl) msgEl.innerHTML = message;
@@ -3272,7 +3278,7 @@
       pinInput.disabled = false;
     }
     if (toggleBtn) {
-      toggleBtn.innerHTML = `<i class="fa-solid fa-eye"></i> <span>${escapeHtml(t('auth_pw_show', 'Hiện'))}</span>`;
+      toggleBtn.innerHTML = '<i class="fa-regular fa-eye"></i>';
     }
     if (submitBtn) submitBtn.disabled = false;
 
@@ -3384,7 +3390,7 @@
         submitBtn.disabled = false;
       }
       if (submitBtn) {
-        submitBtn.innerHTML = `<i class="fa-solid fa-unlock-keyhole"></i> <span>${escapeHtml(t('pin_gate_btn_unlock', 'Mở Khóa Quản Trị'))}</span>`;
+        submitBtn.innerHTML = `<span>${escapeHtml(t('pin_gate_btn_unlock', 'Mở khóa'))}</span>`;
       }
     }
   }
@@ -3405,7 +3411,33 @@
     openPinGateModal(currentAdminUser, detailMsg);
   });
 
+  function setAdminLoginError(msg = '') {
+    const box = document.getElementById('adminLoginError');
+    const txt = document.getElementById('adminLoginErrorText');
+    if (!box || !txt) return;
+    if (!msg) {
+      box.style.display = 'none';
+      txt.textContent = '';
+      return;
+    }
+    txt.textContent = msg;
+    box.style.display = 'flex';
+  }
+
+  function toggleAdminForgotNotice() {
+    const box = document.getElementById('adminForgotNotice');
+    if (!box) return;
+    box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+  }
+
   async function checkAdminAuth() {
+    // Honor unchecked "Duy trì phiên đăng nhập" across browser restarts
+    try {
+      if (localStorage.getItem('minigt_admin_ephemeral') === '1' && !sessionStorage.getItem('minigt_admin_session_active')) {
+        api.clearAuthSession();
+      }
+    } catch (_) {}
+
     const token = localStorage.getItem('minigt_admin_token');
 
     // Không có token → hiển thị modal đăng nhập
@@ -3463,36 +3495,66 @@
     if (!modal) return;
     modal.classList.add('active');
 
+    setAdminLoginError('');
+    const forgotBox = document.getElementById('adminForgotNotice');
+    if (forgotBox) forgotBox.style.display = 'none';
+
+    const pwInput = document.getElementById('adminLoginPassword');
+    const eyeBtn = document.getElementById('btnToggleAdminLoginPw');
+    if (pwInput) {
+      pwInput.value = '';
+      pwInput.type = 'password';
+    }
+    if (eyeBtn) eyeBtn.innerHTML = '<i class="fa-regular fa-eye"></i>';
+
     const warning = document.getElementById('authRoleWarning');
     const warningText = document.getElementById('authRoleWarningText');
     if (isCustomer && warning && warningText) {
-      warning.style.display = 'block';
-      warningText.innerHTML = `Tài khoản <strong>${escapeHtml(email)}</strong> là tài khoản Khách hàng thông thường, không có quyền Quản trị viên!`;
+      warning.style.display = 'flex';
+      warningText.innerHTML = `Tài khoản <strong>${escapeHtml(email)}</strong> là tài khoản Khách hàng, không có quyền truy cập trang Quản trị.`;
     } else if (warning) {
       warning.style.display = 'none';
     }
+
+    setTimeout(() => {
+      const emailEl = document.getElementById('adminLoginEmail');
+      if (emailEl && !emailEl.value.trim()) emailEl.focus();
+      else if (pwInput) pwInput.focus();
+    }, 90);
   }
 
   function hideLoginModal() {
     const modal = document.getElementById('adminLoginModal');
     if (modal) modal.classList.remove('active');
+    setAdminLoginError('');
   }
 
   async function handleAdminLogin(e) {
     if (e && e.preventDefault) e.preventDefault();
 
-    const email = document.getElementById('adminLoginEmail')?.value.trim();
-    const password = document.getElementById('adminLoginPassword')?.value;
+    const emailEl = document.getElementById('adminLoginEmail');
+    const pwEl = document.getElementById('adminLoginPassword');
+    const rememberEl = document.getElementById('adminRememberMe');
+    const email = emailEl?.value.trim() || '';
+    const password = pwEl?.value || '';
+    const rememberMe = rememberEl ? Boolean(rememberEl.checked) : true;
     const btn = document.getElementById('btnAdminLoginSubmit');
 
+    setAdminLoginError('');
+    const warning = document.getElementById('authRoleWarning');
+    if (warning) warning.style.display = 'none';
+
     if (!email || !password) {
-      adminToast(t('auth_fill_required', 'Vui lòng nhập đầy đủ Email và Mật khẩu'), 'error');
+      const msg = t('auth_fill_required', 'Vui lòng nhập đầy đủ Email và Mật khẩu.');
+      setAdminLoginError(msg);
+      if (!email) emailEl?.focus();
+      else pwEl?.focus();
       return;
     }
 
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> <span>${escapeHtml(t('auth_verifying', 'Đang xác thực quyền...'))}</span>`;
+      btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> <span>${escapeHtml(t('auth_verifying', 'Đang xác thực...'))}</span>`;
     }
 
     try {
@@ -3501,7 +3563,6 @@
         const user = res.data.user || res.data;
         const role = String(user.role || user.Role || '').toLowerCase();
         if (role !== 'admin') {
-          adminToast(t('auth_not_admin', 'Tài khoản này không có quyền Quản trị viên!'), 'error');
           showLoginModal(true, user.email || email);
           return;
         }
@@ -3511,6 +3572,19 @@
           throw new Error('Máy chủ không trả về mã phiên xác thực (JWT) hợp lệ');
         }
         api.setAuthSession(token, user);
+        try {
+          if (!rememberMe) {
+            localStorage.setItem('minigt_admin_ephemeral', '1');
+            sessionStorage.setItem('minigt_admin_session_active', '1');
+          } else {
+            localStorage.removeItem('minigt_admin_ephemeral');
+          }
+        } catch (_) {}
+
+        if (pwEl) {
+          pwEl.value = '';
+          pwEl.type = 'password';
+        }
         currentAdminUser = user;
         updateAdminProfileUI();
         hideLoginModal();
@@ -3521,18 +3595,20 @@
         }
         hidePinGateModal();
         applyAdminTierPermissions();
-        adminToast(`${t('auth_welcome_admin', 'Chào mừng Quản trị viên')} ${user.fullName || 'Đỗ Quốc Thịnh'}!`, 'success');
+        adminToast(`${t('auth_welcome_admin', 'Chào mừng Quản trị viên')} ${user.fullName || ''}!`, 'success');
         initDashboard();
         return;
       } else if (res && res.success === false) {
         throw new Error(res.message || t('auth_login_failed', 'Email hoặc mật khẩu không chính xác'));
       }
     } catch (err) {
-      adminToast(err.message || t('auth_login_failed', 'Không thể xác thực tài khoản quản trị trên máy chủ. Vui lòng kiểm tra kết nối hoặc mật khẩu!'), 'error');
+      const msg = err.message || t('auth_login_failed', 'Không thể xác thực tài khoản quản trị. Vui lòng kiểm tra lại thông tin.');
+      setAdminLoginError(msg);
+      pwEl?.focus();
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `<span data-i18n="auth_btn_submit">${escapeHtml(t('auth_btn_submit', 'Đăng Nhập Quản Trị'))}</span> <i class="fa-solid fa-arrow-right-to-bracket"></i>`;
+        btn.innerHTML = `<span data-i18n="auth_btn_submit">${escapeHtml(t('auth_btn_submit', 'Đăng nhập'))}</span>`;
       }
     }
   }
@@ -3548,6 +3624,8 @@
       cancelText: t('auth_logout_stay', 'Ở lại')
     });
     if (!confirmed) return;
+
+    stopPinLockCountdown();
     if (adminNotifPollTimer) {
       clearInterval(adminNotifPollTimer);
       adminNotifPollTimer = null;
@@ -3558,10 +3636,25 @@
     }
     hasBootedAdminNotifs = false;
     lastKnownAdminNotifId = 0;
+    adminNotifications = [];
+    adminNotifUnreadCount = 0;
+    adminKnownOrderCodes.clear();
+    cachedOrders = [];
+    cachedProducts = [];
+    cachedUsers = [];
+    cachedOrderSla = null;
+    activeInlineSpxOrderId = null;
+
+    document.querySelectorAll('.modal-overlay.active').forEach(m => {
+      if (m.id !== 'adminLoginModal') m.classList.remove('active');
+    });
     const alertContainer = document.getElementById('adminOrderAlertContainer');
     if (alertContainer) alertContainer.innerHTML = '';
-    const notifBadge = document.getElementById('adminNotifBadge');
-    if (notifBadge) notifBadge.style.display = 'none';
+    ['adminNotifBadge', 'sidebarPendingCount', 'sidebarChatCount'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+
     api.clearAuthSession();
     currentAdminUser = null;
     hidePinGateModal();
@@ -3592,12 +3685,16 @@
   function togglePasswordVisibility(inputId, toggleEl) {
     const input = document.getElementById(inputId);
     if (!input) return;
-    if (input.type === 'password') {
-      input.type = 'text';
-      if (toggleEl) toggleEl.innerHTML = `<i class="fa-solid fa-eye-slash"></i> <span>${t('auth_pw_hide', 'Ẩn')}</span>`;
+    const isIconOnly = Boolean(toggleEl && toggleEl.classList.contains('auth-pw-eye-btn'));
+    const showNext = input.type === 'password';
+    input.type = showNext ? 'text' : 'password';
+    if (!toggleEl) return;
+    if (isIconOnly) {
+      toggleEl.innerHTML = showNext ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
     } else {
-      input.type = 'password';
-      if (toggleEl) toggleEl.innerHTML = `<i class="fa-solid fa-eye"></i> <span>${t('auth_pw_show', 'Hiện')}</span>`;
+      toggleEl.innerHTML = showNext
+        ? `<i class="fa-solid fa-eye-slash"></i> <span>${t('auth_pw_hide', 'Ẩn')}</span>`
+        : `<i class="fa-solid fa-eye"></i> <span>${t('auth_pw_show', 'Hiện')}</span>`;
     }
   }
 
@@ -9882,14 +9979,17 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       if (!editId) {
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           adminToast(t('user_err_email', 'Vui lòng nhập địa chỉ Email hợp lệ.'), 'error');
+          document.getElementById('adminUserEmail')?.focus();
           return;
         }
         if (password.length < 6) {
           adminToast(t('user_err_password', 'Mật khẩu phải có tối thiểu 6 ký tự.'), 'error');
+          document.getElementById('adminUserPassword')?.focus();
           return;
         }
         if (role === 'admin' && !/^\d{6}$/.test(pin)) {
           adminToast(t('user_err_pin_6', 'Tài khoản Admin bắt buộc có mã PIN gồm đúng 6 chữ số.'), 'error');
+          document.getElementById('adminUserCreatePin')?.focus();
           return;
         }
         const payload = { fullName, email, password, phone, address, notes, role };
@@ -13102,6 +13202,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.toggleSidebar = toggleSidebar;
   window.toggleSidebarCollapse = toggleSidebarCollapse;
   window.handleAdminLogin = handleAdminLogin;
+  window.toggleAdminForgotNotice = toggleAdminForgotNotice;
   window.handleAdminPinVerify = handleAdminPinVerify;
   window.handleCustomerKpiClick = handleCustomerKpiClick;
   window.adminLogout = adminLogout;

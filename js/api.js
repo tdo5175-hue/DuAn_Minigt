@@ -161,6 +161,8 @@
       if (isAdminContext()) {
         localStorage.removeItem('minigt_admin_token');
         localStorage.removeItem('minigt_admin_user');
+        localStorage.removeItem('minigt_admin_ephemeral');
+        if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('minigt_admin_session_active');
       } else {
         localStorage.removeItem('minigt_token');
         localStorage.removeItem('minigt_user');

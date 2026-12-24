@@ -519,7 +519,7 @@ router.post('/login', async (req, res, next) => {
     const result = await db.query(`
       SELECT *
       FROM Users
-      WHERE REPLACE(REPLACE(COALESCE(Phone, ''), ' ', ''), '.', '') = @cleanPhone
+      WHERE REGEXP_REPLACE(COALESCE(Phone, ''), '[^0-9]', '', 'g') = @cleanPhone
       ORDER BY LastLoginAt DESC NULLS LAST, UserId DESC
     `, { cleanPhone });
 

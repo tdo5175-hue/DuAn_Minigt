@@ -1788,7 +1788,7 @@
                 <label class="form-field-label" for="regPhone">Số điện thoại liên hệ <span class="req">*</span></label>
                 <div class="form-input-wrap">
                   <i class="fa-solid fa-phone field-icon"></i>
-                  <input type="tel" id="regPhone" class="form-field-input" placeholder="Nhập số điện thoại liên hệ" required pattern="[0-9]{10,11}" autocomplete="tel">
+                  <input type="tel" id="regPhone" class="form-field-input" placeholder="Nhập số điện thoại liên hệ" required pattern="[0-9\s.\-()]{10,16}" autocomplete="tel">
                 </div>
               </div>
               <div class="form-field">
@@ -2794,8 +2794,8 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Unified API Client & Application Script -->
-  <script src="js/api.js?v=20261223_06"></script>
+  <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261223_06"></script>
+  <script src="js/app.js?v=20261224_01"></script>
 </body>
 </html>

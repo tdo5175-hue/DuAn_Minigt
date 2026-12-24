@@ -1050,6 +1050,12 @@ async function clearWishlist() {
 
 let currentUser = null;
 try {
+  // Respect "Ghi nhớ đăng nhập" unchecked from previous browser session
+  if (localStorage.getItem('minigt_ephemeral_session') === '1' && !sessionStorage.getItem('minigt_session_active')) {
+    localStorage.removeItem('minigt_token');
+    localStorage.removeItem('minigt_user');
+    localStorage.removeItem('minigt_ephemeral_session');
+  }
   currentUser = JSON.parse(localStorage.getItem('minigt_user')) || null;
 } catch (_) {
   currentUser = null;
@@ -9052,8 +9058,20 @@ const DEFAULT_USER_AVATAR = 'image/anh-clone.jpg';
 function openAuthModal(defaultTab = 'login') {
   const modal = document.getElementById('authModal');
   if (!modal) return;
+  const loginPwd = document.getElementById('loginPassword');
+  if (loginPwd) {
+    loginPwd.value = '';
+    loginPwd.type = 'password';
+    const eye = loginPwd.parentElement?.querySelector('.pwd-toggle-btn i');
+    if (eye) eye.className = 'fa-regular fa-eye';
+  }
   switchAuthTab(defaultTab);
   modal.classList.add('active');
+  setTimeout(() => {
+    const focusId = defaultTab === 'register' ? 'regFullName' : (defaultTab === 'forgot' ? 'forgotEmail' : 'loginEmail');
+    const el = document.getElementById(focusId);
+    if (el && !el.value) el.focus();
+  }, 80);
 }
 
 function switchAuthTab(tab) {
@@ -9349,7 +9367,7 @@ async function handleLocalRegister(e) {
     const json = await safeFetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fullName, email, phone, password, avatarUrl: DEFAULT_USER_AVATAR })
+      body: JSON.stringify({ fullName, email, phone: cleanPhone, password, avatarUrl: DEFAULT_USER_AVATAR })
     });
 
     if (json && json.success) {
@@ -9399,9 +9417,13 @@ async function handleForgotPassword(e) {
     return;
   }
 
+  const submitBtn = document.getElementById('btnForgotSubmit');
+  if (submitBtn && submitBtn.disabled) return;
+
   // Bước 1: Gửi mã OTP xác thực tự động về Gmail
   if (!otpArea || otpArea.style.display === 'none') {
     const originalText = submitText ? submitText.textContent : 'GỬI MÃ KHÔI PHỤC OTP';
+    if (submitBtn) submitBtn.disabled = true;
     if (submitText) submitText.textContent = 'ĐANG GỬI MÃ VỀ GMAIL...';
     try {
       const json = await safeFetch('/api/auth/forgot', {
@@ -9449,6 +9471,8 @@ async function handleForgotPassword(e) {
     } catch (err) {
       if (submitText) submitText.textContent = originalText;
       showToast(err.message || 'Có lỗi kết nối khi gửi mã OTP về Gmail. Vui lòng thử lại!', 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
     return;
   }
@@ -9469,6 +9493,7 @@ async function handleForgotPassword(e) {
   }
 
   const originalText = submitText ? submitText.textContent : 'XÁC NHẬN ĐẶT LẠI MẬT KHẨU';
+  if (submitBtn) submitBtn.disabled = true;
   if (submitText) submitText.textContent = 'ĐANG CẬP NHẬT MẬT KHẨU...';
 
   try {
@@ -9478,7 +9503,7 @@ async function handleForgotPassword(e) {
       body: JSON.stringify({ email, otp, newPassword })
     });
     if (json && json.success) {
-      showToast('✅ Đặt lại mật khẩu thành công! Giờ đây bạn có thể đăng nhập bằng mật khẩu mới.', 'success');
+      showToast('Đặt lại mật khẩu thành công! Giờ đây bạn có thể đăng nhập bằng mật khẩu mới.', 'success');
 
       // Đồng bộ trạng thái đã cài mật khẩu vào Shared Users (không lưu mật khẩu dạng rõ)
       try {
@@ -9513,6 +9538,8 @@ async function handleForgotPassword(e) {
     if (submitText) submitText.textContent = originalText;
     console.error('[AUTH RESET PWD ERROR]:', err);
     showToast(err.message || 'Có lỗi xảy ra khi đặt lại mật khẩu! Vui lòng thử lại.', 'error');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -9828,9 +9855,13 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '', options 
     localStorage.removeItem('minigt_last_phone');
     localStorage.removeItem('minigt_my_order_codes');
     localStorage.removeItem('minigt_my_order_codes_guest');
+    localStorage.removeItem('minigt_ephemeral_session');
+    sessionStorage.removeItem('minigt_session_active');
     sessionStorage.removeItem('minigt_checkout_info');
     sessionStorage.removeItem('minigt_checkout_step');
   } catch (_) {}
+  const loginPwdInput = document.getElementById('loginPassword');
+  if (loginPwdInput) { loginPwdInput.value = ''; loginPwdInput.type = 'password'; }
 
   currentUser = cleanUser;
   currentToken = token;
@@ -9851,10 +9882,13 @@ function loginSuccess(user, token, rememberMe = true, rawPassword = '', options 
     }
   } catch (_) {}
 
-  // Lưu tùy chọn Remember Me
+  // Lưu tùy chọn Remember Me (thực thi đúng khi đóng trình duyệt nếu bỏ tick)
   try {
     if (!rememberMe) {
+      localStorage.setItem('minigt_ephemeral_session', '1');
       sessionStorage.setItem('minigt_session_active', '1');
+    } else {
+      localStorage.removeItem('minigt_ephemeral_session');
     }
   } catch (_) {}
 
@@ -10248,9 +10282,13 @@ async function logout(skipConfirm = false) {
     localStorage.removeItem('minigt_last_phone');
     localStorage.removeItem('minigt_my_order_codes');
     localStorage.removeItem('minigt_my_order_codes_guest');
+    localStorage.removeItem('minigt_ephemeral_session');
+    sessionStorage.removeItem('minigt_session_active');
     sessionStorage.removeItem('minigt_checkout_info');
     sessionStorage.removeItem('minigt_checkout_step');
   } catch (_) {}
+  const loginPwdInput = document.getElementById('loginPassword');
+  if (loginPwdInput) { loginPwdInput.value = ''; loginPwdInput.type = 'password'; }
 
   // Đóng và xóa nội dung modal đơn hàng nếu đang mở
   const myOrdersModal = document.getElementById('myOrdersModal');

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261223_08">
+  <link rel="stylesheet" href="css/admin.css?v=20261224_01">
   <script>
     (function() {
       try {
@@ -130,11 +130,11 @@
       </div>
       <div class="sidebar-footer-actions">
         <a href="../index.html" class="sidebar-footer-btn sidebar-footer-store" title="Mở giao diện cửa hàng">
-          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <i class="fa-solid fa-store"></i>
           <span class="footer-btn-text" data-i18n="sidebar_view_store">Xem Store</span>
         </a>
         <button type="button" class="sidebar-footer-btn sidebar-footer-logout" onclick="adminLogout()" title="Đăng xuất" data-i18n-title="btn_logout">
-          <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          <i class="fa-solid fa-right-from-bracket"></i>
           <span class="footer-btn-text" data-i18n="btn_logout">Đăng xuất</span>
         </button>
       </div>
@@ -2682,86 +2682,78 @@
     </div>
   </div>
 
-  <!-- ADMIN AUTH MODAL: SECURE ENTERPRISE LOGIN PORTAL -->
-  <div class="modal-overlay" id="adminLoginModal">
+  <!-- ADMIN AUTH MODAL: CLEAN MODERN SAAS LOGIN -->
+  <div class="modal-overlay admin-auth-overlay" id="adminLoginModal" role="dialog" aria-modal="true" aria-labelledby="adminLoginHeading">
     <div class="modal-card admin-auth-card">
-      <!-- Branded Security Header -->
       <div class="auth-header">
-        <div class="auth-security-tag">
-          <i class="fa-solid fa-shield-halved"></i> <span data-i18n="auth_security_tag">CỔNG BẢO MẬT NỘI BỘ • SSL 256-BIT</span>
+        <div class="auth-brand-row">
+          <img src="../image/logo-minigt.webp" alt="MINI GT" class="auth-brand-logo">
+          <span class="auth-brand-pill">ADMIN</span>
         </div>
-        <img src="../image/logo-minigt.webp" alt="MINI GT Logo" class="auth-brand-logo">
-        <h3 class="auth-title" data-i18n="auth_title">Xác Thực Quyền Quản Trị</h3>
-        <p class="auth-subtitle" data-i18n="auth_subtitle">Đăng nhập tài khoản Quản trị viên để quản lý hệ thống Store</p>
+        <h3 class="auth-title" id="adminLoginHeading" data-i18n="auth_title">Đăng nhập Quản trị</h3>
+        <p class="auth-subtitle" data-i18n="auth_subtitle">Nhập tài khoản nội bộ để truy cập hệ thống quản lý cửa hàng.</p>
       </div>
 
-      <!-- Auth Form Body -->
       <div class="auth-body">
-        <div id="authRoleWarning" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:12px 14px; font-size:12px; color:#991b1b; margin-bottom:14px;">
-          <div style="font-weight:750; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-triangle-exclamation"></i> <span data-i18n="auth_denied_title">TỪ CHỐI TRUY CẬP: Không có quyền Quản trị!</span>
+        <div id="authRoleWarning" class="auth-inline-alert is-danger" style="display:none;" role="alert">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <div>
+            <strong data-i18n="auth_denied_title">Không có quyền quản trị</strong>
+            <div id="authRoleWarningText" data-i18n="auth_denied_default">Tài khoản này không có quyền Quản trị viên.</div>
+            <a href="../index.html" class="auth-alert-link" data-i18n="auth_denied_back_btn">Quay về trang cửa hàng</a>
           </div>
-          <div id="authRoleWarningText" data-i18n="auth_denied_default">Tài khoản này không có quyền Quản trị viên.</div>
-          <div style="margin-top:10px;">
-            <a href="../index.html" class="btn-admin btn-admin-primary" style="padding:6px 14px; font-size:12px; text-decoration:none; display:inline-block;" data-i18n="auth_denied_back_btn">
-              Quay Về Trang Mua Sắm
-            </a>
-          </div>
+        </div>
+
+        <div id="adminLoginError" class="auth-inline-alert is-danger" style="display:none;" role="alert">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <span id="adminLoginErrorText"></span>
         </div>
 
         <form id="formAdminLogin" onsubmit="handleAdminLogin(event)" novalidate>
-          <div class="form-group" style="text-align: left; margin-bottom: 1.15rem;">
-            <label class="form-label" style="font-weight: 700; color: var(--admin-text-main); display: flex; justify-content: space-between; align-items: center;" for="adminLoginEmail">
-              <span><i class="fa-solid fa-user-shield" style="color: #e10600; margin-right: 5px;"></i> <span data-i18n="auth_email_lbl">Email Quản Trị Viên</span></span>
-              <span style="font-size: 11px; font-weight: 600; color: #64748b;" data-i18n="auth_ssl_badge">(Cổng bảo mật SSL)</span>
-            </label>
+          <div class="auth-field-group">
+            <label class="auth-field-label" for="adminLoginEmail" data-i18n="auth_email_lbl">Email hoặc Số điện thoại</label>
             <div class="auth-input-wrapper">
-              <i class="fa-solid fa-envelope auth-field-icon"></i>
-              <input type="email" id="adminLoginEmail" class="form-control auth-input-styled" placeholder="Nhập email tài khoản quản trị..." data-i18n-placeholder="auth_email_placeholder" required autocomplete="username email">
+              <i class="fa-regular fa-envelope auth-field-icon"></i>
+              <input type="email" id="adminLoginEmail" class="form-control auth-input-styled" placeholder="ten.admin@minigt.vn" data-i18n-placeholder="auth_email_placeholder" required autocomplete="username email">
             </div>
           </div>
 
-          <div class="form-group" style="text-align: left; margin-bottom: 1.15rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <label class="form-label" style="font-weight: 700; color: var(--admin-text-main); margin: 0;" for="adminLoginPassword">
-                <i class="fa-solid fa-lock" style="color: #e10600; margin-right: 5px;"></i> <span data-i18n="auth_password_lbl">Mật Khẩu Bảo Mật</span>
-              </label>
-              <button type="button" class="auth-pw-toggle-btn" onclick="togglePasswordVisibility('adminLoginPassword', this)">
-                <i class="fa-solid fa-eye"></i> <span data-i18n="auth_pw_show">Hiện</span>
+          <div class="auth-field-group">
+            <div class="auth-label-row">
+              <label class="auth-field-label" for="adminLoginPassword" data-i18n="auth_password_lbl">Mật khẩu</label>
+              <button type="button" class="auth-link-btn" onclick="toggleAdminForgotNotice()" data-i18n="auth_forgot_password">Quên mật khẩu?</button>
+            </div>
+            <div class="auth-input-wrapper">
+              <i class="fa-solid fa-lock auth-field-icon"></i>
+              <input type="password" id="adminLoginPassword" class="form-control auth-input-styled has-trailing-btn" placeholder="Nhập mật khẩu" data-i18n-placeholder="auth_password_placeholder" required autocomplete="current-password">
+              <button type="button" class="auth-pw-eye-btn" id="btnToggleAdminLoginPw" onclick="togglePasswordVisibility('adminLoginPassword', this)" aria-label="Hiện/ẩn mật khẩu" title="Hiện/ẩn mật khẩu">
+                <i class="fa-regular fa-eye"></i>
               </button>
             </div>
-            <div class="auth-input-wrapper">
-              <i class="fa-solid fa-key auth-field-icon"></i>
-              <input type="password" id="adminLoginPassword" class="form-control auth-input-styled" placeholder="Nhập mật khẩu quản trị viên..." data-i18n-placeholder="auth_password_placeholder" required autocomplete="current-password">
-            </div>
           </div>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; font-size: 12px;">
-            <label style="display: flex; align-items: center; gap: 7px; color: #475569; font-weight: 600; cursor: pointer; user-select: none;">
-              <input type="checkbox" id="adminRememberMe" checked style="width: 15px; height: 15px; accent-color: #e10600; cursor: pointer;">
+          <div id="adminForgotNotice" class="auth-inline-alert is-neutral" style="display:none;">
+            <i class="fa-solid fa-circle-info"></i>
+            <span data-i18n="auth_forgot_notice">Vui lòng liên hệ Super Admin để được đặt lại mật khẩu hoặc mở khóa mã PIN 6 số.</span>
+          </div>
+
+          <div class="auth-meta-row">
+            <label class="auth-remember-label">
+              <input type="checkbox" id="adminRememberMe" checked>
               <span data-i18n="auth_remember_me">Duy trì phiên đăng nhập</span>
             </label>
-            <a href="javascript:void(0)" onclick="(window.adminToast ? window.adminToast(window.tAdmin ? window.tAdmin('auth_forgot_toast', 'Quên mật khẩu? Vui lòng liên hệ Trưởng nhóm Đỗ Quốc Thịnh (0988 164 164) để cấp lại.') : 'Quên mật khẩu? Vui lòng liên hệ Trưởng nhóm Đỗ Quốc Thịnh (0988 164 164) để cấp lại.', 'info') : alert('Quên mật khẩu?'))" style="color: #2563eb; text-decoration: none; font-weight: 600;">
-              <i class="fa-solid fa-circle-question"></i> <span data-i18n="auth_forgot_password">Quên mật khẩu?</span>
-            </a>
           </div>
 
           <button type="submit" id="btnAdminLoginSubmit" class="btn-admin-auth-submit">
-            <span data-i18n="auth_btn_submit">Đăng Nhập Quản Trị</span>
-            <i class="fa-solid fa-arrow-right-to-bracket"></i>
+            <span data-i18n="auth_btn_submit">Đăng nhập</span>
           </button>
         </form>
 
         <div class="auth-card-footer">
-          <div class="auth-cloud-badge">
-            <span class="pulse-dot"></span>
-            <span data-i18n="auth_cloud_badge">Cơ sở dữ liệu Supabase PostgreSQL Cloud • Bảo mật</span>
-          </div>
-          <div style="margin-top: 12px;">
-            <a href="../index.html" class="auth-back-link">
-              <i class="fa-solid fa-arrow-left"></i> <span data-i18n="auth_back_to_store">Quay về Cửa hàng mua sắm MINI GT</span>
-            </a>
-          </div>
+          <a href="../index.html" class="auth-back-link">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span data-i18n="auth_back_to_store">Quay về cửa hàng MINI GT</span>
+          </a>
         </div>
       </div>
     </div>
@@ -2851,15 +2843,15 @@
   <div id="adminOrderAlertContainer" class="admin-order-alert-container" aria-live="assertive"></div>
 
   <!-- ADMIN PIN VERIFICATION GATE MODAL (6-DIGIT PIN UNLOCK) -->
-  <div class="modal-overlay" id="adminPinGateModal" style="z-index: 1300;" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
+  <div class="modal-overlay admin-auth-overlay" id="adminPinGateModal" style="z-index: 1300;" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
     <div class="modal-card admin-auth-card admin-pin-gate-card">
       <div class="auth-header">
-        <div class="auth-security-tag">
-          <i class="fa-solid fa-key"></i> <span data-i18n="pin_gate_tag">BẢO MẬT 2 LỚP • MÃ PIN 6 SỐ</span>
+        <div class="auth-brand-row">
+          <img src="../image/logo-minigt.webp" alt="MINI GT" class="auth-brand-logo">
+          <span class="auth-brand-pill">2FA • PIN</span>
         </div>
-        <img src="../image/logo-minigt.webp" alt="MINI GT Logo" class="auth-brand-logo">
-        <h3 class="auth-title" id="pinGateTitle" data-i18n="pin_gate_title">Xác Thực Mã PIN Quản Trị</h3>
-        <p class="auth-subtitle" id="pinGateSubtitle" data-i18n="pin_gate_subtitle">Nhập mã PIN gồm 6 chữ số để mở khóa phiên làm việc Admin</p>
+        <h3 class="auth-title" id="pinGateTitle" data-i18n="pin_gate_title">Xác thực mã PIN</h3>
+        <p class="auth-subtitle" id="pinGateSubtitle" data-i18n="pin_gate_subtitle">Nhập mã PIN 6 chữ số để mở khóa phiên làm việc.</p>
       </div>
 
       <div class="auth-body">
@@ -2877,37 +2869,31 @@
         <div id="pinGateNotice" class="pin-gate-notice" style="display:none;"></div>
 
         <form id="formAdminPinGate" onsubmit="handleAdminPinVerify(event)" novalidate>
-          <div class="form-group" style="text-align:left; margin-bottom:1.1rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label class="form-label" style="font-weight:700; margin:0;" for="adminPinInput">
-                <i class="fa-solid fa-shield-halved" style="color:#e10600; margin-right:5px;"></i>
-                <span data-i18n="pin_gate_input_lbl">Mã PIN bảo mật (6 chữ số)</span>
-              </label>
-              <button type="button" class="auth-pw-toggle-btn" id="btnTogglePinGateVisibility" onclick="togglePasswordVisibility('adminPinInput', this)">
-                <i class="fa-solid fa-eye"></i> <span data-i18n="auth_pw_show">Hiện</span>
-              </button>
-            </div>
+          <div class="auth-field-group">
+            <label class="auth-field-label" for="adminPinInput" data-i18n="pin_gate_input_lbl">Mã PIN (6 chữ số)</label>
             <div class="auth-input-wrapper">
               <i class="fa-solid fa-lock auth-field-icon"></i>
-              <input type="password" id="adminPinInput" class="form-control auth-input-styled pin-input-styled" inputmode="numeric" maxlength="6" pattern="\d{6}" autocomplete="one-time-code" placeholder="••••••" required>
+              <input type="password" id="adminPinInput" class="form-control auth-input-styled pin-input-styled has-trailing-btn" inputmode="numeric" maxlength="6" pattern="\d{6}" autocomplete="one-time-code" placeholder="••••••" required>
+              <button type="button" class="auth-pw-eye-btn" id="btnTogglePinGateVisibility" onclick="togglePasswordVisibility('adminPinInput', this)" aria-label="Hiện/ẩn mã PIN" title="Hiện/ẩn mã PIN">
+                <i class="fa-regular fa-eye"></i>
+              </button>
             </div>
-            <div style="font-size:11px; color:#64748b; margin-top:6px;" data-i18n="pin_gate_hint">
-              Lưu ý: Nhập sai quá 5 lần liên tiếp sẽ tạm khóa xác thực PIN trong 15 phút.
-            </div>
+            <div class="auth-field-hint" data-i18n="pin_gate_hint">Nhập sai quá 5 lần liên tiếp sẽ tạm khóa xác thực PIN trong 15 phút.</div>
           </div>
 
           <button type="submit" id="btnAdminPinSubmit" class="btn-admin-auth-submit">
-            <i class="fa-solid fa-unlock-keyhole"></i>
-            <span data-i18n="pin_gate_btn_unlock">Mở Khóa Quản Trị</span>
+            <span data-i18n="pin_gate_btn_unlock">Mở khóa</span>
           </button>
         </form>
 
-        <div class="auth-card-footer" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-admin btn-admin-outline" style="font-size:12px; padding:6px 12px; color:#dc2626; border-color:#fecaca;" onclick="adminLogout()">
-            <i class="fa-solid fa-arrow-right-from-bracket"></i> <span data-i18n="btn_logout">Đăng xuất</span>
+        <div class="auth-card-footer auth-card-footer-split">
+          <button type="button" class="auth-footer-logout-link" onclick="adminLogout()">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span data-i18n="btn_logout">Đăng xuất</span>
           </button>
           <a href="../index.html" class="auth-back-link">
-            <i class="fa-solid fa-arrow-left"></i> <span data-i18n="auth_back_to_store">Quay về Cửa hàng</span>
+            <i class="fa-solid fa-store"></i>
+            <span data-i18n="sidebar_view_store">Xem Store</span>
           </a>
         </div>
       </div>
@@ -2943,7 +2929,12 @@
 
           <div class="form-group" id="adminUserPasswordGroup">
             <label class="form-label" for="adminUserPassword"><span data-i18n="auth_password_lbl">Mật khẩu</span> <span style="color:#dc2626;">*</span></label>
-            <input type="password" id="adminUserPassword" class="form-control" placeholder="Tối thiểu 6 ký tự">
+            <div class="auth-input-wrapper">
+              <input type="password" id="adminUserPassword" class="form-control has-trailing-btn" placeholder="Tối thiểu 6 ký tự" autocomplete="new-password">
+              <button type="button" class="auth-pw-eye-btn" onclick="togglePasswordVisibility('adminUserPassword', this)" aria-label="Hiện/ẩn mật khẩu" title="Hiện/ẩn mật khẩu">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
           </div>
 
           <div class="form-group" id="adminUserRoleGroup">
@@ -2984,7 +2975,12 @@
 
           <div class="form-group" id="adminUserEditResetPwGroup" style="display:none;">
             <label class="form-label" for="adminUserResetPw">Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)</label>
-            <input type="password" id="adminUserResetPw" class="form-control" placeholder="Nhập mật khẩu mới ≥ 6 ký tự">
+            <div class="auth-input-wrapper">
+              <input type="password" id="adminUserResetPw" class="form-control has-trailing-btn" placeholder="Nhập mật khẩu mới ≥ 6 ký tự" autocomplete="new-password">
+              <button type="button" class="auth-pw-eye-btn" onclick="togglePasswordVisibility('adminUserResetPw', this)" aria-label="Hiện/ẩn mật khẩu" title="Hiện/ẩn mật khẩu">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
           </div>
 
           <div class="form-group form-full" id="adminUserUnlockPinGroup" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:8px 10px;">
@@ -3203,7 +3199,7 @@
   </div>
 
   <!-- Shared API Client & Admin Application Script -->
-  <script src="../js/api.js?v=20261223_06"></script>
-  <script src="js/admin.js?v=20261223_08"></script>
+  <script src="../js/api.js?v=20261224_01"></script>
+  <script src="js/admin.js?v=20261224_01"></script>
 </body>
 </html>
