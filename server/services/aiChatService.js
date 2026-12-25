@@ -3572,7 +3572,7 @@ async function generateBotReply(userMessage, conversationHistory = [], opts = {}
           message: cleanMsg,
           isEscalated,
           confident: !isEscalated,
-          suggestions: [],
+          suggestions: Array.isArray(agentRes.suggestions) ? agentRes.suggestions : [],
           matchedProducts: isEscalated ? [] : skus,
           reason: isEscalated ? (agentRes.reason || 'human_requested') : undefined,
           aiProvider: agentRes.provider,

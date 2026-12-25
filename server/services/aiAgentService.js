@@ -37,6 +37,8 @@ const DEFAULT_CLOUDFLARE_MODELS = [
 
 const LLM_TIMEOUT_MS = Math.max(3500, Number(process.env.GEMINI_TIMEOUT_MS) || 9000);
 const MAX_TOOL_ROUNDS = 3;
+const MAX_HISTORY_TURNS = 6;
+const MAX_HISTORY_CHARS = 500;
 const SESSION_RATE_WINDOW_MS = 60 * 1000;
 const SESSION_MAX_MSGS_PER_MIN = 8;
 const COOLDOWN_ON_429_MS = 45 * 1000;
@@ -320,13 +322,82 @@ function formatVnd(n) {
 
 function computeThinkingBudget(userMessage) {
   const t = normVi(userMessage);
-  if (t.length < 18 && /^(hi|hello|xin chao|chao|shop oi|alo|ok|cam on|thanks)\b/.test(t)) {
-    return 0;
-  }
+  if (!t || t.length < 18) return 0;
   const needsDeepReasoning = /(so sanh|khac nhau|nen mua|nen chon|tu van|goi y|combo|ngan sach|tam gia|duoi \d|khoang \d|qua tang|tang ban|nguoi moi|giu gia|suu tam|tinh tien|tong cong|ap ma|voucher|freeship|tai sao|vi sao|\bvs\b|hay la)/.test(t)
-    || t.length > 85
+    || t.length > 90
     || (t.match(/\?/g) || []).length >= 2;
-  return needsDeepReasoning ? 768 : 192;
+  return needsDeepReasoning ? 512 : 0;
+}
+
+function buildTrimmedHistory(history) {
+  const list = Array.isArray(history) ? history : [];
+  // Exclude current user message at tail, keep only the latest MAX_HISTORY_TURNS turns
+  const prior = list.slice(-(MAX_HISTORY_TURNS + 1), -1);
+  const out = [];
+  for (const h of prior) {
+    const txt = String(h?.message || '').trim();
+    if (!txt) continue;
+    out.push({
+      isUser: h.sender_type === 'user',
+      text: txt.length > MAX_HISTORY_CHARS ? `${txt.slice(0, MAX_HISTORY_CHARS)}…` : txt
+    });
+  }
+  return out;
+}
+
+// Fast-path 0-token for unambiguous store FAQs (pulls live shop settings from DB, zero LLM cost)
+function tryFastPathFaq(userMessage, storeData) {
+  const t = normVi(userMessage);
+  if (!t || t.length > 95) return null;
+
+  // Never intercept if customer mentions any car model/brand/SKU, order, voucher, cart, or human support
+  const hasDynamicEntity = /(mgt\d|#\d|\bs15\b|silvia|porsche|rexy|roxy|skeleton|\bf1\b|red\s?bull|verstappen|lbwk|liberty|supra|skyline|\bgtr\b|gt-r|lambo|ferrari|bmw|mercedes|honda|nissan|toyota|bugatti|mclaren|aston|kaido|pop\s?race|don hang|ma don|kiem tra don|tra cuu don|voucher|ma giam|giam gia|khuyen mai|tinh tien|gio hang|admin|nhan vien|khieu nai|huy don|hoan tien|mua si|thu xe|so sanh|tu van|goi y|bao nhieu xe|xe nao)/.test(t);
+  if (hasDynamicEntity) return null;
+
+  const shop = storeData?.shop || {};
+  const address = shop.address || '38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai';
+  const hours = shop.hours || '8:00 – 21:00 hằng ngày';
+  const hotline = shop.hotline || '0981.903.400';
+  const shipFee = formatVnd(Number.isFinite(Number(shop.shippingFee)) ? Number(shop.shippingFee) : 11000);
+  const freeTh = formatVnd(Number(shop.freeShipThreshold) > 0 ? Number(shop.freeShipThreshold) : 1000000);
+
+  const asksAddress = /\b(dia chi|showroom o dau|shop o dau|cua hang o dau|o dau|may gio mo cua|gio mo cua|gio lam viec|hotline|so dien thoai|zalo shop)\b/.test(t);
+  const asksShipping = /\b(phi ship|tien ship|ship bao nhieu|ship the nao|ship het|freeship|mien phi ship|van chuyen|giao hang)\b/.test(t);
+  const asksBoxCard = (/\bbox\b/.test(t) && /\b(card|vi|blister)\b/.test(t))
+    || /\b(phan biet box|box khac card|ban hop va ban vi|hop giay va vi)\b/.test(t);
+  const asksCreators = /\b(ai tao web|ai la nguoi tao web|ai lam web|nhom tac gia|tac gia web|do an nay)\b/.test(t);
+
+  if (asksAddress && asksShipping) {
+    return {
+      message: `Dạ thông tin **Showroom & Vận chuyển** của MINI GT Biên Hòa ạ:\n- **Địa chỉ:** ${address} (mở cửa ${hours})\n- **Hotline / Zalo:** ${hotline}\n- **Giao SPX Express:** đồng giá **${shipFee}**, **Freeship** đơn từ **${freeTh}**\n- **Nhận tại Showroom:** phí ship **0đ**, hẹn ngày lấy và giữ xe tối đa **7 ngày**.`,
+      suggestions: ['Xe nào đang có sẵn?', 'Shop đang có mã giảm giá nào?', 'Phân biệt Box và Card']
+    };
+  }
+  if (asksAddress) {
+    return {
+      message: `Dạ Showroom **MINI GT Biên Hòa** ở tại:\n- **Địa chỉ:** ${address}\n- **Giờ mở cửa:** ${hours}\n- **Hotline / Zalo:** ${hotline}\nAnh/chị có thể đặt **Nhận trực tiếp tại Showroom (0đ ship)**, shop giữ xe tối đa **7 ngày** ạ!`,
+      suggestions: ['Phí ship thế nào?', 'Xe nào đang có sẵn?']
+    };
+  }
+  if (asksShipping) {
+    return {
+      message: `Dạ chính sách **Vận chuyển** hiện tại của shop ạ:\n- **SPX Express toàn quốc:** đồng giá **${shipFee}** (bọc chống sốc 3 lớp bảo vệ góc hộp).\n- **Freeship:** miễn phí vận chuyển cho đơn từ **${freeTh}**.\n- **Nhận tại Showroom Biên Hòa:** phí ship **0đ**, hẹn lịch lấy và giữ xe tối đa **7 ngày**.`,
+      suggestions: ['Showroom ở đâu?', 'Xe nào đang giảm giá?']
+    };
+  }
+  if (asksBoxCard) {
+    return {
+      message: `Dạ 2 phiên bản đều là xe diecast **1:64 chính hãng 100%** (xe bên trong giống hệt nhau), chỉ khác quy cách đóng gói:\n- **Bản Hộp (Box):** Hộp giấy vuông gọn gàng, mở ra ngắm/chụp sa bàn rồi cất lại hộp rất tiện.\n- **Bản Vỉ (Blister Card):** Ép vỉ nhựa trong suốt kèm bìa artwork lớn — chuyên để treo tường sưu tầm giữ nguyên seal.\n*(Shop có thêm hộp nhựa bảo vệ **Box Protector +15.000đ** nếu anh/chị cần bảo quản góc hộp đẹp ạ.)*`,
+      suggestions: ['Xe nào đang có sẵn?', 'Tìm xe dưới 400k']
+    };
+  }
+  if (asksCreators) {
+    return {
+      message: `Website **MINI GT STORE BIÊN HÒA** là Đồ án Thiết kế Web Thương mại Điện tử tại **Trường Đại Học Lạc Hồng (LHU)**, thực hiện bởi 2 thành viên:\n- **Đỗ Quốc Thịnh:** Full-Stack Lead (Backend, PostgreSQL & AI Chatbox)\n- **Nguyễn Đình Nam:** Frontend & UI/UX Architect.`,
+      suggestions: ['Xe nào đang có sẵn?', 'Showroom ở đâu và phí ship thế nào?']
+    };
+  }
+  return null;
 }
 
 // =====================================================================
@@ -846,16 +917,14 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
 
   const thinkingBudget = computeThinkingBudget(userMessage);
   const systemText = buildAgentSystemPrompt(opts);
-  const prior = (Array.isArray(history) ? history : []).slice(-11, -1);
+  const trimmedPrior = buildTrimmedHistory(history);
   const baseContents = [];
-  for (const h of prior) {
-    const txt = String(h?.message || '').trim();
-    if (!txt) continue;
-    const role = h.sender_type === 'user' ? 'user' : 'model';
+  for (const h of trimmedPrior) {
+    const role = h.isUser ? 'user' : 'model';
     if (baseContents.length && baseContents[baseContents.length - 1].role === role) {
-      baseContents[baseContents.length - 1].parts[0].text += `\n${txt}`;
+      baseContents[baseContents.length - 1].parts[0].text += `\n${h.text}`;
     } else {
-      baseContents.push({ role, parts: [{ text: txt.slice(0, 900) }] });
+      baseContents.push({ role, parts: [{ text: h.text }] });
     }
   }
   if (baseContents.length && baseContents[0].role === 'model') baseContents.shift();
@@ -884,7 +953,7 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
           maxOutputTokens: 900
         };
         if (/2\.5|3/.test(modelName)) {
-          generationConfig.thinkingConfig = { thinkingBudget: round === 0 ? thinkingBudget : 128 };
+          generationConfig.thinkingConfig = { thinkingBudget: round === 0 ? thinkingBudget : 0 };
         }
 
         apiCalls += 1;
@@ -1055,14 +1124,12 @@ async function runOpenAiCompatAgent({
   }
 
   const systemText = buildAgentSystemPrompt(opts);
-  const prior = (Array.isArray(history) ? history : []).slice(-11, -1);
+  const trimmedPrior = buildTrimmedHistory(history);
   const baseMessages = [{ role: 'system', content: systemText }];
-  for (const h of prior) {
-    const txt = String(h?.message || '').trim();
-    if (!txt) continue;
+  for (const h of trimmedPrior) {
     baseMessages.push({
-      role: h.sender_type === 'user' ? 'user' : 'assistant',
-      content: txt.slice(0, 900)
+      role: h.isUser ? 'user' : 'assistant',
+      content: h.text
     });
   }
   baseMessages.push({ role: 'user', content: String(userMessage || '').trim() });
@@ -1284,6 +1351,25 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
     };
   }
 
+  // Tier 0 Fast-path: 0-token instant answer for static/settings store FAQs
+  const fastFaq = tryFastPathFaq(userMessage, storeData);
+  if (fastFaq) {
+    await recordAiUsage({
+      provider: 'local_fallback',
+      chatReplies: 1,
+      latencyMs: 1,
+      model: 'fast_path_0token'
+    });
+    return {
+      provider: 'local_fallback',
+      model: 'fast_path_0token',
+      message: fastFaq.message,
+      suggestions: fastFaq.suggestions || [],
+      matchedSkus: [],
+      isEscalated: false
+    };
+  }
+
   // Tier 1: Gemini (Thinking + Function Calling)
   let res = await runGeminiAgent({
     userMessage,
@@ -1329,5 +1415,8 @@ module.exports = {
   hasConfiguredLlm,
   runSmartSalesAgent,
   recordAiUsage,
-  getAiUsageDashboard
+  getAiUsageDashboard,
+  computeThinkingBudget,
+  buildTrimmedHistory,
+  tryFastPathFaq
 };
