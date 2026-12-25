@@ -12224,6 +12224,41 @@ body {
   border-color: rgba(245, 80, 54, 0.4);
 }
 
+.ai-tier-brand-logo.is-cloudflare {
+  background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 100%);
+  border-color: #fdba74;
+}
+
+.ai-tier-box.is-cloudflare {
+  border-top: 2.5px solid #F38020;
+}
+
+.ai-progress-fill.is-cloudflare {
+  background: linear-gradient(90deg, #F38020 0%, #FAAE40 100%);
+}
+
+[data-theme="dark"] .ai-tier-brand-logo.is-cloudflare {
+  background: rgba(243, 128, 32, 0.18);
+  border-color: rgba(243, 128, 32, 0.45);
+}
+
+/* 4-tier responsive AI quota grid */
+.ai-quota-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1360px) {
+  .ai-quota-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .ai-quota-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 [data-theme="dark"] .ai-tier-brand-logo.is-local {
   background: rgba(225, 6, 0, 0.18);
   border-color: rgba(248, 113, 113, 0.4);

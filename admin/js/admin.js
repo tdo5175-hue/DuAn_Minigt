@@ -13564,6 +13564,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const { dateVn, providers } = data;
     const gem = providers.gemini || {};
     const groq = providers.groq || {};
+    const cf = providers.cloudflare || {};
     const local = providers.localFallback || {};
 
     const setTxt = (id, val) => {
@@ -13579,14 +13580,17 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       if (gem.configured && !(gem.cooldownSec > 0)) {
         primaryPill.className = 'ai-engine-status-pill';
         primaryPill.textContent = 'Đang chạy: Gemini Thinking + Tool DB';
-      } else if (groq.configured) {
+      } else if (groq.configured && !(groq.cooldownSec > 0)) {
         primaryPill.className = 'ai-engine-status-pill is-warn';
         primaryPill.textContent = gem.cooldownSec > 0
           ? `Gemini tạm nghỉ (${gem.cooldownSec}s) • Đang gánh: Groq`
           : 'Đang chạy: Groq Tool DB';
+      } else if (cf.configured && !(cf.cooldownSec > 0)) {
+        primaryPill.className = 'ai-engine-status-pill is-warn';
+        primaryPill.textContent = 'Đang gánh: Cloudflare Workers AI';
       } else {
         primaryPill.className = 'ai-engine-status-pill is-warn';
-        primaryPill.textContent = 'Chưa gắn API Key • Đang chạy Bộ máy nội bộ';
+        primaryPill.textContent = 'Đang chạy: Bộ máy nội bộ';
       }
     }
 
@@ -13662,18 +13666,58 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         : 'Tự động kích hoạt khi Gemini chạm hạn mức 429 hoặc phản hồi chậm'
     );
 
-    // Local & 30d Card
+    // Cloudflare Workers AI Card (Tier 3)
+    const cfRawModel = cf.today?.lastModel || cf.defaultModel || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+    setTxt('aiCfModelBadge', String(cfRawModel).replace('@cf/meta/', ''));
+    const cfState = document.getElementById('aiCfStateBadge');
+    if (cfState) {
+      if (!cf.configured) {
+        cfState.className = 'ai-tier-badge';
+        cfState.textContent = 'Chưa gắn Key';
+      } else if (cf.cooldownSec > 0) {
+        cfState.className = 'ai-tier-badge is-warn';
+        cfState.textContent = `Tạm nghỉ ${cf.cooldownSec}s`;
+      } else {
+        cfState.className = 'ai-tier-badge is-ready';
+        cfState.textContent = 'Dự phòng sẵn sàng';
+      }
+    }
+    const cfPct = Math.min(100, Math.max(0, Number(cf.usedPct || 0)));
+    const cfBar = document.getElementById('aiCfProgressBar');
+    if (cfBar) {
+      cfBar.style.width = `${cfPct}%`;
+      cfBar.className = `ai-progress-fill is-cloudflare${cfPct >= 90 ? ' is-danger' : (cfPct >= 75 ? ' is-warn' : '')}`;
+    }
+    setTxt('aiCfPctText', `${cfPct}%`);
+    setTxt('aiCfUsedCalls', fmtNum(cf.usedCalls));
+    setTxt('aiCfLimitCalls', fmtNum(cf.dailyLimit));
+    const cfRemEl = document.getElementById('aiCfRemainCalls');
+    if (cfRemEl) {
+      cfRemEl.textContent = fmtNum(cf.remainingCalls);
+      cfRemEl.className = cfPct >= 90 ? 'is-danger' : (cfPct >= 75 ? 'is-warn' : 'is-good');
+    }
+    const cft = cf.today || {};
+    setTxt(
+      'aiCfSubMeta',
+      cft.apiCalls > 0
+        ? `${fmtNum(cft.chatReplies)} câu trả lời • ${fmtNum(cft.toolCalls)} lượt Tool DB • ${fmtNum(cft.rateLimit429)} lần 429 • TB ${fmtNum(cft.avgLatencyMs)}ms`
+        : (cf.configured ? 'Tự động gánh khi cả Gemini và Groq hết hạn mức' : 'Thêm CLOUDFLARE_ACCOUNT_ID & CLOUDFLARE_API_TOKEN trên Vercel')
+    );
+
+    // Local & 30d Card (Tier 4)
     const lt = local.today || {};
-    const total30d = Number(gem.last30d?.chatReplies || 0) + Number(groq.last30d?.chatReplies || 0) + Number(local.last30d?.chatReplies || 0);
-    const tokensToday = Number(gt.totalTokens || 0) + Number(grt.totalTokens || 0);
+    const total30d = Number(gem.last30d?.chatReplies || 0) + Number(groq.last30d?.chatReplies || 0) + Number(cf.last30d?.chatReplies || 0) + Number(local.last30d?.chatReplies || 0);
+    const tokensToday = Number(gt.totalTokens || 0) + Number(grt.totalTokens || 0) + Number(cft.totalTokens || 0);
     setTxt('aiLocalTodayReplies', fmtNum(lt.chatReplies || 0));
     setTxt('aiTotal30dReplies', fmtNum(total30d));
     setTxt('aiTotalTokensMeta', `Token hôm nay: ${fmtNum(tokensToday)} • Bộ máy cũ tự chạy khi hết quota`);
 
     const gemInput = document.getElementById('inputAiGeminiLimit');
     const groqInput = document.getElementById('inputAiGroqLimit');
+    const cfInput = document.getElementById('inputAiCfLimit');
     if (gemInput && document.activeElement !== gemInput) gemInput.value = String(gem.dailyLimit || 500);
     if (groqInput && document.activeElement !== groqInput) groqInput.value = String(groq.dailyLimit || 1000);
+    if (cfInput && document.activeElement !== cfInput) cfInput.value = String(cf.dailyLimit || 250);
   }
 
   function toggleAiQuotaEditBox(forceState) {
@@ -13714,12 +13758,14 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (!isCurrentSuperAdmin()) return;
     const gemVal = Math.max(10, parseInt(document.getElementById('inputAiGeminiLimit')?.value, 10) || 500);
     const groqVal = Math.max(10, parseInt(document.getElementById('inputAiGroqLimit')?.value, 10) || 1000);
+    const cfVal = Math.max(10, parseInt(document.getElementById('inputAiCfLimit')?.value, 10) || 250);
     const btn = document.getElementById('btnSaveAiQuotaLimit');
     if (btn) btn.disabled = true;
     try {
       const res = await api.put('/api/admin/ai-usage/quota', {
         geminiDailyLimit: gemVal,
-        groqDailyLimit: groqVal
+        groqDailyLimit: groqVal,
+        cloudflareDailyLimit: cfVal
       });
       if (res && res.success && res.data) {
         renderAdminAiUsage(res.data);

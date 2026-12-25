@@ -1,9 +1,10 @@
 /**
- * AI AGENT SERVICE — TOOL-CALLING + CONTROLLED THINKING + 3-TIER FALLBACK + QUOTA TELEMETRY
+ * AI AGENT SERVICE — TOOL-CALLING + CONTROLLED THINKING + 4-TIER FALLBACK + QUOTA TELEMETRY
  * -----------------------------------------------------------------------------------------
  * Tier 1: Google Gemini (Thinking + Native Function Calling against live PostgreSQL)
  * Tier 2: Groq Cloud (Fast OpenAI-compatible Function Calling backup on 429/timeout)
- * Tier 3: Local Rule Engine (runEngine() in aiChatService.js — zero-token guaranteed uptime)
+ * Tier 3: Cloudflare Workers AI (OpenAI-compatible Edge LLM backup — 10,000 Neurons/day free)
+ * Tier 4: Local Rule Engine (runEngine() in aiChatService.js — zero-token guaranteed uptime)
  *
  * Security & Integrity Guardrails:
  * - Zero hallucinated prices/stock/orders: all numbers come strictly from backend tools.
@@ -29,13 +30,22 @@ const DEFAULT_GROQ_MODELS = [
   'openai/gpt-oss-20b'
 ];
 
+const DEFAULT_CLOUDFLARE_MODELS = [
+  process.env.CLOUDFLARE_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/meta/llama-3.1-8b-instruct-fast'
+];
+
 const LLM_TIMEOUT_MS = Math.max(3500, Number(process.env.GEMINI_TIMEOUT_MS) || 9000);
 const MAX_TOOL_ROUNDS = 3;
 const SESSION_RATE_WINDOW_MS = 60 * 1000;
 const SESSION_MAX_MSGS_PER_MIN = 8;
 const COOLDOWN_ON_429_MS = 45 * 1000;
 
-const providerCooldownUntil = { gemini: 0, groq: 0 };
+const providerCooldownUntil = { gemini: 0, groq: 0, cloudflare: 0 };
+
+function hasCloudflareWorkersAi() {
+  return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+}
 const sessionBuckets = new Map();
 
 // =====================================================================
@@ -154,9 +164,11 @@ async function getAiUsageDashboard() {
 
   const geminiDailyLimit = Math.max(10, parseInt(cfg?.ai_daily_quota_limit, 10) || 500);
   const groqDailyLimit = Math.max(10, parseInt(cfg?.ai_groq_daily_quota_limit, 10) || 1000);
+  const cfDailyLimit = Math.max(10, parseInt(cfg?.ai_cf_daily_quota_limit, 10) || 250);
 
   const geminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
   const groqKey = Boolean(process.env.GROQ_API_KEY);
+  const cfKey = hasCloudflareWorkersAi();
   const openaiKey = Boolean(process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.LLM_API_KEY);
 
   const emptyRow = (prov) => ({
@@ -178,6 +190,7 @@ async function getAiUsageDashboard() {
   const byProv = {
     gemini: emptyRow('gemini'),
     groq: emptyRow('groq'),
+    cloudflare: emptyRow('cloudflare'),
     local_fallback: emptyRow('local_fallback')
   };
 
@@ -222,6 +235,7 @@ async function getAiUsageDashboard() {
   const now = Date.now();
   const gemUsed = byProv.gemini.apiCalls;
   const groqUsed = byProv.groq.apiCalls;
+  const cfUsed = byProv.cloudflare.apiCalls;
 
   return {
     dateVn: todayDate,
@@ -249,6 +263,18 @@ async function getAiUsageDashboard() {
         usedPct: Math.min(100, Math.round((groqUsed / groqDailyLimit) * 100)),
         today: byProv.groq,
         last30d: month30d.groq || { apiCalls: 0, chatReplies: 0, toolCalls: 0, rateLimit429: 0, totalTokens: 0 }
+      },
+      cloudflare: {
+        configured: cfKey,
+        defaultModel: DEFAULT_CLOUDFLARE_MODELS[0],
+        fallbackModels: DEFAULT_CLOUDFLARE_MODELS.slice(1),
+        cooldownSec: Math.max(0, Math.ceil((providerCooldownUntil.cloudflare - now) / 1000)),
+        dailyLimit: cfDailyLimit,
+        usedCalls: cfUsed,
+        remainingCalls: Math.max(0, cfDailyLimit - cfUsed),
+        usedPct: Math.min(100, Math.round((cfUsed / cfDailyLimit) * 100)),
+        today: byProv.cloudflare,
+        last30d: month30d.cloudflare || { apiCalls: 0, chatReplies: 0, toolCalls: 0, rateLimit429: 0, totalTokens: 0 }
       },
       openaiCompatConfigured: openaiKey,
       localFallback: {
@@ -1014,30 +1040,19 @@ function toOpenAiTools() {
   }));
 }
 
-async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts }) {
-  let providerName = null;
-  let apiKey = null;
-  let baseUrl = null;
-  let candidateModels = [];
-
-  if (process.env.GROQ_API_KEY && Date.now() >= providerCooldownUntil.groq) {
-    providerName = 'groq';
-    apiKey = process.env.GROQ_API_KEY;
-    baseUrl = (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, '');
-    candidateModels = Array.from(new Set(DEFAULT_GROQ_MODELS.filter(Boolean)));
-  } else if (process.env.OPENAI_API_KEY) {
-    providerName = 'openai';
-    apiKey = process.env.OPENAI_API_KEY;
-    baseUrl = (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-    candidateModels = [process.env.LLM_MODEL || 'gpt-4o-mini'];
-  } else if (process.env.OPENROUTER_API_KEY) {
-    providerName = 'openai';
-    apiKey = process.env.OPENROUTER_API_KEY;
-    baseUrl = 'https://openrouter.ai/api/v1';
-    candidateModels = [process.env.LLM_MODEL || 'google/gemini-2.5-flash'];
+async function runOpenAiCompatAgent({
+  providerName,
+  apiKey,
+  baseUrl,
+  candidateModels,
+  userMessage,
+  history,
+  storeData,
+  opts
+}) {
+  if (!providerName || !apiKey || !baseUrl || !Array.isArray(candidateModels) || !candidateModels.length) {
+    return null;
   }
-
-  if (!providerName || !apiKey) return null;
 
   const systemText = buildAgentSystemPrompt(opts);
   const prior = (Array.isArray(history) ? history : []).slice(-11, -1);
@@ -1191,10 +1206,53 @@ async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts }) {
     if (!tryNext) break;
   }
 
-  if (providerName === 'groq') {
-    providerCooldownUntil.groq = Date.now() + COOLDOWN_ON_429_MS;
+  if (providerName in providerCooldownUntil) {
+    providerCooldownUntil[providerName] = Date.now() + COOLDOWN_ON_429_MS;
   }
   return null;
+}
+
+async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts }) {
+  if (process.env.GROQ_API_KEY && Date.now() >= providerCooldownUntil.groq) {
+    return runOpenAiCompatAgent({
+      providerName: 'groq',
+      apiKey: process.env.GROQ_API_KEY,
+      baseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
+      candidateModels: Array.from(new Set(DEFAULT_GROQ_MODELS.filter(Boolean))),
+      userMessage, history, storeData, opts
+    });
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return runOpenAiCompatAgent({
+      providerName: 'openai',
+      apiKey: process.env.OPENAI_API_KEY,
+      baseUrl: (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
+      candidateModels: [process.env.LLM_MODEL || 'gpt-4o-mini'],
+      userMessage, history, storeData, opts
+    });
+  }
+  if (process.env.OPENROUTER_API_KEY) {
+    return runOpenAiCompatAgent({
+      providerName: 'openai',
+      apiKey: process.env.OPENROUTER_API_KEY,
+      baseUrl: 'https://openrouter.ai/api/v1',
+      candidateModels: [process.env.LLM_MODEL || 'google/gemini-2.5-flash'],
+      userMessage, history, storeData, opts
+    });
+  }
+  return null;
+}
+
+async function runCloudflareWorkersAiAgent({ userMessage, history, storeData, opts }) {
+  if (!hasCloudflareWorkersAi() || Date.now() < providerCooldownUntil.cloudflare) return null;
+  const accountId = encodeURIComponent(String(process.env.CLOUDFLARE_ACCOUNT_ID).trim());
+  return runOpenAiCompatAgent({
+    providerName: 'cloudflare',
+    apiKey: String(process.env.CLOUDFLARE_API_TOKEN).trim(),
+    baseUrl: `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
+    candidateModels: Array.from(new Set(DEFAULT_CLOUDFLARE_MODELS.filter(Boolean))),
+    userMessage, history, storeData, opts
+  });
 }
 
 // =====================================================================
@@ -1205,6 +1263,7 @@ function hasConfiguredLlm() {
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
     process.env.GROQ_API_KEY ||
+    hasCloudflareWorkersAi() ||
     process.env.OPENAI_API_KEY ||
     process.env.OPENROUTER_API_KEY ||
     (process.env.LLM_API_KEY && process.env.LLM_BASE_URL)
@@ -1236,6 +1295,16 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
   // Tier 2: Groq / OpenAI-compat Function Calling backup
   if (!res) {
     res = await runGroqOrOpenAiAgent({
+      userMessage,
+      history: conversationHistory,
+      storeData,
+      opts
+    });
+  }
+
+  // Tier 3: Cloudflare Workers AI backup (10,000 Neurons/day free)
+  if (!res) {
+    res = await runCloudflareWorkersAiAgent({
       userMessage,
       history: conversationHistory,
       storeData,

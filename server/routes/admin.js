@@ -3313,10 +3313,12 @@ router.put('/ai-usage/quota', requireSuperAdmin, async (req, res, next) => {
   try {
     const geminiDailyLimit = Math.max(10, Math.min(100000, parseInt(req.body?.geminiDailyLimit, 10) || 500));
     const groqDailyLimit = Math.max(10, Math.min(100000, parseInt(req.body?.groqDailyLimit, 10) || 1000));
+    const cloudflareDailyLimit = Math.max(10, Math.min(100000, parseInt(req.body?.cloudflareDailyLimit, 10) || 250));
 
     await settingsService.update({
       ai_daily_quota_limit: geminiDailyLimit,
-      ai_groq_daily_quota_limit: groqDailyLimit
+      ai_groq_daily_quota_limit: groqDailyLimit,
+      ai_cf_daily_quota_limit: cloudflareDailyLimit
     });
 
     await auditService.logAdminAction({
@@ -3325,7 +3327,7 @@ router.put('/ai-usage/quota', requireSuperAdmin, async (req, res, next) => {
       action: 'UPDATE_AI_QUOTA_CONFIG',
       targetType: 'settings',
       targetId: 'ai_quota',
-      summary: `Cập nhật ngưỡng theo dõi hạn mức AI ngày: Gemini=${geminiDailyLimit} lượt, Groq=${groqDailyLimit} lượt`
+      summary: `Cập nhật ngưỡng theo dõi hạn mức AI ngày: Gemini=${geminiDailyLimit}, Groq=${groqDailyLimit}, Cloudflare=${cloudflareDailyLimit} lượt`
     });
 
     const data = await aiAgentService.getAiUsageDashboard();

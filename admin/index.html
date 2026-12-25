@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261224_04">
+  <link rel="stylesheet" href="css/admin.css?v=20261225_01">
   <script>
     (function() {
       try {
@@ -1235,7 +1235,37 @@
                 <div class="ai-tier-meta" id="aiGroqSubMeta">Tự động gánh khi Gemini chạm hạn mức 429</div>
               </div>
 
-              <!-- Tầng 3: Bé Bot AI 1:64 Nội bộ + Tổng 30 ngày -->
+              <!-- Tầng 3: Cloudflare Workers AI -->
+              <div class="ai-tier-box is-cloudflare" id="aiTierCfBox">
+                <div class="ai-tier-top">
+                  <div class="ai-tier-identity">
+                    <div class="ai-tier-brand-logo is-cloudflare" aria-hidden="true" title="Cloudflare Workers AI">
+                      <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+                        <path d="M23.6 22.2H9.2C6.9 22.2 5 20.4 5 18.1C5 16.1 6.4 14.4 8.3 14.1C8.8 10.9 11.6 8.5 14.9 8.5C18.3 8.5 21.1 10.9 21.6 14.2C21.8 14.2 22 14.1 22.3 14.1C24.7 14.1 26.7 16 26.7 18.3C26.7 20.5 25.3 22.2 23.6 22.2Z" fill="#F38020"/>
+                        <path d="M24.2 22.2H18.1C18.1 20.2 19.8 18.5 21.9 18.5C23.5 18.5 24.9 19.4 25.5 20.8C25.2 21.6 24.7 22.2 24.2 22.2Z" fill="#FAAE40"/>
+                      </svg>
+                    </div>
+                    <div class="ai-tier-titles">
+                      <strong class="ai-tier-name">Tầng 3 • Cloudflare AI</strong>
+                      <span class="ai-tier-model" id="aiCfModelBadge">llama-3.3-70b-fp8</span>
+                    </div>
+                  </div>
+                  <span class="ai-tier-badge" id="aiCfStateBadge">--</span>
+                </div>
+                <div class="ai-progress-row">
+                  <div class="ai-progress-track">
+                    <div class="ai-progress-fill is-cloudflare" id="aiCfProgressBar" style="width:0%;"></div>
+                  </div>
+                  <span class="ai-progress-pct" id="aiCfPctText">0%</span>
+                </div>
+                <div class="ai-tier-numbers">
+                  <span>Đã dùng: <strong id="aiCfUsedCalls">0</strong> / <strong id="aiCfLimitCalls">250</strong> lượt API</span>
+                  <span>Ước tính còn: <strong id="aiCfRemainCalls" class="is-good">250</strong> lượt</span>
+                </div>
+                <div class="ai-tier-meta" id="aiCfSubMeta">Dự phòng 10.000 Neurons/ngày miễn phí</div>
+              </div>
+
+              <!-- Tầng 4: Bé Bot AI 1:64 Nội bộ + Tổng 30 ngày -->
               <div class="ai-tier-box ai-tier-local">
                 <div class="ai-tier-top">
                   <div class="ai-tier-identity">
@@ -1256,7 +1286,7 @@
                       </svg>
                     </div>
                     <div class="ai-tier-titles">
-                      <strong class="ai-tier-name">Tầng 3 • Bé Bot AI 1:64</strong>
+                      <strong class="ai-tier-name">Tầng 4 • Bé Bot AI 1:64</strong>
                       <span class="ai-tier-model">PostgreSQL Local Engine</span>
                     </div>
                   </div>
@@ -1280,6 +1310,10 @@
                 <label>
                   <span>Hạn mức Groq dự phòng / ngày</span>
                   <input type="number" id="inputAiGroqLimit" class="form-control" min="10" max="100000" value="1000">
+                </label>
+                <label>
+                  <span>Hạn mức Cloudflare AI / ngày</span>
+                  <input type="number" id="inputAiCfLimit" class="form-control" min="10" max="100000" value="250">
                 </label>
                 <div class="ai-quota-config-btns">
                   <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" onclick="toggleAiQuotaEditBox(false)">Đóng</button>
@@ -3373,6 +3407,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261224_01"></script>
-  <script src="js/admin.js?v=20261224_04"></script>
+  <script src="js/admin.js?v=20261225_01"></script>
 </body>
 </html>
