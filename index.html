@@ -54,7 +54,7 @@
 
   <!-- Modular CSS Bundle -->
   <link rel="stylesheet" href="css/style.css?v=20261223_08">
-  <link rel="stylesheet" href="css/chat.css?v=20261224_04">
+  <link rel="stylesheet" href="css/chat.css?v=20261225_02">
 </head>
 <body>
 
@@ -2667,12 +2667,15 @@
         </div>
       </div>
 
-      <!-- Góc phải Box Chat: Zalo nhanh trên Mobile + Nút đóng -->
+      <!-- Góc phải Box Chat: Zalo nhanh trên Mobile + Mở rộng trên Desktop + Nút đóng -->
       <div class="ai-chat-header-actions">
         <a href="https://zalo.me/0981903400" target="_blank" rel="noopener noreferrer" class="ai-header-zalo-mob" title="Chat Zalo Admin: 0981.903.400">
           <img src="image/iconZalo.webp" alt="Zalo 0981.903.400">
           <span>Zalo</span>
         </a>
+        <button type="button" class="btn-chat-expand" id="btnChatExpand" onclick="toggleAiChatExpand()" aria-label="Mở rộng khung chat" title="Phóng to / Thu gọn khung chat">
+          <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+        </button>
         <button type="button" class="btn-chat-close" onclick="closeAiChat()" aria-label="Đóng khung chat" title="Đóng">
           <i class="fa-solid fa-xmark"></i>
         </button>
@@ -2796,6 +2799,6 @@
   <!-- Unified API Client & Application Script -->
   <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261224_04"></script>
+  <script src="js/app.js?v=20261225_02"></script>
 </body>
 </html>

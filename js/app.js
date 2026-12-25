@@ -17567,11 +17567,32 @@ function syncMobileChatViewport() {
   if (window.visualViewport) {
     const vv = window.visualViewport;
     const keyboardOffset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
-    const sheetHeight = Math.max(280, Math.round(vv.height - (keyboardOffset > 40 ? 0 : 8)));
+    const sheetHeight = Math.max(300, Math.round(vv.height - (keyboardOffset > 40 ? 0 : 6)));
     win.style.setProperty('--ai-vv-height', `${sheetHeight}px`);
     win.style.setProperty('--ai-vv-bottom', `${keyboardOffset}px`);
+    if (keyboardOffset > 40) {
+      requestAnimationFrame(() => scrollChatToBottom());
+    }
   }
 }
+
+function toggleAiChatExpand(forceState) {
+  const win = document.getElementById('aiChatWindow');
+  const btn = document.getElementById('btnChatExpand');
+  if (!win || window.innerWidth <= 768) return;
+  const nextExpanded = typeof forceState === 'boolean'
+    ? forceState
+    : !win.classList.contains('is-expanded');
+  win.classList.toggle('is-expanded', nextExpanded);
+  if (btn) {
+    btn.title = nextExpanded ? 'Thu gọn khung chat' : 'Phóng to khung chat';
+    btn.innerHTML = nextExpanded
+      ? '<i class="fa-solid fa-down-left-and-up-right-to-center"></i>'
+      : '<i class="fa-solid fa-up-right-and-down-left-from-center"></i>';
+  }
+  try { localStorage.setItem('minigt_ai_chat_expanded', nextExpanded ? '1' : '0'); } catch (_) {}
+}
+window.toggleAiChatExpand = toggleAiChatExpand;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('resize', syncMobileChatViewport, { passive: true });
@@ -17708,6 +17729,13 @@ function openAiChat(focusInput = true) {
   if (!win) return;
 
   isChatOpen = true;
+  if (window.innerWidth > 768) {
+    try {
+      if (localStorage.getItem('minigt_ai_chat_expanded') === '1') {
+        toggleAiChatExpand(true);
+      }
+    } catch (_) {}
+  }
   win.classList.add('active');
   win.style.zIndex = '100030';
   if (launcher) launcher.classList.add('active');
@@ -17845,27 +17873,77 @@ function extractSkusFromChatText(text) {
 
 function formatChatText(str) {
   if (!str) return '';
-  let escaped = escapeHtml(str);
-  // Định dạng in đậm **nội dung**
-  escaped = escaped.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
-  // ƯU TIÊN 1: Nhận diện Mã Đơn Hàng (#MGT-20..., #ORD-..., #DH-...) thành nút bấm mở Modal Đơn hàng
-  // (Tuyệt đối không để regex SKU phía sau nuốt nhầm MGT-202611... thành mã xe không tồn tại!)
-  escaped = escaped.replace(/#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10}|(?:ORD|DH)[\-_][A-Z0-9\-]{4,20})\b/gi, (full, ordCode) => {
-    const cleanOrd = ordCode.toUpperCase().replace(/\s+/g, '-');
-    return `<button type="button" class="ai-chat-order-link" onclick="openOrderFromChat('${cleanOrd}')" title="Bấm để mở xem đơn hàng #${cleanOrd}"><i class="fa-solid fa-box"></i> #${cleanOrd}</button>`;
-  });
+  const formatInline = (rawLine) => {
+    let s = escapeHtml(rawLine);
+    // Inline code `...`
+    s = s.replace(/`([^`\n]+)`/g, '<code class="chat-inline-code">$1</code>');
+    // Bold **...**
+    s = s.replace(/\*\*([^\n*](?:[^\n]*?[^\n*])?)\*\*/g, '<strong>$1</strong>');
+    // Italic *...* (tránh khớp dấu * đơn lẻ hoặc phép nhân)
+    s = s.replace(/(^|[\s(\[«"'])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?=[\s).,!?:;\]»"']|$)/g, '$1<em>$2</em>');
 
-  // ƯU TIÊN 2: Biến mọi mã SKU dạng [MGT00550], [PR640325], [POP001]... thành nút bấm mở xem nhanh xe
-  escaped = escaped.replace(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/g, (full, sku) => {
-    const up = String(sku).toUpperCase();
-    if (up === 'SKU' || up === 'ESCALATE') return full;
-    return `<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}"><i class="fa-solid fa-magnifying-glass"></i> #${up}</button>`;
-  });
-  escaped = escaped.replace(/#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]+)/g, '<button type="button" class="chat-sku-link" onclick="openQuickViewBySku(\'$1\')" title="Bấm để xem chi tiết mẫu xe $1"><i class="fa-solid fa-magnifying-glass"></i> #$1</button>');
-  // Định dạng xuống dòng
-  escaped = escaped.replace(/\n/g, '<br>');
-  return escaped;
+    // ƯU TIÊN 1: Nhận diện Mã Đơn Hàng (#MGT-20..., #ORD-..., #DH-...) thành nút bấm mở Modal Đơn hàng
+    s = s.replace(/#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10}|(?:ORD|DH)[\-_][A-Z0-9\-]{4,20})\b/gi, (full, ordCode) => {
+      const cleanOrd = ordCode.toUpperCase().replace(/\s+/g, '-');
+      return `<button type="button" class="ai-chat-order-link" onclick="openOrderFromChat('${cleanOrd}')" title="Bấm để mở xem đơn hàng #${cleanOrd}"><i class="fa-solid fa-box"></i> #${cleanOrd}</button>`;
+    });
+
+    // ƯU TIÊN 2: Biến mọi mã SKU dạng [MGT00550], [PR640325], [POP001]... thành nút bấm mở xem nhanh xe
+    s = s.replace(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/g, (full, sku) => {
+      const up = String(sku).toUpperCase();
+      if (up === 'SKU' || up === 'ESCALATE') return full;
+      return `<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}"><i class="fa-solid fa-magnifying-glass"></i> #${up}</button>`;
+    });
+    s = s.replace(/#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]+)/g, '<button type="button" class="chat-sku-link" onclick="openQuickViewBySku(\'$1\')" title="Bấm để xem chi tiết mẫu xe $1"><i class="fa-solid fa-magnifying-glass"></i> #$1</button>');
+    return s;
+  };
+
+  const lines = String(str).replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let prevWasBlock = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      if (out.length > 0 && !out[out.length - 1].includes('chat-md-gap')) {
+        out.push('<div class="chat-md-gap"></div>');
+      }
+      prevWasBlock = true;
+      continue;
+    }
+
+    const bulletMatch = trimmed.match(/^(?:[-•*]|\u2022)\s+(.+)$/);
+    if (bulletMatch) {
+      out.push(`<div class="chat-md-li"><span class="chat-md-dot"></span><span class="chat-md-li-body">${formatInline(bulletMatch[1])}</span></div>`);
+      prevWasBlock = true;
+      continue;
+    }
+
+    const numMatch = trimmed.match(/^(\d{1,2})\.\s+(.+)$/);
+    if (numMatch) {
+      out.push(`<div class="chat-md-li is-num"><span class="chat-md-num">${numMatch[1]}.</span><span class="chat-md-li-body">${formatInline(numMatch[2])}</span></div>`);
+      prevWasBlock = true;
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+    if (headingMatch) {
+      out.push(`<div class="chat-md-heading">${formatInline(headingMatch[1])}</div>`);
+      prevWasBlock = true;
+      continue;
+    }
+
+    if (out.length > 0 && !prevWasBlock) {
+      out.push('<br>');
+    }
+    out.push(`<span class="chat-md-line">${formatInline(raw)}</span>`);
+    prevWasBlock = false;
+  }
+
+  return out.join('');
 }
 
 function renderChatMessageBubble(senderType, senderName, text, timeStr, msgMeta = null) {
@@ -18244,9 +18322,12 @@ async function handleSendChatMessage(e) {
   typingEl.className = 'ai-typing-indicator';
   typingEl.id = 'aiTypingIndicator';
   typingEl.innerHTML = `
-    <span class="ai-typing-dot"></span>
-    <span class="ai-typing-dot"></span>
-    <span class="ai-typing-dot"></span>
+    <span class="ai-typing-dots">
+      <span class="ai-typing-dot"></span>
+      <span class="ai-typing-dot"></span>
+      <span class="ai-typing-dot"></span>
+    </span>
+    <span class="ai-typing-label">Bé Bot đang suy nghĩ...</span>
   `;
   box.appendChild(typingEl);
   scrollChatToBottom();
