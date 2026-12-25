@@ -12450,3 +12450,228 @@ body {
   background: rgba(39, 29, 7, 0.92);
   border-top-color: rgba(245, 158, 11, 0.35);
 }
+
+/* =====================================================================
+   10. ADMIN CHAT CONSOLE v6 — SPACIOUS VIEWPORT, 2-LINE INBOX CARDS & CHAT ALERTS
+   ===================================================================== */
+.ai-quota-inline-summary {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--saas-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-quota-monitor-card:not(.is-collapsed) .ai-quota-inline-summary {
+  display: none;
+}
+
+.ai-quota-monitor-card.is-collapsed {
+  margin-bottom: 10px;
+  padding: 9px 14px;
+}
+
+#pane-chat .admin-chat-layout {
+  height: calc(100vh - 148px);
+  min-height: 600px;
+  max-height: 860px;
+}
+
+#pane-chat .admin-chat-sidebar {
+  width: 316px;
+}
+
+#pane-chat .admin-conversations-list {
+  padding: 8px;
+  gap: 5px;
+}
+
+.btn-chat-desktop-notif {
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #4f46e5;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.16s ease;
+}
+
+.btn-chat-desktop-notif:hover {
+  background: #4f46e5;
+  color: #ffffff;
+  border-color: #4f46e5;
+}
+
+/* Messenger/Zendesk Compact 2-Line Conversation Item */
+.admin-conv-item.compact {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border-width: 1px;
+}
+
+.admin-conv-item.compact.has-pending {
+  border-left: 3.5px solid #e10600;
+  background: #fff8f8;
+}
+
+.admin-conv-item.compact.selected {
+  border-color: #e10600;
+  background: #fff1f2;
+}
+
+.conv-compact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.conv-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.admin-conv-item.compact .conv-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 12.5px;
+}
+
+.conv-status-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: #94a3b8;
+}
+
+.conv-status-dot.is-urgent { background: #e10600; }
+.conv-status-dot.is-admin { background: #2563eb; }
+.conv-status-dot.is-bot { background: #7c3aed; }
+.conv-status-dot.is-done { background: #10b981; }
+
+.conv-compact-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.conv-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.admin-conv-item.compact .conv-quick-pin-btn {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.admin-conv-item.compact:hover .conv-quick-pin-btn,
+.admin-conv-item.compact .conv-quick-pin-btn.active {
+  opacity: 1;
+}
+
+.conv-pin-inline {
+  font-size: 10px;
+  color: #d97706;
+  margin-right: 2px;
+}
+
+.conv-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-conv-item.compact .conv-last-msg {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-conv-item.compact.has-unread .conv-last-msg,
+.admin-conv-item.compact.has-pending .conv-last-msg {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.admin-conv-item.compact .conv-last-msg.is-pending-q {
+  color: #b91c1c;
+}
+
+.admin-conv-item.compact .conv-unread-pill {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+.conv-mini-status {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+
+.conv-mini-status.is-admin { background: #eff6ff; color: #1d4ed8; }
+.conv-mini-status.is-bot { background: #f5f3ff; color: #6d28d9; }
+.conv-mini-status.is-done { background: #ecfdf5; color: #047857; }
+.conv-mini-status.is-urgent { background: #fee2e2; color: #b91c1c; }
+
+/* Chat Alert Popup Variant */
+.admin-order-alert-popup.is-chat {
+  border-left-color: #4f46e5 !important;
+}
+
+.admin-order-alert-popup.is-chat .order-alert-badge {
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.admin-order-alert-popup.is-chat .order-alert-pulse-dot {
+  background: #4f46e5;
+}
+
+.admin-order-alert-popup.is-chat .btn-alert-view {
+  background: #4f46e5;
+}
+
+.admin-order-alert-popup.is-chat .btn-alert-view:hover {
+  background: #4338ca;
+}
+
+[data-theme="dark"] .admin-conv-item.compact.has-pending {
+  background: rgba(225, 6, 0, 0.14);
+}
+
+[data-theme="dark"] .admin-conv-item.compact.has-unread .conv-last-msg,
+[data-theme="dark"] .admin-conv-item.compact.has-pending .conv-last-msg {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .conv-status-dot {
+  border-color: #1e293b;
+}

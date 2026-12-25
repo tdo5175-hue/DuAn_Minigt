@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261225_01">
+  <link rel="stylesheet" href="css/admin.css?v=20261225_03">
   <script>
     (function() {
       try {
@@ -1118,10 +1118,10 @@
         </div>
       </section>
 
-      <!-- TAB CHAT: HỖ TRỢ KHÁCH HÀNG & AI CHATBOT (PRO SUPPORT CONSOLE v5) -->
+      <!-- TAB CHAT: HỖ TRỢ KHÁCH HÀNG & AI CHATBOT (PRO SUPPORT CONSOLE v6 — SPACIOUS) -->
       <section class="tab-pane" id="pane-chat" style="display: none;">
-        <!-- BẢNG THEO DÕI TRẠNG THÁI AI ENGINE & HẠN MỨC QUOTA NGÀY (UTC+7) -->
-        <div class="ai-quota-monitor-card" id="aiQuotaMonitorCard">
+        <!-- THANH TRẠNG THÁI AI ENGINE GỌN 1 DÒNG (MẶC ĐỊNH THU GỌN ĐỂ DÀNH KHÔNG GIAN CHO CHAT) -->
+        <div class="ai-quota-monitor-card is-collapsed" id="aiQuotaMonitorCard">
           <div class="ai-quota-head">
             <div class="ai-quota-title-group">
               <span class="ai-quota-title">
@@ -1138,10 +1138,11 @@
                     <path d="M14 6.5C14.7 10.6 17.4 13.3 21.5 14C17.4 14.7 14.7 17.4 14 21.5C13.3 17.4 10.6 14.7 6.5 14C10.6 13.3 13.3 10.6 14 6.5Z" fill="#ffffff"/>
                   </svg>
                 </span>
-                Bộ máy Bé Bot AI &amp; Hạn mức hôm nay
+                Bộ máy Bé Bot AI
               </span>
-              <span class="ai-quota-date-pill" id="aiQuotaDateLabel">UTC+7</span>
               <span class="ai-engine-status-pill" id="aiPrimaryStatusPill">Đang kiểm tra...</span>
+              <span class="ai-quota-inline-summary" id="aiQuotaInlineSummary"></span>
+              <span class="ai-quota-date-pill" id="aiQuotaDateLabel" style="display:none;">UTC+7</span>
             </div>
             <div class="ai-quota-actions">
               <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" id="btnToggleAiQuotaConfig" style="display:none;" onclick="toggleAiQuotaEditBox()">
@@ -1153,8 +1154,8 @@
               <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" onclick="loadAdminAiUsage()" title="Làm mới số liệu hạn mức">
                 <i class="fa-solid fa-rotate-right"></i>
               </button>
-              <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" id="btnCollapseAiQuota" onclick="toggleAiQuotaCollapse()" title="Thu gọn / Mở rộng bảng hạn mức để xem chat rộng hơn">
-                <i class="fa-solid fa-chevron-up" id="iconCollapseAiQuota"></i> <span id="lblCollapseAiQuota">Thu gọn</span>
+              <button type="button" class="btn-admin btn-admin-outline ai-quota-btn" id="btnCollapseAiQuota" onclick="toggleAiQuotaCollapse()" title="Mở rộng / Thu gọn chi tiết 4 tầng AI">
+                <i class="fa-solid fa-chevron-down" id="iconCollapseAiQuota"></i> <span id="lblCollapseAiQuota">Xem hạn mức</span>
               </button>
             </div>
           </div>
@@ -1327,38 +1328,6 @@
           </div>
         </div>
 
-        <!-- Thanh KPI Tổng Quan Hỗ Trợ Chat -->
-        <div class="admin-chat-kpi-grid">
-          <div class="admin-chat-kpi-card urgent" onclick="setAdminChatFilter('waiting_admin')" title="Bấm để lọc các cuộc hội thoại có câu hỏi chờ Admin" data-i18n-title="chat_kpi_pending_tip">
-            <div class="chat-kpi-icon"><i class="fa-solid fa-bell-concierge"></i></div>
-            <div class="chat-kpi-info">
-              <span class="chat-kpi-label" data-i18n="chat_kpi_pending">Câu hỏi chờ Admin giải đáp</span>
-              <strong class="chat-kpi-value" id="chatKpiPendingQuestions">0</strong>
-            </div>
-          </div>
-          <div class="admin-chat-kpi-card active-chat" onclick="setAdminChatFilter('admin_joined')" title="Bấm để lọc các cuộc hội thoại Admin đang trực tiếp hỗ trợ" data-i18n-title="chat_kpi_active_tip">
-            <div class="chat-kpi-icon"><i class="fa-solid fa-headset"></i></div>
-            <div class="chat-kpi-info">
-              <span class="chat-kpi-label" data-i18n="chat_kpi_active">Admin đang hỗ trợ</span>
-              <strong class="chat-kpi-value" id="chatKpiAdminActive">0</strong>
-            </div>
-          </div>
-          <div class="admin-chat-kpi-card bot-auto" onclick="setAdminChatFilter('bot_active')" title="Bấm để xem các hội thoại Bé Bot AI đã tự giải đáp" data-i18n-title="chat_kpi_bot_tip">
-            <div class="chat-kpi-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-            <div class="chat-kpi-info">
-              <span class="chat-kpi-label" data-i18n="chat_kpi_bot">Bé Bot AI tự giải đáp</span>
-              <strong class="chat-kpi-value" id="chatKpiBotActive">0</strong>
-            </div>
-          </div>
-          <div class="admin-chat-kpi-card resolved" onclick="setAdminChatFilter('all')" title="Tổng số cuộc hội thoại thực tế của khách hàng" data-i18n-title="chat_kpi_total_tip">
-            <div class="chat-kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
-            <div class="chat-kpi-info">
-              <span class="chat-kpi-label" data-i18n="chat_kpi_total">Tổng hội thoại thực tế</span>
-              <strong class="chat-kpi-value" id="chatKpiTotalConvs">0</strong>
-            </div>
-          </div>
-        </div>
-
         <div class="admin-card admin-chat-shell">
           <div class="admin-chat-layout">
             <!-- CỘT TRÁI: HỘP THƯ HỘI THOẠI KHÁCH HÀNG -->
@@ -1366,9 +1335,14 @@
               <div class="admin-chat-sidebar-top">
                 <div class="admin-chat-sidebar-title-row">
                   <h3><i class="fa-solid fa-comments"></i> <span data-i18n="chat_inbox_title">Hộp Thư Khách Hàng</span></h3>
-                  <button type="button" class="btn-chat-refresh" onclick="loadAdminChats(true)" title="Làm mới danh sách hội thoại" data-i18n-title="btn_refresh">
-                    <i class="fa-solid fa-rotate"></i> <span data-i18n="btn_refresh">Làm mới</span>
-                  </button>
+                  <div style="display:flex; align-items:center; gap:5px;">
+                    <button type="button" class="btn-chat-desktop-notif" id="btnEnableAdminDesktopNotif" style="display:none;" onclick="requestAdminDesktopNotifPermission()" title="Bật thông báo trên màn hình máy tính khi có khách nhắn">
+                      <i class="fa-regular fa-bell"></i>
+                    </button>
+                    <button type="button" class="btn-chat-refresh" onclick="loadAdminChats(true)" title="Làm mới danh sách hội thoại" data-i18n-title="btn_refresh">
+                      <i class="fa-solid fa-rotate"></i> <span data-i18n="btn_refresh">Làm mới</span>
+                    </button>
+                  </div>
                 </div>
 
                 <!-- Ô tìm kiếm hội thoại / câu hỏi -->
@@ -3407,6 +3381,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261224_01"></script>
-  <script src="js/admin.js?v=20261225_01"></script>
+  <script src="js/admin.js?v=20261225_03"></script>
 </body>
 </html>

@@ -442,9 +442,79 @@ async function sendNewsletterWelcomeEmail(recipientEmail, settings = {}) {
   }
 }
 
+const adminChatAlertCooldown = new Map();
+const ADMIN_CHAT_EMAIL_COOLDOWN_MS = 10 * 60 * 1000;
+
+async function sendAdminChatAlertEmail({ conversationId, customerName, customerPhone, customerEmail, message }) {
+  const emailUser = process.env.EMAIL_USER;
+  const emailPass = process.env.EMAIL_PASS;
+  const toEmail = String(process.env.ADMIN_ALERT_EMAIL || emailUser || '').trim();
+  if (!emailUser || !emailPass || !toEmail) return { sent: false, skipped: 'NO_SMTP' };
+
+  const key = String(conversationId || '0');
+  const now = Date.now();
+  const lastSent = adminChatAlertCooldown.get(key) || 0;
+  if (now - lastSent < ADMIN_CHAT_EMAIL_COOLDOWN_MS) {
+    return { sent: false, skipped: 'COOLDOWN' };
+  }
+  adminChatAlertCooldown.set(key, now);
+  if (adminChatAlertCooldown.size > 500) {
+    for (const [k, ts] of adminChatAlertCooldown.entries()) {
+      if (now - ts > ADMIN_CHAT_EMAIL_COOLDOWN_MS) adminChatAlertCooldown.delete(k);
+    }
+  }
+
+  const esc = (s) => String(s || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const name = String(customerName || 'Khách vãng lai').trim();
+  const preview = String(message || '').trim().slice(0, 350);
+  const adminUrl = (process.env.PUBLIC_APP_URL || 'https://projectnhom2.vercel.app').replace(/\/+$/, '') + '/admin/';
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;color:#0f172a;">
+      <div style="background:#0f172a;color:#ffffff;padding:14px 18px;font-weight:700;font-size:15px;">
+        MINI GT Biên Hòa • Khách hàng đang chờ Admin phản hồi
+      </div>
+      <div style="padding:18px;background:#ffffff;line-height:1.6;font-size:14px;">
+        <p style="margin:0 0 10px;"><strong>Khách hàng:</strong> ${esc(name)}${customerPhone ? ` • ${esc(customerPhone)}` : ''}${customerEmail ? ` • ${esc(customerEmail)}` : ''}</p>
+        <div style="background:#f8fafc;border-left:4px solid #e10600;padding:12px 14px;border-radius:6px;margin:0 0 16px;">
+          "${esc(preview)}"
+        </div>
+        <a href="${esc(adminUrl)}" style="display:inline-block;background:#e10600;color:#ffffff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px;">
+          Mở trang Admin để trả lời ngay
+        </a>
+        <p style="margin:14px 0 0;font-size:12px;color:#64748b;">Hội thoại #${esc(key)} • Hệ thống tự giới hạn tối đa 1 email / 10 phút cho mỗi hội thoại.</p>
+      </div>
+    </div>
+  `;
+
+  try {
+    let timeoutId = null;
+    await Promise.race([
+      mailTransporter.sendMail({
+        from: `"MINI GT AI Support" <${emailUser}>`,
+        to: toEmail,
+        subject: `[Hỗ trợ #${key}] ${name} đang chờ Admin trả lời`,
+        text: `Khách ${name}${customerPhone ? ` (${customerPhone})` : ''} vừa nhắn: "${preview}"\nMở Admin để trả lời: ${adminUrl}`,
+        html
+      }),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('SMTP_TIMEOUT')), 6000);
+      })
+    ]).finally(() => {
+      if (timeoutId) clearTimeout(timeoutId);
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn('[MAIL ADMIN CHAT ALERT]:', err.message);
+    return { sent: false, error: err.message };
+  }
+}
+
 module.exports = {
   mailTransporter,
   sendOrderConfirmationEmail,
   sendOrderDeliveredEmail,
-  sendNewsletterWelcomeEmail
+  sendNewsletterWelcomeEmail,
+  sendAdminChatAlertEmail
 };

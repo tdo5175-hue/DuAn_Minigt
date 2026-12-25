@@ -2137,6 +2137,7 @@
     return {
       id: raw.id,
       orderId: raw.orderId || meta.orderId || null,
+      conversationId: Number(meta.conversationId || raw.conversationId || 0) || null,
       code: raw.orderCode || raw.code || meta.orderCode || '',
       eventType: String(raw.eventType || raw.type || 'ORDER_CREATED').toUpperCase(),
       title: raw.title || '',
@@ -2145,6 +2146,7 @@
       messageEn: raw.messageEn || raw.message_en || raw.message || '',
       customerName: meta.customerName || raw.customerName || t('cust_fallback_name', 'Khách hàng'),
       phone: meta.phone || raw.phone || '',
+      preview: meta.preview || '',
       total: Number(meta.total ?? raw.total ?? 0),
       paymentMethod: meta.paymentMethod || raw.paymentMethod || 'COD',
       read: Boolean(raw.isRead ?? raw.read),
@@ -2156,11 +2158,28 @@
     if (!notif) return;
     hydrateAdminNotifSessionCache();
     const idKey = notif.id ? `id:${notif.id}` : null;
-    const semanticKey = `ev:${String(notif.code || '').toUpperCase()}:${String(notif.eventType || '').toUpperCase()}:${Math.round(Number(notif.total || 0))}`;
+    const semanticKey = notif.eventType === 'CHAT_NEEDS_ADMIN'
+      ? `ev:CHAT:${notif.conversationId || 0}:${String(notif.time || '').slice(0, 16)}`
+      : `ev:${String(notif.code || '').toUpperCase()}:${String(notif.eventType || '').toUpperCase()}:${Math.round(Number(notif.total || 0))}`;
     if ((idKey && shownOrderAlertKeys.has(idKey)) || shownOrderAlertKeys.has(semanticKey)) return;
     if (idKey) shownOrderAlertKeys.add(idKey);
     shownOrderAlertKeys.add(semanticKey);
     persistAdminNotifSessionCache();
+
+    // Browser Desktop Notification khi tab Admin đang chạy nền / thu nhỏ
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+      try {
+        const desktopNotif = new Notification(notif.title || 'MINI GT Admin', {
+          body: notif.message || `${notif.customerName}`,
+          tag: semanticKey
+        });
+        desktopNotif.onclick = () => {
+          window.focus();
+          handleNotifItemClick(notif.code || '', notif.orderId || null, notif.id || '');
+          desktopNotif.close();
+        };
+      } catch (_) {}
+    }
 
     let container = document.getElementById('adminOrderAlertContainer');
     if (!container) {
@@ -2176,15 +2195,18 @@
 
     const isEn = (localStorage.getItem('minigt_lang') || 'vi') === 'en';
     const ev = String(notif.eventType || 'ORDER_CREATED').toUpperCase();
+    const isChat = ev === 'CHAT_NEEDS_ADMIN';
     const isTransfer = ev === 'CUSTOMER_TRANSFER_REPORTED' || ev === 'CUSTOMER_REPORTED_TRANSFER' || ev === 'PAYMENT_UPDATED';
-    const badgeTitle = ev === 'CUSTOMER_TRANSFER_REPORTED' || ev === 'CUSTOMER_REPORTED_TRANSFER'
-      ? t('order_alert_transfer_title', 'KHÁCH BÁO ĐÃ CHUYỂN KHOẢN!')
-      : (ev === 'PAYMENT_UPDATED' || ev === 'PAYOS_PAID'
-          ? t('order_alert_payment_title', 'CẬP NHẬT THANH TOÁN!')
-          : t('order_alert_new_title', 'ĐƠN HÀNG MỚI!'));
+    const badgeTitle = isChat
+      ? (isEn ? 'CUSTOMER NEEDS ADMIN!' : 'TIN NHẮN KHÁCH CẦN ADMIN!')
+      : (ev === 'CUSTOMER_TRANSFER_REPORTED' || ev === 'CUSTOMER_REPORTED_TRANSFER'
+        ? t('order_alert_transfer_title', 'KHÁCH BÁO ĐÃ CHUYỂN KHOẢN!')
+        : (ev === 'PAYMENT_UPDATED' || ev === 'PAYOS_PAID'
+            ? t('order_alert_payment_title', 'CẬP NHẬT THANH TOÁN!')
+            : t('order_alert_new_title', 'ĐƠN HÀNG MỚI!')));
 
     const popup = document.createElement('div');
-    popup.className = `admin-order-alert-popup ${isTransfer ? 'is-transfer' : ''}`;
+    popup.className = `admin-order-alert-popup ${isChat ? 'is-chat' : (isTransfer ? 'is-transfer' : '')}`;
     const orderCode = escapeHtml(notif.code || '');
     const custName = escapeHtml(notif.customerName || t('cust_fallback_name', 'Khách hàng'));
     const totalStr = formatVND(notif.total || 0);
@@ -2201,16 +2223,19 @@
         <button type="button" class="order-alert-close" aria-label="Close">✕</button>
       </div>
       <div class="order-alert-body">
-        ${orderCode ? `<div><span class="order-alert-code">#${orderCode}</span> • <strong>${custName}</strong></div>` : `<div><strong>${escapeHtml(titleLine)}</strong></div>`}
-        <div class="order-alert-meta">
-          <span><strong style="color:#e10600;">${totalStr}</strong></span>
-          <span>${methodStr}</span>
-        </div>
-        ${msgLine ? `<div style="font-size:11.5px; color:var(--admin-text-muted); margin-top:4px;">${escapeHtml(msgLine)}</div>` : ''}
+        ${isChat
+          ? `<div><strong>${custName}</strong>${notif.phone ? ` <span style="color:var(--admin-text-muted);font-size:11.5px;">• ${escapeHtml(notif.phone)}</span>` : ''}</div>
+             <div style="font-size:12.5px; color:var(--admin-text); margin-top:4px; line-height:1.45;">${escapeHtml(notif.preview || msgLine)}</div>`
+          : `${orderCode ? `<div><span class="order-alert-code">#${orderCode}</span> • <strong>${custName}</strong></div>` : `<div><strong>${escapeHtml(titleLine)}</strong></div>`}
+             <div class="order-alert-meta">
+               <span><strong style="color:#e10600;">${totalStr}</strong></span>
+               <span>${methodStr}</span>
+             </div>
+             ${msgLine ? `<div style="font-size:11.5px; color:var(--admin-text-muted); margin-top:4px;">${escapeHtml(msgLine)}</div>` : ''}`}
       </div>
       <div class="order-alert-actions">
         <button type="button" class="btn-alert-view">
-          <i class="fa-solid fa-eye"></i> ${t('order_alert_btn_view', 'Xem đơn ngay')}
+          <i class="fa-solid ${isChat ? 'fa-comments' : 'fa-eye'}"></i> ${isChat ? (isEn ? 'Open chat' : 'Mở hội thoại ngay') : t('order_alert_btn_view', 'Xem đơn ngay')}
         </button>
         <button type="button" class="btn-alert-dismiss">
           ${t('order_alert_btn_dismiss', 'Đã hiểu')}
@@ -2291,6 +2316,10 @@
             if (n.code) adminKnownOrderCodes.add(n.code);
           });
           playOrderChimeSound();
+          if (freshItems.some(n => n.eventType === 'CHAT_NEEDS_ADMIN')) {
+            refreshAdminChatBadgeQuietly();
+            if (activeTab === 'chat') loadAdminChats(false);
+          }
           scheduleQuietAdminRefresh({ includeDashboard: true });
         }
       }
@@ -2468,12 +2497,13 @@
     list.innerHTML = slaHtml + adminNotifications.map(n => {
       const isUnread = !n.read;
       const ev = String(n.eventType || '').toUpperCase();
+      const isChat = ev === 'CHAT_NEEDS_ADMIN';
       const isTransfer = ev === 'CUSTOMER_TRANSFER_REPORTED' || ev === 'CUSTOMER_REPORTED_TRANSFER' || ev === 'PAYMENT_UPDATED';
       const isCancel = ev === 'CUSTOMER_CANCELLED';
-      const icon = isCancel ? 'fa-solid fa-ban' : (isTransfer ? 'fa-solid fa-receipt' : 'fa-solid fa-bag-shopping');
-      const iconBg = isCancel ? '#fef2f2' : (isTransfer ? '#ecfdf5' : '#eff6ff');
-      const iconColor = isCancel ? '#dc2626' : (isTransfer ? '#059669' : '#2563eb');
-      const titleText = isEn ? (n.titleEn || n.title || 'Order Update') : (n.title || n.titleEn || 'Cập nhật đơn hàng');
+      const icon = isChat ? 'fa-solid fa-comments' : (isCancel ? 'fa-solid fa-ban' : (isTransfer ? 'fa-solid fa-receipt' : 'fa-solid fa-bag-shopping'));
+      const iconBg = isChat ? '#eef2ff' : (isCancel ? '#fef2f2' : (isTransfer ? '#ecfdf5' : '#eff6ff'));
+      const iconColor = isChat ? '#4f46e5' : (isCancel ? '#dc2626' : (isTransfer ? '#059669' : '#2563eb'));
+      const titleText = isEn ? (n.titleEn || n.title || (isChat ? 'Customer Chat' : 'Order Update')) : (n.title || n.titleEn || (isChat ? 'Tin nhắn hỗ trợ' : 'Cập nhật đơn hàng'));
       const descText = isEn ? (n.messageEn || n.message) : (n.message || n.messageEn);
 
       return `
@@ -2549,6 +2579,18 @@
       }
     }
     closeAdminNotifDropdown();
+
+    if (notif && notif.eventType === 'CHAT_NEEDS_ADMIN') {
+      if (activeTab !== 'chat') {
+        switchTab('chat');
+      }
+      if (notif.conversationId) {
+        setTimeout(() => {
+          selectAdminConversation(notif.conversationId);
+        }, 180);
+      }
+      return;
+    }
 
     if (activeTab !== 'orders') {
       switchTab('orders');
@@ -13574,6 +13616,10 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const fmtNum = (n) => Number(n || 0).toLocaleString('vi-VN');
 
     setTxt('aiQuotaDateLabel', `Hôm nay ${dateVn || ''} (UTC+7)`);
+    setTxt(
+      'aiQuotaInlineSummary',
+      `Gemini ${fmtNum(gem.usedCalls)}/${fmtNum(gem.dailyLimit)} • Groq ${fmtNum(groq.usedCalls)}/${fmtNum(groq.dailyLimit)} • CF ${fmtNum(cf.usedCalls)}/${fmtNum(cf.dailyLimit)}`
+    );
 
     const primaryPill = document.getElementById('aiPrimaryStatusPill');
     if (primaryPill) {
@@ -13742,17 +13788,43 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       : !card.classList.contains('is-collapsed');
     card.classList.toggle('is-collapsed', nextCollapsed);
     if (icon) icon.className = nextCollapsed ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
-    if (lbl) lbl.textContent = nextCollapsed ? 'Mở rộng' : 'Thu gọn';
+    if (lbl) lbl.textContent = nextCollapsed ? 'Xem hạn mức' : 'Thu gọn';
     try { localStorage.setItem('minigt_admin_ai_quota_collapsed', nextCollapsed ? '1' : '0'); } catch (_) {}
   }
 
   function applySavedAiQuotaCollapseState() {
     try {
       const saved = localStorage.getItem('minigt_admin_ai_quota_collapsed');
-      if (saved === '1') toggleAiQuotaCollapse(true);
-    } catch (_) {}
+      // Mặc định thu gọn 1 dòng để dành toàn bộ màn hình cho Hộp thư & Tin nhắn
+      toggleAiQuotaCollapse(saved !== '0');
+    } catch (_) {
+      toggleAiQuotaCollapse(true);
+    }
   }
   applySavedAiQuotaCollapseState();
+
+  function syncDesktopNotifButtonUI() {
+    const btn = document.getElementById('btnEnableAdminDesktopNotif');
+    if (!btn) return;
+    if (typeof Notification === 'undefined' || Notification.permission === 'granted' || Notification.permission === 'denied') {
+      btn.style.display = 'none';
+    } else {
+      btn.style.display = 'inline-flex';
+    }
+  }
+  syncDesktopNotifButtonUI();
+
+  async function requestAdminDesktopNotifPermission() {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const perm = await Notification.requestPermission();
+      syncDesktopNotifButtonUI();
+      if (perm === 'granted') {
+        adminToast('Đã bật thông báo màn hình khi có tin nhắn khách hoặc đơn hàng mới!', 'success');
+      }
+    } catch (_) {}
+  }
+  window.requestAdminDesktopNotifPermission = requestAdminDesktopNotifPermission;
 
   async function saveAdminAiQuotaConfig() {
     if (!isCurrentSuperAdmin()) return;
@@ -13861,24 +13933,17 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       const isSelected = Number(activeAdminChatId) === cid;
       const pendingCnt = Number(c.pending_count || 0);
       const unread = Number(c.unread_admin || 0);
-      const isWaiting = pendingCnt > 0 || c.status === 'waiting_admin';
+      const needsReply = pendingCnt > 0 || c.status === 'waiting_admin' || (c.status === 'admin_joined' && unread > 0);
       const isPinned = Boolean(c.is_pinned ?? c.isPinned);
 
-      let badgeHtml = '';
-      if (pendingCnt > 0) {
-        badgeHtml = `<span class="conv-badge urgent"><i class="fa-solid fa-bell"></i> ${t('chat_filter_waiting', 'Cần trả lời')} (${pendingCnt})</span>`;
-      } else if (c.status === 'waiting_admin') {
-        badgeHtml = `<span class="conv-badge urgent"><i class="fa-solid fa-headset"></i> ${isEn ? 'Waiting Admin' : 'Chờ Admin'}</span>`;
-      } else if (c.status === 'admin_joined') {
-        badgeHtml = `<span class="conv-badge admin"><i class="fa-solid fa-comments"></i> ${t('chat_kpi_active', 'Admin hỗ trợ')}</span>`;
-      } else if (c.status === 'resolved') {
-        badgeHtml = `<span class="conv-badge resolved"><i class="fa-solid fa-check"></i> ${t('chat_btn_resolve', 'Đã hoàn tất')}</span>`;
-      } else {
-        badgeHtml = `<span class="conv-badge bot"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t('chat_filter_bot', 'AI đã giải đáp')}</span>`;
-      }
+      const statusDotClass = needsReply
+        ? 'is-urgent'
+        : (c.status === 'admin_joined' ? 'is-admin' : (c.status === 'resolved' ? 'is-done' : 'is-bot'));
+      const statusTitle = needsReply
+        ? (isEn ? 'Needs Admin reply' : 'Cần Admin trả lời')
+        : (c.status === 'admin_joined' ? (isEn ? 'Admin active' : 'Admin đang hỗ trợ') : (c.status === 'resolved' ? (isEn ? 'Resolved' : 'Đã hoàn tất') : 'Bé Bot AI'));
 
       const custName = c.customer_name || t('chat_guest_fallback', 'Khách vãng lai');
-      const contactLine = [c.customer_phone, c.customer_email].filter(Boolean).join(' • ') || `${t('chat_session_prefix', 'Phiên')} #${cid}`;
       const timeStr = formatAdminChatTimestamp(c.latest_pending_time || c.last_message_time || c.updated_at);
 
       const avatarSrc = c.customer_avatar ? resolveAdminImageUrl(c.customer_avatar) : '';
@@ -13886,38 +13951,39 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         ? `<img src="${escapeHtml(avatarSrc)}" alt="${escapeHtml(custName)}" onerror="this.parentElement.textContent='${escapeHtml(getInitials(custName))}'">`
         : escapeHtml(getInitials(custName));
 
-      const previewHtml = c.latest_pending_question
-        ? `<div class="conv-pending-question-box"><strong>${isEn ? 'Pending:' : 'Câu hỏi chờ:'}</strong> «${escapeHtml(stripChatMarkdownPlain(c.latest_pending_question))}»</div>`
-        : `<div class="conv-last-msg">${c.last_sender_type === 'admin' ? (isEn ? 'You: ' : 'Bạn: ') : (c.last_sender_type === 'bot' ? 'AI: ' : (isEn ? 'Guest: ' : 'Khách: '))}${escapeHtml(stripChatMarkdownPlain(c.last_message || (isEn ? 'No messages yet' : 'Chưa có nội dung')))}</div>`;
+      const rawPreview = c.latest_pending_question
+        ? stripChatMarkdownPlain(c.latest_pending_question)
+        : stripChatMarkdownPlain(c.last_message || (isEn ? 'No messages yet' : 'Chưa có nội dung'));
+      const previewPrefix = c.latest_pending_question
+        ? ''
+        : (c.last_sender_type === 'admin' ? (isEn ? 'You: ' : 'Bạn: ') : (c.last_sender_type === 'bot' ? 'AI: ' : ''));
 
-      const retentionChip = getChatRetentionBadgeHtml(c, true);
+      const alertCount = Math.max(pendingCnt, unread);
+      const rightPillHtml = alertCount > 0
+        ? `<span class="conv-unread-pill" title="${escapeHtml(statusTitle)}">${alertCount > 9 ? '9+' : alertCount}</span>`
+        : `<span class="conv-mini-status ${statusDotClass}">${c.status === 'admin_joined' ? 'Admin' : (c.status === 'resolved' ? 'Xong' : 'AI')}</span>`;
 
       return `
-        <div class="admin-conv-item ${isWaiting ? 'has-pending' : ''} ${isSelected ? 'selected' : ''} ${isPinned ? 'is-pinned' : ''}" onclick="selectAdminConversation(${cid})">
-          <div class="conv-item-top">
-            <div class="conv-avatar">${avatarHtml}</div>
-            <div class="conv-title-meta">
+        <div class="admin-conv-item compact ${needsReply ? 'has-pending' : ''} ${unread > 0 ? 'has-unread' : ''} ${isSelected ? 'selected' : ''} ${isPinned ? 'is-pinned' : ''}" onclick="selectAdminConversation(${cid})">
+          <div class="conv-compact-row">
+            <div class="conv-avatar-wrap">
+              <div class="conv-avatar">${avatarHtml}</div>
+              <span class="conv-status-dot ${statusDotClass}" title="${escapeHtml(statusTitle)}"></span>
+            </div>
+            <div class="conv-compact-body">
               <div class="conv-name-row">
-                <span class="conv-cust-name">${escapeHtml(custName)}</span>
-                <div style="display:flex; align-items:center; gap:5px;">
+                <span class="conv-cust-name">${isPinned ? '<i class="fa-solid fa-thumbtack conv-pin-inline" title="Đã ghim"></i> ' : ''}${escapeHtml(custName)}</span>
+                <div class="conv-meta-right">
                   <button type="button" class="conv-quick-pin-btn ${isPinned ? 'active' : ''}" onclick="event.stopPropagation(); togglePinAdminConversation(${cid}, ${!isPinned})" title="${escapeHtml(t('chat_btn_pin_tip', 'Ghim / Lưu cuộc trò chuyện'))}">
                     <i class="fa-solid fa-thumbtack"></i>
                   </button>
                   <span class="conv-time">${escapeHtml(timeStr)}</span>
                 </div>
               </div>
-              <div class="conv-sub-contact">${escapeHtml(contactLine)}</div>
-            </div>
-          </div>
-          ${previewHtml}
-          <div style="margin:4px 0 6px; display:flex; flex-wrap:wrap; gap:4px;">
-            ${retentionChip}
-          </div>
-          <div class="conv-item-bottom">
-            ${badgeHtml}
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="conv-msg-counter">${Number(c.user_messages_count || 0)} ${t('chat_msgs_count', 'câu khách hỏi')}</span>
-              ${unread > 0 ? `<span class="conv-unread-pill">${unread} ${t('chat_new_badge', 'mới')}</span>` : ''}
+              <div class="conv-preview-row">
+                <span class="conv-last-msg ${c.latest_pending_question ? 'is-pending-q' : ''}">${escapeHtml(previewPrefix + rawPreview)}</span>
+                ${rightPillHtml}
+              </div>
             </div>
           </div>
         </div>

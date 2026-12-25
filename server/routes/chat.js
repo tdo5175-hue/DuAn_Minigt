@@ -12,6 +12,93 @@ const { optionalAuth, authenticate, requireAdmin, requirePinVerified } = require
 const { ok, badRequest, notFound } = require('../utils/http');
 const aiChatService = require('../services/aiChatService');
 const auditService = require('../services/auditService');
+const notificationService = require('../services/notificationService');
+const mailService = require('../services/mailService');
+
+// Upsert 1 unread Admin bell notification per chat conversation (avoids flooding bell on multi-line messages)
+async function notifyAdminChatAttention({ conversationId, customerName, customerPhone, customerEmail, message, isEscalated = false }) {
+  try {
+    await notificationService.ensureNotificationSchema();
+    const cidStr = String(conversationId);
+    const preview = String(message || '').trim().slice(0, 160);
+    const custName = String(customerName || 'Khách vãng lai').trim();
+    const title = isEscalated ? 'Khách yêu cầu Admin hỗ trợ' : 'Tin nhắn mới từ khách hàng';
+    const titleEn = isEscalated ? 'Customer Escalation' : 'New Customer Chat';
+    const msgBody = `${custName}: "${preview}"`;
+    const meta = {
+      conversationId: Number(conversationId),
+      customerName: custName,
+      phone: customerPhone || '',
+      email: customerEmail || '',
+      preview,
+      isEscalated: Boolean(isEscalated)
+    };
+
+    const existing = await db.query(`
+      SELECT id FROM notifications
+      WHERE audience = 'admin'
+        AND event_type = 'CHAT_NEEDS_ADMIN'
+        AND is_read = FALSE
+        AND metadata->>'conversationId' = @cidStr
+      ORDER BY id DESC
+      LIMIT 1
+    `, { cidStr });
+
+    if (existing.recordset && existing.recordset.length > 0) {
+      await db.query(`
+        UPDATE notifications
+        SET title = @title,
+            message = @msg,
+            title_en = @titleEn,
+            message_en = @msg,
+            metadata = CAST(@meta AS JSONB),
+            created_at = NOW()
+        WHERE id = @id
+      `, {
+        id: Number(existing.recordset[0].id),
+        title,
+        msg: msgBody,
+        titleEn,
+        meta: JSON.stringify(meta)
+      });
+    } else {
+      await notificationService.createNotification({
+        audience: 'admin',
+        eventType: 'CHAT_NEEDS_ADMIN',
+        title,
+        message: msgBody,
+        titleEn,
+        messageEn: msgBody,
+        metadata: meta
+      });
+    }
+
+    // Fire-and-forget email alert (throttled to max 1 email / 10 mins per conversation)
+    mailService.sendAdminChatAlertEmail({
+      conversationId,
+      customerName: custName,
+      customerPhone,
+      customerEmail,
+      message: preview
+    }).catch(() => {});
+  } catch (err) {
+    console.warn('[CHAT ADMIN NOTIF]:', err.message);
+  }
+}
+
+async function markAdminChatNotifRead(conversationId) {
+  try {
+    await notificationService.ensureNotificationSchema();
+    await db.query(`
+      UPDATE notifications
+      SET is_read = TRUE, read_at = NOW()
+      WHERE audience = 'admin'
+        AND event_type = 'CHAT_NEEDS_ADMIN'
+        AND is_read = FALSE
+        AND metadata->>'conversationId' = @cidStr
+    `, { cidStr: String(conversationId) });
+  } catch (_) {}
+}
 
 // =====================================================================
 // KHỞI TẠO / ĐỒNG BỘ LƯỢC ĐỒ BẢNG CHAT TỰ ĐỘNG (IDEMPOTENT SCHEMA)
@@ -558,6 +645,11 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
 
     const convStatusNow = String(conv.status || 'bot_active');
     const isAdminHoldingMode = !isExplicitResumeBot && (convStatusNow === 'admin_joined' || convStatusNow === 'waiting_admin');
+    const normClosing = normMsg.replace(/[,;.!?]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const isPoliteClosingMsg = isAdminHoldingMode
+      && normClosing.length > 0
+      && normClosing.length <= 45
+      && /^(a\s+)?(da\s+)?(khong|ko|k|khong co gi|ko co gi|khong can|ko can|khong can nua|ko can nua|cam on|cam on shop|cam on ad|cam on admin|cam on ban|thanks|thank you|ok|oke|okay|duoc roi|dc roi|roi a|xong roi|tam biet|bye)(\s+(a|nha|nhe|shop|ad|admin|ban|nhieu|lam|cam on|cam on shop|cam on a|shop a|nhe a|nha a))*$/i.test(normClosing);
 
     let botResult = null;
     let skipBotBubble = false;
@@ -570,6 +662,14 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
           : `Dạ **Bé Bot AI** đã quay lại và sẵn sàng hỗ trợ anh/chị ngay đây ạ! ✨ Anh/chị cần tìm mẫu xe nào, tư vấn tầm giá hay kiểm tra đơn hàng cứ nhắn em nhé!`,
         isEscalated: false,
         suggestions: ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'],
+        matchedProducts: []
+      });
+    } else if (isPoliteClosingMsg) {
+      // Khách cảm ơn / không cần hỗ trợ thêm -> đáp gọn lịch sự & trả lại Bé Bot (không spam báo Admin)
+      botResult = aiChatService.finalizeBotResult({
+        message: `Dạ cảm ơn anh/chị đã ghé **MINI GT Biên Hòa** ạ! Bất cứ khi nào cần tìm xe, xem giá Box/Card hay kiểm tra đơn hàng, anh/chị cứ nhắn **Bé Bot AI** nhé!`,
+        isEscalated: false,
+        suggestions: ['Xe nào đang có sẵn?', 'Shop đang có mã giảm giá nào?'],
         matchedProducts: []
       });
     } else if (isAdminHoldingMode) {
@@ -680,8 +780,8 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
     // 8. Tính toán trạng thái hội thoại chuẩn xác theo ngữ cảnh Handoff
     const pendingCount = await getPendingAdminCount(convId);
     let nextStatus = 'bot_active';
-    if (isExplicitResumeBot) {
-      // Khách chủ động gọi lại Bé Bot -> mở khóa AI ngay lập tức
+    if (isExplicitResumeBot || isPoliteClosingMsg) {
+      // Khách gọi lại Bé Bot hoặc đã cảm ơn kết thúc phiên hỗ trợ -> trả về bot_active
       nextStatus = 'bot_active';
     } else if (botResult && botResult.isEscalated) {
       nextStatus = 'waiting_admin';
@@ -707,8 +807,17 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
         q: userMessage.slice(0, 500),
         cid: convId
       });
+      await notifyAdminChatAttention({
+        conversationId: convId,
+        customerName,
+        customerPhone,
+        customerEmail,
+        message: userMessage,
+        isEscalated: true
+      });
     } else {
-      const bumpAdmin = (nextStatus === 'admin_joined' || nextStatus === 'waiting_admin') ? 1 : 0;
+      const needsAdminBump = !isPoliteClosingMsg && (nextStatus === 'admin_joined' || nextStatus === 'waiting_admin');
+      const bumpAdmin = needsAdminBump ? 1 : 0;
       await db.query(`
         UPDATE chat_conversations
         SET status = @st,
@@ -722,6 +831,16 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
         bump: bumpAdmin,
         cid: convId
       });
+      if (needsAdminBump) {
+        await notifyAdminChatAttention({
+          conversationId: convId,
+          customerName,
+          customerPhone,
+          customerEmail,
+          message: userMessage,
+          isEscalated: false
+        });
+      }
     }
 
     const responsePayload = {
@@ -925,9 +1044,18 @@ router.post('/escalate', optionalAuth, async (req, res, next) => {
 
     const botMsgRes = await db.query(`
       INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation)
-      VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', 'Dạ em đã gửi thông báo kết nối trực tiếp tới **Admin Showroom (Thịnh & Nam)** rồi ạ! Quản trị viên sẽ phản hồi ngay tại đây. Trong lúc chờ, anh/chị vẫn có thể hỏi Bé Bot thêm bất kỳ thông tin xe nào nhé! ✨', FALSE)
+      VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', 'Dạ em đã gửi thông báo kết nối trực tiếp tới **Admin Showroom (Thịnh & Nam)** rồi ạ! Quản trị viên sẽ phản hồi ngay tại đây. Nếu cần **Bé Bot AI** tư vấn nhanh xe/giá ngay bây giờ, anh/chị cứ bấm nút **Gọi Bé Bot AI** phía trên nhé!', FALSE)
       RETURNING *
     `, { cid: conv.id });
+
+    await notifyAdminChatAttention({
+      conversationId: conv.id,
+      customerName: conv.customer_name || 'Khách vãng lai',
+      customerPhone: conv.customer_phone || '',
+      customerEmail: conv.customer_email || '',
+      message: String(lastQ || 'Khách yêu cầu gặp Admin'),
+      isEscalated: true
+    });
 
     return ok(res, {
       status: 'waiting_admin',
@@ -955,12 +1083,13 @@ router.get('/admin/conversations', authenticate, requireAdmin, requirePinVerifie
     const status = String(req.query.status || 'all').trim();
     const search = String(req.query.search || '').trim();
 
-    // Tính KPI tổng quan toàn bộ cuộc hội thoại thực tế (có ít nhất 1 tin nhắn)
+    // Tính KPI tổng quan toàn bộ cuộc hội thoại thực tế (gồm cả unread_admin khi khách nhắn tiếp lúc Admin đang hỗ trợ)
     const summaryRes = await db.query(`
       WITH conv_stats AS (
         SELECT
           c.id,
           c.status,
+          COALESCE(c.unread_admin, 0)::int AS unread_admin,
           (SELECT COUNT(*)::int FROM chat_messages m WHERE m.conversation_id = c.id) AS total_msgs,
           (SELECT COUNT(*)::int FROM chat_messages m
            WHERE m.conversation_id = c.id
@@ -971,8 +1100,8 @@ router.get('/admin/conversations', authenticate, requireAdmin, requirePinVerifie
       )
       SELECT
         COUNT(*) FILTER (WHERE total_msgs > 0)::int AS total_conversations,
-        COUNT(*) FILTER (WHERE total_msgs > 0 AND (pending_q > 0 OR status = 'waiting_admin'))::int AS waiting_conversations,
-        COALESCE(SUM(pending_q) FILTER (WHERE total_msgs > 0), 0)::int AS total_pending_questions,
+        COUNT(*) FILTER (WHERE total_msgs > 0 AND (pending_q > 0 OR status = 'waiting_admin' OR (status = 'admin_joined' AND unread_admin > 0)))::int AS waiting_conversations,
+        COALESCE(SUM(GREATEST(pending_q, CASE WHEN status IN ('waiting_admin', 'admin_joined') AND unread_admin > 0 THEN 1 ELSE 0 END)) FILTER (WHERE total_msgs > 0), 0)::int AS total_pending_questions,
         COUNT(*) FILTER (WHERE total_msgs > 0 AND pending_q = 0 AND status = 'admin_joined')::int AS active_admin_conversations,
         COUNT(*) FILTER (WHERE total_msgs > 0 AND pending_q = 0 AND status = 'bot_active')::int AS bot_handled_conversations,
         COUNT(*) FILTER (WHERE total_msgs > 0 AND pending_q = 0 AND status = 'resolved')::int AS resolved_conversations
@@ -991,7 +1120,7 @@ router.get('/admin/conversations', authenticate, requireAdmin, requirePinVerifie
     const whereClauses = [`base.total_messages > 0`];
 
     if (status === 'waiting_admin') {
-      whereClauses.push(`(base.pending_count > 0 OR base.status = 'waiting_admin')`);
+      whereClauses.push(`(base.pending_count > 0 OR base.status = 'waiting_admin' OR (base.status = 'admin_joined' AND base.unread_admin > 0))`);
     } else if (status === 'admin_joined') {
       whereClauses.push(`base.status = 'admin_joined'`);
     } else if (status === 'bot_active') {
@@ -1140,6 +1269,7 @@ router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, requ
       await db.query(`UPDATE chat_conversations SET unread_admin = 0 WHERE id = @id`, { id });
       conv.unread_admin = 0;
     }
+    await markAdminChatNotifRead(id);
 
     // Kiểm tra chữ ký trạng thái siêu nhẹ trước khi kéo toàn bộ bảng tin nhắn (tiết kiệm băng thông khi Admin đang mở khung chat)
     const sigRes = await db.query(`
