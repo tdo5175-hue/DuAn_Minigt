@@ -225,7 +225,7 @@ async function getAnalyticsData({ query = {}, isSuperAdmin = false, stripMonetar
     payBreakdownRes,
     usersCountRes,
     subscribersCountRes,
-    recentOrdersList,
+    waitingChatsRes,
     topProductsRes,
     lowStockRes,
     tsRes
@@ -233,7 +233,14 @@ async function getAnalyticsData({ query = {}, isSuperAdmin = false, stripMonetar
     db.query(`
       SELECT
         COUNT(*) AS "totalProducts",
-        COALESCE(SUM(CASE WHEN Stock <= @lowStock AND Stock > 0 THEN 1 ELSE 0 END), 0) AS "lowStockCount",
+        COALESCE(SUM(CASE
+          WHEN COALESCE(Status, 'in_stock') <> 'pre_order'
+           AND (
+             (COALESCE(PackagingType, 'both') <> 'card_only' AND COALESCE(StockBox, 0) <= @lowStock)
+             OR (COALESCE(PackagingType, 'both') <> 'box_only' AND COALESCE(StockCard, 0) <= @lowStock)
+             OR COALESCE(Stock, 0) <= @lowStock
+           )
+          THEN 1 ELSE 0 END), 0) AS "lowStockCount",
         COALESCE(SUM(CASE WHEN Stock = 0 OR Status = 'sold_out' THEN 1 ELSE 0 END), 0) AS "outOfStockCount"
       FROM Products WHERE IsActive = TRUE
     `, { lowStock: lowStockThreshold }),
@@ -308,13 +315,29 @@ async function getAnalyticsData({ query = {}, isSuperAdmin = false, stripMonetar
                           ELSE 0 END), 0) AS revenue
       FROM Orders
       WHERE (CreatedAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN @startDate::date AND @endDate::date
+        AND UPPER(COALESCE(Status, '')) <> 'CANCELLED'
       GROUP BY 1
       ORDER BY count DESC
     `, rangeParams),
 
-    db.query(`SELECT COUNT(*) AS "total" FROM Users WHERE Role != 'admin'`),
+    db.query(`SELECT COUNT(*) AS "total" FROM Users WHERE LOWER(COALESCE(Role, 'customer')) NOT IN ('admin', 'super_admin')`),
     db.query(`SELECT COUNT(*) AS "total" FROM Newsletter`),
-    orderService.listOrders({ pageSize: 15, skipAutoCancel: true }),
+    db.query(`
+      SELECT COUNT(*)::int AS waiting_chats
+      FROM chat_conversations c
+      WHERE EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id = c.id)
+        AND (
+          c.status = 'waiting_admin'
+          OR (c.status = 'admin_joined' AND COALESCE(c.unread_admin, 0) > 0)
+          OR EXISTS (
+            SELECT 1 FROM chat_messages m
+            WHERE m.conversation_id = c.id
+              AND m.sender_type = 'user'
+              AND COALESCE(m.needs_admin_reply, FALSE) = TRUE
+              AND COALESCE(m.escalation_resolved, FALSE) = FALSE
+          )
+        )
+    `).catch(() => ({ recordset: [{ waiting_chats: 0 }] })),
 
     db.query(`
       SELECT
@@ -402,10 +425,12 @@ async function getAnalyticsData({ query = {}, isSuperAdmin = false, stripMonetar
     pct: rTotalOrders > 0 ? Number(((count / rTotalOrders) * 100).toFixed(1)) : 0
   }));
 
-  const paymentBreakdown = (payBreakdownRes.recordset || []).map(row => ({
+  const payRows = payBreakdownRes.recordset || [];
+  const payTotalCount = payRows.reduce((acc, r) => acc + Number(r.count || 0), 0);
+  const paymentBreakdown = payRows.map(row => ({
     method: row.method,
     count: Number(row.count || 0),
-    pct: rTotalOrders > 0 ? Number(((Number(row.count || 0) / rTotalOrders) * 100).toFixed(1)) : 0,
+    pct: payTotalCount > 0 ? Number(((Number(row.count || 0) / payTotalCount) * 100).toFixed(1)) : 0,
     ...(isSuperAdmin ? { revenue: Number(row.revenue || 0) } : {})
   }));
 
@@ -463,11 +488,8 @@ async function getAnalyticsData({ query = {}, isSuperAdmin = false, stripMonetar
   const outOfStockVal = Number(p.outOfStockCount ?? p.outofstockcount ?? 0);
   const totalCustVal = Number(usersCountRes.recordset[0]?.total ?? 0);
   const totalSubVal = Number(subscribersCountRes.recordset[0]?.total ?? 0);
-
-  const rawRecentOrders = recentOrdersList.items || [];
-  const recentOrders = isSuperAdmin
-    ? rawRecentOrders
-    : rawRecentOrders.map(stripMonetaryOrderFn);
+  const waitingChatsCount = Number(waitingChatsRes?.recordset?.[0]?.waiting_chats ?? 0);
+  const recentOrders = [];
 
   const chartSeries = {
     period: rangeInfo.range,
@@ -548,6 +570,7 @@ async function getAnalyticsData({ query = {}, isSuperAdmin = false, stripMonetar
     kpis,
     chartSeries,
     recentOrders,
+    waiting_chats_count: waitingChatsCount,
     bestSellers: topProducts.map(tp => ({
       id: tp.productId,
       sku: tp.sku,

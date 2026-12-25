@@ -793,7 +793,7 @@ async function executeAgentTool(name, args = {}, context = {}) {
         'Hạng Bạc (Tích lũy tiền hàng đã giao từ 200.000đ)',
         'Hạng Vàng (Từ 500.000đ)',
         'VIP Bạch Kim (Trên 1.000.000đ — Mở khóa đặc quyền Ship COD 100%)',
-        'VIP Kim Cương (Từ 3.000.000đ — Ưu tiên suất Secret Chase & voucher độc quyền)'
+        'VIP Kim Cương (Trên 5.000.000đ — Giảm 10% & ưu tiên suất Secret Chase)'
       ]
     };
   }

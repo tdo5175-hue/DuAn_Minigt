@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261225_04">
+  <link rel="stylesheet" href="css/admin.css?v=20261225_05">
   <script>
     (function() {
       try {
@@ -202,7 +202,7 @@
             <div class="notif-dropdown-header">
               <div style="display:flex; align-items:center; gap:6px;">
                 <i class="fa-solid fa-bell" style="color:#e10600;"></i>
-                <strong style="font-size:13px; color:var(--admin-text-main);" data-i18n="topbar_notifications">Thông Báo Đơn Hàng</strong>
+                <strong style="font-size:13px; color:var(--admin-text-main);" data-i18n="topbar_notifications">Thông Báo Hệ Thống</strong>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <button type="button" class="btn-sound-toggle" id="btnAdminSoundToggle" onclick="toggleAdminOrderSound(event)" title="Bật/Tắt âm thanh chuông báo" data-i18n-title="topbar_notif_sound_tip">
@@ -218,9 +218,12 @@
                 <span data-i18n="topbar_notif_empty">Chưa có thông báo đơn hàng mới</span>
               </div>
             </div>
-            <div class="notif-dropdown-footer">
-              <button type="button" onclick="switchTab('orders'); closeAdminNotifDropdown();" class="btn-view-all-orders">
-                <span data-i18n="topbar_notif_view_orders">Quản lý danh sách đơn hàng</span> <i class="fa-solid fa-arrow-right"></i>
+            <div class="notif-dropdown-footer" style="display:flex; gap:6px;">
+              <button type="button" onclick="switchTab('orders'); closeAdminNotifDropdown();" class="btn-view-all-orders" style="flex:1;">
+                <span data-i18n="topbar_notif_view_orders">Đơn hàng</span> <i class="fa-solid fa-arrow-right"></i>
+              </button>
+              <button type="button" onclick="switchTab('chat'); closeAdminNotifDropdown();" class="btn-view-all-orders" style="flex:1; background:#eef2ff; color:#4338ca;">
+                <span>Hỗ trợ Chat</span> <i class="fa-solid fa-comments"></i>
               </button>
             </div>
           </div>
@@ -265,45 +268,48 @@
         <!-- ACTIONABLE SLA ALERTS STRIP (Đồng bộ với Trung tâm Đơn hàng & Chuông thông báo) -->
         <div id="dashboardSlaAlertsStrip" class="dash-sla-alerts-strip" style="display:none;"></div>
 
-        <!-- 4 PRIMARY KPI CARDS -->
+        <!-- 4 PRIMARY KPI CARDS (ĐÚNG PHẠM VI THỜI GIAN & TỨC THỜI) -->
         <div class="kpi-grid-4" id="dashboardKpiGrid">
-          <div class="stat-card kpi-card-primary kpi-has-tooltip" id="kpiCardRevenue" title="Bóc tách doanh thu thực thu (tiền hàng, ship, cọc)">
+          <div class="stat-card kpi-card-primary kpi-has-tooltip" id="kpiCardRevenue" title="Bóc tách doanh thu thực thu (tiền hàng, ship, cọc đang giữ)">
             <div class="stat-info">
               <div class="stat-label-row">
                 <span class="stat-label" data-i18n="dash_kpi_net_revenue">Doanh Thu Thực Thu</span>
                 <span class="kpi-growth-badge is-flat" id="statRevenueGrowth">0%</span>
               </div>
               <div class="stat-val" id="statRevenue">0đ</div>
-              <div class="stat-sub-meta" id="statRevenueSub" data-i18n="kpi_revenue_desc">Tiền hàng 0đ • Ship 0đ • Cọc 0đ</div>
+              <div class="stat-sub-meta" id="statRevenueSub" data-i18n="kpi_revenue_desc">Tiền hàng 0đ • Ship 0đ • Cọc giữ 0đ</div>
               <div class="kpi-fin-tooltip" id="statRevenueTooltip">
                 <div><span data-i18n="kpi_tt_goods">Tiền hàng thực thu:</span> <strong id="ttNetGoodsRev">0đ</strong></div>
                 <div><span data-i18n="kpi_tt_ship">Phí ship thu hộ:</span> <strong id="ttShipRev">0đ</strong></div>
-                <div><span data-i18n="kpi_tt_deposit">Cọc Pre-Order giữ:</span> <strong id="ttDepositRev">0đ</strong></div>
+                <div><span data-i18n="kpi_tt_deposit">Cọc đang giữ (chưa giao):</span> <strong id="ttDepositRev">0đ</strong></div>
                 <div><span data-i18n="kpi_tt_aov">Giá trị đơn TB (AOV):</span> <strong id="ttAovRev">0đ</strong></div>
               </div>
             </div>
             <div class="stat-icon" style="background:#ecfdf5; color:#059669;"><i class="fa-solid fa-sack-dollar"></i></div>
           </div>
 
-          <div class="stat-card kpi-card-primary kpi-clickable" onclick="setOrderTab('PENDING'); switchTab('orders');" title="Nhấn để xem các đơn chờ duyệt" data-i18n-title="dash_kpi_pending_title">
+          <div class="stat-card kpi-card-primary kpi-clickable" onclick="setOrderTab('ALL'); switchTab('orders');" title="Tổng số đơn hàng phát sinh trong kỳ đang lọc">
             <div class="stat-info">
               <div class="stat-label-row">
-                <span class="stat-label" data-i18n="dash_kpi_pending_orders">Đơn Hàng Mới (Chờ Duyệt)</span>
+                <span class="stat-label" data-i18n="dash_kpi_total_orders">Tổng Đơn Hàng (Trong Kỳ)</span>
                 <span class="kpi-growth-badge is-flat" id="statOrdersGrowth">0%</span>
+              </div>
+              <div class="stat-val" id="statOrders" style="color:#0f172a;">0</div>
+              <div class="stat-sub-meta">So với kỳ liền trước • Xem danh sách ➔</div>
+            </div>
+            <div class="stat-icon" style="background:#fee2e2; color:#dc2626;"><i class="fa-solid fa-boxes-packing"></i></div>
+          </div>
+
+          <div class="stat-card kpi-card-primary kpi-clickable" onclick="setOrderTab('PENDING'); switchTab('orders');" title="Nhấn để xem các đơn đang chờ duyệt hiện tại" data-i18n-title="dash_kpi_pending_title">
+            <div class="stat-info">
+              <div class="stat-label-row">
+                <span class="stat-label" data-i18n="dash_kpi_pending_orders">Đơn Chờ Duyệt Hiện Tại</span>
+                <span class="kpi-live-tag">Tức thời</span>
               </div>
               <div class="stat-val" id="statPendingOrders" style="color:#d97706;">0</div>
               <div class="stat-sub-meta" data-i18n="dash_kpi_pending_hint">Nhấn để lọc đơn chờ duyệt ➔</div>
             </div>
             <div class="stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-bell-concierge"></i></div>
-          </div>
-
-          <div class="stat-card kpi-card-primary kpi-clickable" id="kpiCardCustomers" onclick="handleCustomerKpiClick()">
-            <div class="stat-info">
-              <div class="stat-label" data-i18n="dash_kpi_customers">Khách Hàng Thành Viên</div>
-              <div class="stat-val" id="statCustomers">0</div>
-              <div class="stat-sub-meta" data-i18n="kpi_customers_desc">Thành viên &amp; Khách mua</div>
-            </div>
-            <div class="stat-icon" style="background:#f3e8ff; color:#7e22ce;"><i class="fa-solid fa-users"></i></div>
           </div>
 
           <div class="stat-card kpi-card-primary">
@@ -321,25 +327,25 @@
 
         <!-- COMPACT SECONDARY METRICS STRIP -->
         <div class="kpi-secondary-strip" id="dashboardSecondaryStrip">
-          <div class="kpi-mini-pill kpi-clickable" id="kpiMiniDeposit" onclick="setOrderTab('PRE_ORDER'); switchTab('orders');" title="Nhấn để xem đơn Pre-Order">
+          <div class="kpi-mini-pill kpi-clickable" id="kpiMiniDeposit" onclick="setOrderTab('PRE_ORDER'); switchTab('orders');" title="Tiền cọc đang giữ của các đơn chưa giao xong">
             <i class="fa-solid fa-money-bill-transfer" style="color:#2563eb;"></i>
             <div>
-              <span class="kpi-mini-lbl" data-i18n="dash_kpi_deposit">Tiền Cọc Pre-Order</span>
+              <span class="kpi-mini-lbl" data-i18n="dash_kpi_deposit">Cọc Đang Giữ (Chưa Giao)</span>
               <strong class="kpi-mini-val" id="statDeposits">0đ</strong>
             </div>
           </div>
-          <div class="kpi-mini-pill kpi-clickable" onclick="setOrderTab('ALL'); switchTab('orders');">
-            <i class="fa-solid fa-boxes-packing" style="color:#dc2626;"></i>
+          <div class="kpi-mini-pill kpi-clickable" id="kpiCardCustomers" onclick="handleCustomerKpiClick()" title="Tổng khách hàng thành viên (không tính Admin)">
+            <i class="fa-solid fa-users" style="color:#7e22ce;"></i>
             <div>
-              <span class="kpi-mini-lbl" data-i18n="dash_kpi_total_orders">Tổng Số Đơn Hàng</span>
-              <strong class="kpi-mini-val" id="statOrders">0</strong>
+              <span class="kpi-mini-lbl" data-i18n="dash_kpi_customers">Khách Hàng Thành Viên</span>
+              <strong class="kpi-mini-val" id="statCustomers">0</strong>
             </div>
           </div>
           <div class="kpi-mini-pill kpi-clickable" id="kpiMiniLowStock" onclick="jumpToLowStockProducts()" title="Nhấn để lọc các mẫu xe sắp hết hàng">
             <i class="fa-solid fa-car" style="color:#d97706;"></i>
             <div>
               <span class="kpi-mini-lbl" data-i18n="dash_kpi_models_in_stock">Mô Hình Đang Bán</span>
-              <strong class="kpi-mini-val"><span id="statProducts">0</span> <small id="statLowStockNotice" data-i18n="dash_low_stock_init" style="font-size:11px; color:#d97706; font-weight:600; margin-left:4px;">0 mẫu sắp hết</small></strong>
+              <strong class="kpi-mini-val"><span id="statProducts">0</span> <small id="statLowStockNotice" data-i18n="dash_low_stock_init" style="font-size:11px; color:#d97706; font-weight:600; margin-left:4px;">(0 sắp hết)</small></strong>
             </div>
           </div>
           <div class="kpi-mini-pill kpi-clickable" onclick="switchTab('subscribers')">
@@ -401,72 +407,25 @@
           </div>
         </div>
 
-        <!-- ORDER STATUS COUNTERS ROW -->
-        <div class="admin-card" style="margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
-          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <div style="font-size:13px; font-weight:700; color:var(--admin-text-muted); text-transform:uppercase; letter-spacing:0.5px;">
-              <i class="fa-solid fa-filter" style="margin-right:4px;"></i> <span data-i18n="dash_flow_status">Trạng thái luồng đơn hàng hiện tại</span>
-            </div>
-            <span class="live-sync-pill"><span class="pulse-dot"></span> <span data-i18n="dash_live_sync">Live • Tự động đồng bộ</span></span>
-          </div>
-          <div class="order-status-pills-row" id="dashboardStatusPills">
-            <!-- Rendered by JS -->
-          </div>
-        </div>
-
-        <div style="display:grid; grid-template-columns: 1.75fr 1fr; gap: 1.5rem; align-items:start;" class="dashboard-split-grid">
-          <!-- Recent Orders with Quick Status Filters -->
+        <!-- BOTTOM 2-COLUMN INSIGHTS: TOP 5 BEST SELLERS & LOW STOCK WARNINGS -->
+        <div class="dashboard-bottom-2col">
           <div class="admin-card">
-            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
-              <h2 class="admin-card-title"><i class="fa-solid fa-clock-rotate-left"></i> <span data-i18n="dash_recent_orders">Đơn Hàng Mới Nhất</span></h2>
-              <button class="btn-admin btn-admin-outline" onclick="switchTab('orders')" data-i18n="dash_view_all_orders">Xem tất cả đơn ➔</button>
+            <div class="admin-card-header">
+              <h2 class="admin-card-title"><i class="fa-solid fa-fire" style="color:#ef4444;"></i> <span data-i18n="dash_best_sellers">Top 5 Xe Bán Chạy Nhất</span></h2>
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 9px; font-size:11.5px;" onclick="switchTab('orders')">Xem đơn hàng ➔</button>
             </div>
-            <div class="dashboard-quick-filters" id="dashboardQuickOrderFilters">
-              <button type="button" class="dash-filter-chip active" data-dash-status="ALL" onclick="setDashboardOrderStatusFilter('ALL')" data-i18n="order_tab_all">Tất cả</button>
-              <button type="button" class="dash-filter-chip" data-dash-status="PENDING" onclick="setDashboardOrderStatusFilter('PENDING')" data-i18n="order_tab_pending">Chờ duyệt</button>
-              <button type="button" class="dash-filter-chip" data-dash-status="CONFIRMED" onclick="setDashboardOrderStatusFilter('CONFIRMED')" data-i18n="order_tab_confirmed">Đã duyệt</button>
-              <button type="button" class="dash-filter-chip" data-dash-status="PREPARING" onclick="setDashboardOrderStatusFilter('PREPARING')" data-i18n="order_tab_preparing">Đang đóng gói</button>
-              <button type="button" class="dash-filter-chip" data-dash-status="SHIPPING" onclick="setDashboardOrderStatusFilter('SHIPPING')" data-i18n="order_tab_shipping">Đang giao SPX</button>
-              <button type="button" class="dash-filter-chip" data-dash-status="DELIVERED" onclick="setDashboardOrderStatusFilter('DELIVERED')" data-i18n="order_tab_delivered">Đã giao</button>
-              <button type="button" class="dash-filter-chip" data-dash-status="CANCELLED" onclick="setDashboardOrderStatusFilter('CANCELLED')" data-i18n="order_tab_cancelled">Đã hủy</button>
-            </div>
-            <div class="table-responsive">
-              <table class="admin-table">
-                <thead>
-                  <tr>
-                    <th data-i18n="col_order_code">Mã đơn</th>
-                    <th data-i18n="col_customer">Khách hàng</th>
-                    <th id="recentOrdersTotalCol" data-i18n="col_total">Tổng tiền</th>
-                    <th data-i18n="col_payment">Thanh toán</th>
-                    <th data-i18n="col_status">Trạng thái</th>
-                    <th data-i18n="col_time">Thời gian</th>
-                    <th data-i18n="col_actions">Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody id="recentOrdersTbody"></tbody>
-              </table>
+            <div id="bestSellersContainer" class="best-sellers-list">
+              <!-- Rendered by JS -->
             </div>
           </div>
 
-          <!-- Right Column: Top 5 Best Sellers + Low Stock Warnings -->
-          <div class="dashboard-right-stack">
-            <div class="admin-card">
-              <div class="admin-card-header">
-                <h2 class="admin-card-title"><i class="fa-solid fa-fire" style="color:#ef4444;"></i> <span data-i18n="dash_best_sellers">Top 5 Xe Bán Chạy Nhất</span></h2>
-              </div>
-              <div id="bestSellersContainer" class="best-sellers-list">
-                <!-- Rendered by JS -->
-              </div>
+          <div class="admin-card" id="lowStockAlertsCard">
+            <div class="admin-card-header">
+              <h2 class="admin-card-title"><i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i> <span data-i18n="dash_low_stock_title">Cảnh Báo Xe Sắp Hết Hàng</span></h2>
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 9px; font-size:11.5px;" onclick="jumpToLowStockProducts()" data-i18n="dash_btn_view_low_stock">Lọc kho ➔</button>
             </div>
-
-            <div class="admin-card" id="lowStockAlertsCard">
-              <div class="admin-card-header">
-                <h2 class="admin-card-title"><i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i> <span data-i18n="dash_low_stock_title">Cảnh Báo Xe Sắp Hết Hàng</span></h2>
-                <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 9px; font-size:11.5px;" onclick="jumpToLowStockProducts()" data-i18n="dash_btn_view_low_stock">Lọc kho ➔</button>
-              </div>
-              <div id="lowStockAlertsContainer" class="best-sellers-list">
-                <!-- Rendered by JS -->
-              </div>
+            <div id="lowStockAlertsContainer" class="best-sellers-list">
+              <!-- Rendered by JS -->
             </div>
           </div>
         </div>
@@ -3381,6 +3340,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261224_01"></script>
-  <script src="js/admin.js?v=20261225_04"></script>
+  <script src="js/admin.js?v=20261225_05"></script>
 </body>
 </html>

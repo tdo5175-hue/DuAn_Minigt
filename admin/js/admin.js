@@ -41,6 +41,7 @@
   let cachedProducts = [];
   let cachedOrders = [];
   let cachedOrderSla = null;
+  let cachedDashboardWaitingChats = 0;
   let activeInlineSpxOrderId = null;
   let cachedDashboardStats = null;
   let cachedRecentOrders = [];
@@ -3700,6 +3701,7 @@
     cachedProducts = [];
     cachedUsers = [];
     cachedOrderSla = null;
+    cachedDashboardWaitingChats = 0;
     activeInlineSpxOrderId = null;
 
     document.querySelectorAll('.modal-overlay.active').forEach(m => {
@@ -4266,7 +4268,7 @@
     const payPalette = {
       PAYOS_QR: { color: '#0284c7', label: 'PayOS VietQR' },
       COD: { color: '#059669', label: 'Ship COD' },
-      DEPOSIT: { color: '#7c3aed', label: isEn ? 'Pre-Order Deposit' : 'Cọc Pre-Order' },
+      DEPOSIT: { color: '#7c3aed', label: isEn ? '30% Deposit' : 'Đặt cọc 30%' },
       BANK_TRANSFER: { color: '#f59e0b', label: isEn ? 'Bank Transfer' : 'Chuyển khoản' }
     };
     const isSuper = isCurrentSuperAdmin();
@@ -4278,7 +4280,8 @@
       pct: Number(p.pct || 0),
       revenue: isSuper && p.revenue != null ? Number(p.revenue) : null
     }));
-    renderDonutChartCanvas('dashboardPaymentDonutCanvas', paySegs, rangeTotalOrders);
+    const payTotalOrders = paySegs.reduce((acc, s) => acc + s.value, 0);
+    renderDonutChartCanvas('dashboardPaymentDonutCanvas', paySegs, payTotalOrders);
     const payLegend = document.getElementById('dashboardPaymentLegend');
     if (payLegend) {
       payLegend.innerHTML = paySegs.length
@@ -4323,11 +4326,17 @@
         range_meta: rangeMeta, financial, growth_pct: growthPct,
         order_kpis: orderKpis, timeseries, status_breakdown: statusBreakdown,
         payment_breakdown: paymentBreakdown, top_products: topProducts,
-        low_stock_items: lowStockItems, sla
+        low_stock_items: lowStockItems, sla,
+        waiting_chats_count: waitingChatsCount
       } = res.data;
 
+      if (waitingChatsCount != null) {
+        cachedDashboardWaitingChats = Number(waitingChatsCount || 0);
+      }
       if (sla && typeof sla === 'object') {
         renderOrderSlaViews(sla);
+      } else {
+        renderDashboardActionStrip(cachedOrderSla);
       }
 
       cachedDashboardStats = stats;
@@ -4405,7 +4414,7 @@
 
       if (lowStockNotice) {
         const lang = localStorage.getItem('minigt_lang') || 'vi';
-        const lowCnt = Array.isArray(lowStockItems) ? lowStockItems.length : Number(stats.lowStockProducts || 0);
+        const lowCnt = Number(stats.lowStockProducts ?? (Array.isArray(lowStockItems) ? lowStockItems.length : 0));
         lowStockNotice.textContent = lang === 'en'
           ? `(${lowCnt} low ≤5)`
           : `(${lowCnt} sắp hết)`;
@@ -7099,27 +7108,40 @@
       });
     }
 
-    // 2. Đồng bộ sang Trang Tổng Quan (Dashboard Alerts Strip)
-    const dashStrip = document.getElementById('dashboardSlaAlertsStrip');
-    const slaItems = buildSlaAlertItems(sla);
-    if (dashStrip) {
-      if (slaItems.length) {
-        dashStrip.style.display = 'flex';
-        dashStrip.innerHTML = slaItems.map(item => `
-          <button type="button" class="dash-sla-pill ${item.tone}" onclick="jumpToOrdersWithSla('${item.key}')">
-            <i class="${item.icon}"></i>
-            <span>${escapeHtml(item.text)}</span>
-            <i class="fa-solid fa-arrow-right" style="font-size:10px; opacity:0.75;"></i>
-          </button>
-        `).join('');
-      } else {
-        dashStrip.style.display = 'none';
-        dashStrip.innerHTML = '';
-      }
-    }
+    // 2. Đồng bộ sang Trang Tổng Quan (Dashboard Alerts Strip: SLA Đơn hàng + Tin nhắn chờ Admin)
+    renderDashboardActionStrip(sla);
 
     // 3. Đồng bộ sang Chuông Thông Báo Header
     renderAdminNotifications();
+  }
+
+  function renderDashboardActionStrip(sla) {
+    const dashStrip = document.getElementById('dashboardSlaAlertsStrip');
+    if (!dashStrip) return;
+    const slaItems = buildSlaAlertItems(sla);
+    const pills = slaItems.map(item => `
+      <button type="button" class="dash-sla-pill ${item.tone}" onclick="jumpToOrdersWithSla('${item.key}')">
+        <i class="${item.icon}"></i>
+        <span>${escapeHtml(item.text)}</span>
+        <i class="fa-solid fa-arrow-right" style="font-size:10px; opacity:0.75;"></i>
+      </button>
+    `);
+    if (cachedDashboardWaitingChats > 0) {
+      pills.push(`
+        <button type="button" class="dash-sla-pill is-chat" onclick="setAdminChatFilter('waiting_admin'); switchTab('chat');">
+          <i class="fa-solid fa-comments"></i>
+          <span>Có ${cachedDashboardWaitingChats} khách đang chờ Admin trả lời chat</span>
+          <i class="fa-solid fa-arrow-right" style="font-size:10px; opacity:0.75;"></i>
+        </button>
+      `);
+    }
+    if (pills.length) {
+      dashStrip.style.display = 'flex';
+      dashStrip.innerHTML = pills.join('');
+    } else {
+      dashStrip.style.display = 'none';
+      dashStrip.innerHTML = '';
+    }
   }
 
   function syncOrderFilterControlsUI() {
@@ -10439,7 +10461,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
     const badgeCount = document.getElementById('sidebarCouponsCount');
     if (badgeCount) {
-      badgeCount.textContent = coupons.filter(c => c.isActive).length;
+      const activeValidCount = coupons.filter(c => {
+        if (!c.isActive) return false;
+        const exhausted = Number(c.usageLimit || 0) > 0 && Number(c.usedCount || 0) >= Number(c.usageLimit || 0);
+        const expired = c.endDate ? Date.now() > new Date(c.endDate + 'T23:59:59').getTime() : false;
+        return !exhausted && !expired;
+      }).length;
+      badgeCount.textContent = String(activeValidCount);
     }
 
     tbody.innerHTML = coupons.map(c => {
@@ -10471,9 +10499,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
           : `<span style="color:#475569;">${c.endDate}</span>`;
       }
 
-      const activeBadge = c.isActive && !isExpired
-        ? `<span class="status-badge" style="background:#ecfdf5; color:#059669; font-weight:700; cursor:pointer;"><i class="fa-solid fa-circle-check"></i> ${t('coupon_active', 'Đang Bật')}</span>`
-        : `<span class="status-badge" style="background:#f1f5f9; color:#94a3b8; font-weight:700; cursor:pointer;"><i class="fa-solid fa-circle-pause"></i> ${t('coupon_inactive', 'Đã Tắt')}</span>`;
+      const activeBadge = !c.isActive
+        ? `<span class="status-badge" style="background:#f1f5f9; color:#94a3b8; font-weight:700; cursor:pointer;"><i class="fa-solid fa-circle-pause"></i> ${t('coupon_inactive', 'Đã Tắt')}</span>`
+        : (isExpired
+          ? `<span class="status-badge" style="background:#fee2e2; color:#b91c1c; font-weight:700; cursor:pointer;"><i class="fa-solid fa-clock"></i> ${t('coupon_expired', 'Hết hạn')}</span>`
+          : (isExhausted
+            ? `<span class="status-badge" style="background:#fef3c7; color:#b45309; font-weight:700; cursor:pointer;"><i class="fa-solid fa-ban"></i> Hết lượt</span>`
+            : `<span class="status-badge" style="background:#ecfdf5; color:#059669; font-weight:700; cursor:pointer;"><i class="fa-solid fa-circle-check"></i> ${t('coupon_active', 'Đang Bật')}</span>`));
 
       return `
         <tr>
@@ -11006,11 +11038,15 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       return;
     }
     container.innerHTML = cachedAdminAds.map((ad, idx) => {
+      const nowMs = Date.now();
+      const isScheduled = ad.is_active && ad.start_at && new Date(ad.start_at).getTime() > nowMs;
       const statusBadge = ad.is_currently_live
         ? '<span class="status-badge" style="background:#ecfdf5; color:#047857;">Đang hiển thị</span>'
         : (!ad.is_active
           ? '<span class="status-badge" style="background:#f1f5f9; color:#64748b;">Đang tắt</span>'
-          : '<span class="status-badge" style="background:#fee2e2; color:#b91c1c;">Hết hạn / Chưa tới lịch</span>');
+          : (isScheduled
+            ? '<span class="status-badge" style="background:#fef3c7; color:#b45309;">Chờ lên lịch</span>'
+            : '<span class="status-badge" style="background:#fee2e2; color:#b91c1c;">Đã hết hạn</span>'));
       return `
         <div class="admin-ad-card-row">
           <strong style="font-size:13px; min-width:88px; color:#e10600;">Quảng cáo ${idx + 1}</strong>
