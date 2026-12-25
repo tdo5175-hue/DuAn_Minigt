@@ -2460,7 +2460,10 @@
       adminNotifications.filter(n => !n.read).length
     );
     const slaAttentionCount = Number(cachedOrderSla?.pendingOver24h || 0) + Number(cachedOrderSla?.spxOver48h || 0);
-    const badgeTotal = unreadCount > 0 ? unreadCount : slaAttentionCount;
+    const slaSig = `${Number(cachedOrderSla?.pendingOver24h || 0)}:${Number(cachedOrderSla?.spxOver48h || 0)}`;
+    const ackSlaSig = (() => { try { return localStorage.getItem('minigt_admin_ack_sla_sig') || ''; } catch (_) { return ''; } })();
+    const visibleSlaBadge = (slaAttentionCount > 0 && ackSlaSig !== slaSig) ? slaAttentionCount : 0;
+    const badgeTotal = unreadCount > 0 ? unreadCount : visibleSlaBadge;
 
     if (badge) {
       if (badgeTotal > 0) {
@@ -2540,8 +2543,19 @@
       closeAdminNotifDropdown();
     } else {
       dd.classList.add('show');
-      loadAdminNotificationsFromDb({ showAlerts: false });
+      // Bấm mở chuông là xóa ngay số đỏ badge chưa đọc & ghi nhận đã xem SLA (không cần bấm nhiều bước)
+      const hadUnread = adminNotifUnreadCount > 0 || adminNotifications.some(n => !n.read);
+      const slaSig = `${Number(cachedOrderSla?.pendingOver24h || 0)}:${Number(cachedOrderSla?.spxOver48h || 0)}`;
+      try { localStorage.setItem('minigt_admin_ack_sla_sig', slaSig); } catch (_) {}
+      if (hadUnread) {
+        adminNotifications.forEach(n => { n.read = true; });
+        adminNotifUnreadCount = 0;
+        if (currentAdminUser && api.getToken('/api/admin/notifications')) {
+          api.post('/api/admin/notifications/read', { all: true }).catch(() => {});
+        }
+      }
       renderAdminNotifications();
+      loadAdminNotificationsFromDb({ showAlerts: false });
     }
   }
 
