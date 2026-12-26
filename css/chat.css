@@ -2414,6 +2414,22 @@ body.dark-mode .ai-chat-window {
   border-color: rgba(239, 68, 68, 0.45);
 }
 
+.chat-md-link {
+  color: #0284c7;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+
+.chat-md-link:hover {
+  color: #0369a1;
+}
+
+[data-theme="dark"] .chat-md-link {
+  color: #38bdf8;
+}
+
 [data-theme="dark"] .payos-card-timer.is-expired {
   background: #1e293b;
   color: #94a3b8;

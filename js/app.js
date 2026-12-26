@@ -15791,7 +15791,7 @@ const I18N_TRANSLATIONS = {
     // Collector Hub Section
     hub_eyebrow: 'BUILT EXCLUSIVELY FOR 1:64 DIECAST COLLECTORS',
     hub_title: 'EXCLUSIVE 1:64 COLLECTOR TOOLS &amp; GUIDES',
-    hub_desc: 'Integrated pro tools found on leading international MINI GT &amp; Pop Race distributors: 1:64 Scale Guide, Box Saver order consolidation, and Live Container Wave Tracker.',
+    hub_desc: 'Integrated pro tools found on leading international MINI GT &amp; Pop Race distributors: 1:64 Scale Guide, Showroom Biên Hòa Pickup (0đ, 7-day hold), PayOS VietQR 24/7, and Live Container Wave Tracker.',
     hub_u1_tag: 'SIZE &amp; PACKAGING STANDARD',
     hub_u1_title: 'Official 1:64 Scale Handbook',
     hub_u1_ruler_sub: 'Actual 1:64 model length (Fits in the palm of your hand)',
@@ -15799,12 +15799,12 @@ const I18N_TRANSLATIONS = {
     hub_u1_b1: '<strong><i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> Paper Box:</strong> Compact with inner plastic tray, easy to unbox for diorama display.',
     hub_u1_b2: '<strong><i class="fa-solid fa-shield-halved" style="margin-right:4px; color:#ec4899;"></i> Blister Pack:</strong> Factory sealed rigid clamshell + full Card Art, 100% corner protection.',
     hub_u1_b3: '<strong><i class="fa-solid fa-gem" style="margin-right:4px; color:#06b6d4;"></i> Acrylic Case:</strong> Includes display base + dust-proof acrylic cover (Pop Race / Trends Hobby).',
-    hub_u2_tag: 'SAVE SHIPPING &amp; PROTECT BOXES',
-    hub_u2_title: '"Box Saver" &amp; PVC Protector',
-    hub_u2_desc: 'Collectors pre-ordering across multiple waves can choose <strong>"Box Saver Storage (0đ shipping)"</strong> at checkout to hold cars in our humidity-controlled warehouse and ship together in one parcel!',
-    hub_u2_box_title: '<i class="fa-solid fa-shield-cat" style="color:#e10600;"></i> Optional 0.5mm Rigid PVC Box Protector:',
-    hub_u2_box_desc: '0.5mm thick PET protector prevents corner dents 100% during long-distance transit (Selectable at Checkout).',
-    hub_u2_btn: 'Open Cart &amp; Try Box Saver',
+    hub_u2_tag: 'FAST PICKUP &amp; SAFE PACKING',
+    hub_u2_title: 'Showroom Hold &amp; PayOS VietQR 24/7',
+    hub_u2_desc: 'Choose <strong>Direct Pickup at Showroom Biên Hòa (0đ shipping)</strong> at checkout with a <strong>7-day hold</strong>, or nationwide <strong>SPX Express</strong> delivery with automated 24/7 PayOS VietQR confirmation.',
+    hub_u2_box_title: '<i class="fa-solid fa-shield-cat" style="color:#e10600;"></i> Standard 3-Layer Shockproof Packing:',
+    hub_u2_box_desc: 'Bubble wrap + rigid carton reinforcement protects paper boxes and blister cards during nationwide SPX Express shipping.',
+    hub_u2_btn: 'Open Cart &amp; Checkout Now',
     hub_u3_tag: 'BIEN HOA WAREHOUSE ARRIVALS',
     hub_u3_title: 'Pre-Order Container Wave Tracker',
     hub_w1_sub: 'Hong Kong Port ➔ Bien Hoa Warehouse',
@@ -16047,7 +16047,7 @@ const I18N_TRANSLATIONS = {
     // Collector Hub Section
     hub_eyebrow: 'CHUẨN MỰC DÀNH RIÊNG CHO NGƯỜI CHƠI MÔ HÌNH 1:64',
     hub_title: 'TIỆN ÍCH ĐẶC QUYỀN COLLECTOR 1:64 DIE-CAST',
-    hub_desc: 'Tích hợp các công cụ chuyên sâu thường có trên những hệ thống phân phối mô hình MINI GT &amp; Pop Race quốc tế: Quy chuẩn kích thước 1:64, Lưu kho Gom đơn (Box Saver) và Theo dõi lịch tàu cập bến.',
+    hub_desc: 'Tích hợp các công cụ chuyên sâu chuẩn hệ thống phân phối mô hình MINI GT &amp; Pop Race quốc tế: Quy chuẩn kích thước 1:64, Nhận tại Showroom Biên Hòa (0đ, giữ xe 7 ngày), Thanh toán PayOS VietQR 24/7 và Theo dõi lịch tàu cập bến.',
     hub_u1_tag: 'CHUẨN KÍCH THƯỚC &amp; QUY CÁCH',
     hub_u1_title: 'Cẩm Nang Tỉ Lệ 1:64 Chuẩn',
     hub_u1_ruler_sub: 'Kích thước thực tế mô hình 1:64 (Nằm gọn lòng bàn tay)',
@@ -16055,12 +16055,12 @@ const I18N_TRANSLATIONS = {
     hub_u1_b1: '<strong><i class="fa-solid fa-box" style="margin-right:4px; color:#3b82f6;"></i> Hộp Giấy (Paper Box):</strong> Nhỏ gọn, có khay nhựa trong suốt, dễ lấy xe trưng bày diorama.',
     hub_u1_b2: '<strong><i class="fa-solid fa-shield-halved" style="margin-right:4px; color:#ec4899;"></i> Vỉ Nhựa (Blister Pack):</strong> Ép seal nhựa cứng + Bìa Card Art lớn, chống cấn góc tuyệt đối.',
     hub_u1_b3: '<strong><i class="fa-solid fa-gem" style="margin-right:4px; color:#06b6d4;"></i> Hộp Acrylic (Collector Case):</strong> Gồm đế trưng bày + nắp mica chống bụi (Pop Race / Trends Hobby).',
-    hub_u2_tag: 'TIẾT KIỆM PHÍ SHIP &amp; BẢO VỆ HỘP',
-    hub_u2_title: 'Gom Đơn "Box Saver" &amp; Protector',
-    hub_u2_desc: 'Người chơi Pre-Order nhiều đợt xe khác nhau có thể chọn chế độ <strong>"Gom đơn lưu kho Box Saver (0đ phí ship)"</strong> ở bước Thanh toán để giữ xe tại kho lạnh chống ẩm của Store, gộp giao chung 1 kiện lớn khi đủ xe!',
-    hub_u2_box_title: '<i class="fa-solid fa-shield-cat" style="color:#e10600;"></i> Tùy chọn Bọc Hộp Nhựa Cứng PVC Protector:',
-    hub_u2_box_desc: 'Ốp nhựa PET dày 0.5mm chống móp góc hộp giấy 100% khi vận chuyển đường xa (Tùy chọn thêm trực tiếp trong bước Thanh toán).',
-    hub_u2_btn: 'Mở giỏ hàng &amp; Trải nghiệm Box Saver',
+    hub_u2_tag: 'GIAO NHẬN &amp; BẢO VỆ HỘP',
+    hub_u2_title: 'Giữ Xe Showroom &amp; PayOS VietQR 24/7',
+    hub_u2_desc: 'Bạn có thể chọn <strong>Nhận trực tiếp tại Showroom Biên Hòa (0đ phí ship)</strong> ở bước Thanh toán, hẹn ngày đến lấy (giữ xe tối đa <strong>7 ngày</strong>) hoặc giao tận nơi qua <strong>SPX Express</strong> toàn quốc.',
+    hub_u2_box_title: '<i class="fa-solid fa-shield-cat" style="color:#e10600;"></i> Đóng gói chống sốc 3 lớp chuẩn Collector:',
+    hub_u2_box_desc: 'Bọc xốp nổ + thùng carton cứng bảo vệ góc hộp giấy &amp; vỉ Blister an toàn khi vận chuyển toàn quốc qua SPX Express.',
+    hub_u2_btn: 'Mở giỏ hàng &amp; Đặt xe ngay',
     hub_u3_tag: 'LỊCH TÀU VỀ KHO BIÊN HÒA',
     hub_u3_title: 'Tiến Độ Container Pre-Order',
     hub_w1_sub: 'Cảng Hồng Kông ➔ Kho Biên Hòa',
@@ -18071,6 +18071,11 @@ function formatChatText(str) {
 
     // Inline code `...`
     s = s.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code class="chat-inline-code">${code}</code>`));
+    // Markdown link [label](https://...) — render gọn đẹp, tránh hiện URL thô trong bong bóng chat
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+      const safeHref = String(url).replace(/&amp;/g, '&').replace(/"/g, '&quot;');
+      return stash(`<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="chat-md-link">${label} <i class="fa-solid fa-up-right-from-square" style="font-size:10px;"></i></a>`);
+    });
     // Bold **...**
     s = s.replace(/\*\*([^\n*](?:[^\n]*?[^\n*])?)\*\*/g, '<strong>$1</strong>');
     // Italic *...* (tránh khớp dấu * đơn lẻ hoặc phép nhân)
