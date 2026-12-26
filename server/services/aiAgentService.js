@@ -242,9 +242,9 @@ const DEFAULT_GEMINI_MODELS = [
 ];
 
 const DEFAULT_GROQ_MODELS = [
-  process.env.GROQ_MODEL || process.env.LLM_MODEL || 'qwen/qwen3.8-27b',
-  'openai/gpt-oss-120b',
-  'openai/gpt-oss-20b'
+  process.env.GROQ_MODEL || process.env.LLM_MODEL || 'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b'
 ];
 
 const DEFAULT_CLOUDFLARE_MODELS = [
@@ -252,8 +252,8 @@ const DEFAULT_CLOUDFLARE_MODELS = [
   '@cf/meta/llama-3.1-8b-instruct-fast'
 ];
 
-const LLM_TIMEOUT_MS = Math.max(3500, Number(process.env.GEMINI_TIMEOUT_MS) || 9000);
-const MAX_TOOL_ROUNDS = 3;
+const LLM_TIMEOUT_MS = Math.max(5000, Number(process.env.GEMINI_TIMEOUT_MS) || 14000);
+const MAX_TOOL_ROUNDS = 5;
 const MAX_HISTORY_TURNS = 6;
 const MAX_HISTORY_CHARS = 500;
 const SESSION_RATE_WINDOW_MS = 60 * 1000;
@@ -568,7 +568,7 @@ function tryFastPathFaq(userMessage, storeData) {
   if (!t || t.length > 95) return null;
 
   // Never intercept if customer mentions any car model/brand/SKU, order, voucher, cart, or human support
-  const hasDynamicEntity = /(mgt\d|#\d|\bs15\b|silvia|porsche|rexy|roxy|skeleton|\bf1\b|red\s?bull|verstappen|lbwk|liberty|supra|skyline|\bgtr\b|gt-r|lambo|ferrari|bmw|mercedes|honda|nissan|toyota|bugatti|mclaren|aston|kaido|pop\s?race|don hang|ma don|kiem tra don|tra cuu don|voucher|ma giam|giam gia|khuyen mai|tinh tien|gio hang|admin|nhan vien|khieu nai|huy don|hoan tien|mua si|thu xe|so sanh|tu van|goi y|bao nhieu xe|xe nao)/.test(t);
+  const hasDynamicEntity = /(mgt\d|#\d|\bs15\b|silvia|porsche|rexy|roxy|skeleton|\bf1\b|red\s?bull|verstappen|lbwk|liberty|supra|skyline|\bgtr\b|gt-r|lambo|ferrari|bmw|mercedes|honda|nissan|toyota|bugatti|mclaren|aston|kaido|pop\s?race|don hang|ma don|kiem tra don|tra cuu don|voucher|ma giam|giam gia|khuyen mai|tinh tien|gio hang|admin|nhan vien|khieu nai|huy don|hoan tien|mua si|thu xe|so sanh|tu van|goi y|bao nhieu xe|xe nao|xac nhan|len don|dat hang|chot don|dat coc|coc 30|da chuyen|chuyen khoan xong)/.test(t);
   if (hasDynamicEntity) return null;
 
   const shop = storeData?.shop || {};
@@ -1011,6 +1011,13 @@ async function executeAgentTool(name, args = {}, context = {}) {
   }
 
   if (name === 'create_order_from_chat') {
+    // Chống tạo trùng đơn khi model dự phòng retry trong cùng 1 lượt chat (Idempotency Guard)
+    if (context.requestState?.createdOrder) {
+      if (context.requestState.createdOrder.payosCard && context.payosState) {
+        context.payosState.card = context.requestState.createdOrder.payosCard;
+      }
+      return context.requestState.createdOrder.toolResult;
+    }
     if (args.confirmed_by_customer !== true) {
       return {
         created: false,
@@ -1100,7 +1107,10 @@ async function executeAgentTool(name, args = {}, context = {}) {
       if (payMethod === 'VIETQR_PAYOS' || payMethod === 'DEPOSIT') {
         payosLink = await orderService.createPayosLinkForOrder(createdOrder, {
           clientOrigin: process.env.PUBLIC_APP_URL || 'https://projectnhom2.vercel.app'
-        }).catch(() => null);
+        }).catch((payErr) => {
+          console.warn('[AI CHAT PAYOS LINK ERROR]:', payErr?.message || payErr);
+          return null;
+        });
       }
 
       if (payosLink && context.payosState) {
@@ -1117,7 +1127,7 @@ async function executeAgentTool(name, args = {}, context = {}) {
       }
 
       const fin = orderService.computeOrderFinancials(createdOrder);
-      return {
+      const toolResult = {
         created: true,
         order_code: createdOrder.orderCode || createdOrder.code,
         status: createdOrder.status,
@@ -1134,6 +1144,13 @@ async function executeAgentTool(name, args = {}, context = {}) {
           ? 'Đơn COD VIP đã được tạo thật trong hệ thống và gửi tới Admin để đóng gói, lên mã vận đơn SPX.'
           : 'Đơn hàng THẬT và thẻ mã QR PayOS 24/7 đã được tạo! Hãy báo khách bấm thanh toán / quét mã PayOS ngay thẻ bên dưới. Ngay khi chuyển thành công, PayOS sẽ tự động duyệt đơn sang CONFIRMED và báo Admin đóng gói lên mã vận đơn SPX (tuyệt đối KHÔNG yêu cầu khách nhắn "đã chuyển").'
       };
+      if (context.requestState) {
+        context.requestState.createdOrder = {
+          toolResult,
+          payosCard: context.payosState?.card || null
+        };
+      }
+      return toolResult;
     } catch (ordErr) {
       return {
         created: false,
@@ -1207,14 +1224,49 @@ async function executeAgentTool(name, args = {}, context = {}) {
 
   if (name === 'get_my_account_and_orders') {
     const uid = Number(opts.userId || 0);
+    const specificCode = String(args.order_code || '').trim().replace(/^#/, '').toUpperCase();
     if (!uid || uid <= 0) {
+      // Cho phép khách vãng lai kiểm tra trạng thái thanh toán thật của đúng mã đơn vừa tạo (KHÔNG trả PII SĐT/địa chỉ)
+      if (specificCode && /^MGT-[A-Z0-9\-]{5,}$/i.test(specificCode)) {
+        try {
+          const oRes = await db.query(`
+            SELECT OrderCode, Status, PaymentStatus, PaymentMethod, ShippingMethod, TrackingCode, Total, DepositAmount
+            FROM Orders WHERE UPPER(OrderCode) = @code LIMIT 1
+          `, { code: specificCode });
+          const row = oRes.recordset?.[0];
+          if (row) {
+            const paySt = String(row.PaymentStatus ?? row.paymentstatus ?? 'UNPAID').toUpperCase();
+            const ordSt = String(row.Status ?? row.status ?? 'PENDING').toUpperCase();
+            const isPaid = paySt === 'PAID' || paySt === 'PARTIALLY_PAID' || ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'].includes(ordSt);
+            return {
+              authenticated: false,
+              checked_by_order_code: true,
+              order_code: row.OrderCode ?? row.ordercode,
+              status: ordSt,
+              payment_status: paySt,
+              payment_method: row.PaymentMethod ?? row.paymentmethod,
+              shipping_method: row.ShippingMethod ?? row.shippingmethod,
+              tracking_code: row.TrackingCode ?? row.trackingcode ?? null,
+              is_payment_confirmed: isPaid,
+              note: isPaid
+                ? 'PayOS đã xác nhận nhận tiền và tự động duyệt đơn! Admin sẽ đóng gói và lên mã vận đơn SPX sớm nhất.'
+                : 'Hệ thống PayOS CHƯA ghi nhận giao dịch chuyển khoản vào đơn này (vẫn đang PENDING / UNPAID). Vui lòng hướng dẫn khách quét mã PayOS trên thẻ hoặc bấm nút "Kiểm tra đã duyệt chưa" sau 10–20 giây.'
+            };
+          }
+          return {
+            authenticated: false,
+            checked_by_order_code: true,
+            order_code: specificCode,
+            found: false,
+            note: `Không tìm thấy mã đơn ${specificCode} trong hệ thống.`
+          };
+        } catch (_) {}
+      }
       return {
         authenticated: false,
-        instruction: 'Khách hàng CHƯA đăng nhập. Khách vãng lai vẫn có thể ĐẶT HÀNG trực tiếp qua chat bằng cách cung cấp Họ tên, SĐT (10 số) và Địa chỉ; còn để xem lịch sử đơn cũ/điểm VIP thì cần bấm "Đăng nhập" góc trên phải.'
+        instruction: 'Khách hàng CHƯA đăng nhập. Khách vãng lai vẫn có thể ĐẶT HÀNG trực tiếp qua chat bằng cách cung cấp Họ tên, SĐT (10 số) và Địa chỉ; nếu khách hỏi đã chuyển khoản cho mã đơn vừa tạo thì truyền order_code (MGT-...) vào tool này để kiểm tra trạng thái PayOS thật.'
       };
     }
-
-    const specificCode = String(args.order_code || '').trim().replace(/^#/, '');
     const [userRes, listRes, loyalty] = await Promise.all([
       db.query(`
         SELECT FullName, Email, Phone, Address, address_type, province_name, district_name, ward_name, street_detail,
@@ -1309,20 +1361,20 @@ function buildAgentSystemPrompt(opts = {}) {
     '   - Xưng "em" (hoặc "Bé Bot") — gọi khách là "anh/chị". KHÔNG dùng câu sáo rỗng kiểu "Câu hỏi rất tuyệt vời!", "Với tư cách là AI...".',
     '3. TƯ DUY TƯ VẤN CÓ CHIỀU SÂU & CHUẨN DÂN SƯU TẦM DIECAST:',
     '   - Chuẩn kiến thức quy cách: Bản Box = Hộp giấy (Paper Box) nhỏ gọn, dễ mở lấy xe trưng bày sa bàn; Bản Card = Vỉ nhựa ép seal trong suốt (Blister Card) kèm bìa artwork đẹp để treo tường sưu tầm giữ giá (tuyệt đối không nhầm Box là hộp nhựa).',
-    '   - Khi khách phân vân hoặc nhờ tư vấn/so sánh: phân tích rõ điểm khác biệt (giá Box vs Blister Card, sẵn hàng giao ngay vs Pre-Order cọc 30%, độ hot/lượt bán, chênh lệch để chạm mốc Freeship).',
+    '   - Khi khách phân vân hoặc nhờ tư vấn/so sánh: phân tích rõ điểm khác biệt (giá Box vs Blister Card, sẵn hàng giao ngay vs Pre-Order cọc 30%, độ hot/lượt bán, voucher áp dụng được).',
     '   - Khi nhắc tới mẫu xe cụ thể có trong kho, LUÔN đính kèm mã trong ngoặc vuông dạng `[SKU]` (VD: `[MGT00465]`) để giao diện tự động hiện thẻ ảnh xe & nút mua nhanh cho khách.',
     '   - Khi báo tổng tiền hoặc áp voucher, BẮT BUỘC gọi `calculate_order_quote` thay vì tự cộng nhẩm.',
     '   - Shop KHÔNG có chính sách Freeship từ 1 triệu và KHÔNG bán hộp PVC Protector (+15k) — tuyệt đối không tự nhắc 2 mục này.',
     '4. QUY TRÌNH LÊN ĐƠN HÀNG THẬT QUA CHATBOX & CHỐNG BỊA SỐ LIỆU (TUYỆT ĐỐI TUÂN THỦ):',
-    '   - CẤM TUYỆT ĐỐI tự bịa số tài khoản ngân hàng (như 0123456789), CẤM tự bịa mã đơn kiểu "(Ví dụ)", CẤM báo "đã xác nhận đơn / đã nhận cọc" khi khách chỉ nhắn chữ "đã chuyển".',
+    '   - CẤM TUYỆT ĐỐI tự bịa số tài khoản ngân hàng (như 0123456789), CẤM tự bịa mã đơn kiểu "(Ví dụ)" hoặc mã đơn giả khi CHƯA gọi `create_order_from_chat`, CẤM báo "đã xác nhận đơn / đã nhận cọc" khi khách chỉ nhắn chữ "đã chuyển".',
     '   - Khi khách muốn đặt mua xe (cả khách vãng lai lẫn đã đăng nhập):',
     '     (a) Xác nhận rõ mẫu xe `[SKU]`, phiên bản **Box hay Card**, và **số lượng**.',
     '     (b) Nếu khách đã đăng nhập: gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers` để kiểm tra sẵn Tên, SĐT, Địa chỉ và gợi ý Voucher, hỏi khách xác nhận dùng thông tin đó hay muốn đổi.',
     '     (c) Nếu khách vãng lai (hoặc thiếu thông tin): hỏi **Họ tên**, **SĐT (10 số)** và **Địa chỉ giao hàng** rồi LUÔN gọi `validate_customer_address` để đối chiếu chuẩn 34 Tỉnh/TP sau sáp nhập (2 cấp) & 63 Tỉnh/TP trước sáp nhập (3 cấp). Nếu thiếu Phường/Xã hoặc số nhà, hỏi bổ sung cho đủ.',
     '     (d) Hỏi khách chọn **Chuyển khoản Full 100% (PayOS VietQR tự động)** hay **Đặt cọc trước 30% + COD phần còn lại (PayOS VietQR tự động)** (hoặc **Ship COD 100%** nếu khách là VIP Bạch Kim+ và không có xe Pre-Order).',
-    '     (e) Tóm tắt báo giá từ `calculate_order_quote` và hỏi khách xác nhận chốt đơn. CHỈ khi khách đồng ý chốt đơn mới gọi `create_order_from_chat` với `confirmed_by_customer: true`.',
+    '     (e) Tóm tắt báo giá từ `calculate_order_quote` và hỏi khách xác nhận chốt đơn. CHỈ khi khách đồng ý chốt đơn mới gọi THẲNG `create_order_from_chat` với `confirmed_by_customer: true` (không cần gọi lại 3 tool kiểm tra trước đó vì `create_order_from_chat` đã tự đối chiếu kho & địa chỉ).',
     '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật và hướng dẫn khách bấm nút / quét QR PayOS ở thẻ bên dưới. Giải thích rõ: khi chuyển xong PayOS sẽ tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX gửi cho khách.',
-    '   - Nếu khách chỉ nhắn "đã chuyển" khi chưa bấm thanh toán qua PayOS hoặc chưa thấy đơn duyệt: KHÔNG được tự xác nhận thanh toán; hướng dẫn khách bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS (PayOS tự động đối soát trong 10–30 giây) hoặc cung cấp mã đơn để em kiểm tra.',
+    '   - Nếu khách nhắn "đã chuyển" (hoặc hỏi đơn đã duyệt chưa): LUÔN gọi `get_my_account_and_orders` truyền kèm `order_code` để kiểm tra trạng thái thật từ PostgreSQL/PayOS; nếu vẫn `UNPAID/PENDING` thì TUYỆT ĐỐI KHÔNG xác nhận đã nhận tiền — nhắc khách chờ 10–30 giây rồi bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS.',
     '5. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
   ].join('\n');
 }
@@ -1337,7 +1389,7 @@ function cleanModelOutput(rawText) {
 // =====================================================================
 // 5. PROVIDER RUNNERS: GEMINI (NATIVE THINKING + TOOLS) & GROQ (OPENAI TOOLS)
 // =====================================================================
-async function runGeminiAgent({ userMessage, history, storeData, opts }) {
+async function runGeminiAgent({ userMessage, history, storeData, opts, requestState }) {
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey || Date.now() < providerCooldownUntil.gemini) return null;
 
@@ -1379,7 +1431,7 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
           topP: 0.9,
           maxOutputTokens: 900
         };
-        if (/2\.5|3/.test(modelName)) {
+        if (/2\.5|3/.test(modelName) && !/flash-lite/i.test(modelName)) {
           generationConfig.thinkingConfig = { thinkingBudget: round === 0 ? thinkingBudget : 0 };
         }
 
@@ -1449,7 +1501,8 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
               opts,
               collectedSkus,
               escalationState,
-              payosState
+              payosState,
+              requestState
             });
             responseParts.push({
               functionResponse: {
@@ -1546,7 +1599,8 @@ async function runOpenAiCompatAgent({
   userMessage,
   history,
   storeData,
-  opts
+  opts,
+  requestState
 }) {
   if (!providerName || !apiKey || !baseUrl || !Array.isArray(candidateModels) || !candidateModels.length) {
     return null;
@@ -1652,7 +1706,8 @@ async function runOpenAiCompatAgent({
               opts,
               collectedSkus,
               escalationState,
-              payosState
+              payosState,
+              requestState
             });
             messages.push({
               role: 'tool',
@@ -1711,14 +1766,14 @@ async function runOpenAiCompatAgent({
   return null;
 }
 
-async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts }) {
+async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts, requestState }) {
   if (process.env.GROQ_API_KEY && Date.now() >= providerCooldownUntil.groq) {
     return runOpenAiCompatAgent({
       providerName: 'groq',
       apiKey: process.env.GROQ_API_KEY,
       baseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
       candidateModels: Array.from(new Set(DEFAULT_GROQ_MODELS.filter(Boolean))),
-      userMessage, history, storeData, opts
+      userMessage, history, storeData, opts, requestState
     });
   }
   if (process.env.OPENAI_API_KEY) {
@@ -1727,7 +1782,7 @@ async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts }) {
       apiKey: process.env.OPENAI_API_KEY,
       baseUrl: (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
       candidateModels: [process.env.LLM_MODEL || 'gpt-4o-mini'],
-      userMessage, history, storeData, opts
+      userMessage, history, storeData, opts, requestState
     });
   }
   if (process.env.OPENROUTER_API_KEY) {
@@ -1736,13 +1791,13 @@ async function runGroqOrOpenAiAgent({ userMessage, history, storeData, opts }) {
       apiKey: process.env.OPENROUTER_API_KEY,
       baseUrl: 'https://openrouter.ai/api/v1',
       candidateModels: [process.env.LLM_MODEL || 'google/gemini-2.5-flash'],
-      userMessage, history, storeData, opts
+      userMessage, history, storeData, opts, requestState
     });
   }
   return null;
 }
 
-async function runCloudflareWorkersAiAgent({ userMessage, history, storeData, opts }) {
+async function runCloudflareWorkersAiAgent({ userMessage, history, storeData, opts, requestState }) {
   if (!hasCloudflareWorkersAi() || Date.now() < providerCooldownUntil.cloudflare) return null;
   const accountId = encodeURIComponent(String(process.env.CLOUDFLARE_ACCOUNT_ID).trim());
   return runOpenAiCompatAgent({
@@ -1750,7 +1805,7 @@ async function runCloudflareWorkersAiAgent({ userMessage, history, storeData, op
     apiKey: String(process.env.CLOUDFLARE_API_TOKEN).trim(),
     baseUrl: `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
     candidateModels: Array.from(new Set(DEFAULT_CLOUDFLARE_MODELS.filter(Boolean))),
-    userMessage, history, storeData, opts
+    userMessage, history, storeData, opts, requestState
   });
 }
 
@@ -1802,12 +1857,15 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
     };
   }
 
+  const requestState = { createdOrder: null };
+
   // Tier 1: Gemini (Thinking + Function Calling)
   let res = await runGeminiAgent({
     userMessage,
     history: conversationHistory,
     storeData,
-    opts
+    opts,
+    requestState
   });
 
   // Tier 2: Groq / OpenAI-compat Function Calling backup
@@ -1816,7 +1874,8 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
       userMessage,
       history: conversationHistory,
       storeData,
-      opts
+      opts,
+      requestState
     });
   }
 
@@ -1826,11 +1885,26 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
       userMessage,
       history: conversationHistory,
       storeData,
-      opts
+      opts,
+      requestState
     });
   }
 
-  if (!res) return null;
+  if (!res) {
+    if (requestState.createdOrder?.toolResult?.order_code) {
+      const tr = requestState.createdOrder.toolResult;
+      res = {
+        provider: 'local_fallback',
+        model: 'order_confirmed_guard',
+        text: `Dạ em đã tạo đơn hàng **#${tr.order_code}** thành công!\n- **Tổng tiền:** ${tr.grand_total} (Phí ship SPX: ${tr.shipping_fee})\n- **Cần thanh toán qua PayOS:** ${tr.pay_now_via_payos} | **Thanh toán khi nhận (COD):** ${tr.payable_on_delivery}\nAnh/chị quét mã QR hoặc bấm nút PayOS bên dưới để hoàn tất — PayOS sẽ tự duyệt đơn ngay khi nhận tiền, sau đó Admin đóng gói lên mã SPX ạ!`,
+        collectedSkus: [],
+        escalationState: { triggered: false },
+        payosCard: requestState.createdOrder.payosCard || null
+      };
+    } else {
+      return null;
+    }
+  }
 
   let finalMessage = res.text;
   if (res.payosCard && res.payosCard.orderCode) {

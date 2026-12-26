@@ -201,6 +201,8 @@ async function createOrder(payload, authUser = null) {
   }
 
   const cfg = await getSettings();
+  // Chạy DDL schema check TRƯỚC khi mở transaction để tránh self-deadlock giữa SELECT (ACCESS SHARE) và ALTER TABLE (ACCESS EXCLUSIVE)
+  await ensurePickupColumns();
 
   const created = await db.withTransaction(async (q) => {
     const lineItems = [];
@@ -438,7 +440,6 @@ async function createOrder(payload, authUser = null) {
       if (!existingCode.recordset || existingCode.recordset.length === 0) break;
       orderCode = generateOrderCode();
     }
-    await ensurePickupColumns();
     const pickupExpiresAt = shippingMethod === 'PICKUP' ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : null;
     const pickupNoteTag = shippingMethod === 'PICKUP' && pickupDate && !String(note || '').includes('HẸN LẤY SHOWROOM')
       ? `[HẸN LẤY SHOWROOM: ${formatDateDMY(pickupDate)} • Giữ tối đa 7 ngày]`

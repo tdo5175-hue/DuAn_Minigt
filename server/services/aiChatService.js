@@ -1736,7 +1736,7 @@ function answerCouponCalculation(items, codeStr, ctx, coupons) {
     return reply(
       `⚠️ Đơn ${label} hiện có tạm tính **${formatVnd(subtotal)}**, còn thiếu **${formatVnd(diff)}** nữa mới đủ điều kiện áp mã **${normCode}** (yêu cầu đơn từ **${formatVnd(foundCoupon.minOrderAmount)}**) ạ.\n\n` +
       (altHint ? `${altHint}\n` : '') +
-      `💡 Anh/chị có thể chọn bản Card hoặc gộp thêm 1 xe nữa để vừa dùng được mã **${normCode}** vừa tiến sát mốc Freeship **${formatVnd(SHOP.freeShipThreshold)}** nhé!`,
+      `💡 Anh/chị có thể chọn bản Card hoặc gộp thêm 1 xe nữa để áp dụng được mã **${normCode}** nhé!`,
       ['Mua 2 chiếc hết bao nhiêu?', 'Xe nào đang giảm giá?'],
       { matchedProducts: items.map(p => p.Sku) }
     );
@@ -1744,14 +1744,14 @@ function answerCouponCalculation(items, codeStr, ctx, coupons) {
 
   const discount = calcCouponSaving(foundCoupon, subtotal);
   const afterVoucher = Math.max(0, subtotal - discount);
-  const ship = subtotal >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+  const ship = SHOP.shippingFee;
 
   return reply(
     `🎉 **Áp thử mã ${normCode} thành công!** Bảng tính chi tiết của anh/chị:\n\n` +
     `• Sản phẩm: ${label}\n` +
     `• Tiền xe hiện tại: **${formatVnd(subtotal)}** (${items.length === 1 && isOrderable(items[0]) ? '✅ Còn hàng sẵn' : statusTag(items[0])})\n` +
     `• 🎟️ Áp mã **${normCode}**: **-${formatVnd(discount)}** → Tiền xe còn **${formatVnd(afterVoucher)}**\n` +
-    `• 🚚 Phí ship SPX Express: ${ship === 0 ? '**0đ (FREESHIP)** 🎉' : `**${formatVnd(ship)}**`}\n` +
+    `• 🚚 Phí ship SPX Express: **${formatVnd(ship)}**\n` +
     `• 💰 **Tổng thanh toán cuối cùng: ${formatVnd(afterVoucher + ship)}**` +
     (foundCoupon.isVipCoupon ? `\n_(Lưu ý: Mã ${normCode} yêu cầu tài khoản đạt hạng ${foundCoupon.tierName} khi thanh toán ạ)_` : ''),
     ['Hướng dẫn đặt hàng', 'Thanh toán bằng cách nào?'],
@@ -1798,13 +1798,13 @@ function answerTotal(p, ctx, products, coupons) {
   const pack = effectivePack(p, ctx.pref);
   const unit = priceOf(p, pack);
   const sub = unit * qty;
-  const ship = sub >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+  const ship = SHOP.shippingFee;
 
   const lines = [
     '🧮 **Bảng tạm tính chi tiết đơn hàng (đồng bộ trực tiếp hệ thống):**',
     `• Mẫu xe: ${qty} × **[${p.Sku}] ${p.Name}** — bản ${packName(pack)}`,
     `• Tiền xe: ${qty} × ${formatVnd(unit)} = **${formatVnd(sub)}**${p.DiscountPercent > 0 ? ` _(đã áp giá Sale -${p.DiscountPercent}%)_` : ''}`,
-    `• Phí vận chuyển SPX Express: ${ship ? `**${formatVnd(ship)}**` : '**MIỄN PHÍ 0đ** 🎉'}`,
+    `• Phí vận chuyển SPX Express: **${formatVnd(ship)}**`,
     `• 💰 **Tổng thanh toán tạm tính: ${formatVnd(sub + ship)}**`
   ];
   const cHint = bestCouponHint(sub, coupons);
@@ -1829,10 +1829,9 @@ function answerTotal(p, ctx, products, coupons) {
       }
     }
   }
-  if (ship > 0) lines.push(`💡 Mua thêm **${formatVnd(SHOP.freeShipThreshold - sub)}** nữa là được **FREESHIP 0đ** toàn quốc ạ!`);
   if (!ctx.pref && p.PackagingType === 'both' && p.PriceCard !== p.PriceBox) {
     const subCard = p.PriceCard * qty;
-    const shipCard = subCard >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+    const shipCard = SHOP.shippingFee;
     lines.push(`_(Nếu chọn bản Vỉ Card thì tổng cả ship là **${formatVnd(subCard + shipCard)}** ạ.)_`);
   }
   const finalMsg = appendSecondaryIntents(lines.join('\n'), ctx, coupons, { shipping: true });
@@ -2076,16 +2075,15 @@ function answerComboTotal(items, ctx, coupons) {
     lines.push(`  Bản ${packName(pack)}: **${formatVnd(unit)}** — ${statusTag(p)}`);
   });
 
-  const ship = subtotal >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+  const ship = SHOP.shippingFee;
   lines.push('');
   lines.push(`• Tổng tiền xe (${items.length} mẫu): **${formatVnd(subtotal)}**`);
-  lines.push(`• Phí ship SPX Express: ${ship ? `**${formatVnd(ship)}**` : '**MIỄN PHÍ 0đ** 🎉'}`);
+  lines.push(`• Phí ship SPX Express: **${formatVnd(ship)}**`);
   lines.push(`• 💰 **Tổng thanh toán: ${formatVnd(subtotal + ship)}**`);
 
   const cHint = bestCouponHint(subtotal, coupons);
   if (cHint) lines.push(`• ${cHint}`);
   if (hasPreOrder) lines.push(`• ⏳ Phần cọc giữ suất cho xe Pre-Order trong đơn: **${formatVnd(depositTotal)}**.`);
-  if (ship > 0) lines.push(`💡 Gộp thêm **${formatVnd(SHOP.freeShipThreshold - subtotal)}** nữa là được **FREESHIP 0đ** toàn quốc ạ!`);
 
   return reply(lines.join('\n'), ['Shop có mã giảm giá không?', 'Hướng dẫn đặt hàng'], {
     matchedProducts: items.map(p => p.Sku)
@@ -2182,7 +2180,7 @@ function answerBudgetCombo(budget, desiredQty, requestedPack, products, coupons,
   const bestSum = chosen.sum;
   const bestCoup = bestCouponInfo(bestSum, coupons, userCtx);
   const afterVoucher = bestCoup ? bestCoup.afterVoucher : bestSum;
-  const ship = bestSum >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+  const ship = SHOP.shippingFee;
 
   const lines = [
     `🎯 Với ngân sách **${formatVnd(budget)}**, Bé Bot ghép được combo **${bestCombo.length} mẫu thực tế** (bản ${packName(requestedPack || 'box')})${fallbackUsed ? ' *(mở rộng toàn kho vì nhóm vừa lọc chưa đủ 2 mẫu khớp ngân sách)*' : ''}:`,
@@ -2194,7 +2192,7 @@ function answerBudgetCombo(budget, desiredQty, requestedPack, products, coupons,
   if (bestCoup) {
     lines.push(`• 🎟️ Áp mã **${bestCoup.code}**${bestCoup.isVip ? ' (VIP)' : ''}: giảm **-${formatVnd(bestCoup.discount)}** → tiền xe còn **${formatVnd(afterVoucher)}**`);
   }
-  lines.push(`• Phí ship SPX Express: ${ship === 0 ? '**0đ (FREESHIP)**' : `**${formatVnd(ship)}**`}`);
+  lines.push(`• Phí ship SPX Express: **${formatVnd(ship)}**`);
   lines.push(`• **Tổng dự kiến cả ship: ${formatVnd(afterVoucher + ship)}**`);
   lines.push('', 'Anh/chị bấm **Xem xe** hoặc **+Box / +Card** trên thẻ sản phẩm bên dưới để đặt nhanh nhé.');
 
@@ -2341,11 +2339,11 @@ function answerCoupons(coupons, userCtx = null) {
     ? (userCtx.vip.couponCode
         ? `\n\n👑 **Đặc quyền tài khoản của anh/chị (${userCtx.vip.name}):** Đang mở khóa mã riêng **${userCtx.vip.couponCode}** giảm **${userCtx.vip.discountPercent}%** (tối đa **${formatVnd(userCtx.vip.maxDiscount)}**)${userCtx.vip.canCod ? ' + **Ship COD 100%**' : ''}!`
         : `\n\n👑 **Tài khoản của anh/chị (${userCtx.vip.name}):** Tích lũy đã giao **${formatVnd(userCtx.totalSpent)}** — chỉ cần thêm **${formatVnd(userCtx.vip.needed)}** để lên **${userCtx.vip.nextName}** và mở khóa mã **VIP2 (-2%)**!`)
-    : `\n\n👑 Ngoài ra, hội viên tích lũy còn có mã **VIP2 (-2%) → VIP5 (-10%)** và **MIỄN PHÍ SHIP SPX** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**!`;
+    : `\n\n👑 Ngoài ra, hội viên tích lũy còn có mã **VIP2 (-2%) → VIP5 (-10%)** và đặc quyền **Ship COD 100%** từ hạng VIP Bạch Kim!`;
 
   if (!coupons || !coupons.length) {
     return reply(
-      `Dạ hiện tại Showroom đang áp dụng ưu đãi **FREESHIP 0đ toàn quốc** cho mọi đơn hàng từ **${formatVnd(SHOP.freeShipThreshold)}** (phí ship đơn thường cũng chỉ **${formatVnd(SHOP.shippingFee)}**) cùng đặc quyền giảm tới **10%** cho hội viên VIP ạ!${vipNote}`,
+      `Dạ hiện tại Showroom áp dụng phí ship SPX Express đồng giá chỉ **${formatVnd(SHOP.shippingFee)}** toàn quốc (hoặc **0đ** khi nhận tại Showroom Biên Hòa) cùng đặc quyền giảm tới **10%** cho hội viên VIP ạ!${vipNote}`,
       ['Đặc quyền hội viên VIP là gì?', 'Tính tiền giỏ hàng của tôi', 'Xe nào đang giảm giá?']
     );
   }
@@ -2577,7 +2575,7 @@ function answerMyCart(userCtx, products, coupons) {
     }
   }
 
-  const ship = subtotal >= SHOP.freeShipThreshold ? 0 : SHOP.shippingFee;
+  const ship = SHOP.shippingFee;
   let bestCode = null;
   let bestSave = 0;
   for (const c of (coupons || [])) {
@@ -2595,7 +2593,7 @@ function answerMyCart(userCtx, products, coupons) {
     ...lines,
     '',
     `• Tạm tính tiền xe: **${formatVnd(subtotal)}**`,
-    `• Phí ship SPX Express: ${ship === 0 ? '**0đ (FREESHIP)** 🎉' : `**${formatVnd(ship)}** _(thêm ${formatVnd(SHOP.freeShipThreshold - subtotal)} để Freeship)_`}`
+    `• Phí ship SPX Express: **${formatVnd(ship)}**`
   ];
   if (bestCode && bestSave > 0) {
     out.push(`• 🎟️ **Mã khuyên dùng hời nhất:** nhập **${bestCode}** giảm ngay **-${formatVnd(bestSave)}** → Tổng thanh toán cả ship chỉ còn **${formatVnd(Math.max(0, subtotal - bestSave) + ship)}**!`);
@@ -2806,16 +2804,16 @@ const KNOWLEDGE = {
   shipping: () => reply(
     `🚚 **Giao hàng SPX Express (từ Kho Biên Hòa):**\n` +
     `• Thời gian vận chuyển: **Miền Nam 1–2 ngày**, **Miền Trung 2–3 ngày**, **Miền Bắc 3–4 ngày** (kiểm tra & gói hàng trong ~1 ngày).\n` +
-    `• Phí ship đồng giá **${formatVnd(SHOP.shippingFee)}** toàn quốc — **FREESHIP 0đ** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**.\n` +
+    `• Phí ship đồng giá **${formatVnd(SHOP.shippingFee)}** toàn quốc (hoặc **0đ** khi nhận trực tiếp tại Showroom Biên Hòa, giữ xe tối đa 7 ngày).\n` +
     `• Đóng gói chuẩn collector: xốp nổ chống sốc 4 lớp + hộp carton cứng bảo vệ góc hộp & vỉ card.\n` +
     `• Cần hỗ trợ gấp: nhắn **"gặp admin"** hoặc gọi/Zalo **${SHOP.hotline}**.`,
     ['Đơn hàng của tôi bao lâu tới?', 'Shop có mã giảm giá không?', 'Gặp Admin hỗ trợ trực tiếp']
   ),
   payment: () => reply(
-    `💳 **Các hình thức thanh toán minh bạch tại ${SHOP.name}:**\n\n` +
-    `• **Chuyển khoản VietQR 100% tiền hàng (Khuyên dùng):** Quét mã QR (${SHOP.bankName} — **${SHOP.bankAccountNo}** · **${SHOP.bankAccountName}**) chỉ chuyển **đúng 100% tiền hàng cho Shop**, còn phí vận chuyển **${formatVnd(SHOP.shippingFee)}** anh/chị thanh toán riêng cho bưu tá **SPX Express** khi nhận xe (Freeship 0đ cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**).\n` +
-    `• **Đặt cọc ${Math.round(SHOP.depositRate * 100)}% + COD phần còn lại:** Mức cọc **30%** chỉ tính trên **tiền hàng của Shop** (tuyệt đối không tính trên phí ship SPX). Khi nhận xe, anh/chị thanh toán **70% tiền hàng còn lại + ${formatVnd(SHOP.shippingFee)} phí ship** cho bưu tá SPX.\n` +
-    '• **Thanh toán khi nhận hàng (Ship COD 100%):** Đặc quyền mở khóa tự động cho thành viên **VIP Bạch Kim trở lên** (đã tích lũy giao thành công từ **1.000.000đ** trên hệ thống) ạ!',
+    `💳 **Các hình thức thanh toán tự động 24/7 tại ${SHOP.name}:**\n\n` +
+    `• **Chuyển khoản Full 100% tự động (PayOS VietQR 24/7):** Quét mã QR thanh toán đúng **100% tiền hàng cho Shop**, PayOS tự duyệt đơn ngay lập tức. Phí ship **${formatVnd(SHOP.shippingFee)}** thanh toán riêng cho bưu tá SPX Express khi nhận xe.\n` +
+    `• **Đặt cọc ${Math.round(SHOP.depositRate * 100)}% + COD phần còn lại (PayOS VietQR):** Cọc trước **30%** tiền hàng qua PayOS (tự duyệt đơn ngay). Khi nhận xe, thanh toán **70% tiền hàng còn lại + ${formatVnd(SHOP.shippingFee)} phí ship** cho bưu tá SPX.\n` +
+    '• **Thanh toán khi nhận hàng (Ship COD 100%):** Đặc quyền mở khóa tự động cho thành viên **VIP Bạch Kim trở lên** (đã tích lũy giao thành công trên **1.000.000đ** trên hệ thống, không áp dụng xe Pre-Order) ạ!',
     ['Đặc quyền hội viên VIP là gì?', 'Shop có mã giảm giá không?', 'Hướng dẫn đặt hàng']
   ),
   contact: () => reply(
@@ -2839,7 +2837,7 @@ const KNOWLEDGE = {
       '1️⃣ **Chọn xe & Quy cách:** Bấm vào thẻ xe chọn **📦 Bản Hộp (Box)** hoặc **🛡️ Bản Vỉ (Card)** _(ảnh sản phẩm tự động chuyển đúng ảnh Box/Card thật)_ → bấm **Thêm vào giỏ** hoặc **Mua ngay**.\n' +
       `2️⃣ **Kiểm tra Giỏ hàng & Áp Voucher:** Mở **Giỏ hàng** _(đồng bộ tự động trên cả Laptop & Điện thoại)_ → bấm **Tiến Hành Mua Hàng** → chọn mã giảm giá (${voucherExamples}).\n` +
       `3️⃣ **Chọn Giao nhận & Thanh toán:**\n` +
-      `   • Giao tận nơi **SPX Express** (**${formatVnd(SHOP.shippingFee)}**, Freeship từ **${formatVnd(SHOP.freeShipThreshold)}**), **Gom đơn Box Saver (0đ)** hoặc **Nhận tại Showroom (0đ)**.\n` +
+      `   • Giao tận nơi **SPX Express** (đồng giá **${formatVnd(SHOP.shippingFee)}**) hoặc **Nhận tại Showroom Biên Hòa (0đ, giữ xe tối đa 7 ngày)**.\n` +
       `   • Quét **VietQR PayOS tự động** (xác nhận đơn ngay trong vài giây), đặt cọc **${Math.round(SHOP.depositRate * 100)}%** cho xe Pre-Order, hoặc **Ship COD 100%** (từ **VIP Bạch Kim** trở lên).\n` +
       '4️⃣ **Theo dõi hành trình:** Biên nhận điện tử gửi ngay về **Gmail**; anh/chị xem mục **Đơn hàng của tôi (Đơn SPX)** hoặc hỏi thẳng Bé Bot _"kiểm tra đơn hàng của tôi"_ bất cứ lúc nào ạ!',
       ['Tính tiền giỏ hàng của tôi', 'Shop có mã giảm giá không?', 'Xe nào đang giảm giá?']
