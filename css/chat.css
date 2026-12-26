@@ -2343,9 +2343,80 @@ body.dark-mode .ai-chat-window {
   color: #94a3b8;
 }
 
+.payos-card-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.payos-card-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.payos-card-timer.is-urgent {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: #fca5a5;
+  animation: payosTimerPulse 1s ease-in-out infinite;
+}
+
+.payos-card-timer.is-expired {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #cbd5e1;
+}
+
+.payos-card-timer.is-paid {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+@keyframes payosTimerPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+.btn-chat-payos-open.is-disabled {
+  background: #cbd5e1;
+  color: #64748b;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
 [data-theme="dark"] .btn-chat-payos-check {
   background: #1e293b;
   color: #e2e8f0;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .payos-card-timer {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+[data-theme="dark"] .payos-card-timer.is-urgent {
+  background: rgba(239, 68, 68, 0.22);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+[data-theme="dark"] .payos-card-timer.is-expired {
+  background: #1e293b;
+  color: #94a3b8;
   border-color: #334155;
 }
 

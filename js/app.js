@@ -17874,6 +17874,63 @@ function extractSkusFromChatText(text) {
   return out;
 }
 
+let _chatPayosTimerInterval = null;
+
+function formatPayosCountdownText(remainSec) {
+  const sec = Math.max(0, Math.floor(Number(remainSec || 0)));
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+  const ss = String(sec % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function tickChatPayosTimers() {
+  const timers = document.querySelectorAll('.payos-card-timer[data-payos-expires]');
+  let activeCount = 0;
+  const now = Date.now();
+  timers.forEach((el) => {
+    if (el.dataset.payosDone === '1') return;
+    const expMs = Number(el.dataset.payosExpires || 0);
+    if (!expMs) return;
+    const remainSec = Math.max(0, Math.ceil((expMs - now) / 1000));
+    if (remainSec > 0) {
+      activeCount++;
+      el.innerHTML = `<i class="fa-regular fa-clock"></i> ${formatPayosCountdownText(remainSec)}`;
+      el.classList.toggle('is-urgent', remainSec <= 60);
+    } else {
+      el.dataset.payosDone = '1';
+      el.classList.remove('is-urgent');
+      el.classList.add('is-expired');
+      el.innerHTML = '<i class="fa-solid fa-hourglass-end"></i> Hết hạn 5p';
+      const card = el.closest('.ai-chat-payos-card');
+      const openBtn = card ? card.querySelector('.btn-chat-payos-open') : null;
+      if (openBtn) {
+        openBtn.classList.add('is-disabled');
+        openBtn.setAttribute('aria-disabled', 'true');
+        openBtn.removeAttribute('href');
+      }
+      const orderCode = el.dataset.payosOrder;
+      if (orderCode && el.dataset.autoChecked !== '1') {
+        el.dataset.autoChecked = '1';
+        checkChatPayosOrderStatus(orderCode, null, { silent: true });
+      }
+    }
+  });
+  if (activeCount === 0 && _chatPayosTimerInterval) {
+    clearInterval(_chatPayosTimerInterval);
+    _chatPayosTimerInterval = null;
+  }
+}
+
+function ensureChatPayosTimersRunning() {
+  if (typeof document === 'undefined') return;
+  setTimeout(() => {
+    tickChatPayosTimers();
+    if (!_chatPayosTimerInterval && document.querySelector('.payos-card-timer[data-payos-expires]:not([data-payos-done="1"])')) {
+      _chatPayosTimerInterval = setInterval(tickChatPayosTimers, 1000);
+    }
+  }, 50);
+}
+
 function buildChatPayosCardHtml(rawPayload) {
   const parts = String(rawPayload || '').split('|');
   const orderCode = String(parts[0] || '').trim().toUpperCase();
@@ -17885,6 +17942,7 @@ function buildChatPayosCardHtml(rawPayload) {
   const accNo = String(parts[6] || '').trim();
   let accName = '';
   try { accName = decodeURIComponent(parts[7] || ''); } catch (_) { accName = parts[7] || ''; }
+  const expiresAtMs = Number(parts[8] || 0);
   if (!orderCode) return '';
 
   const desc = (orderCode.startsWith('MGT') ? orderCode : `MGT ${orderCode}`).replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 25);
@@ -17892,13 +17950,29 @@ function buildChatPayosCardHtml(rawPayload) {
     ? `https://img.vietqr.io/image/${encodeURIComponent(bin)}-${encodeURIComponent(accNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(desc)}&accountName=${encodeURIComponent(accName)}`
     : '';
   const safeCode = escapeHtml(orderCode);
+  const safeDomId = safeCode.replace(/[^A-Z0-9_]/g, '_');
   const safeUrl = /^https?:\/\//i.test(checkoutUrl) ? escapeHtml(checkoutUrl) : '';
+
+  const hasExpiry = Number.isFinite(expiresAtMs) && expiresAtMs > 0;
+  const remainSec = hasExpiry ? Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000)) : 0;
+  const isAlreadyExpired = hasExpiry && remainSec <= 0;
+
+  if (hasExpiry && !isAlreadyExpired) {
+    ensureChatPayosTimersRunning();
+  }
 
   return `
     <div class="ai-chat-payos-card" data-payos-order="${safeCode}">
       <div class="payos-card-head">
         <span class="payos-card-badge"><i class="fa-solid fa-bolt"></i> PayOS VietQR 24/7</span>
-        <span class="payos-card-code">#${safeCode}</span>
+        <div class="payos-card-head-right">
+          ${hasExpiry ? `
+            <span class="payos-card-timer ${isAlreadyExpired ? 'is-expired' : (remainSec <= 60 ? 'is-urgent' : '')}" id="chatPayosTimer_${safeDomId}" data-payos-expires="${expiresAtMs}" data-payos-order="${safeCode}" ${isAlreadyExpired ? 'data-payos-done="1"' : ''}>
+              <i class="fa-solid ${isAlreadyExpired ? 'fa-hourglass-end' : 'fa-clock'}"></i> ${isAlreadyExpired ? 'Hết hạn 5p' : formatPayosCountdownText(remainSec)}
+            </span>
+          ` : ''}
+          <span class="payos-card-code">#${safeCode}</span>
+        </div>
       </div>
       ${qrImgUrl ? `
         <div class="payos-card-qr-wrap">
@@ -17915,11 +17989,13 @@ function buildChatPayosCardHtml(rawPayload) {
           <span>${formatVND(payableOnDelivery)}</span>
         </div>
       </div>
-      <div class="payos-card-status" id="chatPayosStatus_${safeCode.replace(/[^A-Z0-9_]/g, '_')}">
-        <i class="fa-regular fa-clock"></i> Chờ quét mã — PayOS tự duyệt ngay khi tiền về, sau đó Admin đóng gói lên mã SPX.
+      <div class="payos-card-status ${isAlreadyExpired ? 'is-cancelled' : ''}" id="chatPayosStatus_${safeDomId}">
+        ${isAlreadyExpired
+          ? `<i class="fa-solid fa-hourglass-end"></i> Link PayOS đã hết hạn 5 phút — bấm <strong>Kiểm tra đã duyệt chưa</strong> để xem trạng thái đơn #${safeCode}.`
+          : `<i class="fa-regular fa-clock"></i> Mã QR có hiệu lực <strong>5 phút</strong> (quá 5p tự hủy &amp; hoàn kho). PayOS tự duyệt ngay khi tiền về, sau đó Admin đóng gói lên mã SPX.`}
       </div>
       <div class="payos-card-actions">
-        ${safeUrl ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn-chat-payos-open"><i class="fa-solid fa-up-right-from-square"></i> Mở cổng PayOS</a>` : ''}
+        ${safeUrl ? `<a ${isAlreadyExpired ? 'aria-disabled="true"' : `href="${safeUrl}" target="_blank" rel="noopener noreferrer"`} class="btn-chat-payos-open ${isAlreadyExpired ? 'is-disabled' : ''}"><i class="fa-solid fa-up-right-from-square"></i> Mở cổng PayOS</a>` : ''}
         <button type="button" class="btn-chat-payos-check" onclick="checkChatPayosOrderStatus('${safeCode}', this)">
           <i class="fa-solid fa-rotate"></i> Kiểm tra đã duyệt chưa
         </button>
@@ -17928,10 +18004,12 @@ function buildChatPayosCardHtml(rawPayload) {
   `;
 }
 
-async function checkChatPayosOrderStatus(orderCode, btnEl) {
+async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
   const cleanCode = String(orderCode || '').trim().toUpperCase();
   if (!cleanCode) return;
-  const statusEl = document.getElementById(`chatPayosStatus_${cleanCode.replace(/[^A-Z0-9_]/g, '_')}`);
+  const domKey = cleanCode.replace(/[^A-Z0-9_]/g, '_');
+  const statusEl = document.getElementById(`chatPayosStatus_${domKey}`);
+  const timerEl = document.getElementById(`chatPayosTimer_${domKey}`);
   if (btnEl) {
     btnEl.disabled = true;
     btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
@@ -17945,16 +18023,28 @@ async function checkChatPayosOrderStatus(orderCode, btnEl) {
       if (paySt === 'PAID' || paySt === 'PARTIALLY_PAID' || ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'].includes(ordSt)) {
         statusEl.className = 'payos-card-status is-paid';
         statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <strong>Đã xác nhận thanh toán &amp; tự duyệt (${escapeHtml(ordSt)})!</strong> Admin đang chuẩn bị đóng gói &amp; lên mã vận đơn SPX${o.trackingCode ? ` (Mã SPX: <strong>${escapeHtml(o.trackingCode)}</strong>)` : ''}.`;
-        showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
+        if (timerEl) {
+          timerEl.dataset.payosDone = '1';
+          timerEl.classList.remove('is-urgent', 'is-expired');
+          timerEl.classList.add('is-paid');
+          timerEl.innerHTML = '<i class="fa-solid fa-check"></i> Đã thanh toán';
+        }
+        if (!opts.silent) showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
       } else if (ordSt === 'CANCELLED') {
         statusEl.className = 'payos-card-status is-cancelled';
-        statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Đơn #${escapeHtml(cleanCode)} đã hủy${o.cancelReason ? `: ${escapeHtml(o.cancelReason)}` : ''}.`;
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Đơn #${escapeHtml(cleanCode)} đã hủy${o.cancelReason ? `: ${escapeHtml(o.cancelReason)}` : ' (quá hạn thanh toán 5 phút)'}.`;
+        if (timerEl) {
+          timerEl.dataset.payosDone = '1';
+          timerEl.classList.remove('is-urgent');
+          timerEl.classList.add('is-expired');
+          timerEl.innerHTML = '<i class="fa-solid fa-ban"></i> Đã hủy';
+        }
       } else {
         statusEl.innerHTML = `<i class="fa-regular fa-clock"></i> PayOS chưa ghi nhận giao dịch về cho #${escapeHtml(cleanCode)}. Nếu anh/chị vừa chuyển, vui lòng chờ 10–20 giây rồi bấm kiểm tra lại ạ!`;
       }
     }
   } catch (err) {
-    if (statusEl) {
+    if (statusEl && !opts.silent) {
       statusEl.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> Chưa kiểm tra được trạng thái (${escapeHtml(err.message || 'lỗi mạng')}).`;
     }
   } finally {

@@ -23,7 +23,7 @@ const payos = new PayOS(
   process.env.PAYOS_CHECKSUM_KEY || ''
 );
 
-const PAYOS_LINK_CACHE_TTL_MS = 15 * 60 * 1000;
+const PAYOS_LINK_CACHE_TTL_MS = 4.5 * 60 * 1000; // Đồng bộ hạn tự hủy đơn 5 phút
 const payosLinkMemoryCache = new Map();
 const payosLinkInFlight = new Map();
 
@@ -765,10 +765,25 @@ async function buildPayosPaymentForOrder(order, { clientOrigin = 'https://projec
     throw badRequest('Số tiền thanh toán không hợp lệ');
   }
 
+  // Đồng bộ thời hạn link PayOS chính xác 5 phút kể từ lúc tạo đơn (hoặc 15 phút nếu thanh toán nốt phần còn lại sau cọc)
+  const isPayingRemaining = payStatus === 'PARTIALLY_PAID' && payRemaining;
+  const orderCreatedMs = new Date(order.createdAt || order.CreatedAt || Date.now()).getTime();
+  const expiresAtMs = isPayingRemaining
+    ? (Date.now() + 15 * 60 * 1000)
+    : ((Number.isFinite(orderCreatedMs) ? orderCreatedMs : Date.now()) + 5 * 60 * 1000);
+
+  if (!isPayingRemaining && curStatus === 'PENDING' && payStatus === 'UNPAID' && Date.now() >= expiresAtMs - 5000) {
+    throw badRequest('Đơn hàng đã quá thời hạn thanh toán 5 phút và sẽ tự động hủy.');
+  }
+
   const roundedAmount = Math.round(amountToPay);
   const cacheKey = `${code}_${roundedAmount}`;
   const cachedEntry = !forceNew ? payosLinkMemoryCache.get(cacheKey) : null;
-  if (cachedEntry && (Date.now() - cachedEntry.cachedAt) < PAYOS_LINK_CACHE_TTL_MS) {
+  if (
+    cachedEntry &&
+    (Date.now() - cachedEntry.cachedAt) < PAYOS_LINK_CACHE_TTL_MS &&
+    (!cachedEntry.payload?.expiresAt || Date.now() < cachedEntry.payload.expiresAt - 10000)
+  ) {
     return { ...cachedEntry.payload, fromCache: true };
   }
 
@@ -782,11 +797,13 @@ async function buildPayosPaymentForOrder(order, { clientOrigin = 'https://projec
     const baseId = Number(order.orderId || order.id || order.OrderId || 1);
     const payosOrderCode = Number(`${baseId}${Math.floor(1000 + Math.random() * 9000)}`.slice(0, 15));
     const safeOrigin = String(clientOrigin || 'https://projectnhom2.vercel.app').replace(/\/+$/, '');
+    const expiredAtUnix = Math.max(Math.floor(Date.now() / 1000) + 60, Math.floor(expiresAtMs / 1000));
 
     const paymentData = {
       orderCode: payosOrderCode,
       amount: roundedAmount,
       description: cleanDesc,
+      expiredAt: expiredAtUnix,
       returnUrl: `${safeOrigin}/?payment=success&code=${code}`,
       cancelUrl: `${safeOrigin}/?payment=cancel&code=${code}`
     };
@@ -822,7 +839,8 @@ async function buildPayosPaymentForOrder(order, { clientOrigin = 'https://projec
           remainingProductAmount: fin.remainingProductAmount,
           shippingFee: fin.shippingFee,
           payableOnDelivery: fin.payableOnDelivery,
-          isPartialDeposit: fin.isPartialDeposit
+          isPartialDeposit: fin.isPartialDeposit,
+          expiresAt: expiresAtMs
         };
         payosLinkMemoryCache.set(cacheKey, { payload, cachedAt: Date.now() });
         return payload;
@@ -850,6 +868,7 @@ async function buildPayosPaymentForOrder(order, { clientOrigin = 'https://projec
       shippingFee: fin.shippingFee,
       payableOnDelivery: fin.payableOnDelivery,
       isPartialDeposit: fin.isPartialDeposit,
+      expiresAt: expiresAtMs,
       isFallbackBankQr: true
     };
   })();

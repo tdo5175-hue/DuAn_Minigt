@@ -350,54 +350,28 @@ async function createOrder(payload, authUser = null) {
     let finalPaymentMethod = paymentMethod;
     if (hasPreOrder && finalPaymentMethod !== 'VIETQR_PAYOS') finalPaymentMethod = 'DEPOSIT';
 
-    // KIỂM TRA ĐIỀU KIỆN SHIP COD 100% PHÒNG CHỐNG BOM ĐƠN (CHỈ TÍNH TIỀN HÀNG ĐƠN ĐÃ GIAO DELIVERED, TRỪ PHÍ SHIP)
+    // KIỂM TRA ĐIỀU KIỆN SHIP COD 100% PHÒNG CHỐNG BOM ĐƠN (BẮT BUỘC ĐĂNG NHẬP & CHỈ TÍNH ĐƠN DELIVERED CỦA CHÍNH USER ĐÓ)
     if (finalPaymentMethod === 'COD') {
       if (hasPreOrder) {
         throw badRequest('Đơn hàng chứa mẫu xe Pre-Order bắt buộc đặt cọc giữ suất trước qua VietQR!');
       }
-      let isCodEligible = false;
-      let totalAccumulated = 0;
       const uid = authUser ? Number(authUser.userId || authUser.id || 0) : 0;
-      let uEmail = (authUser && authUser.email) ? String(authUser.email).trim().toLowerCase() : (email ? String(email).trim().toLowerCase() : '');
-      let cleanPhone = phone ? String(phone).replace(/[\s.\-()]/g, '') : '';
-
-      if (uid > 0 && (!uEmail || !cleanPhone)) {
-        const uRowRes = await q('SELECT Email, Phone FROM Users WHERE UserId = @uid LIMIT 1', { uid });
-        const uRow = uRowRes.recordset && uRowRes.recordset[0];
-        if (uRow) {
-          if (!uEmail && (uRow.Email || uRow.email)) uEmail = String(uRow.Email || uRow.email).trim().toLowerCase();
-          if (!cleanPhone && (uRow.Phone || uRow.phone)) cleanPhone = String(uRow.Phone || uRow.phone).replace(/[\s.\-()]/g, '');
-        }
+      if (uid <= 0) {
+        throw badRequest('Phương thức "Thanh toán khi nhận hàng (Ship COD 100%)" chỉ dành cho thành viên VIP Bạch Kim đã đăng nhập (tích lũy trên 1.000.000đ). Khách vãng lai vui lòng chọn Đặt cọc 30% hoặc Chuyển khoản Full 100% qua PayOS VietQR!');
       }
-
-      if (uid > 0 || uEmail || cleanPhone) {
-        const userOrdersRes = await q(`
-          SELECT COALESCE(SUM(
-            CASE WHEN UPPER(Status) = 'DELIVERED'
-                 THEN GREATEST(0, COALESCE(Total, 0) - COALESCE(ShippingFee, 0))
-                 ELSE 0
-            END
-          ), 0) AS total_accumulated
-          FROM Orders
-          WHERE UPPER(Status) = 'DELIVERED'
-            AND (
-              (UserId = @uid AND @uid > 0)
-              OR (
-                (UserId IS NULL OR UserId = 0)
-                AND (
-                  (@uEmail <> '' AND Email IS NOT NULL AND LOWER(TRIM(Email)) = @uEmail)
-                  OR (@cleanPhone <> '' AND Phone IS NOT NULL AND REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') = @cleanPhone)
-                )
-              )
-            )
-        `, { uid, uEmail: uEmail || '', cleanPhone: cleanPhone || '' });
-        totalAccumulated = Number(userOrdersRes.recordset[0]?.total_accumulated || 0);
-        if (totalAccumulated > 1000000) {
-          isCodEligible = true;
-        }
-      }
-
-      if (!isCodEligible) {
+      const userOrdersRes = await q(`
+        SELECT COALESCE(SUM(
+          CASE WHEN UPPER(Status) = 'DELIVERED'
+               THEN GREATEST(0, COALESCE(Total, 0) - COALESCE(ShippingFee, 0))
+               ELSE 0
+          END
+        ), 0) AS total_accumulated
+        FROM Orders
+        WHERE UPPER(Status) = 'DELIVERED'
+          AND UserId = @uid
+      `, { uid });
+      const totalAccumulated = Number(userOrdersRes.recordset[0]?.total_accumulated || 0);
+      if (totalAccumulated <= 1000000) {
         throw badRequest(`Phương thức "Thanh toán khi nhận hàng (Ship COD 100%)" chỉ dành cho thành viên VIP Bạch Kim trở lên (đã tích lũy tiền hàng trên 1.000.000đ để đảm bảo an toàn đơn hàng). Tích lũy hiện tại của bạn: ${new Intl.NumberFormat('vi-VN').format(totalAccumulated)}đ. Vui lòng chọn Đặt cọc 30% hoặc Chuyển khoản VietQR!`);
       }
     }
@@ -415,24 +389,10 @@ async function createOrder(payload, authUser = null) {
       }
     }
 
-    // Tự động tìm kiếm và gắn UserId nếu khách hàng đã có tài khoản (theo email hoặc SĐT)
-    let finalUserId = authUser ? (authUser.userId || authUser.id) : null;
-    if (!finalUserId && (email || phone)) {
-      try {
-        const cleanP = phone ? String(phone).replace(/[\s.\-()]/g, '') : '';
-        const uLookup = await q(`
-          SELECT UserId FROM Users
-          WHERE (LOWER(Email) = LOWER(@em) AND @em <> '')
-             OR (REPLACE(REPLACE(REPLACE(Phone, ' ', ''), '-', ''), '.', '') = @ph AND @ph <> '')
-          LIMIT 1
-        `, { em: email ? String(email).trim().toLowerCase() : '', ph: cleanP });
-        if (uLookup.recordset && uLookup.recordset[0]?.UserId) {
-          finalUserId = Number(uLookup.recordset[0].UserId);
-        }
-      } catch (lookupErr) {
-        console.warn('[ORDER] User lookup auto-link error:', lookupErr.message);
-      }
-    }
+    // PHÂN LẬP TUYỆT ĐỐI TÀI KHOẢN: Chỉ gắn UserId khi có phiên đăng nhập JWT hợp lệ (khách vãng lai luôn lưu UserId = NULL, chống giả mạo SĐT/email)
+    const finalUserId = authUser && Number(authUser.userId || authUser.id) > 0
+      ? Number(authUser.userId || authUser.id)
+      : null;
 
     let orderCode = generateOrderCode();
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -1430,12 +1390,10 @@ async function syncUserVipStats(userId, queryFn = null) {
   if (!Number.isInteger(uid) || uid <= 0) return null;
   const runQ = typeof queryFn === 'function' ? queryFn : db.query;
 
-  const uRes = await runQ('SELECT UserId, Email, Phone FROM Users WHERE UserId = @uid LIMIT 1', { uid });
+  const uRes = await runQ('SELECT UserId FROM Users WHERE UserId = @uid LIMIT 1', { uid });
   if (!uRes.recordset || uRes.recordset.length === 0) return null;
-  const uRow = uRes.recordset[0];
-  const uEmail = String(uRow.Email ?? uRow.email ?? '').trim().toLowerCase();
-  const cleanPhone = String(uRow.Phone ?? uRow.phone ?? '').replace(/[\s.\-()]/g, '');
 
+  // Chỉ tính doanh số tích lũy từ các đơn thuộc chính UserId đã đăng nhập (không cộng gộp đơn vãng lai trùng SĐT/email)
   const spendRes = await runQ(`
     SELECT COALESCE(SUM(
       CASE WHEN UPPER(o.Status) = 'DELIVERED'
@@ -1445,17 +1403,8 @@ async function syncUserVipStats(userId, queryFn = null) {
     ), 0) AS spent
     FROM Orders o
     WHERE UPPER(o.Status) = 'DELIVERED'
-      AND (
-        o.UserId = @uid
-        OR (
-          (o.UserId IS NULL OR o.UserId = 0)
-          AND (
-            (@uEmail <> '' AND o.Email IS NOT NULL AND LOWER(TRIM(o.Email)) = @uEmail)
-            OR (@cleanPhone <> '' AND o.Phone IS NOT NULL AND REGEXP_REPLACE(o.Phone, '[\\s.\\-()]', '', 'g') = @cleanPhone)
-          )
-        )
-      )
-  `, { uid, uEmail, cleanPhone });
+      AND o.UserId = @uid
+  `, { uid });
 
   const spent = Math.max(0, Number(spendRes.recordset[0]?.spent ?? 0));
   const vipInfo = getCustomerVipInfo(spent);
@@ -1474,26 +1423,9 @@ async function syncVipForOrder(orderRow, queryFn = null) {
   if (!orderRow) return;
   const runQ = typeof queryFn === 'function' ? queryFn : db.query;
   const ordUid = Number(orderRow.UserId ?? orderRow.userid ?? 0);
+  // Chỉ đồng bộ VIP cho đơn của tài khoản hội viên đã đăng nhập (bỏ qua đơn khách vãng lai UserId IS NULL)
   if (ordUid > 0) {
     await syncUserVipStats(ordUid, runQ);
-    return;
-  }
-  const ordEmail = String(orderRow.Email ?? orderRow.email ?? '').trim().toLowerCase();
-  const ordPhone = String(orderRow.Phone ?? orderRow.phone ?? '').replace(/[\s.\-()]/g, '');
-  if (!ordEmail && !ordPhone) return;
-
-  const matchedUsers = await runQ(`
-    SELECT UserId
-    FROM Users
-    WHERE (@ordEmail <> '' AND Email IS NOT NULL AND LOWER(TRIM(Email)) = @ordEmail)
-       OR (@ordPhone <> '' AND Phone IS NOT NULL AND REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') = @ordPhone)
-  `, { ordEmail, ordPhone });
-
-  for (const u of (matchedUsers.recordset || [])) {
-    const uid = Number(u.UserId ?? u.userid ?? 0);
-    if (uid > 0) {
-      await syncUserVipStats(uid, runQ);
-    }
   }
 }
 
@@ -1633,8 +1565,10 @@ function mapOrder(o, items = [], history = [], extra = {}) {
     };
   });
 
-  const userTotalSpent = Number(o.UserTotalSpent ?? o.usertotalspent ?? 0);
-  const vipInfo = getCustomerVipInfo(userTotalSpent);
+  const mappedUserId = Number(o.UserId || o.userid || 0) || null;
+  const isGuestOrder = !mappedUserId;
+  const userTotalSpent = isGuestOrder ? 0 : Number(o.UserTotalSpent ?? o.usertotalspent ?? 0);
+  const vipInfo = isGuestOrder ? null : getCustomerVipInfo(userTotalSpent);
   const fin = computeOrderFinancials(o);
 
   const hasReportedTransfer = Boolean(
@@ -1659,7 +1593,8 @@ function mapOrder(o, items = [], history = [], extra = {}) {
     orderId: o.OrderId || o.orderid,
     code: o.OrderCode || o.ordercode,
     orderCode: o.OrderCode || o.ordercode,
-    userId: o.UserId || o.userid,
+    userId: mappedUserId,
+    isGuestOrder,
     fullName: o.FullName || o.fullname,
     phone: o.Phone || o.phone,
     email: o.Email || o.email,
@@ -1762,10 +1697,10 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
 
   if (!skipAutoCancel && curStatus === 'PENDING' && (curPayStatus === 'UNPAID' || !curPayStatus) && isTransferOrDeposit && ageMs >= FIVE_MINS) {
     try {
-      // Kiểm tra xem khách có báo chuyển khoản hoặc khởi tạo link PayOS chưa
+      // Chỉ giữ lại nếu khách đã báo chuyển khoản thủ công; link PayOS khởi tạo nhưng chưa thanh toán sau 5 phút PHẢI tự hủy ngay!
       const checkOsh = await db.query(`
         SELECT 1 FROM OrderStatusHistory
-        WHERE OrderId = @oid AND (Note ILIKE '%chuyển khoản%' OR Note ILIKE '%PayOS%')
+        WHERE OrderId = @oid AND (Note ILIKE '%chuyển khoản%' OR Note ILIKE '%báo đã chuyển%')
         LIMIT 1
       `, { oid });
       const hasPendingTransferSignal = checkOsh.recordset && checkOsh.recordset.length > 0;
@@ -1775,7 +1710,7 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
           actorId: null,
           isAdmin: true,
           cancelReason: 'Hệ thống tự động hủy sau 5 phút do khách chưa thanh toán / chuyển cọc',
-          note: 'Hệ thống tự động hủy đơn sau 5 phút do quá thời hạn thanh toán VietQR / MB Bank'
+          note: 'Hệ thống tự động hủy đơn sau 5 phút do quá thời hạn thanh toán PayOS VietQR'
         });
         return getOrderByCodeOrId(idOrCode, { skipAutoCancel: true });
       }
@@ -1785,38 +1720,14 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
   }
 
   const ordUserId = Number(o.UserId || o.userid || 0);
-  const ordCleanPhone = String(o.Phone || o.phone || '').replace(/[\s.\-()]/g, '');
-  const ordEmail = String(o.Email || o.email || '').trim().toLowerCase();
   const spentQuery = ordUserId > 0
     ? db.query(`
         SELECT COALESCE(SUM(GREATEST(0, COALESCE(ord.Total, 0) - COALESCE(ord.ShippingFee, 0))), 0) AS "TotalSpent"
         FROM Orders ord
-        LEFT JOIN Users u ON u.UserId = @uid
         WHERE UPPER(ord.Status) = 'DELIVERED'
-          AND (
-            ord.UserId = @uid
-            OR (
-              (ord.UserId IS NULL OR ord.UserId = 0)
-              AND u.UserId IS NOT NULL
-              AND (
-                (u.Email IS NOT NULL AND TRIM(u.Email) <> '' AND ord.Email IS NOT NULL AND LOWER(TRIM(ord.Email)) = LOWER(TRIM(u.Email)))
-                OR (u.Phone IS NOT NULL AND REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g') <> '' AND ord.Phone IS NOT NULL AND REGEXP_REPLACE(ord.Phone, '[\\s.\\-()]', '', 'g') = REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g'))
-              )
-            )
-          )
+          AND ord.UserId = @uid
       `, { uid: ordUserId })
-    : ((ordCleanPhone || ordEmail)
-        ? db.query(`
-            SELECT COALESCE(SUM(GREATEST(0, COALESCE(Total, 0) - COALESCE(ShippingFee, 0))), 0) AS "TotalSpent"
-            FROM Orders
-            WHERE UPPER(Status) = 'DELIVERED'
-              AND (UserId IS NULL OR UserId = 0)
-              AND (
-                (@cleanPhone <> '' AND Phone IS NOT NULL AND REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') = @cleanPhone)
-                OR (@email <> '' AND Email IS NOT NULL AND LOWER(TRIM(Email)) = @email)
-              )
-          `, { cleanPhone: ordCleanPhone, email: ordEmail })
-        : Promise.resolve({ recordset: [{ TotalSpent: 0 }] }));
+    : Promise.resolve({ recordset: [{ TotalSpent: 0 }] });
 
   const [iRes, hRes, sRes] = await Promise.all([
     db.query(`
@@ -1944,28 +1855,10 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
     params.addressType = normAddrType;
   }
 
-  // Khớp đơn hàng thống nhất & phân lập tuyệt đối theo tài khoản (không bao giờ lấy đơn của UserId khác)
+  // Khớp đơn hàng thống nhất & phân lập tuyệt đối theo tài khoản (CHỈ lấy đơn thuộc chính UserId đã đăng nhập)
   if (userId) {
-    const uFilters = [];
-    uFilters.push('(o.UserId = @uid AND @uid > 0)');
     params.uid = Number(userId);
-
-    if (userEmail && String(userEmail).trim()) {
-      uFilters.push('((o.UserId IS NULL OR o.UserId = 0) AND o.Email IS NOT NULL AND LOWER(TRIM(o.Email)) = @uEmail AND @uEmail <> \'\')');
-      params.uEmail = String(userEmail).trim().toLowerCase();
-    }
-    if (userPhone && String(userPhone).replace(/[\s.\-()]/g, '')) {
-      uFilters.push('((o.UserId IS NULL OR o.UserId = 0) AND o.Phone IS NOT NULL AND REGEXP_REPLACE(o.Phone, \'[\\s.\\-()]\', \'\', \'g\') = @uCleanPhone)');
-      params.uCleanPhone = String(userPhone).replace(/[\s.\-()]/g, '');
-    }
-    if (Array.isArray(codes) && codes.length > 0) {
-      const safeCodes = codes.map(c => String(c).replace(/[^A-Za-z0-9_-]/g, '')).filter(Boolean);
-      if (safeCodes.length > 0) {
-        uFilters.push(`((o.UserId IS NULL OR o.UserId = 0 OR o.UserId = @uid) AND o.OrderCode IN (${safeCodes.map(c => `'${c}'`).join(',')}))`);
-      }
-    }
-    where.push('(o.UserId IS NULL OR o.UserId = 0 OR o.UserId = @uid)');
-    where.push(`(${uFilters.join(' OR ')})`);
+    where.push('(o.UserId = @uid AND @uid > 0)');
   } else {
     // Trường hợp tra cứu khách vãng lai: chỉ trả về đơn vãng lai hoặc mã đơn cụ thể
     const guestFilters = [];
@@ -2036,31 +1929,10 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
     return { items: [], total: 0, page: p, pageSize: ps, totalPages: 1 };
   }
 
-  // Tự động liên kết các đơn hàng cũ chưa gắn UserId vào tài khoản hội viên nếu phát hiện khớp
-  if (userId && Number(userId) > 0) {
-    const orphanOids = orders.filter(o => !o.UserId && !o.userid).map(o => o.OrderId || o.orderid);
-    if (orphanOids.length > 0) {
-      db.query(`UPDATE Orders SET UserId = @uid WHERE OrderId IN (${orphanOids.join(',')}) AND UserId IS NULL`, { uid: Number(userId) }).catch(() => {});
-    }
-  }
-
   const ids = orders.map(o => o.OrderId || o.orderid).join(',');
   const pageUserIds = [...new Set(orders.map(o => Number(o.UserId || o.userid || 0)).filter(id => Number.isInteger(id) && id > 0))];
-  const pageCleanPhones = [...new Set(
-    orders
-      .filter(o => !Number(o.UserId || o.userid || 0))
-      .map(o => String(o.Phone || o.phone || '').replace(/[\s.\-()]/g, ''))
-      .filter(Boolean)
-  )];
 
-  const phoneParams = {};
-  const phonePlaceholders = pageCleanPhones.map((ph, idx) => {
-    const key = `ph_${idx}`;
-    phoneParams[key] = ph;
-    return `@${key}`;
-  });
-
-  const [itemsRes, transferSignalRes, uSpentRes, pSpentRes] = await Promise.all([
+  const [itemsRes, transferSignalRes, uSpentRes] = await Promise.all([
     db.query(`
       SELECT oi.OrderId, oi.OrderItemId, oi.ProductId, oi.ProductName, oi.PackagingOption, oi.UnitPrice, oi.Quantity, oi.LineTotal,
              p.Sku, p.ImageUrl, p.Status AS ProductStatus,
@@ -2077,40 +1949,18 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
     `),
     pageUserIds.length > 0
       ? db.query(`
-          SELECT u.UserId,
+          SELECT o.UserId AS "UserId",
                  COALESCE(SUM(
                    CASE WHEN UPPER(o.Status) = 'DELIVERED'
                         THEN GREATEST(0, COALESCE(o.Total, 0) - COALESCE(o.ShippingFee, 0))
                         ELSE 0
                    END
                  ), 0) AS "TotalSpent"
-          FROM Users u
-          LEFT JOIN Orders o
-            ON UPPER(o.Status) = 'DELIVERED'
-           AND (
-             o.UserId = u.UserId
-             OR (
-               (o.UserId IS NULL OR o.UserId = 0)
-               AND (
-                 (u.Email IS NOT NULL AND TRIM(u.Email) <> '' AND o.Email IS NOT NULL AND LOWER(TRIM(o.Email)) = LOWER(TRIM(u.Email)))
-                 OR (u.Phone IS NOT NULL AND REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g') <> '' AND o.Phone IS NOT NULL AND REGEXP_REPLACE(o.Phone, '[\\s.\\-()]', '', 'g') = REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g'))
-               )
-             )
-           )
-          WHERE u.UserId IN (${pageUserIds.join(',')})
-          GROUP BY u.UserId
+          FROM Orders o
+          WHERE o.UserId IN (${pageUserIds.join(',')})
+            AND UPPER(o.Status) = 'DELIVERED'
+          GROUP BY o.UserId
         `)
-      : Promise.resolve({ recordset: [] }),
-    pageCleanPhones.length > 0
-      ? db.query(`
-          SELECT REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') AS "CleanPhone",
-                 COALESCE(SUM(GREATEST(0, COALESCE(Total, 0) - COALESCE(ShippingFee, 0))), 0) AS "TotalSpent"
-          FROM Orders
-          WHERE (UserId IS NULL OR UserId = 0)
-            AND REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g') IN (${phonePlaceholders.join(',')})
-            AND UPPER(Status) = 'DELIVERED'
-          GROUP BY REGEXP_REPLACE(Phone, '[\\s.\\-()]', '', 'g')
-        `, phoneParams)
       : Promise.resolve({ recordset: [] })
   ]);
 
@@ -2118,16 +1968,9 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
   for (const r of (uSpentRes.recordset || [])) {
     userSpentMap.set(Number(r.UserId || r.userid), Number(r.TotalSpent ?? r.totalspent ?? 0));
   }
-  const phoneSpentMap = new Map();
-  for (const r of (pSpentRes.recordset || [])) {
-    phoneSpentMap.set(String(r.CleanPhone || r.cleanphone || '').trim(), Number(r.TotalSpent ?? r.totalspent ?? 0));
-  }
   for (const o of orders) {
     const uid = Number(o.UserId || o.userid || 0);
-    const cleanPh = String(o.Phone || o.phone || '').replace(/[\s.\-()]/g, '');
-    o.UserTotalSpent = (uid > 0 && userSpentMap.has(uid))
-      ? userSpentMap.get(uid)
-      : (cleanPh && phoneSpentMap.has(cleanPh) ? phoneSpentMap.get(cleanPh) : 0);
+    o.UserTotalSpent = (uid > 0 && userSpentMap.has(uid)) ? userSpentMap.get(uid) : 0;
   }
 
   const reportedOids = new Set((transferSignalRes.recordset || []).map(r => Number(r.OrderId || r.orderid)));

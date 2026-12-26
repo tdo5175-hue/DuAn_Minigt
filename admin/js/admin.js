@@ -7568,12 +7568,13 @@
       `;
     }
 
+    const isLegacyManualBank = paymentMethod === 'BANK_TRANSFER';
     return `
       <span class="status-badge" style="background:#fee2e2; color:#b91c1c; border:1.5px solid #f87171; font-weight:800; font-size:11px; padding:3px 8px; border-radius:5px; display:inline-flex; align-items:center; gap:4px; box-shadow:0 1px 2px rgba(239,68,68,0.12);">
         <i class="fa-solid fa-clock-rotate-left" style="color:#dc2626;"></i> ${t('pay_unpaid_badge', 'CHƯA CHUYỂN KHOẢN')}
       </span>
       <div style="font-size:10px; color:#c2410c; margin-top:2px; font-weight:700; line-height:1.2;">
-        <i class="fa-solid fa-building-columns"></i> ${t('pay_unpaid_auto_cancel', 'Check TK MB Bank • (Tự hủy sau 5p)')}
+        <i class="fa-solid ${isLegacyManualBank ? 'fa-building-columns' : 'fa-bolt'}"></i> ${isLegacyManualBank ? t('pay_unpaid_auto_cancel', 'Check TK MB Bank • (Tự hủy sau 5p)') : 'PayOS VietQR • (Tự hủy sau 5p)'}
       </div>
     `;
   }
@@ -8149,8 +8150,11 @@
             <div style="font-weight:700; color:var(--admin-text-main); font-size:12.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${escapeHtml(custName)}</span>
               ${(() => {
-                const cleanCustPhone = custPhone ? String(custPhone).replace(/\D/g, '') : '';
-                const custMatch = (o.userId && userByIdMap.get(Number(o.userId))) || (cleanCustPhone && userByPhoneMap.get(cleanCustPhone)) || null;
+                const orderUid = Number(o.userId || 0);
+                if (!orderUid) {
+                  return `<span class="vip-badge is-guest" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:1px 6px; border-radius:99px; font-weight:700; font-size:10px; display:inline-flex; align-items:center; gap:3px;" title="Đơn đặt không cần đăng nhập (không liên kết tài khoản hội viên)"><i class="fa-solid fa-user"></i> Khách vãng lai</span>`;
+                }
+                const custMatch = userByIdMap.get(orderUid) || null;
                 const custTotalSpent = Number((custMatch ? custMatch.totalSpent : 0) || o.userTotalSpent || (o.customer && o.customer.userTotalSpent) || 0);
                 const custVip = (o.vip && o.vip.level) ? o.vip : getCustomerVipInfo(custTotalSpent);
                 return `<span class="vip-badge vip-${custVip.level}" style="background:${custVip.bg}; color:${custVip.color}; border:1px solid ${custVip.border}; padding:1px 6px; border-radius:99px; font-weight:700; font-size:10px; display:inline-flex; align-items:center; gap:3px;" title="${custVip.label} (${custVip.tierName})"><i class="fa-solid ${custVip.icon}"></i> ${custVip.label}</span>`;
@@ -8359,8 +8363,23 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; background:#f8fafc; padding:12px 14px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:14px; font-size:12.5px;">
           <div>
             ${(() => {
+              const orderUid = Number(order.userId || 0);
+              if (!orderUid) {
+                return `
+                  <div style="color:#64748b; margin-bottom:2px;">${t('th_customer', 'Người nhận hàng')}:</div>
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <strong style="color:#0f172a; font-size:13.5px;">${escapeHtml(order.customer.fullName)}</strong>
+                    <span class="vip-badge is-guest" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:2px 8px; border-radius:12px; font-weight:800; font-size:11px; display:inline-flex; align-items:center; gap:4px;" title="Đơn đặt không cần đăng nhập (không gắn vào tài khoản hội viên)">
+                      <i class="fa-solid fa-user"></i> Khách vãng lai
+                    </span>
+                  </div>
+                  <div style="font-size:11px; color:#64748b; font-weight:600; margin-top:3px;">
+                    <i class="fa-solid fa-shield-halved"></i> Đặt không đăng nhập — không tự gắn vào tài khoản trùng SĐT
+                  </div>
+                `;
+              }
               const custMatch = (cachedUsers && cachedUsers.length)
-                ? cachedUsers.find(u => (order.userId && u.userId == order.userId) || (u.phone && order.customer?.phone && u.phone.replace(/\D/g, '') === order.customer.phone.replace(/\D/g, '')))
+                ? cachedUsers.find(u => Number(u.userId) === orderUid)
                 : null;
               const custTotalSpent = Number((custMatch ? custMatch.totalSpent : 0) || order.userTotalSpent || (order.customer && order.customer.userTotalSpent) || 0);
               const custVip = (order.vip && order.vip.level) ? order.vip : getCustomerVipInfo(custTotalSpent);

@@ -1114,6 +1114,8 @@ async function executeAgentTool(name, args = {}, context = {}) {
       }
 
       if (payosLink && context.payosState) {
+        const orderCreatedMs = new Date(createdOrder.createdAt || createdOrder.CreatedAt || Date.now()).getTime();
+        const cardExpiresAt = Number(payosLink.expiresAt || ((Number.isFinite(orderCreatedMs) ? orderCreatedMs : Date.now()) + 5 * 60 * 1000));
         context.payosState.card = {
           orderCode: createdOrder.orderCode || createdOrder.code,
           amount: Math.round(Number(payosLink.amount || 0)),
@@ -1122,7 +1124,8 @@ async function executeAgentTool(name, args = {}, context = {}) {
           checkoutUrl: payosLink.checkoutUrl || '',
           bin: payosLink.bin || '970422',
           accountNumber: payosLink.accountNumber || '',
-          accountName: payosLink.accountName || ''
+          accountName: payosLink.accountName || '',
+          expiresAt: cardExpiresAt
         };
       }
 
@@ -1370,10 +1373,10 @@ function buildAgentSystemPrompt(opts = {}) {
     '   - Khi khách muốn đặt mua xe (cả khách vãng lai lẫn đã đăng nhập):',
     '     (a) Xác nhận rõ mẫu xe `[SKU]`, phiên bản **Box hay Card**, và **số lượng**.',
     '     (b) Nếu khách đã đăng nhập: gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers` để kiểm tra sẵn Tên, SĐT, Địa chỉ và gợi ý Voucher, hỏi khách xác nhận dùng thông tin đó hay muốn đổi.',
-    '     (c) Nếu khách vãng lai (hoặc thiếu thông tin): hỏi **Họ tên**, **SĐT (10 số)** và **Địa chỉ giao hàng** rồi LUÔN gọi `validate_customer_address` để đối chiếu chuẩn 34 Tỉnh/TP sau sáp nhập (2 cấp) & 63 Tỉnh/TP trước sáp nhập (3 cấp). Nếu thiếu Phường/Xã hoặc số nhà, hỏi bổ sung cho đủ.',
-    '     (d) Hỏi khách chọn **Chuyển khoản Full 100% (PayOS VietQR tự động)** hay **Đặt cọc trước 30% + COD phần còn lại (PayOS VietQR tự động)** (hoặc **Ship COD 100%** nếu khách là VIP Bạch Kim+ và không có xe Pre-Order).',
+    '     (c) Nếu khách vãng lai (hoặc thiếu thông tin): hỏi **Họ tên**, **SĐT (10 số)** và **Địa chỉ giao hàng** rồi LUÔN gọi `validate_customer_address` để đối chiếu chuẩn 34 Tỉnh/TP sau sáp nhập (2 cấp) & 63 Tỉnh/TP trước sáp nhập (3 cấp). Nếu thiếu Phường/Xã hoặc số nhà, hỏi bổ sung cho đủ. Nhắc nhẹ 1 câu: đơn khách vãng lai vẫn đặt bình thường nhưng sẽ không tính vào điểm/VIP tài khoản (muốn tích điểm VIP thì đăng nhập trước khi chốt).',
+    '     (d) Hỏi khách chọn **Chuyển khoản Full 100% (PayOS VietQR tự động)** hay **Đặt cọc trước 30% + COD phần còn lại (PayOS VietQR tự động)** (hoặc **Ship COD 100%** nếu khách đã đăng nhập đạt VIP Bạch Kim+ và không có xe Pre-Order).',
     '     (e) Tóm tắt báo giá từ `calculate_order_quote` và hỏi khách xác nhận chốt đơn. CHỈ khi khách đồng ý chốt đơn mới gọi THẲNG `create_order_from_chat` với `confirmed_by_customer: true` (không cần gọi lại 3 tool kiểm tra trước đó vì `create_order_from_chat` đã tự đối chiếu kho & địa chỉ).',
-    '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật và hướng dẫn khách bấm nút / quét QR PayOS ở thẻ bên dưới. Giải thích rõ: khi chuyển xong PayOS sẽ tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX gửi cho khách.',
+    '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật, nhắc rõ **mã QR PayOS có hiệu lực 5 phút** (quá 5 phút chưa chuyển hệ thống tự hủy đơn & hoàn kho) và hướng dẫn khách quét QR/bấm nút ở thẻ bên dưới. Khi chuyển xong PayOS tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX.',
     '   - Nếu khách nhắn "đã chuyển" (hoặc hỏi đơn đã duyệt chưa): LUÔN gọi `get_my_account_and_orders` truyền kèm `order_code` để kiểm tra trạng thái thật từ PostgreSQL/PayOS; nếu vẫn `UNPAID/PENDING` thì TUYỆT ĐỐI KHÔNG xác nhận đã nhận tiền — nhắc khách chờ 10–30 giây rồi bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS.',
     '5. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
   ].join('\n');
@@ -1909,7 +1912,8 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
   let finalMessage = res.text;
   if (res.payosCard && res.payosCard.orderCode) {
     const c = res.payosCard;
-    const tag = `[PAYOS_CARD:${c.orderCode}|${c.amount}|${c.isDeposit ? 1 : 0}|${c.payableOnDelivery}|${c.checkoutUrl || ''}|${c.bin || '970422'}|${c.accountNumber || ''}|${encodeURIComponent(c.accountName || '')}]`;
+    const expMs = Number(c.expiresAt || (Date.now() + 5 * 60 * 1000));
+    const tag = `[PAYOS_CARD:${c.orderCode}|${c.amount}|${c.isDeposit ? 1 : 0}|${c.payableOnDelivery}|${c.checkoutUrl || ''}|${c.bin || '970422'}|${c.accountNumber || ''}|${encodeURIComponent(c.accountName || '')}|${expMs}]`;
     if (!finalMessage.includes('[PAYOS_CARD:')) {
       finalMessage = `${finalMessage}\n${tag}`;
     }
