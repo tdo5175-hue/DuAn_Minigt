@@ -54,7 +54,7 @@
 
   <!-- Modular CSS Bundle -->
   <link rel="stylesheet" href="css/style.css?v=20261223_08">
-  <link rel="stylesheet" href="css/chat.css?v=20261225_02">
+  <link rel="stylesheet" href="css/chat.css?v=20261226_01">
 </head>
 <body>
 
@@ -2087,17 +2087,9 @@
               </div>
             </div>
 
-            <div class="voucher-chips-row" id="checkoutVoucherChipsContainer" style="margin-bottom:10px; display:flex; flex-wrap:wrap; gap:6px;">
+            <div class="voucher-chips-row" id="checkoutVoucherChipsContainer" style="margin-bottom:4px; display:flex; flex-wrap:wrap; gap:6px;">
               <!-- Mã giảm giá Admin & Đặc quyền VIP được tạo tự động qua JS -->
             </div>
-
-            <label class="protector-check-label" style="border-top:1px dashed var(--border-subtle); padding-top:8px;">
-              <input type="checkbox" id="checkoutBoxProtectorCheck" onchange="handleCheckoutAddonChange()">
-              <div>
-                <strong style="color:#e10600;">+ Bọc Hộp Nhựa Cứng PVC Protector (+15.000đ)</strong>
-                <div style="font-size:11px; color:var(--text-secondary);">Ốp nhựa PET 0.5mm chống cấn góc hộp giấy &amp; vỉ Blister tuyệt đối khi vận chuyển xa.</div>
-              </div>
-            </label>
           </div>
 
           <div class="payment-method-options" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
@@ -2160,20 +2152,6 @@
                 </div>
               </div>
             </div>
-            <label class="payment-option-card" id="payOptFull" style="display:flex; gap:10px; padding:12px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; cursor:pointer;">
-              <input type="radio" name="checkoutPaymentMethod" value="BANK_TRANSFER" onchange="handlePaymentMethodChange(this.value)">
-              <div class="opt-content">
-                <div class="opt-header" style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong class="opt-title" style="color:var(--color-navy); font-size:13px;">
-                    <i class="fa-solid fa-clock" style="color:#d97706; margin-right:4px;"></i> Chuyển khoản thủ công 100% (MB Bank - Đợi Admin duyệt)
-                  </strong>
-                  <span style="font-size:10px; font-weight:700; background:#fef3c7; color:#b45309; padding:2px 6px; border-radius:4px; border:1px solid #fde68a;"><i class="fa-regular fa-clock" style="margin-right:3px;"></i> Chờ Admin Duyệt Tay</span>
-                </div>
-                <div class="opt-desc" style="font-size:11.5px; color:#64748b; margin-top:3px; line-height:1.4;">
-                  Chuyển khoản vào tài khoản MB Bank của shop. Đơn hàng sẽ được Admin kiểm tra và duyệt sau khi nhận được tiền.
-                </div>
-              </div>
-            </label>
           </div>
 
           <div class="checkout-review-card" style="background:var(--bg-surface-alt); border:1px solid var(--border-subtle); border-radius:8px; padding:10px 14px; margin-bottom:12px; font-size:12.5px;">
@@ -2799,6 +2777,6 @@
   <!-- Unified API Client & Application Script -->
   <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261225_02"></script>
+  <script src="js/app.js?v=20261226_01"></script></script>
 </body>
 </html>

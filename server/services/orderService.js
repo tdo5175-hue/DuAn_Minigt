@@ -20,6 +20,15 @@ function invalidatePayosCache(orderCode) {
   }
 }
 
+let _payosLinkBuilder = null;
+function registerPayosLinkBuilder(fn) {
+  _payosLinkBuilder = typeof fn === 'function' ? fn : null;
+}
+async function createPayosLinkForOrder(order, opts = {}) {
+  if (!_payosLinkBuilder || !order) return null;
+  return _payosLinkBuilder(order, opts);
+}
+
 let _orderItemLineTotalGenPromise = null;
 async function isOrderItemLineTotalGenerated() {
   if (!_orderItemLineTotalGenPromise) {
@@ -312,12 +321,9 @@ async function createOrder(payload, authUser = null) {
 
     const rawCfgShip = Number(cfg.shipping_fee);
     const baseShipping = Number.isFinite(rawCfgShip) && rawCfgShip >= 0 ? rawCfgShip : 11000;
-    const freeThreshold = Number(cfg.free_shipping_threshold) || 0;
-    let shippingFee = shippingMethod === 'PICKUP'
-      ? 0
-      : (freeThreshold > 0 && subtotal >= freeThreshold ? 0 : baseShipping);
+    const shippingFee = shippingMethod === 'PICKUP' ? 0 : baseShipping;
 
-    const protectorFee = (payload.boxProtector || Number(payload.protectorFee) > 0) ? 15000 : 0;
+    const protectorFee = 0;
     const voucherCode = String(payload.voucherCode || '').trim().toUpperCase();
     let voucherDiscount = 0;
     if (voucherCode) {
@@ -1150,10 +1156,7 @@ async function updateOrderItemQuantities(orderIdOrCode, rawItems, { actorId = nu
 
     const rawCfgShip = Number(cfg.shipping_fee);
     const baseShipping = Number.isFinite(rawCfgShip) && rawCfgShip >= 0 ? rawCfgShip : 11000;
-    const freeThreshold = Number(cfg.free_shipping_threshold) || 0;
-    const newShippingFee = shipMethodUpper === 'PICKUP'
-      ? 0
-      : (freeThreshold > 0 && newSubtotal >= freeThreshold ? 0 : baseShipping);
+    const newShippingFee = shipMethodUpper === 'PICKUP' ? 0 : baseShipping;
 
     let updatedNote = String(order.Note ?? order.note ?? '');
     const protectorFee = /PROTECTOR PVC 15K/i.test(updatedNote) ? 15000 : 0;
@@ -2148,6 +2151,8 @@ async function listOrders({ status, paymentStatus, paymentMethod, addressType, q
 module.exports = {
   ALLOWED_TRANSITIONS,
   registerPayosCacheInvalidator,
+  registerPayosLinkBuilder,
+  createPayosLinkForOrder,
   computeOrderFinancials,
   getCustomerVipInfo,
   syncUserVipStats,

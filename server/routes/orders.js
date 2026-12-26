@@ -738,154 +738,160 @@ router.post('/:code/receipt', optionalAuth, handleUploadReceipt);
 // =====================================================================
 // 1. TẠO LINK THANH TOÁN PAYOS VIETQR (TÁCH BẠCH TIỀN HÀNG SHOP & PHÍ SHIP SPX)
 // =====================================================================
+async function buildPayosPaymentForOrder(order, { clientOrigin = 'https://projectnhom2.vercel.app', payRemaining = false, forceNew = false } = {}) {
+  if (!order) throw notFound('Không tìm thấy đơn hàng với mã này');
+  const code = String(order.orderCode || order.code || '').trim().toUpperCase();
+  const curStatus = String(order.status || '').toUpperCase();
+  if (curStatus === 'CANCELLED') {
+    throw badRequest('Đơn hàng đã hủy, không thể tạo mã thanh toán VietQR');
+  }
+
+  const fin = orderService.computeOrderFinancials(order);
+  const payMethod = String(order.paymentMethod || '').toUpperCase();
+  const payStatus = String(order.paymentStatus || 'UNPAID').toUpperCase();
+
+  if (payStatus === 'PAID') {
+    throw conflict('Đơn hàng này đã thanh toán đủ 100% tiền hàng cho Shop');
+  }
+  if (payStatus === 'PARTIALLY_PAID' && !payRemaining) {
+    throw conflict('Đơn hàng đã đặt cọc 30% thành công. Phần tiền hàng còn lại sẽ thanh toán khi nhận xe.');
+  }
+
+  const amountToPay = (payStatus === 'PARTIALLY_PAID' && payRemaining)
+    ? Math.round(Number(fin.remainingProductAmount || 0))
+    : Math.round(Number(fin.qrTransferAmount > 0 ? fin.qrTransferAmount : fin.productPayable));
+
+  if (amountToPay <= 0) {
+    throw badRequest('Số tiền thanh toán không hợp lệ');
+  }
+
+  const roundedAmount = Math.round(amountToPay);
+  const cacheKey = `${code}_${roundedAmount}`;
+  const cachedEntry = !forceNew ? payosLinkMemoryCache.get(cacheKey) : null;
+  if (cachedEntry && (Date.now() - cachedEntry.cachedAt) < PAYOS_LINK_CACHE_TTL_MS) {
+    return { ...cachedEntry.payload, fromCache: true };
+  }
+
+  const cleanDesc = (code.startsWith('MGT') ? code : `MGT ${code}`).replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 25);
+
+  if (payosLinkInFlight.has(cacheKey)) {
+    return payosLinkInFlight.get(cacheKey);
+  }
+
+  const buildTask = (async () => {
+    const baseId = Number(order.orderId || order.id || order.OrderId || 1);
+    const payosOrderCode = Number(`${baseId}${Math.floor(1000 + Math.random() * 9000)}`.slice(0, 15));
+    const safeOrigin = String(clientOrigin || 'https://projectnhom2.vercel.app').replace(/\/+$/, '');
+
+    const paymentData = {
+      orderCode: payosOrderCode,
+      amount: roundedAmount,
+      description: cleanDesc,
+      returnUrl: `${safeOrigin}/?payment=success&code=${code}`,
+      cancelUrl: `${safeOrigin}/?payment=cancel&code=${code}`
+    };
+
+    const hasPayosCreds = Boolean(process.env.PAYOS_CLIENT_ID && process.env.PAYOS_API_KEY && process.env.PAYOS_CHECKSUM_KEY);
+    if (hasPayosCreds) {
+      try {
+        const paymentLink = await payosWithTimeout(payos.createPaymentLink(paymentData), 7500);
+        const oid = order.orderId || order.id || order.OrderId;
+        db.query(`
+          UPDATE Orders
+          SET PaymentMethod = CASE WHEN PaymentMethod = 'DEPOSIT' THEN 'DEPOSIT' ELSE 'VIETQR_PAYOS' END
+          WHERE OrderId = @oid AND (PaymentMethod IS NULL OR PaymentMethod = 'BANK_TRANSFER' OR PaymentMethod = 'COD')
+        `, { oid }).catch(() => {});
+
+        db.query(`
+          INSERT INTO OrderStatusHistory (OrderId, FromStatus, ToStatus, Note)
+          VALUES (@oid, @st, @st, 'Khởi tạo link thanh toán VietQR PayOS #' || @pCode || ' (' || @amt || 'đ)')
+        `, { oid, st: order.status || 'PENDING', pCode: payosOrderCode, amt: roundedAmount }).catch(() => {});
+
+        const payload = {
+          checkoutUrl: paymentLink.checkoutUrl,
+          qrCode: paymentLink.qrCode,
+          accountNumber: paymentLink.accountNumber,
+          accountName: paymentLink.accountName,
+          bin: paymentLink.bin,
+          paymentLinkId: paymentLink.paymentLinkId,
+          orderCode: code,
+          payosOrderCode,
+          amount: roundedAmount,
+          productPayable: fin.productPayable,
+          depositAmount: fin.depositAmount,
+          remainingProductAmount: fin.remainingProductAmount,
+          shippingFee: fin.shippingFee,
+          payableOnDelivery: fin.payableOnDelivery,
+          isPartialDeposit: fin.isPartialDeposit
+        };
+        payosLinkMemoryCache.set(cacheKey, { payload, cachedAt: Date.now() });
+        return payload;
+      } catch (payosErr) {
+        console.warn('[PayOS createPaymentLink Fallback]:', payosErr.message);
+      }
+    }
+
+    const fallbackAcc = '87654321082007';
+    const fallbackName = 'DO QUOC THINH';
+    const fallbackBin = '970422';
+    return {
+      checkoutUrl: null,
+      qrCode: `https://img.vietqr.io/image/${fallbackBin}-${fallbackAcc}-compact2.png?amount=${roundedAmount}&addInfo=${encodeURIComponent(cleanDesc)}&accountName=${encodeURIComponent(fallbackName)}`,
+      accountNumber: fallbackAcc,
+      accountName: fallbackName,
+      bin: fallbackBin,
+      paymentLinkId: null,
+      orderCode: code,
+      payosOrderCode: null,
+      amount: roundedAmount,
+      productPayable: fin.productPayable,
+      depositAmount: fin.depositAmount,
+      remainingProductAmount: fin.remainingProductAmount,
+      shippingFee: fin.shippingFee,
+      payableOnDelivery: fin.payableOnDelivery,
+      isPartialDeposit: fin.isPartialDeposit,
+      isFallbackBankQr: true
+    };
+  })();
+
+  payosLinkInFlight.set(cacheKey, buildTask);
+  try {
+    return await buildTask;
+  } finally {
+    payosLinkInFlight.delete(cacheKey);
+  }
+}
+orderService.registerPayosLinkBuilder(buildPayosPaymentForOrder);
+
 router.post('/:code/payos-link', optionalAuth, async (req, res, next) => {
   try {
     const code = String(req.params.code).trim().toUpperCase();
     const order = await orderService.getOrderByCodeOrId(code);
     if (!order) throw notFound('Không tìm thấy đơn hàng với mã này');
 
-    const curStatus = String(order.status || '').toUpperCase();
-    if (curStatus === 'CANCELLED') {
-      throw badRequest('Đơn hàng đã hủy, không thể tạo mã thanh toán VietQR');
-    }
-
-    const fin = orderService.computeOrderFinancials(order);
     const payMethod = String(order.paymentMethod || '').toUpperCase();
-    const payStatus = String(order.paymentStatus || 'UNPAID').toUpperCase();
-
-    if (payStatus === 'PAID') {
-      throw conflict('Đơn hàng này đã thanh toán đủ 100% tiền hàng cho Shop');
-    }
     if (payMethod === 'COD' && !(req.body && req.body.switchToTransfer === true)) {
       throw badRequest('Đơn hàng Ship COD thanh toán trực tiếp cho bưu tá SPX khi nhận xe, không cần quét mã VietQR');
     }
 
-    const payRemaining = Boolean(req.body?.payRemaining === true || req.query?.payRemaining === '1');
-    if (payStatus === 'PARTIALLY_PAID' && !payRemaining) {
-      throw conflict('Đơn hàng đã đặt cọc 30% thành công. Phần tiền hàng còn lại sẽ thanh toán khi nhận xe.');
-    }
-
-    // TUYỆT ĐỐI CHỈ THU TIỀN HÀNG CỦA SHOP (productPayable hoặc 30% depositAmount) QUA VIETQR — KHÔNG CỘNG PHÍ SHIP SPX 11.000đ!
-    const amountToPay = (payStatus === 'PARTIALLY_PAID' && payRemaining)
-      ? Math.round(Number(fin.remainingProductAmount || 0))
-      : Math.round(Number(fin.qrTransferAmount > 0 ? fin.qrTransferAmount : fin.productPayable));
-
-    if (amountToPay <= 0) {
-      throw badRequest('Số tiền thanh toán không hợp lệ');
-    }
-
-    const roundedAmount = Math.round(amountToPay);
-    const cacheKey = `${order.orderCode}_${roundedAmount}`;
-    const forceNew = Boolean(req.body?.forceNew === true || req.query?.forceNew === '1');
-    const cachedEntry = !forceNew ? payosLinkMemoryCache.get(cacheKey) : null;
-    if (cachedEntry && (Date.now() - cachedEntry.cachedAt) < PAYOS_LINK_CACHE_TTL_MS) {
-      return ok(res, cachedEntry.payload, 'Lấy thông tin thanh toán PayOS VietQR từ cache thành công');
-    }
-
-    // Nội dung chuyển khoản chuẩn dạng MGT [MãĐơn], tối đa 25 ký tự không dấu (tránh lặp MGT MGT)
-    const cleanDesc = (code.startsWith('MGT') ? code : `MGT ${code}`).replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 25);
-
-    if (payosLinkInFlight.has(cacheKey)) {
-      const sharedPayload = await payosLinkInFlight.get(cacheKey);
-      return ok(res, sharedPayload, 'Khởi tạo cổng thanh toán PayOS VietQR thành công');
-    }
-
-    const buildTask = (async () => {
-      // PayOS yêu cầu orderCode là số nguyên dương an toàn (<= 9007199254740991)
-      const baseId = Number(order.orderId || order.id || order.OrderId || 1);
-      const payosOrderCode = Number(`${baseId}${Math.floor(1000 + Math.random() * 9000)}`.slice(0, 15));
-
-      let clientOrigin = 'https://projectnhom2.vercel.app';
-      try {
-        if (req.headers.origin) {
-          clientOrigin = req.headers.origin;
-        } else if (req.headers.referer) {
-          clientOrigin = new URL(req.headers.referer).origin;
-        }
-      } catch (_) {}
-
-      const paymentData = {
-        orderCode: payosOrderCode,
-        amount: roundedAmount,
-        description: cleanDesc,
-        returnUrl: `${clientOrigin}/?payment=success&code=${order.orderCode}`,
-        cancelUrl: `${clientOrigin}/?payment=cancel&code=${order.orderCode}`
-      };
-
-      const hasPayosCreds = Boolean(process.env.PAYOS_CLIENT_ID && process.env.PAYOS_API_KEY && process.env.PAYOS_CHECKSUM_KEY);
-      if (hasPayosCreds) {
-        try {
-          const paymentLink = await payosWithTimeout(payos.createPaymentLink(paymentData), 7500);
-          const oid = order.orderId || order.id || order.OrderId;
-          db.query(`
-            UPDATE Orders
-            SET PaymentMethod = CASE WHEN PaymentMethod = 'DEPOSIT' THEN 'DEPOSIT' ELSE 'VIETQR_PAYOS' END
-            WHERE OrderId = @oid AND (PaymentMethod IS NULL OR PaymentMethod = 'BANK_TRANSFER' OR PaymentMethod = 'COD')
-          `, { oid }).catch(() => {});
-
-          db.query(`
-            INSERT INTO OrderStatusHistory (OrderId, FromStatus, ToStatus, Note)
-            VALUES (@oid, @st, @st, 'Khởi tạo link thanh toán VietQR PayOS #' || @pCode || ' (' || @amt || 'đ)')
-          `, { oid, st: order.status || 'PENDING', pCode: payosOrderCode, amt: roundedAmount }).catch(() => {});
-
-          const payload = {
-            checkoutUrl: paymentLink.checkoutUrl,
-            qrCode: paymentLink.qrCode,
-            accountNumber: paymentLink.accountNumber,
-            accountName: paymentLink.accountName,
-            bin: paymentLink.bin,
-            paymentLinkId: paymentLink.paymentLinkId,
-            orderCode: order.orderCode,
-            payosOrderCode,
-            amount: roundedAmount,
-            productPayable: fin.productPayable,
-            depositAmount: fin.depositAmount,
-            remainingProductAmount: fin.remainingProductAmount,
-            shippingFee: fin.shippingFee,
-            payableOnDelivery: fin.payableOnDelivery,
-            isPartialDeposit: fin.isPartialDeposit
-          };
-          payosLinkMemoryCache.set(cacheKey, { payload, cachedAt: Date.now() });
-          return payload;
-        } catch (payosErr) {
-          console.warn('[PayOS createPaymentLink Fallback]:', payosErr.message);
-        }
-      }
-
-      // Fallback VietQR động MB Bank chính thức nếu PayOS chậm/lỗi tạm thời
-      const fallbackAcc = '87654321082007';
-      const fallbackName = 'DO QUOC THINH';
-      const fallbackBin = '970422';
-      const fallbackPayload = {
-        checkoutUrl: null,
-        qrCode: `https://img.vietqr.io/image/${fallbackBin}-${fallbackAcc}-compact2.png?amount=${roundedAmount}&addInfo=${encodeURIComponent(cleanDesc)}&accountName=${encodeURIComponent(fallbackName)}`,
-        accountNumber: fallbackAcc,
-        accountName: fallbackName,
-        bin: fallbackBin,
-        paymentLinkId: null,
-        orderCode: order.orderCode,
-        payosOrderCode: null,
-        amount: roundedAmount,
-        productPayable: fin.productPayable,
-        depositAmount: fin.depositAmount,
-        remainingProductAmount: fin.remainingProductAmount,
-        shippingFee: fin.shippingFee,
-        payableOnDelivery: fin.payableOnDelivery,
-        isPartialDeposit: fin.isPartialDeposit,
-        isFallbackBankQr: true
-      };
-      return fallbackPayload;
-    })();
-
-    payosLinkInFlight.set(cacheKey, buildTask);
+    let clientOrigin = process.env.PUBLIC_APP_URL || 'https://projectnhom2.vercel.app';
     try {
-      const payload = await buildTask;
-      return ok(res, payload, payload.isFallbackBankQr
-        ? 'Đã tạo mã VietQR MB Bank thanh toán tức thì'
-        : 'Khởi tạo cổng thanh toán PayOS VietQR thành công');
-    } finally {
-      payosLinkInFlight.delete(cacheKey);
-    }
+      if (req.headers.origin) {
+        clientOrigin = req.headers.origin;
+      } else if (req.headers.referer) {
+        clientOrigin = new URL(req.headers.referer).origin;
+      }
+    } catch (_) {}
+
+    const payload = await buildPayosPaymentForOrder(order, {
+      clientOrigin,
+      payRemaining: Boolean(req.body?.payRemaining === true || req.query?.payRemaining === '1'),
+      forceNew: Boolean(req.body?.forceNew === true || req.query?.forceNew === '1')
+    });
+
+    return ok(res, payload, payload.isFallbackBankQr
+      ? 'Đã tạo mã VietQR thanh toán tức thì'
+      : 'Khởi tạo cổng thanh toán PayOS VietQR thành công');
   } catch (err) {
     console.error('[PayOS createPaymentLink Error]:', err.message);
     next(err);

@@ -13531,6 +13531,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   function stripChatMarkdownPlain(str) {
     if (!str) return '';
     return String(str)
+      .replace(/\[PAYOS_CARD:([^|\]]+)[^\]]*\]/g, '[Thẻ thanh toán PayOS #$1]')
       .replace(/\*\*(.*?)\*\*/g, '$1')
       .replace(/\[([A-Z0-9][A-Z0-9\-_]{2,20})\]/g, (_, s) => (s === 'SKU' || s === 'ESCALATE' ? `[${s}]` : `#${s}`))
       .replace(/\s+/g, ' ')

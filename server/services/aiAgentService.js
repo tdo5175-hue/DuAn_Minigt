@@ -12,11 +12,228 @@
  * - Anti-spam per-session rate guard protects daily Free Tier RPD quota.
  * - Daily usage telemetry aggregated cleanly in PostgreSQL `ai_usage_daily` (UTC+7).
  */
+const fs = require('fs');
+const path = require('path');
 const db = require('../config/db');
 const settingsService = require('./settingsService');
 const couponService = require('./couponService');
 const orderService = require('./orderService');
 const loyaltyService = require('./loyaltyService');
+
+// Lazy-loaded Vietnamese administrative address datasets (34 new 2-level & 63 old 3-level)
+let _vnAddrCache = null;
+function stripAdminUnitPrefix(str) {
+  return normVi(str)
+    .replace(/^(thanh pho|tinh|tp\.?|quan|q\.?|huyen|h\.?|thi xa|tx\.?|phuong|p\.?|xa|x\.?|thi tran|tt\.?|dac khu)\s+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function loadVnAddressDatasets() {
+  if (_vnAddrCache) return _vnAddrCache;
+  const loadJson = (rel) => {
+    try {
+      const p = path.resolve(__dirname, '../../data', rel);
+      return JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch (_) {
+      return [];
+    }
+  };
+  const newRaw = loadJson('vn-address-new.json');
+  const oldRaw = loadJson('vn-address-old.json');
+  const prep = (list, isOld) => (Array.isArray(list) ? list : []).map(p => ({
+    code: String(p.code),
+    name: p.name,
+    norm: stripAdminUnitPrefix(p.name),
+    wards: !isOld && Array.isArray(p.wards)
+      ? p.wards.map(w => ({ code: String(w.code), name: w.name, norm: stripAdminUnitPrefix(w.name) }))
+      : [],
+    districts: isOld && Array.isArray(p.districts)
+      ? p.districts.map(d => ({
+          code: String(d.code),
+          name: d.name,
+          norm: stripAdminUnitPrefix(d.name),
+          wards: Array.isArray(d.wards)
+            ? d.wards.map(w => ({ code: String(w.code), name: w.name, norm: stripAdminUnitPrefix(w.name) }))
+            : []
+        }))
+      : []
+  }));
+  _vnAddrCache = { newList: prep(newRaw, false), oldList: prep(oldRaw, true) };
+  return _vnAddrCache;
+}
+
+function normalizeProvinceAlias(normText) {
+  return String(normText || '')
+    .replace(/\b(tphcm|tp hcm|tp\.hcm|hcm|sai gon|saigon)\b/g, 'ho chi minh')
+    .replace(/\b(tp hn|tphn|ha noi)\b/g, 'ha noi')
+    .replace(/\b(brvt|vung tau)\b/g, 'ba ria - vung tau')
+    .replace(/\b(thua thien hue)\b/g, 'hue');
+}
+
+function validateVietnameseAddress(rawAddress) {
+  const original = String(rawAddress || '').trim();
+  if (original.length < 5) {
+    return {
+      valid: false,
+      missing_fields: ['Số nhà/Tên đường', 'Phường/Xã', 'Tỉnh/Thành phố'],
+      hint: 'Địa chỉ quá ngắn. Vui lòng nhập đầy đủ: Số nhà/Đường, Phường/Xã, (Quận/Huyện nếu địa chỉ cũ), Tỉnh/Thành phố.'
+    };
+  }
+
+  const { newList, oldList } = loadVnAddressDatasets();
+  const fullNorm = normalizeProvinceAlias(normVi(original).replace(/[.,;/\-]+/g, ' ').replace(/\s+/g, ' ').trim());
+  const parts = original.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  const rawNormParts = parts.map(p => normVi(p));
+  const normParts = parts.map(p => normalizeProvinceAlias(stripAdminUnitPrefix(p)));
+
+  const DIST_ONLY_PREFIX_RE = /^(thanh pho|tp\.?|tinh|quan|q\.?|huyen|h\.?|thi xa|tx\.?)\s+/;
+  const WARD_ONLY_PREFIX_RE = /^(phuong|p\.?|xa|x\.?|thi tran|tt\.?)\s+/;
+
+  const matchInList = (items, queryFull, queryParts, kind = '') => {
+    let best = null;
+    for (const it of items) {
+      if (!it.norm) continue;
+      // Exact segment match beats substring match (respecting explicit unit prefixes)
+      const segIdx = queryParts.findIndex((seg, idx) => {
+        const rawSeg = rawNormParts[idx] || '';
+        if (kind === 'ward' && DIST_ONLY_PREFIX_RE.test(rawSeg)) return false;
+        if (kind === 'district' && WARD_ONLY_PREFIX_RE.test(rawSeg)) return false;
+        return seg === it.norm || seg.endsWith(` ${it.norm}`);
+      });
+      if (segIdx >= 0) {
+        if (!best || it.norm.length > best.item.norm.length) best = { item: it, score: 100 + it.norm.length, segIdx };
+        continue;
+      }
+      // Fallback full-text match (for comma-less addresses), guarded against district/ward prefix confusion
+      const escaped = it.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const fullQuery = kind === 'ward'
+        ? queryFull.replace(new RegExp(`\\b(?:thanh pho|tp|tinh|quan|q|huyen|h|thi xa|tx)\\s+${escaped}\\b`, 'g'), '')
+        : queryFull;
+      const re = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`);
+      if (re.test(fullQuery)) {
+        const sc = 50 + it.norm.length;
+        if (!best || sc > best.score) best = { item: it, score: sc, segIdx: -1 };
+      }
+    }
+    return best;
+  };
+
+  // Try 34-province NEW (2-level) and 63-province OLD (3-level)
+  const newProvMatch = matchInList(newList, fullNorm, normParts, 'province');
+  const oldProvMatch = matchInList(oldList, fullNorm, normParts, 'province');
+
+  let bestOld = null;
+  if (oldProvMatch) {
+    const prov = oldProvMatch.item;
+    const distMatch = matchInList(prov.districts, fullNorm, normParts, 'district');
+    if (distMatch) {
+      const wardMatch = matchInList(distMatch.item.wards, fullNorm, normParts, 'ward');
+      bestOld = { prov, dist: distMatch.item, ward: wardMatch?.item || null, matchedCount: wardMatch ? 3 : 2 };
+    } else {
+      // Search ward across all districts of that old province if user omitted district
+      for (const d of prov.districts) {
+        const wm = matchInList(d.wards, fullNorm, normParts, 'ward');
+        if (wm && wm.score >= 100) {
+          bestOld = { prov, dist: d, ward: wm.item, matchedCount: 2.5 };
+          break;
+        }
+      }
+      if (!bestOld) bestOld = { prov, dist: null, ward: null, matchedCount: 1 };
+    }
+  }
+
+  let bestNew = null;
+  if (newProvMatch) {
+    const prov = newProvMatch.item;
+    const wardMatch = matchInList(prov.wards, fullNorm, normParts, 'ward');
+    bestNew = { prov, ward: wardMatch?.item || null, matchedCount: wardMatch ? 2 : 1 };
+  }
+
+  // Extract street detail (leading segment(s) before matched administrative parts)
+  const buildStreetDetail = (matchedNorms) => {
+    const kept = [];
+    for (const rawSeg of parts) {
+      const cleaned = normalizeProvinceAlias(stripAdminUnitPrefix(rawSeg));
+      if (matchedNorms.some(mn => mn && (cleaned === mn || cleaned.endsWith(` ${mn}`)))) continue;
+      kept.push(rawSeg);
+    }
+    return kept.join(', ').trim();
+  };
+
+  // Prefer 3-level OLD match if user explicitly provided a valid District + Ward (3/3)
+  if (bestOld && bestOld.dist && bestOld.ward && (!bestNew || !bestNew.ward || bestOld.matchedCount >= 3)) {
+    const street = buildStreetDetail([bestOld.prov.norm, bestOld.dist.norm, bestOld.ward.norm]);
+    if (!street || street.length < 2) {
+      return {
+        valid: false,
+        address_type: 'old',
+        province_name: bestOld.prov.name,
+        district_name: bestOld.dist.name,
+        ward_name: bestOld.ward.name,
+        missing_fields: ['Số nhà / Tên đường cụ thể'],
+        hint: `Đã nhận diện địa chỉ cũ (${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
+      };
+    }
+    const composed = `${street}, ${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}`;
+    return {
+      valid: true,
+      address_type: 'old',
+      province_code: bestOld.prov.code,
+      province_name: bestOld.prov.name,
+      district_code: bestOld.dist.code,
+      district_name: bestOld.dist.name,
+      ward_code: bestOld.ward.code,
+      ward_name: bestOld.ward.name,
+      street_detail: street,
+      full_address: composed
+    };
+  }
+
+  // Prefer 2-level NEW match if Province + Ward matched in 34-province system
+  if (bestNew && bestNew.ward) {
+    const street = buildStreetDetail([bestNew.prov.norm, bestNew.ward.norm]);
+    if (!street || street.length < 2) {
+      return {
+        valid: false,
+        address_type: 'new',
+        province_name: bestNew.prov.name,
+        ward_name: bestNew.ward.name,
+        missing_fields: ['Số nhà / Tên đường cụ thể'],
+        hint: `Đã nhận diện địa chỉ mới 2 cấp (${bestNew.ward.name}, ${bestNew.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
+      };
+    }
+    const composed = `${street}, ${bestNew.ward.name}, ${bestNew.prov.name}`;
+    return {
+      valid: true,
+      address_type: 'new',
+      province_code: bestNew.prov.code,
+      province_name: bestNew.prov.name,
+      district_code: '',
+      district_name: '',
+      ward_code: bestNew.ward.code,
+      ward_name: bestNew.ward.name,
+      street_detail: street,
+      full_address: composed
+    };
+  }
+
+  if (bestNew || bestOld) {
+    const pName = bestNew ? bestNew.prov.name : bestOld.prov.name;
+    return {
+      valid: false,
+      province_name: pName,
+      missing_fields: ['Phường/Xã (hoặc Quận/Huyện + Phường/Xã theo địa chỉ cũ)'],
+      hint: `Đã nhận diện ${pName} nhưng chưa thấy tên Phường/Xã hợp lệ trong danh sách 34 tỉnh mới hoặc 63 tỉnh cũ. Vui lòng hỏi khách ghi rõ Phường/Xã (và Quận/Huyện nếu dùng địa chỉ cũ).`
+    };
+  }
+
+  return {
+    valid: false,
+    missing_fields: ['Tỉnh/Thành phố', 'Phường/Xã'],
+    hint: 'Chưa nhận diện được Tỉnh/Thành phố và Phường/Xã hợp lệ (hỗ trợ cả 63 tỉnh cũ 3 cấp và 34 tỉnh mới 2 cấp). Vui lòng hỏi khách ghi rõ Số nhà/Đường, Phường/Xã, Tỉnh/TP.'
+  };
+}
 
 const DEFAULT_GEMINI_MODELS = [
   process.env.GEMINI_MODEL || 'gemini-3-flash-preview',
@@ -359,7 +576,6 @@ function tryFastPathFaq(userMessage, storeData) {
   const hours = shop.hours || '8:00 – 21:00 hằng ngày';
   const hotline = shop.hotline || '0981.903.400';
   const shipFee = formatVnd(Number.isFinite(Number(shop.shippingFee)) ? Number(shop.shippingFee) : 11000);
-  const freeTh = formatVnd(Number(shop.freeShipThreshold) > 0 ? Number(shop.freeShipThreshold) : 1000000);
 
   const asksAddress = /\b(dia chi|showroom o dau|shop o dau|cua hang o dau|o dau|may gio mo cua|gio mo cua|gio lam viec|hotline|so dien thoai|zalo shop)\b/.test(t);
   const asksShipping = /\b(phi ship|tien ship|ship bao nhieu|ship the nao|ship het|freeship|mien phi ship|van chuyen|giao hang)\b/.test(t);
@@ -369,7 +585,7 @@ function tryFastPathFaq(userMessage, storeData) {
 
   if (asksAddress && asksShipping) {
     return {
-      message: `Dạ thông tin **Showroom & Vận chuyển** của MINI GT Biên Hòa ạ:\n- **Địa chỉ:** ${address} (mở cửa ${hours})\n- **Hotline / Zalo:** ${hotline}\n- **Giao SPX Express:** đồng giá **${shipFee}**, **Freeship** đơn từ **${freeTh}**\n- **Nhận tại Showroom:** phí ship **0đ**, hẹn ngày lấy và giữ xe tối đa **7 ngày**.`,
+      message: `Dạ thông tin **Showroom & Vận chuyển** của MINI GT Biên Hòa ạ:\n- **Địa chỉ:** ${address} (mở cửa ${hours})\n- **Hotline / Zalo:** ${hotline}\n- **Giao SPX Express toàn quốc:** đồng giá **${shipFee}** (trả trực tiếp cho shipper SPX khi nhận hàng).\n- **Nhận tại Showroom:** phí ship **0đ**, hẹn ngày lấy và giữ xe tối đa **7 ngày**.`,
       suggestions: ['Xe nào đang có sẵn?', 'Shop đang có mã giảm giá nào?', 'Phân biệt Box và Card']
     };
   }
@@ -381,13 +597,13 @@ function tryFastPathFaq(userMessage, storeData) {
   }
   if (asksShipping) {
     return {
-      message: `Dạ chính sách **Vận chuyển** hiện tại của shop ạ:\n- **SPX Express toàn quốc:** đồng giá **${shipFee}** (bọc chống sốc 3 lớp bảo vệ góc hộp).\n- **Freeship:** miễn phí vận chuyển cho đơn từ **${freeTh}**.\n- **Nhận tại Showroom Biên Hòa:** phí ship **0đ**, hẹn lịch lấy và giữ xe tối đa **7 ngày**.`,
+      message: `Dạ chính sách **Vận chuyển** hiện tại của shop ạ:\n- **SPX Express toàn quốc:** đồng giá **${shipFee}** (bọc chống sốc 3 lớp bảo vệ góc hộp, trả riêng cho bưu tá SPX khi nhận).\n- **Nhận tại Showroom Biên Hòa:** phí ship **0đ**, hẹn lịch lấy và giữ xe tối đa **7 ngày**.`,
       suggestions: ['Showroom ở đâu?', 'Xe nào đang giảm giá?']
     };
   }
   if (asksBoxCard) {
     return {
-      message: `Dạ 2 phiên bản đều là xe diecast **1:64 chính hãng 100%** (xe bên trong giống hệt nhau), chỉ khác quy cách đóng gói:\n- **Bản Hộp (Box):** Hộp giấy vuông gọn gàng, mở ra ngắm/chụp sa bàn rồi cất lại hộp rất tiện.\n- **Bản Vỉ (Blister Card):** Ép vỉ nhựa trong suốt kèm bìa artwork lớn — chuyên để treo tường sưu tầm giữ nguyên seal.\n*(Shop có thêm hộp nhựa bảo vệ **Box Protector +15.000đ** nếu anh/chị cần bảo quản góc hộp đẹp ạ.)*`,
+      message: `Dạ 2 phiên bản đều là xe diecast **1:64 chính hãng 100%** (xe bên trong giống hệt nhau), chỉ khác quy cách đóng gói:\n- **Bản Hộp (Box):** Hộp giấy vuông gọn gàng, mở ra ngắm/chụp sa bàn rồi cất lại hộp rất tiện.\n- **Bản Vỉ (Blister Card):** Ép vỉ nhựa trong suốt kèm bìa artwork lớn — chuyên để treo tường sưu tầm giữ nguyên seal.`,
       suggestions: ['Xe nào đang có sẵn?', 'Tìm xe dưới 400k']
     };
   }
@@ -456,15 +672,57 @@ const TOOL_DECLARATIONS = [
           }
         },
         shipping_method: { type: 'STRING', description: '"SPX" (giao tận nơi) hoặc "PICKUP" (nhận tại Showroom Biên Hòa, phí ship 0đ).' },
-        voucher_code: { type: 'STRING', description: 'Mã giảm giá khách muốn áp thử (nếu có).' },
-        box_protector: { type: 'BOOLEAN', description: 'True nếu khách muốn thêm hộp nhựa bảo vệ Box Protector (+15.000đ).' }
+        voucher_code: { type: 'STRING', description: 'Mã giảm giá khách muốn áp thử (nếu có).' }
       },
       required: ['items']
     }
   },
   {
+    name: 'validate_customer_address',
+    description: 'Kiểm tra và chuẩn hóa địa chỉ giao hàng Việt Nam của khách hàng theo cả 2 hệ thống: 34 Tỉnh/TP sau sáp nhập (2 cấp: Tỉnh/TP + Phường/Xã) và 63 Tỉnh/TP trước sáp nhập (3 cấp: Tỉnh/TP + Quận/Huyện + Phường/Xã). LUÔN gọi tool này trước khi lên đơn giao SPX.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        address: { type: 'STRING', description: 'Địa chỉ đầy đủ khách cung cấp (VD: "123A Hàn Thuyên, P. Trấn Biên, Đồng Nai" hoặc "38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai").' }
+      },
+      required: ['address']
+    }
+  },
+  {
+    name: 'create_order_from_chat',
+    description: 'Tạo ĐƠN HÀNG THẬT trong cơ sở dữ liệu PostgreSQL (trừ kho thật, tạo mã đơn thật, thông báo Admin và tự sinh mã thanh toán VietQR PayOS 24/7 thật). CHỈ gọi sau khi đã xác nhận đủ: (1) mẫu xe + bản box/card + số lượng, (2) họ tên + SĐT 10 số + địa chỉ đã kiểm tra hợp lệ (nếu giao SPX) hoặc ngày hẹn lấy (nếu PICKUP), (3) phương thức thanh toán khách chọn (VIETQR_PAYOS full 100% hoặc DEPOSIT cọc 30% + COD, hoặc COD nếu đủ VIP Bạch Kim), và (4) khách đã xác nhận đồng ý chốt đơn.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        items: {
+          type: 'ARRAY',
+          description: 'Danh sách xe đặt mua.',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              sku: { type: 'STRING', description: 'Mã SKU chính xác (VD: "MGT01052").' },
+              packaging: { type: 'STRING', description: '"box" hoặc "card".' },
+              quantity: { type: 'NUMBER', description: 'Số lượng (>= 1).' }
+            },
+            required: ['sku']
+          }
+        },
+        customer_name: { type: 'STRING', description: 'Họ tên người nhận hàng.' },
+        phone: { type: 'STRING', description: 'Số điện thoại Việt Nam 10 số (bắt đầu bằng 0).' },
+        email: { type: 'STRING', description: 'Email khách hàng (nếu có).' },
+        address: { type: 'STRING', description: 'Địa chỉ giao hàng đầy đủ (bắt buộc nếu shipping_method là SPX).' },
+        shipping_method: { type: 'STRING', description: '"SPX" (giao tận nơi) hoặc "PICKUP" (nhận tại Showroom Biên Hòa, 0đ ship).' },
+        pickup_date: { type: 'STRING', description: 'Ngày hẹn nhận tại Showroom dạng YYYY-MM-DD (bắt buộc nếu shipping_method là PICKUP, trong vòng 7 ngày).' },
+        payment_method: { type: 'STRING', description: '"VIETQR_PAYOS" (Chuyển khoản Full 100% tự động PayOS), "DEPOSIT" (Đặt cọc 30% tự động PayOS + phần còn lại COD), hoặc "COD" (chỉ dành cho VIP Bạch Kim+ và không có xe Pre-Order).' },
+        voucher_code: { type: 'STRING', description: 'Mã giảm giá khách muốn áp dụng (nếu có).' },
+        confirmed_by_customer: { type: 'BOOLEAN', description: 'PHẢI là true khi khách đã xác nhận đồng ý lên đơn.' }
+      },
+      required: ['items', 'customer_name', 'phone', 'payment_method', 'confirmed_by_customer']
+    }
+  },
+  {
     name: 'get_active_promotions_and_vouchers',
-    description: 'Lấy danh sách mã giảm giá / voucher đang hoạt động của cửa hàng, chính sách Freeship và bảng quyền lợi 5 hạng thành viên VIP (Đồng, Bạc, Vàng, Bạch Kim, Kim Cương).',
+    description: 'Lấy danh sách mã giảm giá / voucher đang hoạt động của cửa hàng và bảng quyền lợi 5 hạng thành viên VIP (Đồng, Bạc, Vàng, Bạch Kim, Kim Cương).',
     parameters: {
       type: 'OBJECT',
       properties: {}
@@ -485,7 +743,7 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'get_my_account_and_orders',
-    description: 'Tra cứu thông tin tài khoản, hạng VIP, điểm tích lũy và danh sách đơn hàng / mã vận đơn SPX của CHÍNH khách hàng đang đăng nhập.',
+    description: 'Tra cứu hồ sơ cá nhân (họ tên, SĐT, địa chỉ đã lưu, hạng VIP, quyền dùng Ship COD, voucher khả dụng), điểm tích lũy và danh sách đơn hàng / mã vận đơn SPX của CHÍNH khách hàng đang đăng nhập.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -702,8 +960,7 @@ async function executeAgentTool(name, args = {}, context = {}) {
 
     const cfg = await settingsService.getAll().catch(() => ({}));
     const baseShip = Number.isFinite(Number(cfg?.shipping_fee)) && Number(cfg.shipping_fee) >= 0 ? Number(cfg.shipping_fee) : (shop.shippingFee || 11000);
-    const freeThreshold = Number(cfg?.free_shipping_threshold) > 0 ? Number(cfg.free_shipping_threshold) : (shop.freeShipThreshold || 1000000);
-    const shippingFee = shipMethod === 'PICKUP' ? 0 : (subtotal >= freeThreshold && subtotal > 0 ? 0 : baseShip);
+    const shippingFee = shipMethod === 'PICKUP' ? 0 : baseShip;
 
     let voucherDiscount = 0;
     let voucherNote = null;
@@ -725,31 +982,164 @@ async function executeAgentTool(name, args = {}, context = {}) {
       }
     }
 
-    const productPayable = Math.max(0, subtotal + protectorFee - voucherDiscount);
+    const productPayable = Math.max(0, subtotal - voucherDiscount);
     const grandTotal = productPayable + shippingFee;
     const deposit30 = hasPreOrder && rawPreDeposit > 0
-      ? Math.min(productPayable, rawPreDeposit + Math.round(protectorFee * 0.3))
+      ? Math.min(productPayable, rawPreDeposit)
       : Math.min(productPayable, Math.round(productPayable * 0.3));
 
     return {
       lines,
       subtotal: formatVnd(subtotal),
-      box_protector_fee: protectorFee > 0 ? formatVnd(protectorFee) : '0đ',
       voucher_discount: voucherDiscount > 0 ? `-${formatVnd(voucherDiscount)}` : '0đ',
       voucher_note: voucherNote,
-      shipping_method: shipMethod === 'PICKUP' ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ)' : `Giao tận nơi SPX Express (${shippingFee === 0 ? 'Miễn phí Freeship' : formatVnd(shippingFee)})`,
+      shipping_method: shipMethod === 'PICKUP' ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ)' : `Giao tận nơi SPX Express (${formatVnd(shippingFee)} — trả riêng cho bưu tá SPX)`,
       shipping_fee: formatVnd(shippingFee),
-      amount_to_reach_freeship: (shipMethod === 'SPX' && shippingFee > 0 && subtotal < freeThreshold)
-        ? formatVnd(freeThreshold - subtotal)
-        : '0đ (Đã đủ điều kiện Freeship)',
+      product_payable_for_shop: formatVnd(productPayable),
       grand_total: formatVnd(grandTotal),
-      deposit_option_30pct: formatVnd(deposit30),
-      remaining_after_deposit: formatVnd(grandTotal - deposit30),
-      cod_note: hasPreOrder
-        ? 'Đơn có xe Pre-Order bắt buộc đặt cọc giữ suất qua VietQR PayOS (không áp dụng COD 100%).'
-        : 'Ship COD 100% chỉ mở cho hội viên VIP Bạch Kim trở lên (tích lũy đơn đã giao > 1.000.000đ); khách mới có thể chọn Đặt cọc 30% hoặc Chuyển khoản VietQR.',
+      payos_full_100pct: formatVnd(productPayable),
+      payos_deposit_30pct: formatVnd(deposit30),
+      remaining_cod_if_deposit: formatVnd((productPayable - deposit30) + shippingFee),
+      remaining_cod_if_full: formatVnd(shippingFee),
+      payment_note: 'Shop thanh toán tự động 24/7 qua PayOS VietQR (Chuyển khoản Full 100% tiền hàng hoặc Đặt cọc 30% + COD phần còn lại). Ship COD 100% chỉ mở cho VIP Bạch Kim trở lên (> 1.000.000đ) và đơn không có Pre-Order.',
       warnings
     };
+  }
+
+  if (name === 'validate_customer_address') {
+    return validateVietnameseAddress(args.address);
+  }
+
+  if (name === 'create_order_from_chat') {
+    if (args.confirmed_by_customer !== true) {
+      return {
+        created: false,
+        error: 'Cần xác nhận từ khách hàng (confirmed_by_customer = true) trước khi tạo đơn thật.'
+      };
+    }
+
+    const shipMethod = String(args.shipping_method || 'SPX').toUpperCase().includes('PICKUP') ? 'PICKUP' : 'SPX';
+    const rawPay = String(args.payment_method || 'VIETQR_PAYOS').toUpperCase();
+    const payMethod = rawPay === 'DEPOSIT' ? 'DEPOSIT' : (rawPay === 'COD' ? 'COD' : 'VIETQR_PAYOS');
+    const cleanPhone = String(args.phone || '').replace(/[\s.\-()]/g, '');
+    if (!/^0[35789]\d{8}$/.test(cleanPhone)) {
+      return {
+        created: false,
+        error: 'Số điện thoại không hợp lệ (cần đúng 10 số Việt Nam bắt đầu bằng 03/05/07/08/09). Hãy hỏi lại SĐT của khách.'
+      };
+    }
+    const custName = String(args.customer_name || '').trim();
+    if (custName.length < 2) {
+      return { created: false, error: 'Thiếu họ tên người nhận hàng. Hãy hỏi họ tên đầy đủ của khách.' };
+    }
+
+    let addrCheck = null;
+    if (shipMethod === 'SPX') {
+      addrCheck = validateVietnameseAddress(args.address);
+      if (!addrCheck.valid) {
+        return {
+          created: false,
+          error: addrCheck.hint,
+          missing_fields: addrCheck.missing_fields
+        };
+      }
+    }
+
+    const reqItems = Array.isArray(args.items) ? args.items.slice(0, 8) : [];
+    const orderItemsPayload = [];
+    for (const it of reqItems) {
+      const clean = normVi(it.sku || '').replace(/[^a-z0-9]/g, '');
+      const p = products.find(x => normVi(x.Sku).replace(/[^a-z0-9]/g, '') === clean)
+        || products.map(x => ({ x, s: scoreProductMatch(x, it.sku) })).filter(o => o.s > 25).sort((a, b) => b.s - a.s)[0]?.x;
+      if (!p) {
+        return { created: false, error: `Không tìm thấy mẫu xe "${it.sku}" trong kho.` };
+      }
+      collectedSkus.add(p.Sku);
+      const pack = String(it.packaging || 'box').toLowerCase() === 'card' ? 'card' : 'box';
+      const qty = Math.max(1, Math.min(20, parseInt(it.quantity, 10) || 1));
+      orderItemsPayload.push({
+        productId: p.ProductId,
+        packType: p.PackagingType === 'card_only' ? 'card' : (p.PackagingType === 'box_only' ? 'box' : pack),
+        quantity: qty
+      });
+    }
+    if (!orderItemsPayload.length) {
+      return { created: false, error: 'Chưa có sản phẩm hợp lệ trong đơn hàng.' };
+    }
+
+    // Default pickup date to today VN if omitted on PICKUP
+    let pickupDate = args.pickup_date ? String(args.pickup_date).trim() : null;
+    if (shipMethod === 'PICKUP' && !pickupDate) {
+      pickupDate = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+
+    try {
+      const authUser = opts.userId ? { userId: Number(opts.userId), email: opts.customerEmail || '', phone: opts.customerPhone || '' } : null;
+      const createdOrder = await orderService.createOrder({
+        fullName: custName,
+        phone: cleanPhone,
+        email: String(args.email || opts.customerEmail || '').trim(),
+        address: shipMethod === 'PICKUP' ? 'Nhận trực tiếp tại Showroom Biên Hòa' : addrCheck.full_address,
+        addressType: addrCheck?.address_type || 'new',
+        provinceCode: addrCheck?.province_code || '',
+        provinceName: addrCheck?.province_name || '',
+        districtCode: addrCheck?.district_code || '',
+        districtName: addrCheck?.district_name || '',
+        wardCode: addrCheck?.ward_code || '',
+        wardName: addrCheck?.ward_name || '',
+        streetDetail: addrCheck?.street_detail || '',
+        shippingMethod: shipMethod,
+        pickupDate,
+        paymentMethod: payMethod,
+        voucherCode: String(args.voucher_code || '').trim().toUpperCase(),
+        note: '[Đặt hàng qua Bé Bot AI Chatbox]',
+        items: orderItemsPayload
+      }, authUser);
+
+      let payosLink = null;
+      if (payMethod === 'VIETQR_PAYOS' || payMethod === 'DEPOSIT') {
+        payosLink = await orderService.createPayosLinkForOrder(createdOrder, {
+          clientOrigin: process.env.PUBLIC_APP_URL || 'https://projectnhom2.vercel.app'
+        }).catch(() => null);
+      }
+
+      if (payosLink && context.payosState) {
+        context.payosState.card = {
+          orderCode: createdOrder.orderCode || createdOrder.code,
+          amount: Math.round(Number(payosLink.amount || 0)),
+          isDeposit: Boolean(payosLink.isPartialDeposit || payMethod === 'DEPOSIT'),
+          payableOnDelivery: Math.round(Number(payosLink.payableOnDelivery || 0)),
+          checkoutUrl: payosLink.checkoutUrl || '',
+          bin: payosLink.bin || '970422',
+          accountNumber: payosLink.accountNumber || '',
+          accountName: payosLink.accountName || ''
+        };
+      }
+
+      const fin = orderService.computeOrderFinancials(createdOrder);
+      return {
+        created: true,
+        order_code: createdOrder.orderCode || createdOrder.code,
+        status: createdOrder.status,
+        payment_method: createdOrder.paymentMethod,
+        shipping_method: createdOrder.shippingMethod,
+        address: createdOrder.address,
+        product_payable: formatVnd(fin.productPayable),
+        shipping_fee: formatVnd(fin.shippingFee),
+        grand_total: formatVnd(createdOrder.total),
+        pay_now_via_payos: payosLink ? formatVnd(payosLink.amount) : '0đ',
+        payable_on_delivery: formatVnd(fin.payableOnDelivery),
+        payos_checkout_url: payosLink?.checkoutUrl || null,
+        next_step_note: payMethod === 'COD'
+          ? 'Đơn COD VIP đã được tạo thật trong hệ thống và gửi tới Admin để đóng gói, lên mã vận đơn SPX.'
+          : 'Đơn hàng THẬT và thẻ mã QR PayOS 24/7 đã được tạo! Hãy báo khách bấm thanh toán / quét mã PayOS ngay thẻ bên dưới. Ngay khi chuyển thành công, PayOS sẽ tự động duyệt đơn sang CONFIRMED và báo Admin đóng gói lên mã vận đơn SPX (tuyệt đối KHÔNG yêu cầu khách nhắn "đã chuyển").'
+      };
+    } catch (ordErr) {
+      return {
+        created: false,
+        error: ordErr.message || 'Không thể tạo đơn hàng lúc này.'
+      };
+    }
   }
 
   if (name === 'get_active_promotions_and_vouchers') {
@@ -785,7 +1175,7 @@ async function executeAgentTool(name, args = {}, context = {}) {
       .map(serializeProductBrief);
 
     return {
-      freeship_policy: `Phí ship đồng giá SPX Express ${formatVnd(shop.shippingFee || 11000)}, miễn phí vận chuyển cho đơn từ ${formatVnd(shop.freeShipThreshold || 1000000)} hoặc nhận trực tiếp tại Showroom Biên Hòa.`,
+      shipping_policy: `Phí ship đồng giá SPX Express ${formatVnd(shop.shippingFee || 11000)} (hoặc 0đ nếu nhận trực tiếp tại Showroom Biên Hòa).`,
       active_vouchers: activeCoupons,
       top_discounted_models: saleModels,
       vip_tiers: [
@@ -801,16 +1191,15 @@ async function executeAgentTool(name, args = {}, context = {}) {
   if (name === 'get_store_policies') {
     const cfg = await settingsService.getAll().catch(() => ({}));
     const shipFee = Number.isFinite(Number(cfg?.shipping_fee)) ? Number(cfg.shipping_fee) : (shop.shippingFee || 11000);
-    const freeTh = Number(cfg?.free_shipping_threshold) || (shop.freeShipThreshold || 1000000);
     return {
       store_name: shop.name || 'MINI GT STORE BIÊN HÒA',
       address: shop.address || '38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai',
       hours: shop.hours || '8:00 – 21:00 hằng ngày',
       hotline_zalo: shop.hotline || '0981.903.400',
-      shipping_spx: `Giao toàn quốc qua SPX Express đồng giá ${formatVnd(shipFee)}, Freeship đơn từ ${formatVnd(freeTh)}. Có bọc chống sốc 3 lớp bảo vệ góc hộp.`,
+      shipping_spx: `Giao toàn quốc qua SPX Express đồng giá ${formatVnd(shipFee)} (trả riêng cho bưu tá SPX khi nhận). Có bọc chống sốc 3 lớp bảo vệ góc hộp.`,
       showroom_pickup: 'Khách có thể chọn Nhận trực tiếp tại Showroom Biên Hòa (phí ship 0đ), hẹn ngày đến lấy và được giữ xe tối đa 7 ngày. Quá 7 ngày không đến nhận đơn sẽ tự động hủy.',
-      payment_and_cod: 'Hỗ trợ quét mã VietQR PayOS tự động xác nhận tức thì (100% hoặc đặt cọc 30% trên tiền xe). Ship COD 100% chỉ dành cho thành viên VIP Bạch Kim trở lên (đã tích lũy tiền hàng > 1.000.000đ) để chống bom đơn.',
-      box_vs_card: '100% chính hãng TSM-Model / Pop Race / Kaido House tỷ lệ 1:64. Bản Hộp giấy (Box) nhỏ gọn, dễ mở trưng bày sa bàn. Bản Vỉ nhựa (Blister Card) ép seal nhựa trong suốt kèm bìa artwork đẹp để treo tường sưu tầm giữ giá. Có tùy chọn Hộp bảo vệ Box Protector (+15.000đ).',
+      payment_and_cod: 'Thanh toán tự động 24/7 qua cổng PayOS VietQR: chọn Chuyển khoản Full 100% tiền hàng hoặc Đặt cọc trước 30% + COD phần còn lại. PayOS tự động duyệt đơn sang CONFIRMED ngay khi tiền về, sau đó Admin đóng gói và lên mã vận đơn SPX. Ship COD 100% chỉ dành cho thành viên VIP Bạch Kim trở lên (đã tích lũy > 1.000.000đ) và đơn không có xe Pre-Order.',
+      box_vs_card: '100% chính hãng TSM-Model / Pop Race / Kaido House tỷ lệ 1:64. Bản Hộp giấy (Box) nhỏ gọn, dễ mở trưng bày sa bàn. Bản Vỉ nhựa (Blister Card) ép seal nhựa trong suốt kèm bìa artwork đẹp để treo tường sưu tầm giữ giá.',
       loyalty_points: 'Khách đăng ký hội viên được tích điểm khi mua hàng & làm nhiệm vụ để đổi voucher hoặc mô hình quà tặng trong mục Hồ sơ hội viên.',
       creators_and_project: 'Website thuộc Đồ án Thiết kế Web Thương mại Điện tử tại Trường Đại Học Lạc Hồng (LHU) — TP. Biên Hòa, phát triển bởi 2 đồng sáng lập: Đỗ Quốc Thịnh (Full-Stack Lead, Backend, DB & AI) và Nguyễn Đình Nam (Frontend & UI/UX Architect).'
     };
@@ -821,12 +1210,17 @@ async function executeAgentTool(name, args = {}, context = {}) {
     if (!uid || uid <= 0) {
       return {
         authenticated: false,
-        instruction: 'Khách hàng CHƯA đăng nhập. Hãy hướng dẫn khách bấm nút "Đăng nhập" ở góc phải trên cùng để xem đơn hàng, mã vận đơn SPX và điểm VIP bảo mật.'
+        instruction: 'Khách hàng CHƯA đăng nhập. Khách vãng lai vẫn có thể ĐẶT HÀNG trực tiếp qua chat bằng cách cung cấp Họ tên, SĐT (10 số) và Địa chỉ; còn để xem lịch sử đơn cũ/điểm VIP thì cần bấm "Đăng nhập" góc trên phải.'
       };
     }
 
     const specificCode = String(args.order_code || '').trim().replace(/^#/, '');
-    const [listRes, loyalty] = await Promise.all([
+    const [userRes, listRes, loyalty] = await Promise.all([
+      db.query(`
+        SELECT FullName, Email, Phone, Address, address_type, province_name, district_name, ward_name, street_detail,
+               COALESCE(vip_level, 1)::int AS vip_level, COALESCE(total_spent, 0) AS total_spent
+        FROM Users WHERE UserId = @uid LIMIT 1
+      `, { uid }).catch(() => ({ recordset: [] })),
       orderService.listOrders({
         userId: uid,
         userEmail: opts.customerEmail || '',
@@ -838,6 +1232,14 @@ async function executeAgentTool(name, args = {}, context = {}) {
       }).catch(() => ({ items: [] })),
       loyaltyService.getUserOverview(uid).catch(() => null)
     ]);
+
+    const uRow = userRes.recordset?.[0] || {};
+    const savedName = uRow.FullName || uRow.fullname || opts.customerName || '';
+    const savedPhone = uRow.Phone || uRow.phone || opts.customerPhone || '';
+    const savedAddr = uRow.Address || uRow.address || '';
+    const vipLevel = Number(uRow.vip_level || 1);
+    const totalSpent = Number(uRow.total_spent || 0);
+    const canUseCod = vipLevel >= 4 || totalSpent > 1000000;
 
     const orders = (listRes?.items || []).map(o => ({
       order_code: o.code,
@@ -855,7 +1257,20 @@ async function executeAgentTool(name, args = {}, context = {}) {
 
     return {
       authenticated: true,
-      customer_name: opts.customerName || 'Hội viên',
+      profile: {
+        full_name: savedName,
+        phone: savedPhone,
+        email: uRow.Email || uRow.email || opts.customerEmail || '',
+        address: savedAddr,
+        address_type: uRow.address_type || 'new',
+        province_name: uRow.province_name || '',
+        district_name: uRow.district_name || '',
+        ward_name: uRow.ward_name || '',
+        street_detail: uRow.street_detail || '',
+        is_profile_complete: Boolean(savedName && savedPhone && savedAddr && savedAddr.length >= 8),
+        vip_level: vipLevel,
+        can_use_cod: canUseCod
+      },
       loyalty_points: loyalty?.balance ?? null,
       orders_count_returned: orders.length,
       orders
@@ -896,8 +1311,19 @@ function buildAgentSystemPrompt(opts = {}) {
     '   - Chuẩn kiến thức quy cách: Bản Box = Hộp giấy (Paper Box) nhỏ gọn, dễ mở lấy xe trưng bày sa bàn; Bản Card = Vỉ nhựa ép seal trong suốt (Blister Card) kèm bìa artwork đẹp để treo tường sưu tầm giữ giá (tuyệt đối không nhầm Box là hộp nhựa).',
     '   - Khi khách phân vân hoặc nhờ tư vấn/so sánh: phân tích rõ điểm khác biệt (giá Box vs Blister Card, sẵn hàng giao ngay vs Pre-Order cọc 30%, độ hot/lượt bán, chênh lệch để chạm mốc Freeship).',
     '   - Khi nhắc tới mẫu xe cụ thể có trong kho, LUÔN đính kèm mã trong ngoặc vuông dạng `[SKU]` (VD: `[MGT00465]`) để giao diện tự động hiện thẻ ảnh xe & nút mua nhanh cho khách.',
-    '   - Khi báo tổng tiền từ 2 món hoặc áp voucher, BẮT BUỘC gọi `calculate_order_quote` thay vì tự cộng nhẩm.',
-    '4. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
+    '   - Khi báo tổng tiền hoặc áp voucher, BẮT BUỘC gọi `calculate_order_quote` thay vì tự cộng nhẩm.',
+    '   - Shop KHÔNG có chính sách Freeship từ 1 triệu và KHÔNG bán hộp PVC Protector (+15k) — tuyệt đối không tự nhắc 2 mục này.',
+    '4. QUY TRÌNH LÊN ĐƠN HÀNG THẬT QUA CHATBOX & CHỐNG BỊA SỐ LIỆU (TUYỆT ĐỐI TUÂN THỦ):',
+    '   - CẤM TUYỆT ĐỐI tự bịa số tài khoản ngân hàng (như 0123456789), CẤM tự bịa mã đơn kiểu "(Ví dụ)", CẤM báo "đã xác nhận đơn / đã nhận cọc" khi khách chỉ nhắn chữ "đã chuyển".',
+    '   - Khi khách muốn đặt mua xe (cả khách vãng lai lẫn đã đăng nhập):',
+    '     (a) Xác nhận rõ mẫu xe `[SKU]`, phiên bản **Box hay Card**, và **số lượng**.',
+    '     (b) Nếu khách đã đăng nhập: gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers` để kiểm tra sẵn Tên, SĐT, Địa chỉ và gợi ý Voucher, hỏi khách xác nhận dùng thông tin đó hay muốn đổi.',
+    '     (c) Nếu khách vãng lai (hoặc thiếu thông tin): hỏi **Họ tên**, **SĐT (10 số)** và **Địa chỉ giao hàng** rồi LUÔN gọi `validate_customer_address` để đối chiếu chuẩn 34 Tỉnh/TP sau sáp nhập (2 cấp) & 63 Tỉnh/TP trước sáp nhập (3 cấp). Nếu thiếu Phường/Xã hoặc số nhà, hỏi bổ sung cho đủ.',
+    '     (d) Hỏi khách chọn **Chuyển khoản Full 100% (PayOS VietQR tự động)** hay **Đặt cọc trước 30% + COD phần còn lại (PayOS VietQR tự động)** (hoặc **Ship COD 100%** nếu khách là VIP Bạch Kim+ và không có xe Pre-Order).',
+    '     (e) Tóm tắt báo giá từ `calculate_order_quote` và hỏi khách xác nhận chốt đơn. CHỈ khi khách đồng ý chốt đơn mới gọi `create_order_from_chat` với `confirmed_by_customer: true`.',
+    '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật và hướng dẫn khách bấm nút / quét QR PayOS ở thẻ bên dưới. Giải thích rõ: khi chuyển xong PayOS sẽ tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX gửi cho khách.',
+    '   - Nếu khách chỉ nhắn "đã chuyển" khi chưa bấm thanh toán qua PayOS hoặc chưa thấy đơn duyệt: KHÔNG được tự xác nhận thanh toán; hướng dẫn khách bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS (PayOS tự động đối soát trong 10–30 giây) hoặc cung cấp mã đơn để em kiểm tra.',
+    '5. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
   ].join('\n');
 }
 
@@ -936,6 +1362,7 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
     const contents = baseContents.map(c => ({ role: c.role, parts: c.parts.map(p => ({ ...p })) }));
     const collectedSkus = new Set();
     const escalationState = { triggered: false, reason: null, summary: null };
+    const payosState = { card: null };
     let apiCalls = 0;
     let toolCalls = 0;
     let promptTokens = 0;
@@ -1021,7 +1448,8 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
               storeData,
               opts,
               collectedSkus,
-              escalationState
+              escalationState,
+              payosState
             });
             responseParts.push({
               functionResponse: {
@@ -1058,7 +1486,8 @@ async function runGeminiAgent({ userMessage, history, storeData, opts }) {
             model: modelName,
             text: finalText,
             collectedSkus: Array.from(collectedSkus),
-            escalationState
+            escalationState,
+            payosCard: payosState.card || null
           };
         }
         switchNextModel = true;
@@ -1139,6 +1568,7 @@ async function runOpenAiCompatAgent({
     const messages = baseMessages.map(m => ({ ...m }));
     const collectedSkus = new Set();
     const escalationState = { triggered: false, reason: null, summary: null };
+    const payosState = { card: null };
     let apiCalls = 0;
     let toolCalls = 0;
     let promptTokens = 0;
@@ -1221,7 +1651,8 @@ async function runOpenAiCompatAgent({
               storeData,
               opts,
               collectedSkus,
-              escalationState
+              escalationState,
+              payosState
             });
             messages.push({
               role: 'tool',
@@ -1250,7 +1681,8 @@ async function runOpenAiCompatAgent({
             model: modelName,
             text: finalText,
             collectedSkus: Array.from(collectedSkus),
-            escalationState
+            escalationState,
+            payosCard: payosState.card || null
           };
         }
         tryNext = true;
@@ -1400,11 +1832,21 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
 
   if (!res) return null;
 
+  let finalMessage = res.text;
+  if (res.payosCard && res.payosCard.orderCode) {
+    const c = res.payosCard;
+    const tag = `[PAYOS_CARD:${c.orderCode}|${c.amount}|${c.isDeposit ? 1 : 0}|${c.payableOnDelivery}|${c.checkoutUrl || ''}|${c.bin || '970422'}|${c.accountNumber || ''}|${encodeURIComponent(c.accountName || '')}]`;
+    if (!finalMessage.includes('[PAYOS_CARD:')) {
+      finalMessage = `${finalMessage}\n${tag}`;
+    }
+  }
+
   return {
     provider: res.provider,
     model: res.model,
-    message: res.text,
+    message: finalMessage,
     matchedSkus: res.collectedSkus || [],
+    payosCard: res.payosCard || null,
     isEscalated: Boolean(res.escalationState?.triggered),
     reason: res.escalationState?.reason || undefined,
     escalationSummary: res.escalationState?.summary || undefined
@@ -1418,5 +1860,6 @@ module.exports = {
   getAiUsageDashboard,
   computeThinkingBudget,
   buildTrimmedHistory,
-  tryFastPathFaq
+  tryFastPathFaq,
+  validateVietnameseAddress
 };

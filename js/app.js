@@ -6603,7 +6603,6 @@ function calculateCheckoutTotals() {
     })
     .reduce((acc, it) => acc + ((it.depositAmount || Math.round(it.price * 0.3)) * it.quantity), 0);
 
-  const freeShipThreshold = Number(storeSettings?.free_shipping_threshold || 1000000);
   const rawCfgShipFee = Number(storeSettings?.shipping_fee);
   const configuredShipFee = Number.isFinite(rawCfgShipFee) && rawCfgShipFee >= 0 ? rawCfgShipFee : 11000;
   let shippingFee = configuredShipFee;
@@ -6611,12 +6610,10 @@ function calculateCheckoutTotals() {
   if (checkoutShippingMode === 'SHOWROOM_PICKUP') {
     shippingFee = 0;
     shippingLabel = 'Nhận trực tiếp tại Showroom Biên Hòa (0đ • Giữ tối đa 7 ngày)';
-  } else if (subtotal >= freeShipThreshold && freeShipThreshold > 0) {
-    shippingFee = 0;
-    shippingLabel = `SPX Express Tiêu Chuẩn (Freeship đơn từ ${formatVND(freeShipThreshold)})`;
   }
 
-  const protectorFee = checkoutBoxProtector ? 15000 : 0;
+  checkoutBoxProtector = false;
+  const protectorFee = 0;
 
   let voucherDiscount = 0;
   let voucherDesc = '';
@@ -7615,10 +7612,10 @@ function handlePaymentMethodChange(val) {
     if (!isCustomerCodEligible()) {
       const deliveredSpent = getCustomerDeliveredSpent();
       const vip = getCustomerVipInfo(deliveredSpent);
-      showToast(`Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ áp dụng cho tài khoản từ VIP Bạch Kim trở lên (đã mua & nhận hàng trên 1.000.000đ). Cấp hiện tại của bạn: ${vip.label} (Đã tích lũy: ${formatVND(deliveredSpent)} / 1.000.000đ). Vui lòng chọn Thanh toán PayOS VietQR hoặc Chuyển khoản MB Bank!`, 'warning', 5000);
-      const fallbackRadio = document.querySelector('input[name="checkoutPaymentMethod"][value="VIETQR_PAYOS"]') || document.querySelector('input[name="checkoutPaymentMethod"][value="BANK_TRANSFER"]');
+      showToast(`Phương thức Ship COD 100% đang bị khóa để chống bom đơn! Chỉ áp dụng cho tài khoản từ VIP Bạch Kim trở lên (đã mua & nhận hàng trên 1.000.000đ). Cấp hiện tại của bạn: ${vip.label} (Đã tích lũy: ${formatVND(deliveredSpent)} / 1.000.000đ). Vui lòng chọn Thanh toán PayOS VietQR Full hoặc Đặt cọc 30%!`, 'warning', 5000);
+      const fallbackRadio = document.querySelector('input[name="checkoutPaymentMethod"][value="VIETQR_PAYOS"]');
       if (fallbackRadio) fallbackRadio.checked = true;
-      selectedCheckoutPaymentMethod = fallbackRadio ? fallbackRadio.value : 'VIETQR_PAYOS';
+      selectedCheckoutPaymentMethod = 'VIETQR_PAYOS';
       renderCheckoutStep3();
       return;
     } else {
@@ -7695,6 +7692,12 @@ function renderCheckoutStep3() {
   const codProgressText = document.getElementById('payOptCodProgressText');
   const codTooltip = document.getElementById('payOptCodLockTooltip');
 
+  if (selectedCheckoutPaymentMethod === 'BANK_TRANSFER' || selectedCheckoutPaymentMethod === 'FULL_TRANSFER') {
+    selectedCheckoutPaymentMethod = 'VIETQR_PAYOS';
+    const payosRadio = document.querySelector('input[name="checkoutPaymentMethod"][value="VIETQR_PAYOS"]');
+    if (payosRadio) payosRadio.checked = true;
+  }
+
   let preNotice = document.getElementById('preOrderPaymentNoticeInStep3');
   if (hasPreOrder) {
     if (selectedCheckoutPaymentMethod !== 'DEPOSIT' && selectedCheckoutPaymentMethod !== 'VIETQR_PAYOS') {
@@ -7722,14 +7725,14 @@ function renderCheckoutStep3() {
       preNotice = document.createElement('div');
       preNotice.id = 'preOrderPaymentNoticeInStep3';
       preNotice.style.cssText = 'background:#f5f3ff; border:1.5px solid #c4b5fd; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:12px; color:#5b21b6; line-height:1.45;';
-      preNotice.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#7c3aed; margin-right:4px;"></i> <strong>Đơn hàng chứa xe Pre-Order:</strong> Mẫu xe chưa có sẵn tại kho thực tế nên cửa hàng <strong>áp dụng Đặt Cọc giữ suất</strong> qua VietQR PayOS (tự động) hoặc chuyển khoản MB Bank để đảm bảo quyền lợi collector!';
+      preNotice.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#7c3aed; margin-right:4px;"></i> <strong>Đơn hàng chứa xe Pre-Order:</strong> Mẫu xe chưa có sẵn tại kho thực tế nên cửa hàng <strong>áp dụng Đặt Cọc 30% hoặc Chuyển khoản Full qua VietQR PayOS 24/7</strong> tự động duyệt ngay để giữ suất cho bạn!';
       optPayOS.parentNode.insertBefore(preNotice, optPayOS);
     } else if (preNotice) {
       preNotice.style.display = 'block';
     }
   } else {
     if (optPayOS) optPayOS.style.display = 'flex';
-    if (optFull) optFull.style.display = 'flex';
+    if (optFull) optFull.style.display = 'none';
     if (preNotice) preNotice.style.display = 'none';
 
     // Tùy chọn Đặt cọc trước 30% cho hàng có sẵn
@@ -7827,7 +7830,7 @@ function renderCheckoutStep3() {
     labelPayNow = hasPreOrder ? 'Cọc 30% tiền hàng qua PayOS VietQR:' : 'Chuyển khoản 100% tiền hàng cho Shop:';
     noteText = hasPreOrder
       ? `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Cọc 30% chỉ tính trên tiền hàng của Shop = <strong>${formatVND(payNowAmount)}</strong> (không tính phí ship SPX). Khi nhận xe thanh toán cho bưu tá SPX: <strong>${formatVND(payableOnDelivery)}</strong> (Hàng còn lại ${formatVND(remainingProductCod)} + Ship SPX ${formatVND(shippingFee)}).`
-      : `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Bạn chỉ chuyển <strong>${formatVND(productPayable)}</strong> (100% tiền hàng) cho Shop qua VietQR. ${shippingFee > 0 ? `Phí vận chuyển <strong>${formatVND(shippingFee)}</strong> là của đơn vị SPX Express — bạn trả riêng cho bưu tá SPX khi nhận xe!` : 'Đơn được miễn phí vận chuyển nên khi nhận xe bạn trả <strong>0đ</strong>!'}`;
+      : `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Bạn chỉ chuyển <strong>${formatVND(productPayable)}</strong> (100% tiền hàng) cho Shop qua PayOS VietQR. ${shippingFee > 0 ? `Phí vận chuyển <strong>${formatVND(shippingFee)}</strong> là của đơn vị SPX Express — bạn trả riêng cho bưu tá SPX khi nhận xe!` : 'Nhận trực tiếp tại Showroom Biên Hòa nên phí vận chuyển là <strong>0đ</strong>!'}`;
   } else if (selectedCheckoutPaymentMethod === 'BANK_TRANSFER' || selectedCheckoutPaymentMethod === 'FULL_TRANSFER') {
     payNowAmount = productPayable;
     remainingProductCod = 0;
@@ -17871,32 +17874,138 @@ function extractSkusFromChatText(text) {
   return out;
 }
 
+function buildChatPayosCardHtml(rawPayload) {
+  const parts = String(rawPayload || '').split('|');
+  const orderCode = String(parts[0] || '').trim().toUpperCase();
+  const amount = Math.max(0, Number(parts[1] || 0));
+  const isDeposit = parts[2] === '1';
+  const payableOnDelivery = Math.max(0, Number(parts[3] || 0));
+  const checkoutUrl = String(parts[4] || '').trim();
+  const bin = String(parts[5] || '970422').trim();
+  const accNo = String(parts[6] || '').trim();
+  let accName = '';
+  try { accName = decodeURIComponent(parts[7] || ''); } catch (_) { accName = parts[7] || ''; }
+  if (!orderCode) return '';
+
+  const desc = (orderCode.startsWith('MGT') ? orderCode : `MGT ${orderCode}`).replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 25);
+  const qrImgUrl = accNo
+    ? `https://img.vietqr.io/image/${encodeURIComponent(bin)}-${encodeURIComponent(accNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(desc)}&accountName=${encodeURIComponent(accName)}`
+    : '';
+  const safeCode = escapeHtml(orderCode);
+  const safeUrl = /^https?:\/\//i.test(checkoutUrl) ? escapeHtml(checkoutUrl) : '';
+
+  return `
+    <div class="ai-chat-payos-card" data-payos-order="${safeCode}">
+      <div class="payos-card-head">
+        <span class="payos-card-badge"><i class="fa-solid fa-bolt"></i> PayOS VietQR 24/7</span>
+        <span class="payos-card-code">#${safeCode}</span>
+      </div>
+      ${qrImgUrl ? `
+        <div class="payos-card-qr-wrap">
+          <img src="${qrImgUrl}" alt="Mã QR PayOS #${safeCode}" loading="lazy">
+        </div>
+      ` : ''}
+      <div class="payos-card-amounts">
+        <div class="payos-amt-row">
+          <span>${isDeposit ? 'Cọc 30% qua PayOS:' : 'Thanh toán Full 100%:'}</span>
+          <strong>${formatVND(amount)}</strong>
+        </div>
+        <div class="payos-amt-row is-sub">
+          <span>Thanh toán khi nhận xe (COD + Ship):</span>
+          <span>${formatVND(payableOnDelivery)}</span>
+        </div>
+      </div>
+      <div class="payos-card-status" id="chatPayosStatus_${safeCode.replace(/[^A-Z0-9_]/g, '_')}">
+        <i class="fa-regular fa-clock"></i> Chờ quét mã — PayOS tự duyệt ngay khi tiền về, sau đó Admin đóng gói lên mã SPX.
+      </div>
+      <div class="payos-card-actions">
+        ${safeUrl ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn-chat-payos-open"><i class="fa-solid fa-up-right-from-square"></i> Mở cổng PayOS</a>` : ''}
+        <button type="button" class="btn-chat-payos-check" onclick="checkChatPayosOrderStatus('${safeCode}', this)">
+          <i class="fa-solid fa-rotate"></i> Kiểm tra đã duyệt chưa
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+async function checkChatPayosOrderStatus(orderCode, btnEl) {
+  const cleanCode = String(orderCode || '').trim().toUpperCase();
+  if (!cleanCode) return;
+  const statusEl = document.getElementById(`chatPayosStatus_${cleanCode.replace(/[^A-Z0-9_]/g, '_')}`);
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
+  }
+  try {
+    const res = await api.get(`/api/orders/check-status/${encodeURIComponent(cleanCode)}`);
+    const o = res && res.data ? res.data : null;
+    if (o && statusEl) {
+      const paySt = String(o.paymentStatus || '').toUpperCase();
+      const ordSt = String(o.status || '').toUpperCase();
+      if (paySt === 'PAID' || paySt === 'PARTIALLY_PAID' || ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'].includes(ordSt)) {
+        statusEl.className = 'payos-card-status is-paid';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <strong>Đã xác nhận thanh toán &amp; tự duyệt (${escapeHtml(ordSt)})!</strong> Admin đang chuẩn bị đóng gói &amp; lên mã vận đơn SPX${o.trackingCode ? ` (Mã SPX: <strong>${escapeHtml(o.trackingCode)}</strong>)` : ''}.`;
+        showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
+      } else if (ordSt === 'CANCELLED') {
+        statusEl.className = 'payos-card-status is-cancelled';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Đơn #${escapeHtml(cleanCode)} đã hủy${o.cancelReason ? `: ${escapeHtml(o.cancelReason)}` : ''}.`;
+      } else {
+        statusEl.innerHTML = `<i class="fa-regular fa-clock"></i> PayOS chưa ghi nhận giao dịch về cho #${escapeHtml(cleanCode)}. Nếu anh/chị vừa chuyển, vui lòng chờ 10–20 giây rồi bấm kiểm tra lại ạ!`;
+      }
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> Chưa kiểm tra được trạng thái (${escapeHtml(err.message || 'lỗi mạng')}).`;
+    }
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = '<i class="fa-solid fa-rotate"></i> Kiểm tra đã duyệt chưa';
+    }
+  }
+}
+window.checkChatPayosOrderStatus = checkChatPayosOrderStatus;
+
 function formatChatText(str) {
   if (!str) return '';
 
   const formatInline = (rawLine) => {
     let s = escapeHtml(rawLine);
+    // Dùng placeholder bảo vệ HTML nút bấm để regex phía sau KHÔNG BAO GIỜ chạy đè tạo 2 kính lúp lồng nhau!
+    const tokens = [];
+    const stash = (html) => {
+      const idx = tokens.length;
+      tokens.push(html);
+      return `\u0000CTOK${idx}\u0000`;
+    };
+
     // Inline code `...`
-    s = s.replace(/`([^`\n]+)`/g, '<code class="chat-inline-code">$1</code>');
+    s = s.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code class="chat-inline-code">${code}</code>`));
     // Bold **...**
     s = s.replace(/\*\*([^\n*](?:[^\n]*?[^\n*])?)\*\*/g, '<strong>$1</strong>');
     // Italic *...* (tránh khớp dấu * đơn lẻ hoặc phép nhân)
     s = s.replace(/(^|[\s(\[«"'])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?=[\s).,!?:;\]»"']|$)/g, '$1<em>$2</em>');
 
     // ƯU TIÊN 1: Nhận diện Mã Đơn Hàng (#MGT-20..., #ORD-..., #DH-...) thành nút bấm mở Modal Đơn hàng
-    s = s.replace(/#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10}|(?:ORD|DH)[\-_][A-Z0-9\-]{4,20})\b/gi, (full, ordCode) => {
+    s = s.replace(/#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10}|(?:ORD|DH)[\-_][A-Z0-9\-]{4,20})\b/gi, (_, ordCode) => {
       const cleanOrd = ordCode.toUpperCase().replace(/\s+/g, '-');
-      return `<button type="button" class="ai-chat-order-link" onclick="openOrderFromChat('${cleanOrd}')" title="Bấm để mở xem đơn hàng #${cleanOrd}"><i class="fa-solid fa-box"></i> #${cleanOrd}</button>`;
+      return stash(`<button type="button" class="ai-chat-order-link" onclick="openOrderFromChat('${cleanOrd}')" title="Bấm để mở xem đơn hàng #${cleanOrd}"><i class="fa-solid fa-box"></i> #${cleanOrd}</button>`);
     });
 
-    // ƯU TIÊN 2: Biến mọi mã SKU dạng [MGT00550], [PR640325], [POP001]... thành nút bấm mở xem nhanh xe
+    // ƯU TIÊN 2: Biến mã SKU dạng [MGT00550], [PR640325]... thành nút bấm mở xem nhanh xe (stashed -> không bị regex #SKU đè!)
     s = s.replace(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/g, (full, sku) => {
       const up = String(sku).toUpperCase();
       if (up === 'SKU' || up === 'ESCALATE') return full;
-      return `<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}"><i class="fa-solid fa-magnifying-glass"></i> #${up}</button>`;
+      return stash(`<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}"><i class="fa-solid fa-magnifying-glass"></i> #${up}</button>`);
     });
-    s = s.replace(/#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]+)/g, '<button type="button" class="chat-sku-link" onclick="openQuickViewBySku(\'$1\')" title="Bấm để xem chi tiết mẫu xe $1"><i class="fa-solid fa-magnifying-glass"></i> #$1</button>');
-    return s;
+
+    // ƯU TIÊN 3: Biến mã SKU dạng #MGT00550 đứng độc lập thành nút bấm (chỉ khớp text thuần, không khớp trong nút đã stash)
+    s = s.replace(/#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]+)/g, (_, sku) => {
+      const up = String(sku).toUpperCase();
+      return stash(`<button type="button" class="chat-sku-link" onclick="openQuickViewBySku('${up}')" title="Bấm để xem chi tiết mẫu xe ${up}"><i class="fa-solid fa-magnifying-glass"></i> #${up}</button>`);
+    });
+
+    return s.replace(/\u0000CTOK(\d+)\u0000/g, (_, idx) => tokens[Number(idx)] || '');
   };
 
   const lines = String(str).replace(/\r\n/g, '\n').split('\n');
@@ -17912,6 +18021,16 @@ function formatChatText(str) {
         out.push('<div class="chat-md-gap"></div>');
       }
       prevWasBlock = true;
+      continue;
+    }
+
+    const payosMatch = trimmed.match(/^\[PAYOS_CARD:(.+)\]$/);
+    if (payosMatch) {
+      const cardHtml = buildChatPayosCardHtml(payosMatch[1]);
+      if (cardHtml) {
+        out.push(cardHtml);
+        prevWasBlock = true;
+      }
       continue;
     }
 
