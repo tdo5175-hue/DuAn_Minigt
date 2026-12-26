@@ -1,0 +1,221 @@
+/**
+ * AUTOMATED BACKEND INTEGRATION & SECURITY TEST SUITE (`npm test`)
+ * Chạy trực tiếp bằng `node:test` có sẵn của Node.js (không cài thêm thư viện test).
+ * Mọi đơn hàng test tạo ra đều tự động hoàn kho và xóa sạch sau khi chạy xong.
+ */
+process.env.NODE_ENV = 'test';
+require('dotenv').config({ quiet: true });
+
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+
+const db = require('../config/db');
+const app = require('../server');
+const { signToken } = require('../middleware/auth');
+const { createRateLimiter, isAllowedCorsOrigin } = require('../middleware/security');
+const { validateVietnameseAddress } = require('../services/aiAgentService');
+
+let server;
+let basePort;
+
+function requestJson(method, path, { body = null, headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const payload = body !== null ? JSON.stringify(body) : null;
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: basePort,
+      path,
+      method,
+      headers: {
+        ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+        ...headers
+      }
+    }, (res) => {
+      let raw = '';
+      res.on('data', chunk => { raw += chunk; });
+      res.on('end', () => {
+        let parsed = raw;
+        try { parsed = JSON.parse(raw); } catch (_) {}
+        resolve({ status: res.statusCode, headers: res.headers, body: parsed });
+      });
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
+  before(async () => {
+    await new Promise((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        basePort = server.address().port;
+        resolve();
+      });
+    });
+  });
+
+  after(async () => {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    try {
+      const pool = await db.getPool();
+      if (pool && typeof pool.end === 'function') await pool.end();
+    } catch (_) {}
+  });
+
+  it('1. GET /api/health returns live PostgreSQL latency, X-Request-Id & security headers', async () => {
+    const res = await requestJson('GET', '/api/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.data.status, 'ok');
+    assert.equal(res.body.data.database.connected, true);
+    assert.equal(typeof res.body.data.database.latencyMs, 'number');
+    assert.ok(res.headers['x-request-id'], 'Missing X-Request-Id header');
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.equal(res.headers['x-frame-options'], 'SAMEORIGIN');
+    assert.equal(res.headers['x-powered-by'], undefined);
+  });
+
+  it('2. GET /api-docs.json serves valid OpenAPI 3.0 spec with core endpoints', async () => {
+    const res = await requestJson('GET', '/api-docs.json');
+    assert.equal(res.status, 200);
+    assert.match(String(res.body.openapi || ''), /^3\.0/);
+    assert.ok(res.body.paths['/api/health'], 'Missing /api/health in Swagger');
+    assert.ok(res.body.paths['/api/orders'], 'Missing /api/orders in Swagger');
+    assert.ok(res.body.paths['/api/products'], 'Missing /api/products in Swagger');
+    assert.ok(res.body.paths['/api/auth/login'], 'Missing /api/auth/login in Swagger');
+  });
+
+  it('3. GET /api/products supports search, filtering & pagination', async () => {
+    const res = await requestJson('GET', '/api/products?page=1&limit=5&search=Porsche');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    assert.ok(Array.isArray(res.body.data));
+    assert.ok(res.body.data.length <= 5);
+  });
+
+  it('4. RBAC blocks unauthenticated & customer JWT from Super Admin / Admin endpoints', async () => {
+    const unauth = await requestJson('GET', '/api/admin/analytics');
+    assert.equal(unauth.status, 401);
+
+    const customerToken = signToken({
+      UserId: 999991,
+      FullName: 'Customer Test',
+      Email: 'customer.test@minigt.local',
+      Role: 'customer',
+      IsActive: true
+    });
+    const forbiddenRes = await requestJson('GET', '/api/admin/user-insights', {
+      headers: { Authorization: `Bearer ${customerToken}` }
+    });
+    assert.ok([401, 403].includes(forbiddenRes.status), `Expected 401/403, got ${forbiddenRes.status}`);
+  });
+
+  it('5. Vietnamese 63/34 Province Address Validator handles new 2-level, old 3-level & rejects invalid wards', () => {
+    const rNew = validateVietnameseAddress('123A Hàn Thuyên, P. Trấn Biên, Đồng Nai');
+    assert.equal(rNew.valid, true);
+    assert.equal(rNew.address_type, 'new');
+    assert.match(rNew.ward_name, /Trấn Biên/i);
+
+    const rOld = validateVietnameseAddress('38/2 Võ Thị Sáu, P. Tân Phong, TP. Biên Hòa, Đồng Nai');
+    assert.equal(rOld.valid, true);
+    assert.equal(rOld.address_type, 'old');
+    assert.match(rOld.district_name, /Biên Hòa/i);
+    assert.match(rOld.ward_name, /Tân Phong/i);
+
+    const rInvalid = validateVietnameseAddress('38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai');
+    assert.equal(rInvalid.valid, false);
+  });
+
+  it('6. POST /api/orders honors Idempotency-Key (zero duplicate order/stock) & isolates guest from VIP phone', async () => {
+    const pRes = await db.query("SELECT ProductId, StockBox FROM Products WHERE StockBox >= 2 ORDER BY ProductId ASC LIMIT 1");
+    assert.ok(pRes.recordset.length > 0, 'Need at least 1 product with StockBox >= 2');
+    const productId = pRes.recordset[0].ProductId ?? pRes.recordset[0].productid;
+    const initStock = Number(pRes.recordset[0].StockBox ?? pRes.recordset[0].stockbox);
+    const idemKey = `test-idem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    let createdOrderId = null;
+    let createdOrderCode = null;
+    try {
+      const payload = {
+        fullName: 'Idempotency Test Guest',
+        phone: '0981903400',
+        address: '123A Hàn Thuyên, Phường Trấn Biên, Tỉnh Đồng Nai',
+        addressType: 'new',
+        provinceCode: '75',
+        provinceName: 'Tỉnh Đồng Nai',
+        wardCode: '26041',
+        wardName: 'Phường Trấn Biên',
+        streetDetail: '123A Hàn Thuyên',
+        shippingMethod: 'SPX',
+        paymentMethod: 'DEPOSIT',
+        hasPvcProtector: true,
+        items: [{ productId, packType: 'box', quantity: 1 }]
+      };
+
+      const first = await requestJson('POST', '/api/orders', {
+        body: payload,
+        headers: { 'Idempotency-Key': idemKey }
+      });
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+      const ord1 = first.body.order || first.body.data;
+      createdOrderId = ord1.id || ord1.orderId;
+      createdOrderCode = ord1.orderCode || ord1.code;
+      assert.equal(ord1.userId, null, 'Guest order must NOT attach to existing user by phone');
+      assert.equal(ord1.vip, null, 'Guest order must NOT inherit VIP badge');
+      assert.ok(Number(ord1.shippingFee) > 0, 'SPX shipping fee must be charged');
+
+      // Retry with the exact same Idempotency-Key (simulating double-click or network retry)
+      const second = await requestJson('POST', '/api/orders', {
+        body: payload,
+        headers: { 'Idempotency-Key': idemKey }
+      });
+      assert.equal(second.status, 200);
+      assert.equal(second.headers['x-idempotency-replayed'], 'true');
+      assert.equal(second.body.replayed, true);
+      assert.equal((second.body.order || second.body.data).orderCode, createdOrderCode);
+
+      // Verify stock decremented by EXACTLY 1 (never 2!)
+      const pAfter = await db.query('SELECT StockBox FROM Products WHERE ProductId = @id', { id: productId });
+      assert.equal(Number(pAfter.recordset[0].StockBox ?? pAfter.recordset[0].stockbox), initStock - 1);
+    } finally {
+      if (createdOrderId) {
+        await db.query('UPDATE Products SET StockBox = StockBox + 1 WHERE ProductId = @id', { id: productId }).catch(() => {});
+        await db.query('DELETE FROM OrderStatusHistory WHERE OrderId = @oid', { oid: createdOrderId }).catch(() => {});
+        await db.query('DELETE FROM OrderItems WHERE OrderId = @oid', { oid: createdOrderId }).catch(() => {});
+        await db.query('DELETE FROM Orders WHERE OrderId = @oid', { oid: createdOrderId }).catch(() => {});
+        await db.query('DELETE FROM Notifications WHERE Message LIKE @pat', { pat: `%${createdOrderCode}%` }).catch(() => {});
+      }
+    }
+  });
+
+  it('7. Rate Limiter & CORS origin whitelist enforce limits cleanly', () => {
+    assert.equal(isAllowedCorsOrigin('https://projectnhom2.vercel.app'), true);
+    assert.equal(isAllowedCorsOrigin('http://localhost:5000'), true);
+    assert.equal(isAllowedCorsOrigin('https://evil-phishing.example.com'), false);
+
+    const limiter = createRateLimiter({ windowMs: 60000, max: 2, keyPrefix: 'unit_rl' });
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      let calledNext = false;
+      let statusCode = 200;
+      const fakeReq = { headers: {}, ip: '203.0.113.9' };
+      const fakeRes = {
+        headers: {},
+        setHeader(k, v) { this.headers[k] = v; },
+        status(c) { statusCode = c; return this; },
+        json() { return this; }
+      };
+      limiter(fakeReq, fakeRes, () => { calledNext = true; });
+      statuses.push({ statusCode, calledNext, retryAfter: fakeRes.headers['Retry-After'] });
+    }
+    assert.equal(statuses[0].calledNext, true);
+    assert.equal(statuses[1].calledNext, true);
+    assert.equal(statuses[2].calledNext, false);
+    assert.equal(statuses[2].statusCode, 429);
+    assert.ok(Number(statuses[2].retryAfter) >= 1);
+  });
+});

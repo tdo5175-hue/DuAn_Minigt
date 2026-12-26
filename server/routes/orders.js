@@ -236,11 +236,79 @@ async function assertCanModifyOrder(order, req) {
   return true;
 }
 
-// POST /api/orders — Tạo đơn hàng / đơn cọc
+// Bộ nhớ đệm Idempotency-Key cho POST /api/orders (chống bấm đúp / retry mạng lag tạo 2 đơn & trừ kho 2 lần)
+// shortcut: in-memory Map per instance; upgrade to PostgreSQL/Redis table if multi-instance strict replay is needed
+const ORDER_IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+const orderIdempotencyResults = new Map();
+const orderIdempotencyInFlight = new Map();
+
+function extractOrderIdempotencyKey(req) {
+  const raw = String(req.headers['idempotency-key'] || req.body?.idempotencyKey || '').trim();
+  if (!raw || !/^[A-Za-z0-9._:-]{8,128}$/.test(raw)) return '';
+  const scope = (req.user && Number(req.user.userId || req.user.id) > 0)
+    ? `u:${Number(req.user.userId || req.user.id)}`
+    : 'guest';
+  return `${scope}:${raw}`;
+}
+
+function pruneOrderIdempotencyCache() {
+  if (orderIdempotencyResults.size < 300) return;
+  const now = Date.now();
+  for (const [k, entry] of orderIdempotencyResults.entries()) {
+    if (now - entry.createdAt >= ORDER_IDEMPOTENCY_TTL_MS) {
+      orderIdempotencyResults.delete(k);
+    }
+  }
+}
+
+// POST /api/orders — Tạo đơn hàng / đơn cọc (hỗ trợ chuẩn Idempotency-Key chống tạo trùng đơn)
 router.post('/', optionalAuth, async (req, res, next) => {
+  const idemKey = extractOrderIdempotencyKey(req);
   try {
-    const order = await orderService.createOrder(req.body, req.user);
-    aiChatService.invalidateStoreCache();
+    if (idemKey) {
+      const cached = orderIdempotencyResults.get(idemKey);
+      if (cached && (Date.now() - cached.createdAt) < ORDER_IDEMPOTENCY_TTL_MS) {
+        res.setHeader('X-Idempotency-Replayed', 'true');
+        return res.status(200).json({
+          success: true,
+          replayed: true,
+          message: `Đơn hàng ${cached.order.orderCode} đã được tạo trước đó (Idempotency-Key)`,
+          order: cached.order,
+          data: cached.order
+        });
+      }
+      if (orderIdempotencyInFlight.has(idemKey)) {
+        const order = await orderIdempotencyInFlight.get(idemKey);
+        res.setHeader('X-Idempotency-Replayed', 'true');
+        return res.status(200).json({
+          success: true,
+          replayed: true,
+          message: `Đơn hàng ${order.orderCode} đã được tạo thành công (Idempotency-Key)`,
+          order,
+          data: order
+        });
+      }
+    }
+
+    const createTask = (async () => {
+      const order = await orderService.createOrder(req.body, req.user);
+      aiChatService.invalidateStoreCache();
+      return order;
+    })();
+
+    if (idemKey) orderIdempotencyInFlight.set(idemKey, createTask);
+    let order;
+    try {
+      order = await createTask;
+    } finally {
+      if (idemKey) orderIdempotencyInFlight.delete(idemKey);
+    }
+
+    if (idemKey) {
+      pruneOrderIdempotencyCache();
+      orderIdempotencyResults.set(idemKey, { order, createdAt: Date.now() });
+    }
+
     return res.status(201).json({
       success: true,
       message: `Tạo đơn hàng ${order.orderCode} thành công`,

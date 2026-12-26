@@ -255,13 +255,35 @@ function buildOpenApiSpec(req) {
           responses: { 200: { description: 'Đã cập nhật thứ tự hiển thị' } }
         }
       },
+      '/api/health': {
+        get: {
+          tags: ['Settings & CMS'],
+          summary: 'Kiểm tra sức khỏe hệ thống, độ trễ PostgreSQL và trạng thái 4 tầng AI',
+          responses: {
+            200: { description: 'Hệ thống & CSDL hoạt động ổn định' },
+            503: { description: 'Mất kết nối tạm thời tới CSDL' }
+          }
+        }
+      },
       '/api/orders': {
         post: {
           tags: ['Orders'],
-          summary: 'Tạo đơn hàng mới (có thể kèm JWT hoặc khách vãng lai)',
+          summary: 'Tạo đơn hàng mới (hỗ trợ Idempotency-Key chống bấm đúp & tạo trùng đơn)',
           security: authSec,
+          parameters: [
+            {
+              name: 'Idempotency-Key',
+              in: 'header',
+              required: false,
+              description: 'Khóa duy nhất (8–128 ký tự) chống tạo trùng đơn hàng khi retry/bấm đúp',
+              schema: { type: 'string', example: 'order-20261226-abc12345' }
+            }
+          ],
           requestBody: { content: { 'application/json': { schema: { type: 'object' } } } },
-          responses: { 201: { description: 'Tạo đơn hàng thành công' } }
+          responses: {
+            201: { description: 'Tạo đơn hàng thành công' },
+            200: { description: 'Trả lại đơn đã tạo trước đó khi trùng Idempotency-Key (header X-Idempotency-Replayed: true)' }
+          }
         }
       },
       '/api/orders/my-orders': {

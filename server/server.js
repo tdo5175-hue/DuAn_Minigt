@@ -7,6 +7,12 @@ require('dotenv').config({ quiet: true });
 
 const db = require('./config/db');
 const { errorHandler } = require('./utils/http');
+const {
+  isAllowedCorsOrigin,
+  securityHeaders,
+  requestContextLogger,
+  createRateLimiter
+} = require('./middleware/security');
 
 const authRoutes = require('./routes/auth');
 const productRoutes = require('./routes/products');
@@ -29,19 +35,24 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // =================================================================
-// 1. CẤU HÌNH CORS TỰ ĐỘNG CHO VERCEL & MỌI THIẾT BỊ (KHÔNG BỊ CHẶN)
+// 1. BẢO MẬT HTTP, TRUY VẾT REQUEST & CORS WHITELIST CHUẨN PRODUCTION
 // =================================================================
+app.disable('x-powered-by');
+app.use(securityHeaders);
+app.use(requestContextLogger);
+
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin) {
+  if (origin && isAllowedCorsOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
-  } else {
+  } else if (!origin) {
     res.setHeader('Access-Control-Allow-Origin', '*');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, Idempotency-Key, X-Request-Id');
+  res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, X-Idempotency-Replayed, X-RateLimit-Limit, X-RateLimit-Remaining');
 
   // Trả về ngay mã 200 cho mọi request kiểm tra Preflight (OPTIONS)
   if (req.method === 'OPTIONS') {
@@ -90,6 +101,30 @@ app.use(['/api', '/auth', '/products', '/orders', '/newsletter', '/settings', '/
   }
   next();
 });
+
+// Rate Limiting chống brute-force mật khẩu/OTP, spam đơn hàng và spam AI Chat
+const authRateLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 25,
+  keyPrefix: 'auth',
+  message: 'Bạn thử đăng nhập/xác thực quá nhiều lần. Vui lòng chờ vài phút rồi thử lại.'
+});
+const orderCreateRateLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 20,
+  keyPrefix: 'order_create',
+  message: 'Bạn đang tạo đơn quá nhanh. Vui lòng chờ giây lát rồi thử lại.'
+});
+const chatSendRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 25,
+  keyPrefix: 'chat_send',
+  message: 'Bạn nhắn tin quá nhanh. Vui lòng chờ vài giây rồi tiếp tục nhé!'
+});
+
+app.post(['/api/auth/login', '/auth/login', '/api/auth/register', '/auth/register', '/api/auth/forgot-password', '/auth/forgot-password', '/api/auth/verify-pin', '/auth/verify-pin'], authRateLimiter);
+app.post(['/api/orders', '/orders'], orderCreateRateLimiter);
+app.post(['/api/chat/message', '/chat/message'], chatSendRateLimiter);
 
 // 4. API Routes (Hỗ trợ cả tiền tố /api và không có /api để tương thích 100% với Vercel Serverless)
 mountSwagger(app);
@@ -205,14 +240,41 @@ app.get(['/api/images/:id', '/images/:id'], async (req, res) => {
   }
 });
 
-app.get(['/api/health', '/health'], (req, res) => {
-  res.json({
-    success: true,
-    message: 'Hệ thống máy chủ hoạt động bình thường',
+app.get(['/api/health', '/health'], async (req, res) => {
+  const startedAt = Date.now();
+  let dbConnected = false;
+  let dbLatencyMs = null;
+  try {
+    await db.query('SELECT 1 AS ok');
+    dbConnected = true;
+    dbLatencyMs = Date.now() - startedAt;
+  } catch (_) {
+    dbConnected = false;
+  }
+
+  const mem = process.memoryUsage();
+  const status = dbConnected ? 'ok' : 'degraded';
+  return res.status(dbConnected ? 200 : 503).json({
+    success: dbConnected,
+    message: dbConnected ? 'Hệ thống máy chủ & CSDL hoạt động ổn định' : 'Cảnh báo: Mất kết nối tạm thời tới PostgreSQL',
     data: {
+      status,
       appName: 'MINI GT STORE BACKEND',
-      database: 'Supabase PostgreSQL Cloud',
-      connected: db.isConnected(),
+      database: {
+        engine: 'Supabase PostgreSQL Cloud',
+        connected: dbConnected,
+        latencyMs: dbLatencyMs
+      },
+      aiTiers: {
+        gemini: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
+        groq: Boolean(process.env.GROQ_API_KEY),
+        cloudflare: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),
+        localFallback: true
+      },
+      uptimeSeconds: Math.round(process.uptime()),
+      memoryRssMB: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
+      nodeVersion: process.version,
+      requestId: req.requestId || null,
       timestamp: new Date().toISOString()
     }
   });
