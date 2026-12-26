@@ -272,6 +272,7 @@ async function getPendingAdminCount(convId) {
  */
 async function resolveCanonicalConversation({
   sessionId = '',
+  guestSessionId = '',
   reqUser = null,
   customerName = '',
   customerEmail = '',
@@ -291,6 +292,9 @@ async function resolveCanonicalConversation({
     ? String((reqUser && (reqUser.phone || reqUser.Phone)) || customerPhone || '').trim()
     : '';
   const cleanSid = String(sessionId || '').trim();
+  const rawGuestSid = String(guestSessionId || '').trim();
+  // Chỉ chấp nhận mã phiên khách vãng lai chuẩn (mgt_guest_...) để gộp an toàn, tuyệt đối không nhận session của user khác
+  const cleanGuestSid = /^mgt_guest_[a-zA-Z0-9_-]{6,64}$/.test(rawGuestSid) ? rawGuestSid : '';
 
   // CHỈ truy vấn bảng Users khi reqUser đã xác thực JWT (uid > 0) — tuyệt đối không truy vấn theo req.body.customerEmail của khách vãng lai
   if (uid > 0) {
@@ -329,6 +333,7 @@ async function resolveCanonicalConversation({
          OR session_id LIKE @emailSlugPrefix
          OR (@em::text <> '' AND LOWER(customer_email) = LOWER(@em::text))
          OR (@sid::text <> '' AND session_id = @sid::text AND (user_id IS NULL OR user_id = @uid::int))
+         OR (@guestSid::text <> '' AND session_id = @guestSid::text AND user_id IS NULL)
       ORDER BY CASE WHEN session_id = @canonicalSid THEN 0 ELSE 1 END ASC, id ASC
     `, {
       uid,
@@ -336,7 +341,8 @@ async function resolveCanonicalConversation({
       legacyPrefix,
       emailSlugPrefix,
       em: email || '',
-      sid: cleanSid
+      sid: cleanSid,
+      guestSid: cleanGuestSid
     });
 
     const rows = allRes.recordset || [];
@@ -538,9 +544,11 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
       if (cur && cur.promise === lockPromise) sessionDedupLocks.delete(dedupKey);
     }, 3000);
 
-    // 1. Tìm hoặc hợp nhất cuộc hội thoại chuẩn xuyên thiết bị (Laptop <-> Điện thoại)
+    // 1. Tìm hoặc hợp nhất cuộc hội thoại chuẩn xuyên thiết bị (kèm gộp đoạn chat vãng lai nếu khách vừa đăng nhập)
+    const guestSessionId = hasVerifiedAuth ? String(req.body.guestSessionId || '').trim() : '';
     const resolvedCtx = await resolveCanonicalConversation({
       sessionId,
+      guestSessionId,
       reqUser: hasVerifiedAuth ? req.user : null,
       customerName,
       customerEmail,
@@ -901,6 +909,7 @@ router.get('/messages', optionalAuth, async (req, res, next) => {
     const catalogSig = aiChatService.getCatalogSignature();
 
     const sessionId = String(req.query.sessionId || '').trim();
+    const guestSessionId = (req.user && req.user.userId) ? String(req.query.guestSessionId || '').trim() : '';
     const sinceId = Math.max(0, parseInt(req.query.sinceId, 10) || 0);
     if (!sessionId && !(req.user && req.user.userId)) {
       return ok(res, { conversation: null, messages: [], resolvedIds: [], catalogSig });
@@ -908,6 +917,7 @@ router.get('/messages', optionalAuth, async (req, res, next) => {
 
     const resolvedCtx = await resolveCanonicalConversation({
       sessionId,
+      guestSessionId,
       reqUser: req.user,
       createIfMissing: false
     });

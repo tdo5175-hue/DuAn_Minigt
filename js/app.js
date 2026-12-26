@@ -17536,6 +17536,23 @@ function renderDefaultChatWelcomeHTML() {
   `;
 }
 
+function getPendingGuestChatSessionId() {
+  if (!isCustomerAuthenticated()) return '';
+  try {
+    const g = String(localStorage.getItem('minigt_chat_guest_sid') || sessionStorage.getItem('minigt_chat_session_guest') || '').trim();
+    return /^mgt_guest_[a-zA-Z0-9_-]{6,64}$/.test(g) ? g : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function clearPendingGuestChatSessionId() {
+  try {
+    localStorage.removeItem('minigt_chat_guest_sid');
+    sessionStorage.removeItem('minigt_chat_session_guest');
+  } catch (_) {}
+}
+
 function syncChatSessionOnAuthChange() {
   chatHistoryLoadGen++;
   hasLoadedChatHistory = false;
@@ -17550,7 +17567,8 @@ function syncChatSessionOnAuthChange() {
   }
   updateChatStatusUI('bot_active', 0);
 
-  if (isChatOpen) {
+  // Tự động gộp đoạn chat vãng lai trên máy này vào tài khoản ngay khi khách đăng nhập (kể cả lúc khung chat đang đóng)
+  if (isChatOpen || getPendingGuestChatSessionId()) {
     loadChatHistory(true);
   }
 }
@@ -18323,7 +18341,13 @@ async function loadChatHistory(forceReload = false) {
   const myGen = ++chatHistoryLoadGen;
 
   try {
-    const res = await api.get('/api/chat/messages', { sessionId, sinceId: 0 });
+    const guestSessionId = getPendingGuestChatSessionId();
+    const queryParams = { sessionId, sinceId: 0 };
+    if (guestSessionId) queryParams.guestSessionId = guestSessionId;
+    const res = await api.get('/api/chat/messages', queryParams);
+    if (guestSessionId && res && res.success !== false) {
+      clearPendingGuestChatSessionId();
+    }
     // Chốt chặn Race Condition: nếu trong lúc đang tải lịch sử mà khách vừa bấm gửi câu hỏi mới (VD: "Xe đua F1") -> hủy ghi đè ngay để bảo vệ thẻ sản phẩm vừa hiện!
     if (myGen !== chatHistoryLoadGen || isSendingChatMsg || getChatSessionId() !== sessionId) {
       return;
@@ -18547,13 +18571,18 @@ async function handleSendChatMessage(e) {
   scrollChatToBottom();
 
   try {
+    const guestSessionId = getPendingGuestChatSessionId();
     const res = await api.post('/api/chat/message', {
       sessionId,
+      ...(guestSessionId ? { guestSessionId } : {}),
       message: text,
       customerName,
       customerEmail,
       customerPhone
     });
+    if (guestSessionId && res && res.success !== false) {
+      clearPendingGuestChatSessionId();
+    }
 
     const indicator = document.getElementById('aiTypingIndicator');
     if (indicator) indicator.remove();
