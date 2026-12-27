@@ -634,10 +634,6 @@ function applyStoreSettingsUI() {
       document.querySelectorAll('.store-address-dynamic').forEach(el => {
         el.textContent = storeSettings.store_address;
       });
-      const aboutMapLink = document.getElementById('aboutMapLink');
-      if (aboutMapLink) {
-        aboutMapLink.href = `https://maps.google.com/?q=${encodeURIComponent(storeSettings.store_address)}`;
-      }
     }
 
     // 6. Đồng bộ phí ship SPX Express & địa chỉ Showroom vào Checkout
@@ -4349,10 +4345,6 @@ function updateFilterCounts() {
       badge.textContent = `(${count})`;
     }
   });
-  const liveModelEl = document.getElementById('aboutLiveModelCount');
-  if (liveModelEl && Array.isArray(allProducts) && allProducts.length > 0) {
-    liveModelEl.textContent = `${allProducts.length}+`;
-  }
 }
 
 // =====================================================================
@@ -15509,7 +15501,7 @@ function setupScrollReveal() {
     threshold: 0.08
   });
 
-  document.querySelectorAll('.section-header, .benefit-card, .combo-card, .flow-step, .metric-card, .scale-visual-ruler, .about-metric-card, .warranty-highlight-strip').forEach(el => {
+  document.querySelectorAll('.section-header, .benefit-card, .combo-card, .flow-step, .metric-card, .scale-visual-ruler, .warranty-highlight-strip').forEach(el => {
     el.classList.add('reveal-on-scroll');
     scrollObserver.observe(el);
   });
@@ -15854,26 +15846,6 @@ const I18N_TRANSLATIONS = {
     wf_strip_title: '48-Hour Collector Warranty &amp; Return Policy',
     wf_strip_desc: 'Record an uncut unboxing video upon SPX delivery to guarantee 100% transparent replacement or refund protection.',
     wf_strip_btn: 'View Warranty Policy',
-    // About Us Section
-    about_eyebrow: 'ABOUT US • DIRECT SHOWROOM',
-    about_title: 'San Xe Bien Hoa — Trusted 1:64 Die-Cast Collector Hub',
-    about_lead: 'Built out of passion for 1:64 scale models, <strong>MINI GT STORE BIEN HOA</strong> distributes authentic <strong>MINI GT (TSM-Model)</strong>, <strong>Pop Race</strong>, and <strong>Kaido House</strong> — with transparent Box &amp; Card pricing, factory-sealed stock, and direct inspection at our Bien Hoa showroom.',
-    about_p1: '<strong>Physical Showroom in Bien Hoa:</strong> Visit in person, pick up with 0đ shipping, and hold orders up to 7 days.',
-    about_p2: '<strong>Live Inventory &amp; Box / Card Pricing:</strong> Synced in real time with zero hidden markups at checkout.',
-    about_p3: '<strong>24/7 Admin &amp; Bé Bot AI Support:</strong> Live SKU lookup, voucher check, PayOS checkout, and automatic SPX tracking alerts.',
-    about_btn_warranty: 'Warranty Policy',
-    about_btn_bot: 'Chat with Bé Bot AI / Admin',
-    about_btn_map: 'Showroom Directions',
-    about_m1_label: '1:64 In-Stock &amp; Pre-Order Models',
-    about_m1_sub: 'Real-time warehouse sync',
-    about_m2_label: 'Authentic Factory Sealed',
-    about_m2_sub: 'TSM-Model • Pop Race • Kaido',
-    about_m3_label: 'Unbox Exchange Warranty',
-    about_m3_sub: '3-layer collector shockproof packing',
-    about_m4_label: 'Auto PayOS VietQR Approval',
-    about_m4_sub: 'Nationwide SPX Express &amp; COD',
-    about_card_head: 'MINI GT Bien Hoa Showroom • Open Daily',
-    about_card_hours: '08:00 – 21:00 (Monday – Sunday, including holidays)',
     // Newsletter
     nl_eyebrow: 'NEVER MISS A RARE DROP',
     nl_title: 'SUBSCRIBE FOR NEXT PRE-ORDER WAVE ALERTS',
@@ -15892,7 +15864,6 @@ const I18N_TRANSLATIONS = {
     ft_about_text: '<strong>MINI GT STORE BIEN HOA</strong> — Authorized distributor of official 1:64 die-cast scale models from TrueScale Miniatures (TSM-Model), Pop Race and Kaido House in Vietnam.',
     ft_col2_title: 'Collections',
     ft_col3_title: 'Customer Care',
-    ft_link_about: 'About Us &amp; Showroom',
     ft_link_track: 'Track Order &amp; SPX Status',
     ft_link_wf: 'Pre-Order Slot Workflow',
     ft_link_warranty: 'Warranty &amp; Return Policy',
@@ -16152,26 +16123,6 @@ const I18N_TRANSLATIONS = {
     wf_strip_title: 'Chính Sách Bảo Hành &amp; Đổi Trả Collector 48 Giờ',
     wf_strip_desc: 'Quay video mở hộp liền mạch khi nhận hàng SPX để được bảo vệ quyền lợi đổi mới hoặc hoàn tiền minh bạch 100%.',
     wf_strip_btn: 'Xem Chính Sách Bảo Hành',
-    // About Us Section
-    about_eyebrow: 'VỀ CHÚNG TÔI • SHOWROOM TRỰC TIẾP',
-    about_title: 'Săn Xe Biên Hòa — Điểm Hẹn Của Người Chơi Die-Cast 1:64',
-    about_lead: 'Thành lập từ niềm đam mê xe mô hình tỉ lệ 1:64, <strong>MINI GT STORE BIÊN HÒA</strong> chuyên phân phối mô hình chính hãng <strong>MINI GT (TSM-Model)</strong>, <strong>Pop Race</strong> và <strong>Kaido House</strong> — cam kết giá niêm yết rõ ràng giữa bản Box &amp; Vỉ Card, nguyên seal nhà máy và hỗ trợ kiểm xe trực tiếp tại Showroom.',
-    about_p1: '<strong>Showroom thực tế tại Biên Hòa:</strong> Ghé xem tận mắt, nhận xe 0đ phí ship và giữ đơn 7 ngày.',
-    about_p2: '<strong>Minh bạch tồn kho &amp; giá Box / Card:</strong> Đồng bộ thời gian thực, không báo giá ảo hay nâng giá khi chốt đơn.',
-    about_p3: '<strong>Hỗ trợ 24/7 kết hợp Admin &amp; Bé Bot AI:</strong> Tra mã xe, áp voucher, thanh toán PayOS và báo mã vận đơn SPX tự động.',
-    about_btn_warranty: 'Chính Sách Bảo Hành',
-    about_btn_bot: 'Nhắn Bé Bot AI / Admin',
-    about_btn_map: 'Chỉ đường Showroom',
-    about_m1_label: 'Mẫu 1:64 trên kệ &amp; Pre-Order',
-    about_m1_sub: 'Đồng bộ kho sống từng giây',
-    about_m2_label: 'Chính hãng nguyên Seal',
-    about_m2_sub: 'TSM-Model • Pop Race • Kaido',
-    about_m3_label: 'Bảo hành đổi trả Unbox',
-    about_m3_sub: 'Chống sốc 3 lớp chuẩn Collector',
-    about_m4_label: 'PayOS VietQR tự duyệt',
-    about_m4_sub: 'SPX Express toàn quốc &amp; COD',
-    about_card_head: 'Showroom MINI GT Biên Hòa • Mở cửa hằng ngày',
-    about_card_hours: '08:00 – 21:00 (Thứ 2 – Chủ Nhật, kể cả ngày lễ)',
     // Newsletter
     nl_eyebrow: 'KHÔNG BỎ LỠ MẪU HIẾM',
     nl_title: 'ĐĂNG KÝ NHẬN THÔNG BÁO MỞ CỌC ĐỢT KẾ TIẾP',
@@ -16190,7 +16141,6 @@ const I18N_TRANSLATIONS = {
     ft_about_text: '<strong>MINI GT STORE BIÊN HÒA</strong> — Đại lý chuyên phân phối mô hình xe die-cast 1:64 bản quyền chính thức từ TrueScale Miniatures (TSM-Model), Pop Race và Kaido House tại Việt Nam.',
     ft_col2_title: 'Bộ Sưu Tập',
     ft_col3_title: 'Chăm Sóc Khách Hàng',
-    ft_link_about: 'Về chúng tôi &amp; Showroom',
     ft_link_track: 'Tra cứu tiến độ đơn &amp; SPX',
     ft_link_wf: 'Quy trình giữ slot Pre-Order',
     ft_link_warranty: 'Chính sách bảo hành &amp; đổi trả',
