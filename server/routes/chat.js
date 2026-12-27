@@ -216,6 +216,97 @@ async function getPendingAdminCount(convId) {
 /**
  * Hợp nhất & định danh duy nhất 1 cuộc hội thoại xuyên suốt mọi thiết bị (Laptop <-> Điện thoại) cho tài khoản đăng nhập
  */
+function formatVnShortStamp(dateObj = new Date()) {
+  const vn = new Date(dateObj.getTime() + 7 * 60 * 60 * 1000);
+  const hh = String(vn.getUTCHours()).padStart(2, '0');
+  const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  return `${hh}:${mi} ${dd}/${mm}`;
+}
+
+async function mergeGuestConversationIntoTarget({ targetConv, guestConv, uid, name, email, phone, insertDivider = true }) {
+  if (!targetConv || !guestConv || Number(targetConv.id) === Number(guestConv.id)) {
+    return { merged: false, movedCount: 0, conv: targetConv };
+  }
+
+  return db.withTransaction(async (q) => {
+    const statRes = await q(`
+      SELECT COUNT(*)::int AS cnt
+      FROM chat_messages
+      WHERE conversation_id = @gid
+    `, { gid: guestConv.id });
+    const movedCount = Number(statRes.recordset?.[0]?.cnt || 0);
+
+    if (movedCount === 0) {
+      await q(`DELETE FROM chat_conversations WHERE id = @gid AND user_id IS NULL`, { gid: guestConv.id });
+      return { merged: false, movedCount: 0, conv: targetConv };
+    }
+
+    if (insertDivider) {
+      const dividerText = `Đã gộp phiên trò chuyện khách vãng lai (${movedCount} tin nhắn) lúc ${formatVnShortStamp(new Date())}`;
+      await q(`
+        INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation, created_at)
+        VALUES (
+          @tid,
+          'system',
+          'Hệ thống',
+          @msg,
+          FALSE,
+          COALESCE(
+            (SELECT MIN(created_at) - INTERVAL '1 millisecond' FROM chat_messages WHERE conversation_id = @gid),
+            NOW()
+          )
+        )
+      `, { tid: targetConv.id, gid: guestConv.id, msg: dividerText });
+    }
+
+    await q(`UPDATE chat_messages SET conversation_id = @tid WHERE conversation_id = @gid`, {
+      tid: targetConv.id,
+      gid: guestConv.id
+    });
+
+    const pcntRes = await q(`
+      SELECT COUNT(*)::int AS cnt
+      FROM chat_messages
+      WHERE conversation_id = @tid
+        AND sender_type = 'user'
+        AND COALESCE(needs_admin_reply, FALSE) = TRUE
+        AND COALESCE(escalation_resolved, FALSE) = FALSE
+    `, { tid: targetConv.id });
+    const pcnt = Number(pcntRes.recordset?.[0]?.cnt || 0);
+    const nextStatus = pcnt > 0
+      ? 'waiting_admin'
+      : (targetConv.status === 'admin_joined' ? 'admin_joined' : 'bot_active');
+
+    const upd = await q(`
+      UPDATE chat_conversations
+      SET user_id = @uid,
+          customer_name = @name,
+          customer_email = COALESCE(@email, customer_email),
+          customer_phone = COALESCE(@phone, customer_phone),
+          status = @st,
+          unread_admin = COALESCE(unread_admin, 0) + @gUnreadAdmin,
+          pending_admin_count = @pcnt,
+          updated_at = NOW()
+      WHERE id = @tid
+      RETURNING *
+    `, {
+      tid: targetConv.id,
+      uid,
+      name: (name && name !== 'Khách hàng') ? name : (targetConv.customer_name || 'Khách hàng'),
+      email: email || null,
+      phone: phone || null,
+      st: nextStatus,
+      gUnreadAdmin: Number(guestConv.unread_admin || 0),
+      pcnt
+    });
+
+    await q(`DELETE FROM chat_conversations WHERE id = @gid AND user_id IS NULL`, { gid: guestConv.id });
+    return { merged: true, movedCount, conv: upd.recordset?.[0] || targetConv };
+  });
+}
+
 async function resolveCanonicalConversation({
   sessionId = '',
   guestSessionId = '',
@@ -279,7 +370,6 @@ async function resolveCanonicalConversation({
          OR session_id LIKE @emailSlugPrefix
          OR (@em::text <> '' AND LOWER(customer_email) = LOWER(@em::text))
          OR (@sid::text <> '' AND session_id = @sid::text AND (user_id IS NULL OR user_id = @uid::int))
-         OR (@guestSid::text <> '' AND session_id = @guestSid::text AND user_id IS NULL)
       ORDER BY CASE WHEN session_id = @canonicalSid THEN 0 ELSE 1 END ASC, id ASC
     `, {
       uid,
@@ -287,14 +377,44 @@ async function resolveCanonicalConversation({
       legacyPrefix,
       emailSlugPrefix,
       em: email || '',
-      sid: cleanSid,
-      guestSid: cleanGuestSid
+      sid: cleanSid
     });
 
     const rows = allRes.recordset || [];
-    if (rows.length === 0) {
-      if (!createIfMissing) {
-        return { conv: null, userId: uid, customerName: name, customerEmail: email, customerPhone: phone };
+    let primary = rows[0] || null;
+    const duplicates = rows.slice(1);
+
+    // Kiểm tra xem phiên khách vãng lai (nếu có) có tin nhắn nào không
+    let guestConvRow = null;
+    let guestMsgCount = 0;
+    let guestPreview = '';
+    if (cleanGuestSid && (!primary || primary.session_id !== cleanGuestSid)) {
+      const gRes = await db.query(`
+        SELECT c.*,
+               (SELECT COUNT(*)::int FROM chat_messages m WHERE m.conversation_id = c.id) AS msg_cnt,
+               (SELECT m.message FROM chat_messages m WHERE m.conversation_id = c.id AND m.sender_type = 'user' ORDER BY m.id DESC LIMIT 1) AS last_user_msg
+        FROM chat_conversations c
+        WHERE c.session_id = @gsid AND c.user_id IS NULL
+        LIMIT 1
+      `, { gsid: cleanGuestSid });
+      if (gRes.recordset && gRes.recordset.length > 0) {
+        guestConvRow = gRes.recordset[0];
+        guestMsgCount = Number(guestConvRow.msg_cnt || 0);
+        guestPreview = String(guestConvRow.last_user_msg || '').trim().slice(0, 90);
+      }
+    }
+
+    if (!primary) {
+      if (!createIfMissing && guestMsgCount === 0) {
+        return {
+          conv: null,
+          userId: uid,
+          customerName: name,
+          customerEmail: email,
+          customerPhone: phone,
+          pendingGuestMerge: null,
+          clearGuestSession: Boolean(cleanGuestSid)
+        };
       }
       const ins = await db.query(`
         INSERT INTO chat_conversations (session_id, user_id, customer_name, customer_email, customer_phone, status, unread_admin, unread_customer, pending_admin_count)
@@ -307,13 +427,32 @@ async function resolveCanonicalConversation({
         email: email || null,
         phone: phone || null
       });
-      return { conv: ins.recordset[0], userId: uid, customerName: name, customerEmail: email, customerPhone: phone };
+      primary = ins.recordset[0];
+      // Tài khoản mới chưa từng chat -> gộp mượt phiên khách vãng lai ngay lập tức (không cần hỏi)
+      if (guestConvRow && guestMsgCount > 0) {
+        const mergedRes = await mergeGuestConversationIntoTarget({
+          targetConv: primary,
+          guestConv: guestConvRow,
+          uid,
+          name,
+          email,
+          phone,
+          insertDivider: false
+        });
+        if (mergedRes.conv) primary = mergedRes.conv;
+      }
+      return {
+        conv: primary,
+        userId: uid,
+        customerName: name,
+        customerEmail: email,
+        customerPhone: phone,
+        pendingGuestMerge: null,
+        clearGuestSession: Boolean(cleanGuestSid)
+      };
     }
 
-    let primary = rows[0];
-    const duplicates = rows.slice(1);
-
-    // Gộp mọi tin nhắn từ các phiên thiết bị cũ (nếu có) vào cuộc hội thoại chính để Laptop & Điện thoại khớp 100%
+    // Gộp mọi tin nhắn từ các phiên thiết bị cũ của CHÍNH user này vào cuộc hội thoại chính
     if (duplicates.length > 0) {
       let mergedUnreadAdmin = Number(primary.unread_admin || 0);
       let mergedUnreadCustomer = Number(primary.unread_customer || 0);
@@ -355,7 +494,7 @@ async function resolveCanonicalConversation({
         name: (name && name !== 'Khách hàng') ? name : (primary.customer_name || 'Khách hàng'),
         email: email || null,
         phone: phone || null,
-        st: pcnt > 0 ? 'waiting_admin' : mergedStatus,
+        st: pcnt > 0 ? 'waiting_admin' : (mergedStatus === 'admin_joined' ? 'admin_joined' : 'bot_active'),
         uAdmin: mergedUnreadAdmin,
         uCust: mergedUnreadCustomer,
         pcnt,
@@ -389,7 +528,46 @@ async function resolveCanonicalConversation({
       if (updSingle.recordset?.[0]) primary = updSingle.recordset[0];
     }
 
-    return { conv: primary, userId: uid, customerName: name, customerEmail: email, customerPhone: phone };
+    // Phương án A: Nếu tài khoản ĐÃ CÓ tin nhắn cũ và trên máy có phiên khách vãng lai -> hỏi xác nhận thay vì tự gộp!
+    let pendingGuestMerge = null;
+    let clearGuestSession = false;
+    if (cleanGuestSid) {
+      if (!guestConvRow || guestMsgCount === 0) {
+        clearGuestSession = true;
+      } else {
+        const pCntRes = await db.query(`SELECT COUNT(*)::int AS cnt FROM chat_messages WHERE conversation_id = @cid`, { cid: primary.id });
+        const existingAccountMsgCount = Number(pCntRes.recordset?.[0]?.cnt || 0);
+        if (existingAccountMsgCount === 0) {
+          const mergedRes = await mergeGuestConversationIntoTarget({
+            targetConv: primary,
+            guestConv: guestConvRow,
+            uid,
+            name,
+            email,
+            phone,
+            insertDivider: false
+          });
+          if (mergedRes.conv) primary = mergedRes.conv;
+          clearGuestSession = true;
+        } else {
+          pendingGuestMerge = {
+            guestSessionId: cleanGuestSid,
+            messageCount: guestMsgCount,
+            preview: guestPreview
+          };
+        }
+      }
+    }
+
+    return {
+      conv: primary,
+      userId: uid,
+      customerName: name,
+      customerEmail: email,
+      customerPhone: phone,
+      pendingGuestMerge,
+      clearGuestSession
+    };
   }
 
   // TRƯỜNG HỢP 2: Khách vãng lai chưa đăng nhập -> định danh theo sessionId trình duyệt
@@ -917,7 +1095,14 @@ router.get('/messages', optionalAuth, async (req, res, next) => {
       createIfMissing: false
     });
     if (!resolvedCtx.conv) {
-      return ok(res, { conversation: null, messages: [], resolvedIds: [], catalogSig });
+      return ok(res, {
+        conversation: null,
+        messages: [],
+        resolvedIds: [],
+        catalogSig,
+        pendingGuestMerge: resolvedCtx.pendingGuestMerge || null,
+        clearGuestSession: Boolean(resolvedCtx.clearGuestSession)
+      });
     }
 
     const conv = resolvedCtx.conv;
@@ -978,7 +1163,7 @@ router.get('/messages', optionalAuth, async (req, res, next) => {
              escalation_reason, reply_to_message_id, reply_to_preview, created_at
       FROM chat_messages
       WHERE conversation_id = @cid
-      ORDER BY id ASC
+      ORDER BY created_at ASC, id ASC
     `, { cid: conv.id });
 
     return ok(res, {
@@ -987,8 +1172,66 @@ router.get('/messages', optionalAuth, async (req, res, next) => {
       conversation: conv,
       messages: enrichMessagesWithLiveCards(msgsRes.recordset),
       resolvedIds,
-      catalogSig
+      catalogSig,
+      pendingGuestMerge: resolvedCtx.pendingGuestMerge || null,
+      clearGuestSession: Boolean(resolvedCtx.clearGuestSession)
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * 2B. POST /api/chat/merge-guest — Xác nhận Gộp hoặc Bỏ qua phiên chat khách vãng lai sau khi đăng nhập (Phương án A)
+ */
+router.post('/merge-guest', authenticate, async (req, res, next) => {
+  try {
+    await ensureChatSchema();
+    const rawGuestSid = String(req.body.guestSessionId || '').trim();
+    const action = String(req.body.action || 'merge').trim().toLowerCase();
+    const cleanGuestSid = /^mgt_guest_[a-zA-Z0-9_-]{6,64}$/.test(rawGuestSid) ? rawGuestSid : '';
+    if (!cleanGuestSid) {
+      throw badRequest('Mã phiên khách vãng lai không hợp lệ.');
+    }
+
+    if (action === 'discard') {
+      return ok(res, {
+        merged: false,
+        discarded: true,
+        clearGuestSession: true
+      }, 'Đã giữ riêng phiên trò chuyện mới của tài khoản.');
+    }
+
+    const resolvedCtx = await resolveCanonicalConversation({
+      sessionId: `mgt_chat_user_${req.user.userId}`,
+      reqUser: req.user,
+      createIfMissing: true
+    });
+    const gRes = await db.query(
+      `SELECT * FROM chat_conversations WHERE session_id = @gsid AND user_id IS NULL LIMIT 1`,
+      { gsid: cleanGuestSid }
+    );
+    const guestConv = gRes.recordset?.[0] || null;
+    if (!guestConv) {
+      return ok(res, { merged: false, movedCount: 0, clearGuestSession: true }, 'Phiên khách vãng lai không còn tồn tại hoặc đã được gộp trước đó.');
+    }
+
+    const merged = await mergeGuestConversationIntoTarget({
+      targetConv: resolvedCtx.conv,
+      guestConv,
+      uid: resolvedCtx.userId,
+      name: resolvedCtx.customerName,
+      email: resolvedCtx.customerEmail,
+      phone: resolvedCtx.customerPhone,
+      insertDivider: true
+    });
+
+    return ok(res, {
+      merged: merged.merged,
+      movedCount: merged.movedCount,
+      conversationId: merged.conv?.id || resolvedCtx.conv?.id,
+      clearGuestSession: true
+    }, merged.merged ? `Đã gộp ${merged.movedCount} tin nhắn vào lịch sử tài khoản!` : 'Không có tin nhắn nào cần gộp.');
   } catch (err) {
     next(err);
   }
@@ -1302,7 +1545,7 @@ router.get('/admin/conversations/:id/messages', authenticate, requireAdmin, requ
              escalation_reason, context_snapshot, reply_to_message_id, reply_to_preview, created_at
       FROM chat_messages
       WHERE conversation_id = @cid
-      ORDER BY id ASC
+      ORDER BY created_at ASC, id ASC
     `, { cid: id });
 
     const allMsgs = msgsRes.recordset || [];

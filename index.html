@@ -54,7 +54,7 @@
 
   <!-- Modular CSS Bundle -->
   <link rel="stylesheet" href="css/style.css?v=20261227_12">
-  <link rel="stylesheet" href="css/chat.css?v=20261227_03">
+  <link rel="stylesheet" href="css/chat.css?v=20261227_13">
 </head>
 <body>
 
@@ -2746,6 +2746,18 @@
       </button>
     </div>
 
+    <!-- Banner xác nhận gộp lịch sử chat khách vãng lai khi đăng nhập tài khoản cũ (Phương án A) -->
+    <div class="ai-chat-guest-merge-banner" id="aiChatGuestMergeBanner" style="display:none;" role="region" aria-label="Gộp lịch sử trò chuyện">
+      <div class="ai-guest-merge-text">
+        <i class="fa-solid fa-code-merge"></i>
+        <span id="aiChatGuestMergeText">Phát hiện cuộc trò chuyện trước khi đăng nhập — gộp vào lịch sử tài khoản này?</span>
+      </div>
+      <div class="ai-guest-merge-actions">
+        <button type="button" class="btn-guest-merge-ok" id="btnGuestMergeConfirm" onclick="handleGuestChatMergeDecision('merge')">Gộp vào lịch sử</button>
+        <button type="button" class="btn-guest-merge-skip" id="btnGuestMergeDiscard" onclick="handleGuestChatMergeDecision('discard')">Bỏ qua</button>
+      </div>
+    </div>
+
     <!-- Quick action chips -->
     <div class="ai-chat-quick-chips" id="aiChatQuickChips">
       <button type="button" class="quick-chip-btn" onclick="sendQuickChatMessage('Tư vấn cho mình mẫu xe đang sẵn hàng hot nhất')"><i class="fa-solid fa-fire"></i> Xe sẵn hot nhất</button>
@@ -2914,6 +2926,6 @@
   <!-- Unified API Client & Application Script -->
   <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261227_12"></script>
+  <script src="js/app.js?v=20261227_13"></script>
 </body>
 </html>

@@ -14677,6 +14677,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         }
       }
 
+      if (m.sender_type === 'system') {
+        htmlParts.push(`<div class="admin-chat-system-divider"><span><i class="fa-solid fa-code-merge"></i> ${escapeHtml(m.message || '')}</span></div>`);
+        return;
+      }
+
       const isUser = m.sender_type === 'user';
       const isAdmin = m.sender_type === 'admin';
       const needsReply = isUser && Boolean(m.needs_admin_reply) && !Boolean(m.escalation_resolved);

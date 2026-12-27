@@ -7722,6 +7722,46 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   color: #e2e8f0;
 }
 
+.admin-chat-system-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.admin-chat-system-divider::before,
+.admin-chat-system-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.admin-chat-system-divider span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+
+[data-theme="dark"] .admin-chat-system-divider::before,
+[data-theme="dark"] .admin-chat-system-divider::after {
+  background: #334155;
+}
+
+[data-theme="dark"] .admin-chat-system-divider span {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #93c5fd;
+}
+
 /* =====================================================================
    M3: 2-TIER ROLE BALANCED KPI GRID, PIN GATE MODAL, ACCOUNTS & AUDIT LOG
    ===================================================================== */

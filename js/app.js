@@ -4380,10 +4380,19 @@ let isHeroSliderHovered = false;
 let isHeroSliderPaused = false;
 let heroTouchPauseTimeout = null;
 
+let heroAutoplayMs = 6000;
+let lastHeroBannerRenderSig = '';
+let heroSlideStartedAt = 0;
+let heroSlideElapsedMs = 0;
+
 function pauseHeroSlider() {
+  if (!isHeroSliderPaused && heroSlideStartedAt > 0 && heroAutoplayMs > 0) {
+    heroSlideElapsedMs = Math.min(heroAutoplayMs, heroSlideElapsedMs + Math.max(0, Date.now() - heroSlideStartedAt));
+  }
   isHeroSliderPaused = true;
+  heroSlideStartedAt = 0;
   if (heroSlideTimer) {
-    clearInterval(heroSlideTimer);
+    clearTimeout(heroSlideTimer);
     heroSlideTimer = null;
   }
   const wrap = document.getElementById('heroSliderWrap');
@@ -4393,64 +4402,25 @@ function pauseHeroSlider() {
 }
 window.pauseHeroSlider = pauseHeroSlider;
 
-let heroAutoplayMs = 6000;
-let lastHeroBannerRenderSig = '';
-
 function resumeHeroSlider(delay = heroAutoplayMs) {
   isHeroSliderPaused = false;
   const wrap = document.getElementById('heroSliderWrap');
   if (wrap) wrap.classList.remove('is-paused');
   const heroSec = document.querySelector('.hero-section');
   if (heroSec) heroSec.classList.remove('is-paused');
-  resetHeroSlideTimer(delay);
+  const effectiveDuration = (typeof delay === 'number' && delay >= 0) ? delay : heroAutoplayMs;
+  if (!effectiveDuration || effectiveDuration <= 0) {
+    resetHeroSlideTimer(0, false);
+    return;
+  }
+  const remaining = Math.max(180, effectiveDuration - heroSlideElapsedMs);
+  resetHeroSlideTimer(remaining, false);
 }
 window.resumeHeroSlider = resumeHeroSlider;
 
-function resetHeroSlideTimer(delay = heroAutoplayMs) {
-  if (heroSlideTimer) {
-    clearInterval(heroSlideTimer);
-    heroSlideTimer = null;
-  }
-  const dotsWrap = document.getElementById('heroDotsWrap');
-  if (dotsWrap) {
-    if (heroAutoplayMs <= 0) {
-      dotsWrap.classList.add('is-autoplay-off');
-    } else {
-      dotsWrap.classList.remove('is-autoplay-off');
-      dotsWrap.style.setProperty('--hero-dot-duration', `${heroAutoplayMs / 1000}s`);
-    }
-  }
-  if (!delay || delay <= 0) return;
-  // Nếu người dùng đang rê chuột, đang tương tác xe, hoặc popup QuickView đang mở: tuyệt đối dừng không tự chuyển!
-  if (isHeroSliderHovered || isHeroSliderPaused) return;
-
-  const quickViewModal = document.getElementById('quickViewModal');
-  if (quickViewModal && quickViewModal.classList.contains('active')) return;
-
-  heroSlideTimer = setInterval(() => {
-    if (!isHeroSliderHovered && !isHeroSliderPaused && !document.hidden) {
-      const qv = document.getElementById('quickViewModal');
-      if (qv && qv.classList.contains('active')) return;
-      nextHeroSlide(false);
-    }
-  }, delay);
-}
-
-let heroDotRafId = null;
-
-function goToHeroSlide(index, manual = false) {
-  const slides = document.querySelectorAll('.hero-slide');
+function restartActiveHeroDotAnimation() {
   const dots = document.querySelectorAll('#heroDotsWrap .hero-dot');
-  if (!slides.length) return;
-
-  const total = slides.length;
-  currentHeroSlideIndex = ((index % total) + total) % total;
-
-  slides.forEach((sl, idx) => {
-    sl.classList.toggle('active', idx === currentHeroSlideIndex);
-    sl.setAttribute('aria-hidden', idx === currentHeroSlideIndex ? 'false' : 'true');
-  });
-
+  if (!dots.length) return;
   if (heroDotRafId) {
     cancelAnimationFrame(heroDotRafId);
     heroDotRafId = null;
@@ -4466,9 +4436,78 @@ function goToHeroSlide(index, manual = false) {
       dot.classList.toggle('active', idx === currentHeroSlideIndex);
     });
   });
+}
+
+function resetHeroSlideTimer(delay = heroAutoplayMs, restartFromZero = true) {
+  if (heroSlideTimer) {
+    clearTimeout(heroSlideTimer);
+    heroSlideTimer = null;
+  }
+  const dotsWrap = document.getElementById('heroDotsWrap');
+  if (dotsWrap) {
+    if (heroAutoplayMs <= 0) {
+      dotsWrap.classList.add('is-autoplay-off');
+    } else {
+      dotsWrap.classList.remove('is-autoplay-off');
+      dotsWrap.style.setProperty('--hero-dot-duration', `${heroAutoplayMs / 1000}s`);
+    }
+  }
+  if (restartFromZero) {
+    heroSlideElapsedMs = 0;
+  }
+  if (!heroAutoplayMs || heroAutoplayMs <= 0 || !delay || delay <= 0) {
+    heroSlideStartedAt = 0;
+    return;
+  }
+  // Nếu người dùng đang rê chuột, đang tương tác xe, hoặc popup QuickView đang mở: tuyệt đối dừng không tự chuyển!
+  if (isHeroSliderHovered || isHeroSliderPaused) {
+    heroSlideStartedAt = 0;
+    return;
+  }
+
+  const quickViewModal = document.getElementById('quickViewModal');
+  if (quickViewModal && quickViewModal.classList.contains('active')) {
+    heroSlideStartedAt = 0;
+    return;
+  }
+
+  heroSlideStartedAt = Date.now();
+  heroSlideTimer = setTimeout(() => {
+    heroSlideTimer = null;
+    heroSlideElapsedMs = 0;
+    heroSlideStartedAt = 0;
+    if (!isHeroSliderHovered && !isHeroSliderPaused && !document.hidden) {
+      const qv = document.getElementById('quickViewModal');
+      if (qv && qv.classList.contains('active')) return;
+      nextHeroSlide(false);
+    }
+  }, delay);
+}
+
+let heroDotRafId = null;
+
+function goToHeroSlide(index, manual = false) {
+  const slides = document.querySelectorAll('.hero-slide');
+  if (!slides.length) return;
+
+  const total = slides.length;
+  currentHeroSlideIndex = ((index % total) + total) % total;
+  heroSlideElapsedMs = 0;
+
+  slides.forEach((sl, idx) => {
+    sl.classList.toggle('active', idx === currentHeroSlideIndex);
+    sl.setAttribute('aria-hidden', idx === currentHeroSlideIndex ? 'false' : 'true');
+  });
+
+  const dotsWrap = document.getElementById('heroDotsWrap');
+  if (dotsWrap && heroAutoplayMs > 0) {
+    dotsWrap.classList.remove('is-autoplay-off');
+    dotsWrap.style.setProperty('--hero-dot-duration', `${heroAutoplayMs / 1000}s`);
+  }
+  restartActiveHeroDotAnimation();
 
   if (!isHeroSliderHovered && !isHeroSliderPaused) {
-    resetHeroSlideTimer(heroAutoplayMs);
+    resetHeroSlideTimer(heroAutoplayMs, true);
   }
 }
 
@@ -4549,12 +4588,14 @@ function renderDynamicHeroBanners(heroCfg) {
 
   const rawSec = Number(heroCfg.autoplay_seconds ?? heroCfg.autoplaySeconds);
   const nextAutoMs = Number.isFinite(rawSec) ? Math.max(0, Math.min(60, Math.round(rawSec))) * 1000 : 6000;
+  const prevAutoMs = heroAutoplayMs;
   heroAutoplayMs = nextAutoMs;
 
   const rawSlides = Array.isArray(heroCfg.slides) ? heroCfg.slides : [];
   const activeSlides = rawSlides.filter(s => s && typeof s === 'object' && s.enabled !== false);
   if (!activeSlides.length) {
-    resetHeroSlideTimer(heroAutoplayMs);
+    if (prevAutoMs !== heroAutoplayMs) restartActiveHeroDotAnimation();
+    resetHeroSlideTimer(heroAutoplayMs, true);
     return;
   }
 
@@ -4590,7 +4631,10 @@ function renderDynamicHeroBanners(heroCfg) {
     prods: referencedProds.map(prodKey)
   });
   if (sig === lastHeroBannerRenderSig) {
-    resetHeroSlideTimer(heroAutoplayMs);
+    if (prevAutoMs !== heroAutoplayMs) {
+      restartActiveHeroDotAnimation();
+      resetHeroSlideTimer(heroAutoplayMs, true);
+    }
     return;
   }
   lastHeroBannerRenderSig = sig;
@@ -4874,10 +4918,10 @@ function initHeroSlider() {
     pauseHeroSlider();
   });
 
-  // 2. Khi người dùng rê chuột ra khỏi Hero Banner: Khởi động lại vòng lặp 10 giây từ đầu
+  // 2. Khi người dùng rê chuột ra khỏi Hero Banner: Tiếp tục đúng phần thời gian còn lại khớp thanh đỏ
   heroSection.addEventListener('mouseleave', () => {
     isHeroSliderHovered = false;
-    resumeHeroSlider(10000);
+    resumeHeroSlider();
   });
 
   // 3. Phím Tab hoặc Focus vào các nút Hotspot (+): Tạm dừng slider để đọc thông tin
@@ -4890,7 +4934,7 @@ function initHeroSlider() {
 
   wrap.addEventListener('focusout', () => {
     isHeroSliderHovered = false;
-    resumeHeroSlider(10000);
+    resumeHeroSlider();
   });
 
   // 4. Khi người dùng thao tác trên điện thoại / màn hình cảm ứng:
@@ -4901,10 +4945,10 @@ function initHeroSlider() {
 
   wrap.addEventListener('touchend', () => {
     if (heroTouchPauseTimeout) clearTimeout(heroTouchPauseTimeout);
-    // Sau khi chạm xem xe trên điện thoại, tạm dừng 20 giây để người dùng đọc thông tin thoải mái
+    // Sau khi chạm xem xe trên điện thoại, tạm dừng 12 giây rồi tiếp tục chạy đúng thời gian cấu hình
     heroTouchPauseTimeout = setTimeout(() => {
-      resumeHeroSlider(10000);
-    }, 20000);
+      resumeHeroSlider();
+    }, 12000);
   }, { passive: true });
 
   wrap.addEventListener('keydown', (event) => {
@@ -4934,7 +4978,11 @@ function initHeroSlider() {
   }, { passive: true });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) resetHeroSlideTimer();
+    if (document.hidden) {
+      pauseHeroSlider();
+    } else if (!isHeroSliderHovered) {
+      resumeHeroSlider();
+    }
   });
 }
 
@@ -14837,7 +14885,7 @@ function closeModal(modalId) {
   if (modal) modal.classList.remove('active');
   if (modalId === 'quickViewModal') {
     closeStorefrontGalleryLightbox();
-    if (typeof resumeHeroSlider === 'function') resumeHeroSlider(10000);
+    if (typeof resumeHeroSlider === 'function') resumeHeroSlider();
     if (window.location.hash && window.location.hash.startsWith('#product-')) {
       try {
         history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -17596,12 +17644,63 @@ function clearPendingGuestChatSessionId() {
   } catch (_) {}
 }
 
+let pendingGuestChatMergeMeta = null;
+
+function renderChatGuestMergeBanner(meta) {
+  pendingGuestChatMergeMeta = (meta && meta.guestSessionId) ? meta : null;
+  const banner = document.getElementById('aiChatGuestMergeBanner');
+  const txtEl = document.getElementById('aiChatGuestMergeText');
+  if (!banner) return;
+  if (!pendingGuestChatMergeMeta || !isCustomerAuthenticated()) {
+    banner.style.display = 'none';
+    return;
+  }
+  const cnt = Number(pendingGuestChatMergeMeta.messageCount || 0);
+  const preview = pendingGuestChatMergeMeta.preview ? ` (“${pendingGuestChatMergeMeta.preview.slice(0, 48)}${pendingGuestChatMergeMeta.preview.length > 48 ? '…' : ''}”)` : '';
+  if (txtEl) {
+    txtEl.textContent = `Phát hiện ${cnt > 0 ? cnt + ' tin nhắn' : 'cuộc trò chuyện'} bạn vừa nhắn trước khi đăng nhập${preview}. Gộp vào lịch sử tài khoản này?`;
+  }
+  banner.style.display = 'flex';
+}
+
+async function handleGuestChatMergeDecision(action) {
+  const guestSessionId = pendingGuestChatMergeMeta?.guestSessionId || getPendingGuestChatSessionId();
+  if (!guestSessionId) {
+    renderChatGuestMergeBanner(null);
+    return;
+  }
+  const okBtn = document.getElementById('btnGuestMergeConfirm');
+  const skipBtn = document.getElementById('btnGuestMergeDiscard');
+  if (okBtn) okBtn.disabled = true;
+  if (skipBtn) skipBtn.disabled = true;
+  try {
+    const res = await api.post('/api/chat/merge-guest', { guestSessionId, action });
+    clearPendingGuestChatSessionId();
+    renderChatGuestMergeBanner(null);
+    if (action === 'merge') {
+      showToast(res?.message || 'Đã gộp phiên trò chuyện vào lịch sử tài khoản!', 'success');
+      await loadChatHistory(true);
+    } else {
+      showToast('Đã giữ riêng cuộc trò chuyện hiện tại của tài khoản.', 'info');
+    }
+  } catch (err) {
+    showToast('Chưa thể xử lý gộp hội thoại: ' + (err.message || 'lỗi kết nối'), 'error');
+  } finally {
+    if (okBtn) okBtn.disabled = false;
+    if (skipBtn) skipBtn.disabled = false;
+  }
+}
+window.handleGuestChatMergeDecision = handleGuestChatMergeDecision;
+
 function syncChatSessionOnAuthChange() {
   chatHistoryLoadGen++;
   hasLoadedChatHistory = false;
   lastSyncedChatMsgId = 0;
   renderedChatMsgIds.clear();
   activeRenderedSessionId = getChatSessionId();
+  if (!isCustomerAuthenticated()) {
+    renderChatGuestMergeBanner(null);
+  }
   if (typeof syncChatRetentionBar === 'function') syncChatRetentionBar();
 
   const box = document.getElementById('aiChatMessages');
@@ -18490,6 +18589,13 @@ function formatChatText(str) {
 }
 
 function renderChatMessageBubble(senderType, senderName, text, timeStr, msgMeta = null) {
+  if (senderType === 'system') {
+    const sep = document.createElement('div');
+    sep.className = 'chat-bubble-row chat-system-divider';
+    if (msgMeta && msgMeta.id) sep.dataset.msgId = String(msgMeta.id);
+    sep.innerHTML = `<span><i class="fa-solid fa-code-merge"></i> ${escapeHtml(text || '')}</span>`;
+    return sep;
+  }
   const isUser = senderType === 'user';
   const isAdmin = senderType === 'admin';
   const isBot = !isUser && !isAdmin;
@@ -18657,7 +18763,14 @@ async function loadChatHistory(forceReload = false) {
     if (guestSessionId) queryParams.guestSessionId = guestSessionId;
     const res = await api.get('/api/chat/messages', queryParams);
     if (guestSessionId && res && res.success !== false) {
-      clearPendingGuestChatSessionId();
+      if (res.data?.pendingGuestMerge) {
+        renderChatGuestMergeBanner(res.data.pendingGuestMerge);
+      } else if (res.data?.clearGuestSession || !res.data?.pendingGuestMerge) {
+        clearPendingGuestChatSessionId();
+        renderChatGuestMergeBanner(null);
+      }
+    } else if (!guestSessionId) {
+      renderChatGuestMergeBanner(null);
     }
     // Chốt chặn Race Condition: nếu trong lúc đang tải lịch sử mà khách vừa bấm gửi câu hỏi mới (VD: "Xe đua F1") -> hủy ghi đè ngay để bảo vệ thẻ sản phẩm vừa hiện!
     if (myGen !== chatHistoryLoadGen || isSendingChatMsg || getChatSessionId() !== sessionId) {

@@ -514,4 +514,86 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       await db.query('DELETE FROM Newsletter WHERE LOWER(Email) = @email', { email: testEmail }).catch(() => {});
     }
   });
+
+  it('13. Plan A Guest-to-Account chat merge prompts on existing account history & inserts chronological system divider on confirm', async () => {
+    const fakeUid = 999888777;
+    const userSid = `mgt_chat_user_${fakeUid}`;
+    const guestSid = `mgt_guest_mergetest_${Date.now()}`;
+    const userTok = signToken({ UserId: fakeUid, Email: 'mergetest@example.invalid', Role: 'customer', FullName: 'Merge Tester' });
+    let userConvId = null;
+    let guestConvId = null;
+
+    try {
+      // 1. Existing user conversation with 1 older message
+      const uc = await db.query(
+        `INSERT INTO chat_conversations (session_id, user_id, customer_name, status) VALUES (@sid, @uid, 'Merge Tester', 'bot_active') RETURNING id`,
+        { sid: userSid, uid: fakeUid }
+      );
+      userConvId = uc.recordset[0].id;
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, created_at)
+         VALUES (@cid, 'user', 'Merge Tester', 'Old account question', NOW() - INTERVAL '2 hours')`,
+        { cid: userConvId }
+      );
+
+      // 2. Separate guest conversation with 2 recent messages
+      const gc = await db.query(
+        `INSERT INTO chat_conversations (session_id, user_id, customer_name, status) VALUES (@sid, NULL, 'Khách vãng lai', 'bot_active') RETURNING id`,
+        { sid: guestSid }
+      );
+      guestConvId = gc.recordset[0].id;
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, created_at)
+         VALUES (@cid, 'user', 'Khách vãng lai', 'Guest asks about Rexy', NOW() - INTERVAL '2 minutes'),
+                (@cid, 'bot', 'Bé Bot AI Săn Xe', 'Guest bot reply', NOW() - INTERVAL '1 minute')`,
+        { cid: guestConvId }
+      );
+
+      // 3. Fetching history must NOT auto-merge; must return pendingGuestMerge prompt metadata
+      const getRes = await requestJson('GET', `/api/chat/messages?sessionId=${encodeURIComponent(userSid)}&guestSessionId=${encodeURIComponent(guestSid)}`, {
+        headers: { Authorization: `Bearer ${userTok}` }
+      });
+      assert.equal(getRes.status, 200);
+      assert.equal(getRes.body.data.messages.length, 1, 'Existing account must NOT silently swallow guest messages');
+      assert.ok(getRes.body.data.pendingGuestMerge, 'Must return pendingGuestMerge prompt');
+      assert.equal(getRes.body.data.pendingGuestMerge.guestSessionId, guestSid);
+      assert.equal(getRes.body.data.pendingGuestMerge.messageCount, 2);
+
+      // 4. User confirms merge -> moves 2 messages + inserts 1 system divider right before them
+      const mergeRes = await requestJson('POST', '/api/chat/merge-guest', {
+        headers: { Authorization: `Bearer ${userTok}` },
+        body: { guestSessionId: guestSid, action: 'merge' }
+      });
+      assert.equal(mergeRes.status, 200);
+      assert.equal(mergeRes.body.data.merged, true);
+      assert.equal(mergeRes.body.data.movedCount, 2);
+
+      // 5. Verify exact chronological order: [oldAccountMsg, systemDivider, guestUserMsg, guestBotMsg]
+      const afterRes = await requestJson('GET', `/api/chat/messages?sessionId=${encodeURIComponent(userSid)}`, {
+        headers: { Authorization: `Bearer ${userTok}` }
+      });
+      assert.equal(afterRes.status, 200);
+      const msgs = afterRes.body.data.messages;
+      assert.equal(msgs.length, 4);
+      assert.equal(msgs[0].message, 'Old account question');
+      assert.equal(msgs[1].sender_type, 'system');
+      assert.ok(msgs[1].message.includes('khách vãng lai'));
+      assert.equal(msgs[2].message, 'Guest asks about Rexy');
+      assert.equal(msgs[3].message, 'Guest bot reply');
+
+      // 6. Guest conversation row must be cleaned up
+      const gCheck = await db.query('SELECT id FROM chat_conversations WHERE id = @gid', { gid: guestConvId });
+      assert.equal(gCheck.recordset.length, 0);
+      guestConvId = null;
+    } finally {
+      if (userConvId) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: userConvId }).catch(() => {});
+        await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: userConvId }).catch(() => {});
+      }
+      if (guestConvId) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: guestConvId }).catch(() => {});
+        await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: guestConvId }).catch(() => {});
+      }
+    }
+  });
 });

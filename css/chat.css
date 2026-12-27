@@ -2541,4 +2541,121 @@ body.dark-mode .ai-chat-window {
   border-color: #334155;
 }
 
+/* Guest-to-Account Chat Merge Prompt Banner & System Divider (Plan A) */
+.ai-chat-guest-merge-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #eff6ff;
+  border-bottom: 1px solid #bfdbfe;
+  font-size: 12px;
+  color: #1e3a8a;
+}
+
+.ai-guest-merge-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.ai-guest-merge-text i {
+  color: var(--color-primary, #2563eb);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.ai-guest-merge-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.btn-guest-merge-ok,
+.btn-guest-merge-skip {
+  padding: 5px 11px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.btn-guest-merge-ok {
+  border: none;
+  background: var(--color-primary, #0284c7);
+  color: #ffffff;
+}
+
+.btn-guest-merge-ok:hover { opacity: 0.92; }
+
+.btn-guest-merge-skip {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+}
+
+.btn-guest-merge-skip:hover {
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.chat-system-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+}
+
+.chat-system-divider::before,
+.chat-system-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.chat-system-divider span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  max-width: 85%;
+  line-height: 1.35;
+}
+
+[data-theme="dark"] .ai-chat-guest-merge-banner {
+  background: rgba(30, 58, 138, 0.25);
+  border-bottom-color: rgba(59, 130, 246, 0.35);
+  color: #dbeafe;
+}
+
+[data-theme="dark"] .btn-guest-merge-skip {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .chat-system-divider::before,
+[data-theme="dark"] .chat-system-divider::after {
+  background: #334155;
+}
+
+[data-theme="dark"] .chat-system-divider span {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
 
