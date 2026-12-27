@@ -98,7 +98,10 @@ let inMemoryCoupons = [...DEFAULT_ADMIN_COUPONS];
 let isTableInitialized = false;
 
 async function ensureTable() {
-  if (isTableInitialized) return;
+  if (isTableInitialized || !db.shouldRunRuntimeDdl()) {
+    isTableInitialized = true;
+    return;
+  }
   try {
     await db.query(`
       CREATE TABLE IF NOT EXISTS Coupons (

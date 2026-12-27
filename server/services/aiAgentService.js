@@ -293,6 +293,7 @@ const sessionBuckets = new Map();
 let usageTableReadyPromise = null;
 
 function ensureAiUsageTable() {
+  if (!db.shouldRunRuntimeDdl()) return Promise.resolve();
   if (!usageTableReadyPromise) {
     usageTableReadyPromise = db.query(`
       CREATE TABLE IF NOT EXISTS ai_usage_daily (
@@ -610,6 +611,22 @@ function tryFastPathFaq(userMessage, storeData) {
   const asksBoxCard = (/\bbox\b/.test(t) && /\b(card|vi|blister)\b/.test(t))
     || /\b(phan biet box|box khac card|ban hop va ban vi|hop giay va vi)\b/.test(t);
   const asksCreators = /\b(ai tao web|ai la nguoi tao web|ai lam web|nhom tac gia|tac gia web|do an nay)\b/.test(t);
+  // Pure short greeting or gratitude only (never intercept "ok/dạ/vâng" which confirm an active order)
+  const isPureGreeting = /^(hi+|he+l+o+|hey+|chao|xin chao|chao shop|chao ban|chao em|chao bot|chao be bot|alo+|shop oi|bot oi|be bot oi|good morning|good afternoon|good evening)(?:\s+(?:nha|nhe|a))?[!?.~\s]*$/.test(t);
+  const isPureThanks = /^(cam on|cam on shop|cam on em|cam on ban|cam on bot|cam on be bot|thank you|thanks|tks|ty)(?:\s+(?:nhieu|nha|nhe|a|lam|rat nhieu))?[!?.~\s]*$/.test(t);
+
+  if (isPureGreeting) {
+    return {
+      message: `Dạ **MINI GT STORE BIÊN HÒA** xin chào anh/chị! Em là **Bé Bot AI 1:64**, sẵn sàng tra kho, báo giá **Box / Card**, check mã giảm giá và hỗ trợ lên đơn tự động 24/7.\nAnh/chị đang tìm mẫu xe nào hay cần em hỗ trợ gì ạ?`,
+      suggestions: ['Xe nào đang có sẵn?', 'Shop đang có mã giảm giá nào?', 'Phân biệt Box và Card']
+    };
+  }
+  if (isPureThanks) {
+    return {
+      message: `Dạ không có chi ạ! Khi nào anh/chị cần tra mẫu xe 1:64 mới, săn mã giảm giá hay kiểm tra đơn SPX cứ nhắn cho em bất cứ lúc nào nhé!`,
+      suggestions: ['Xe nào đang có sẵn?', 'Kiểm tra đơn hàng của tôi']
+    };
+  }
 
   if (asksAddress && asksShipping) {
     return {

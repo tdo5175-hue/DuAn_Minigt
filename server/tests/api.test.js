@@ -466,4 +466,15 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       assert.equal(Number(pEnd.recordset[0].StockBox ?? pEnd.recordset[0].stockbox), initStock);
     }
   });
+
+  it('11. Runtime DDL is disabled by default & greeting fast-path never hijacks order/car prompts', () => {
+    assert.equal(db.shouldRunRuntimeDdl(), false, 'Runtime DDL must be disabled by default to prevent cold-start locks');
+    const mockShop = { shop: { address: '38/2 Võ Thị Sáu', hours: '8:00-21:00', hotline: '0981.903.400', shippingFee: 11000 } };
+    assert.ok(tryFastPathFaq('hi', mockShop)?.message.includes('MINI GT STORE'), 'Expected instant greeting for "hi"');
+    assert.ok(tryFastPathFaq('Cảm ơn shop nhiều!', mockShop), 'Expected instant gratitude reply');
+    assert.equal(tryFastPathFaq('ok', mockShop), null, 'Must never intercept "ok" (used to confirm orders)');
+    assert.equal(tryFastPathFaq('dạ chốt đơn', mockShop), null, 'Must never intercept order confirmation');
+    assert.equal(tryFastPathFaq('hi còn 1215 ko', mockShop), null, 'Must never intercept greeting containing car SKU');
+    assert.equal(tryFastPathFaq('chào admin', mockShop), null, 'Must never intercept admin escalation');
+  });
 });

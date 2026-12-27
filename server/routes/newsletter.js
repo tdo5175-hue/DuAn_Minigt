@@ -15,7 +15,7 @@ const COOLDOWN_MS = 60 * 1000;
 
 let ensuredNewsletterCols = false;
 async function ensureNewsletterColumns() {
-  if (ensuredNewsletterCols) return;
+  if (ensuredNewsletterCols || !db.shouldRunRuntimeDdl()) return;
   try {
     await db.query(`
       ALTER TABLE Newsletter

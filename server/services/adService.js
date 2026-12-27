@@ -6,6 +6,7 @@ const { badRequest } = require('../utils/http');
 
 let _adsSchemaPromise = null;
 async function ensureAdsSchema() {
+  if (!db.shouldRunRuntimeDdl()) return;
   if (!_adsSchemaPromise) {
     _adsSchemaPromise = db.query(`
       CREATE TABLE IF NOT EXISTS store_ads (

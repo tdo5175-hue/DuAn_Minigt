@@ -106,6 +106,7 @@ async function markAdminChatNotifRead(conversationId) {
 let schemaReadyPromise = null;
 
 function ensureChatSchema() {
+  if (!db.shouldRunRuntimeDdl()) return Promise.resolve();
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
       try {
@@ -128,60 +129,6 @@ function ensureChatSchema() {
             ADD COLUMN IF NOT EXISTS reply_to_message_id INT,
             ADD COLUMN IF NOT EXISTS reply_to_preview TEXT;
         `);
-        // Đồng bộ dữ liệu cũ (nếu trước đây cờ is_escalation gắn trên tin bot thì gắn sang câu hỏi của khách ngay trước đó)
-        await db.query(`
-          UPDATE chat_messages u
-          SET needs_admin_reply = TRUE,
-              escalation_resolved = CASE WHEN c.status IN ('resolved', 'admin_joined') THEN TRUE ELSE COALESCE(u.escalation_resolved, FALSE) END,
-              escalation_reason = COALESCE(u.escalation_reason, 'not_understood')
-          FROM chat_conversations c
-          WHERE u.conversation_id = c.id
-            AND u.sender_type = 'user'
-            AND COALESCE(u.needs_admin_reply, FALSE) = FALSE
-            AND EXISTS (
-              SELECT 1 FROM chat_messages b
-              WHERE b.conversation_id = u.conversation_id
-                AND b.sender_type = 'bot'
-                AND b.is_escalation = TRUE
-                AND b.id > u.id
-                AND NOT EXISTS (
-                  SELECT 1 FROM chat_messages mid
-                  WHERE mid.conversation_id = u.conversation_id
-                    AND mid.sender_type = 'user'
-                    AND mid.id > u.id AND mid.id < b.id
-                )
-            );
-        `);
-        await db.query(`
-          UPDATE chat_conversations c
-          SET pending_admin_count = sub.cnt,
-              last_escalated_question = COALESCE(c.last_escalated_question, sub.last_q),
-              last_escalated_at = COALESCE(c.last_escalated_at, sub.last_t)
-          FROM (
-            SELECT
-              conv.id AS cid,
-              COUNT(m.id)::int AS cnt,
-              (SELECT m2.message FROM chat_messages m2
-               WHERE m2.conversation_id = conv.id AND m2.sender_type = 'user'
-                 AND COALESCE(m2.needs_admin_reply, FALSE) = TRUE
-                 AND COALESCE(m2.escalation_resolved, FALSE) = FALSE
-               ORDER BY m2.id DESC LIMIT 1) AS last_q,
-              (SELECT m2.created_at FROM chat_messages m2
-               WHERE m2.conversation_id = conv.id AND m2.sender_type = 'user'
-                 AND COALESCE(m2.needs_admin_reply, FALSE) = TRUE
-                 AND COALESCE(m2.escalation_resolved, FALSE) = FALSE
-               ORDER BY m2.id DESC LIMIT 1) AS last_t
-            FROM chat_conversations conv
-            LEFT JOIN chat_messages m
-              ON m.conversation_id = conv.id
-              AND m.sender_type = 'user'
-              AND COALESCE(m.needs_admin_reply, FALSE) = TRUE
-              AND COALESCE(m.escalation_resolved, FALSE) = FALSE
-            GROUP BY conv.id
-          ) sub
-          WHERE c.id = sub.cid;
-        `);
-        // Tối ưu hóa chỉ mục (Indexes) B-Tree để truy vấn siêu tốc O(log N) dù có hàng triệu tin nhắn
         await db.query(`
           CREATE INDEX IF NOT EXISTS idx_chat_conv_session ON chat_conversations(session_id);
           CREATE INDEX IF NOT EXISTS idx_chat_conv_user_id ON chat_conversations(user_id);
@@ -189,7 +136,6 @@ function ensureChatSchema() {
           CREATE INDEX IF NOT EXISTS idx_chat_conv_guest_prune ON chat_conversations(user_id, is_pinned, created_at);
           CREATE INDEX IF NOT EXISTS idx_chat_msg_conv_id ON chat_messages(conversation_id, id);
         `);
-        // Kích hoạt dọn dẹp ngầm tự động các phiên chat khách vãng lai chưa ghim quá 7 ngày
         pruneExpiredGuestConversations().catch(() => {});
       } catch (err) {
         schemaReadyPromise = null;
@@ -205,7 +151,7 @@ function ensureChatSchema() {
 // =====================================================================
 let _lastGuestChatPruneAt = 0;
 let _guestPruneInFlight = null;
-const PRUNE_THROTTLE_MS = 10 * 60 * 1000; // 10 phút / lần trên mỗi instance
+const PRUNE_THROTTLE_MS = 60 * 60 * 1000; // 60 phút / lần trên mỗi instance (chạy nền không chặn request)
 
 async function pruneExpiredGuestConversations({ force = false } = {}) {
   if (_guestPruneInFlight) return _guestPruneInFlight;
@@ -509,7 +455,7 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
   let resolveLock = null;
   try {
     await ensureChatSchema();
-    await pruneExpiredGuestConversations();
+    pruneExpiredGuestConversations().catch(() => {});
 
     const sessionId = String(req.body.sessionId || '').trim();
     const userMessage = String(req.body.message || '').trim();
@@ -953,7 +899,7 @@ router.get('/unread-count', optionalAuth, async (req, res, next) => {
 router.get('/messages', optionalAuth, async (req, res, next) => {
   try {
     await ensureChatSchema();
-    await pruneExpiredGuestConversations();
+    pruneExpiredGuestConversations().catch(() => {});
     await aiChatService.getStoreData();
     const catalogSig = aiChatService.getCatalogSignature();
 
@@ -1137,7 +1083,7 @@ router.get('/admin/conversations', authenticate, requireAdmin, requirePinVerifie
   try {
     await ensureChatSchema();
     const clientHash = String(req.query.clientHash || '').trim();
-    await pruneExpiredGuestConversations({ force: !clientHash });
+    pruneExpiredGuestConversations().catch(() => {});
 
     const status = String(req.query.status || 'all').trim();
     const search = String(req.query.search || '').trim();

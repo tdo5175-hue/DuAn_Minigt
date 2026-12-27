@@ -5,7 +5,7 @@ const db = require('../config/db');
 
 let _productImagesSchemaReady = false;
 async function ensureProductImagesSchema() {
-  if (_productImagesSchemaReady) return;
+  if (_productImagesSchemaReady || !db.shouldRunRuntimeDdl()) return;
   _productImagesSchemaReady = true;
   try {
     await db.query('ALTER TABLE ProductImages ALTER COLUMN ImageUrl TYPE TEXT;');

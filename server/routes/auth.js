@@ -19,9 +19,10 @@ const { ok, badRequest, unauthorized, forbidden, conflict } = require('../utils/
 // Bộ nhớ lưu tạm OTP trong bộ nhớ (kèm backup Supabase PostgreSQL)
 const otpStore = new Map();
 
-// Tự động khởi tạo các cột đồng bộ đa thiết bị (Giỏ hàng, Yêu thích, Hồ sơ mở rộng) trên bảng Users
+// Tự động khởi tạo các cột đồng bộ đa thiết bị (chỉ chạy khi bật RUN_RUNTIME_DDL=true để tránh khóa bảng Users lúc cold start)
 let userSyncColsPromise = null;
 async function ensureUserSyncColumns() {
+  if (!db.shouldRunRuntimeDdl()) return;
   if (!userSyncColsPromise) {
     userSyncColsPromise = (async () => {
       try {
@@ -40,7 +41,6 @@ async function ensureUserSyncColumns() {
   }
   return userSyncColsPromise;
 }
-ensureUserSyncColumns();
 
 function parseJsonColumn(val, fallback) {
   if (val == null) return fallback;

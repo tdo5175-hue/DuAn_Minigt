@@ -1447,12 +1447,7 @@ window.addEventListener('pagehide', () => {
     pushAccountStateToCloudNow({ merge: false, keepalive: true });
   }
 });
-
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && isCustomerAuthenticated()) {
-    pullAccountStateFromCloud(false);
-  }
-});
+// visibilitychange sync is already handled with cooldown inside initCustomerRealtimeOrderWatcher()
 
 function isCustomerAuthenticated() {
   const u = (typeof api !== 'undefined' && api && typeof api.getCurrentUser === 'function')
@@ -16780,7 +16775,7 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
   layer.appendChild(canvas);
   layer.classList.add('is-active');
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: true, desynchronized: false });
   if (!ctx) return;
 
   let w = 0;
@@ -16795,12 +16790,14 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
     const targetPxW = Math.round(nextW * nextDpr);
     const targetPxH = Math.round(nextH * nextDpr);
 
+    // Tránh reset buffer canvas khi chiều cao chỉ lệch nhỏ (< 4px) do thanh cuộn / giao diện động
+    const widthOrDprChanged = nextW !== w || nextDpr !== currentDpr;
+    const heightSignificantlyChanged = Math.abs(nextH - h) >= 4;
     if (
-      nextW !== w ||
-      nextH !== h ||
-      nextDpr !== currentDpr ||
-      canvas.width !== targetPxW ||
-      canvas.height !== targetPxH
+      w === 0 ||
+      widthOrDprChanged ||
+      heightSignificantlyChanged ||
+      canvas.width !== targetPxW
     ) {
       w = nextW;
       h = nextH;
@@ -16912,7 +16909,7 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
 
   let frameCounter = 0;
   let lastFrameTs = 0;
-  const FRAME_MIN_MS = isMob ? 33 : 24; // ~30fps mobile, ~40fps desktop — mượt nhẹ, giảm 40-50% tải GPU/CPU
+  const FRAME_MIN_MS = isMob ? 34 : 30; // ~30-33fps mượt nhẹ, tránh GPU compositor flush trên Windows Chrome
   const sleighStartTs = performance.now();
 
   const tick = (nowTs) => {
@@ -17716,7 +17713,7 @@ function initCuteBotGreetings() {
   }, { passive: true });
 
   setInterval(() => {
-    if (isChatOpen || document.hidden || window.innerWidth <= 768) return;
+    if (isChatOpen || document.hidden || window.innerWidth <= 768 || greetEl.classList.contains('is-auto-hidden')) return;
     gIdx = (gIdx + 1) % greetings.length;
     greetEl.textContent = greetings[gIdx];
   }, 5500);

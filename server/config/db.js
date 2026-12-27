@@ -75,15 +75,21 @@ function normalizeRows(rows) {
 let pool = null;
 let isConnected = false;
 
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+// Schema is already migrated on Supabase; skip locking ALTER/CREATE DDL on hot requests unless opted in
+function shouldRunRuntimeDdl() {
+  return process.env.RUN_RUNTIME_DDL === 'true';
+}
+
 function getPool() {
   if (!pool) {
-    const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
     pool = new Pool({
       connectionString: CONNECTION_STRING,
       ssl: { rejectUnauthorized: false },
-      max: isVercel ? 4 : 10,
-      idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 10000
+      max: IS_VERCEL ? 6 : 10,
+      idleTimeoutMillis: 15000,
+      connectionTimeoutMillis: 15000
     });
 
     pool.on('connect', () => {
@@ -154,10 +160,28 @@ function transformQuery(queryString, params = {}) {
   return { text, values };
 }
 
+function isTransientConnError(err) {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || '');
+  return (
+    code === '57P01' ||
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    /Connection terminated unexpectedly|timeout exceeded when trying to connect|Client has encountered a connection error/i.test(msg)
+  );
+}
+
 async function query(queryString, params = {}) {
   const p = getPool();
   const { text, values } = transformQuery(queryString, params);
-  const res = await p.query(text, values);
+  let res;
+  try {
+    res = await p.query(text, values);
+  } catch (err) {
+    if (!isTransientConnError(err)) throw err;
+    res = await p.query(text, values);
+  }
 
   const normalized = normalizeRows(res.rows);
   res.rows = normalized;
@@ -197,5 +221,6 @@ module.exports = {
   getPool,
   query,
   withTransaction,
+  shouldRunRuntimeDdl,
   isConnected: () => isConnected
 };

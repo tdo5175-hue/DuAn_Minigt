@@ -492,7 +492,7 @@ function generateGiftRedemptionCode() {
 
 let redemptionColsEnsured = false;
 async function ensureRedemptionCols(qFn = db.query) {
-  if (redemptionColsEnsured) return;
+  if (redemptionColsEnsured || !db.shouldRunRuntimeDdl()) return;
   try {
     await qFn(`
       ALTER TABLE loyalty_redemptions

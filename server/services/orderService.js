@@ -50,7 +50,7 @@ async function isOrderItemLineTotalGenerated() {
 
 let _pickupSchemaReady = false;
 async function ensurePickupColumns() {
-  if (_pickupSchemaReady) return;
+  if (_pickupSchemaReady || !db.shouldRunRuntimeDdl()) return;
   _pickupSchemaReady = true;
   try {
     await db.query(`

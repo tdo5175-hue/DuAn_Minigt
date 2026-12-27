@@ -8,6 +8,7 @@ const db = require('../config/db');
 let notificationSchemaPromise = null;
 
 async function ensureNotificationSchema() {
+  if (!db.shouldRunRuntimeDdl()) return;
   if (!notificationSchemaPromise) {
     notificationSchemaPromise = (async () => {
       try {

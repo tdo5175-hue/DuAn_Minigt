@@ -479,7 +479,7 @@ function normalizeRibbonLogos(raw) {
 
 let ensuredTextCol = false;
 async function ensureSettingsTextColumn() {
-  if (ensuredTextCol) return;
+  if (ensuredTextCol || !db.shouldRunRuntimeDdl()) return;
   try {
     await db.query('ALTER TABLE Settings ALTER COLUMN SettingValue TYPE TEXT');
     ensuredTextCol = true;

@@ -13940,6 +13940,8 @@ body.dark-mode .card-brand-logo-badge {
   z-index: 1015;
   overflow: hidden;
   display: none;
+  contain: layout style size;
+  isolation: isolate;
 }
 
 .seasonal-effects-layer.is-active {
@@ -14005,7 +14007,8 @@ body.dark-mode .card-brand-logo-badge {
   pointer-events: none;
   z-index: 1016;
   display: block;
-  transform: translateZ(0);
+  contain: strict;
+  backface-visibility: hidden;
 }
 
 .seasonal-scene-ornament {
