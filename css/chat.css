@@ -2510,6 +2510,31 @@ body.dark-mode .ai-chat-window {
   color: #38bdf8;
 }
 
+.ai-chat-unread-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 21px;
+  text-align: center;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.45);
+  z-index: 9;
+  animation: aiUnreadPop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes aiUnreadPop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
 [data-theme="dark"] .payos-card-timer.is-expired {
   background: #1e293b;
   color: #94a3b8;

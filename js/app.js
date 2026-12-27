@@ -17766,6 +17766,7 @@ function openAiChat(focusInput = true) {
   if (launcher) launcher.classList.add('active');
   if (zaloBtn) zaloBtn.classList.add('active');
   if (dot) dot.style.display = 'none';
+  if (typeof renderChatUnreadBadge === 'function') renderChatUnreadBadge(0);
 
   syncMobileChatViewport();
 
@@ -17819,6 +17820,64 @@ function toggleAiChat() {
   }
 }
 window.toggleAiChat = toggleAiChat;
+
+function renderChatUnreadBadge(count, previewText = '') {
+  const badge = document.getElementById('aiChatUnreadBadge');
+  const greeting = document.getElementById('aiLauncherGreeting');
+  const n = Math.max(0, parseInt(count, 10) || 0);
+  if (badge) {
+    if (n > 0 && !isChatOpen) {
+      badge.textContent = n > 9 ? '9+' : String(n);
+      badge.style.display = 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+  if (greeting) {
+    if (n > 0 && !isChatOpen && previewText) {
+      greeting.textContent = previewText.length > 34 ? `${previewText.slice(0, 34)}…` : previewText;
+    } else if (n === 0) {
+      greeting.textContent = 'Hỏi Bé Bot 1:64 nè!';
+    }
+  }
+}
+
+let _chatUnreadPollTimer = null;
+async function checkChatUnreadCount() {
+  if (isChatOpen || document.hidden) return;
+  try {
+    const sessionId = getChatSessionId();
+    if (!sessionId) return;
+    const res = await api.get('/api/chat/unread-count', { sessionId });
+    if (res && res.data) {
+      renderChatUnreadBadge(res.data.unreadCount, res.data.latestPreview);
+    }
+  } catch (_) {}
+}
+
+function startChatUnreadBackgroundMonitor() {
+  if (_chatUnreadPollTimer) return;
+  setTimeout(() => checkChatUnreadCount(), 3500);
+  _chatUnreadPollTimer = setInterval(checkChatUnreadCount, 25000);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('DOMContentLoaded', startChatUnreadBackgroundMonitor);
+  if (document.readyState !== 'loading') startChatUnreadBackgroundMonitor();
+}
+
+function getSmartChatTypingLabel(text) {
+  const norm = String(text || '').toLowerCase();
+  if (/\b0[35789]\d{7,9}\b/.test(norm) || /xác nhận|lên đơn|chốt đơn|cọc 30|full 100|đặt lại đơn/.test(norm)) {
+    return 'Bé Bot đang đối chiếu địa chỉ & tạo đơn...';
+  }
+  if (/spx|vận đơn|đơn hàng|mgt-20|đã chuyển|duyệt chưa/.test(norm)) {
+    return 'Bé Bot đang kiểm tra đơn & mã SPX...';
+  }
+  if (/mgt|pr\d|giá|còn hàng|bản box|bản card|bản vỉ|giỏ hàng|voucher|mã giảm/.test(norm)) {
+    return 'Bé Bot đang tra kho 1:64 sống...';
+  }
+  return 'Bé Bot đang suy nghĩ...';
+}
 
 function openOrderFromChat(orderCode) {
   if (!orderCode) return;
@@ -18738,7 +18797,7 @@ async function handleSendChatMessage(e) {
       <span class="ai-typing-dot"></span>
       <span class="ai-typing-dot"></span>
     </span>
-    <span class="ai-typing-label">Bé Bot đang suy nghĩ...</span>
+    <span class="ai-typing-label">${escapeHtml(getSmartChatTypingLabel(text))}</span>
   `;
   box.appendChild(typingEl);
   scrollChatToBottom();

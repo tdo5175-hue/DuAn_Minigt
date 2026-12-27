@@ -242,8 +242,8 @@ const DEFAULT_GEMINI_MODELS = [
 ];
 
 const DEFAULT_GROQ_MODELS = [
-  process.env.GROQ_MODEL || process.env.LLM_MODEL || 'openai/gpt-oss-120b',
-  'openai/gpt-oss-20b',
+  process.env.GROQ_MODEL || process.env.LLM_MODEL || 'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b',
   'qwen/qwen3.8-27b'
 ];
 
@@ -252,15 +252,35 @@ const DEFAULT_CLOUDFLARE_MODELS = [
   '@cf/meta/llama-3.1-8b-instruct-fast'
 ];
 
-const LLM_TIMEOUT_MS = Math.max(5000, Number(process.env.GEMINI_TIMEOUT_MS) || 14000);
+const LLM_TIMEOUT_MS = Math.max(5000, Number(process.env.GEMINI_TIMEOUT_MS) || 8500);
+const LLM_ORDER_TIMEOUT_MS = Math.max(LLM_TIMEOUT_MS, 14000);
 const MAX_TOOL_ROUNDS = 5;
 const MAX_HISTORY_TURNS = 12;
 const MAX_HISTORY_CHARS = 500;
 const SESSION_RATE_WINDOW_MS = 60 * 1000;
 const SESSION_MAX_MSGS_PER_MIN = 8;
 const COOLDOWN_ON_429_MS = 45 * 1000;
+const BROKEN_MODEL_COOLDOWN_MS = 30 * 60 * 1000;
 
 const providerCooldownUntil = { gemini: 0, groq: 0, cloudflare: 0 };
+const modelCooldownUntil = new Map();
+
+function isModelCoolingDown(provider, modelName) {
+  return Date.now() < (modelCooldownUntil.get(`${provider}:${modelName}`) || 0);
+}
+
+function markModelCooldown(provider, modelName, ms) {
+  modelCooldownUntil.set(`${provider}:${modelName}`, Date.now() + ms);
+}
+
+function resolveTurnTimeoutMs(userMessage, hasCreatedOrder) {
+  if (hasCreatedOrder) return LLM_ORDER_TIMEOUT_MS;
+  const t = normVi(userMessage);
+  if (/(xac nhan|len don|chot don|dat hang|dat coc|coc 30|full 100|dat lai don)/.test(t)) {
+    return LLM_ORDER_TIMEOUT_MS;
+  }
+  return LLM_TIMEOUT_MS;
+}
 
 function hasCloudflareWorkersAi() {
   return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
@@ -537,13 +557,15 @@ function formatVnd(n) {
   return `${Math.round(Number(n) || 0).toLocaleString('vi-VN')}đ`;
 }
 
+// Tối ưu tốc độ phản hồi: mặc định thinkingBudget = 0 (~1.5-3s), chỉ bật 256 token cho câu so sánh/chọn combo/quà tặng thật sự
 function computeThinkingBudget(userMessage) {
   const t = normVi(userMessage);
   if (!t || t.length < 18) return 0;
-  const needsDeepReasoning = /(so sanh|khac nhau|nen mua|nen chon|tu van|goi y|combo|ngan sach|tam gia|duoi \d|khoang \d|qua tang|tang ban|nguoi moi|giu gia|suu tam|tinh tien|tong cong|ap ma|voucher|freeship|tai sao|vi sao|\bvs\b|hay la)/.test(t)
-    || t.length > 90
+  // Không bật suy luận chậm khi khách đang gửi SĐT/địa chỉ hoặc chốt đặt hàng
+  if (/\b0[35789]\d{7,9}\b/.test(t) || /(xac nhan|len don|chot don|coc 30|full 100|da chuyen)/.test(t)) return 0;
+  const needsDeepReasoning = /(so sanh|khac nhau|nen mua|nen chon|combo|ngan sach|qua tang|tang ban|nguoi moi|giu gia|\bvs\b|hay la)/.test(t)
     || (t.match(/\?/g) || []).length >= 2;
-  return needsDeepReasoning ? 512 : 0;
+  return needsDeepReasoning ? 256 : 0;
 }
 
 function buildTrimmedHistory(history) {
@@ -1631,6 +1653,7 @@ function buildAgentSystemPrompt(opts = {}, storeData = null) {
     '     (e) Tóm tắt báo giá từ `calculate_order_quote` và hỏi khách xác nhận chốt đơn. CHỈ khi khách đồng ý chốt đơn mới gọi THẲNG `create_order_from_chat` với `confirmed_by_customer: true` (không cần gọi lại 3 tool kiểm tra trước đó vì `create_order_from_chat` đã tự đối chiếu kho & địa chỉ).',
     '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật, nhắc rõ **mã QR PayOS có hiệu lực 5 phút** (quá 5 phút chưa chuyển hệ thống tự hủy đơn & hoàn kho) và hướng dẫn khách quét QR/bấm nút **Mở cổng PayOS** ở thẻ bên dưới. KHÔNG tự dán URL hay link markdown `[Thanh toán...](https://pay.payos.vn/...)` vì thẻ QR tương tác đã tự đính kèm ngay dưới tin nhắn. Khi chuyển xong PayOS tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX.',
     '   - Nếu khách nhắn "đã chuyển" (hoặc hỏi đơn đã duyệt chưa): LUÔN gọi `get_my_account_and_orders` truyền kèm `order_code` để kiểm tra trạng thái thật từ PostgreSQL/PayOS; nếu vẫn `UNPAID/PENDING` thì TUYỆT ĐỐI KHÔNG xác nhận đã nhận tiền — nhắc khách chờ 10–30 giây rồi bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS.',
+    '   - Nếu khách nhắn "Đặt lại đơn #MGT-..." (sau khi đơn cũ hết hạn 5 phút): đối chiếu lại mẫu xe, số lượng, tên/SĐT/địa chỉ từ lịch sử hội thoại, xác nhận lại hình thức thanh toán (Full 100% hay Cọc 30%) rồi gọi `create_order_from_chat` tạo đơn mới ngay.',
     '5. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
   ].filter(Boolean).join('\n');
 }
@@ -1667,6 +1690,7 @@ async function runGeminiAgent({ userMessage, history, storeData, opts, requestSt
   const modelsToTry = Array.from(new Set(DEFAULT_GEMINI_MODELS.filter(Boolean)));
 
   for (const modelName of modelsToTry) {
+    if (isModelCoolingDown('gemini', modelName)) continue;
     const contents = baseContents.map(c => ({ role: c.role, parts: c.parts.map(p => ({ ...p })) }));
     const collectedSkus = new Set();
     const escalationState = { triggered: false, reason: null, summary: null };
@@ -1680,7 +1704,8 @@ async function runGeminiAgent({ userMessage, history, storeData, opts, requestSt
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+      const timeoutMs = resolveTurnTimeoutMs(userMessage, Boolean(requestState?.createdOrder));
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const generationConfig = {
           temperature: 0.25,
@@ -1708,26 +1733,30 @@ async function runGeminiAgent({ userMessage, history, storeData, opts, requestSt
         );
 
         if (resp.status === 429) {
-          await recordAiUsage({
+          markModelCooldown('gemini', modelName, COOLDOWN_ON_429_MS);
+          recordAiUsage({
             provider: 'gemini',
             apiCalls: 1,
             rateLimit429: 1,
             model: modelName,
             errorMsg: `HTTP 429 on ${modelName}`
-          });
+          }).catch(() => {});
           switchNextModel = true;
           break;
         }
 
         if (!resp.ok) {
           const errBody = await resp.text().catch(() => '');
-          await recordAiUsage({
+          if (resp.status === 400 || resp.status === 404) {
+            markModelCooldown('gemini', modelName, BROKEN_MODEL_COOLDOWN_MS);
+          }
+          recordAiUsage({
             provider: 'gemini',
             apiCalls: 1,
             errors: 1,
             model: modelName,
             errorMsg: `HTTP ${resp.status}: ${errBody.slice(0, 140)}`
-          });
+          }).catch(() => {});
           switchNextModel = true;
           break;
         }
@@ -1875,6 +1904,7 @@ async function runOpenAiCompatAgent({
   const tools = toOpenAiTools();
 
   for (const modelName of candidateModels) {
+    if (isModelCoolingDown(providerName, modelName)) continue;
     const messages = baseMessages.map(m => ({ ...m }));
     const collectedSkus = new Set();
     const escalationState = { triggered: false, reason: null, summary: null };
@@ -1888,7 +1918,8 @@ async function runOpenAiCompatAgent({
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+      const timeoutMs = resolveTurnTimeoutMs(userMessage, Boolean(requestState?.createdOrder));
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         apiCalls += 1;
         const resp = await fetch(`${baseUrl}/chat/completions`, {
@@ -1909,26 +1940,30 @@ async function runOpenAiCompatAgent({
         });
 
         if (resp.status === 429) {
-          await recordAiUsage({
+          markModelCooldown(providerName, modelName, COOLDOWN_ON_429_MS);
+          recordAiUsage({
             provider: providerName,
             apiCalls: 1,
             rateLimit429: 1,
             model: modelName,
             errorMsg: `HTTP 429 on ${modelName}`
-          });
+          }).catch(() => {});
           tryNext = true;
           break;
         }
 
         if (!resp.ok) {
           const errBody = await resp.text().catch(() => '');
-          await recordAiUsage({
+          if (resp.status === 400 || resp.status === 404) {
+            markModelCooldown(providerName, modelName, BROKEN_MODEL_COOLDOWN_MS);
+          }
+          recordAiUsage({
             provider: providerName,
             apiCalls: 1,
             errors: 1,
             model: modelName,
             errorMsg: `HTTP ${resp.status}: ${errBody.slice(0, 140)}`
-          });
+          }).catch(() => {});
           tryNext = true;
           break;
         }

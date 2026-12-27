@@ -17,6 +17,7 @@ const { createRateLimiter, isAllowedCorsOrigin } = require('../middleware/securi
 const {
   validateVietnameseAddress,
   tryFastPathFaq,
+  computeThinkingBudget,
   matchExactProductByCode,
   findSimilarInStockProducts,
   buildCompactCatalogIndex,
@@ -377,6 +378,92 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       }
       const pEnd = await db.query('SELECT StockBox FROM Products WHERE ProductId = @id', { id: productId });
       assert.equal(Number(pEnd.recordset[0].StockBox ?? pEnd.recordset[0].stockbox), initStock, 'Stock must be restored identically');
+    }
+  });
+
+  it('10. Proactive order milestones (PREPARING, SPX Tracking, DELIVERED), unread-count API & fast thinking budget work cleanly', async () => {
+    // 1. Speed optimization: shipping/order/simple queries use 0 thinking tokens; comparisons use 256
+    assert.equal(computeThinkingBudget('Tân, sdt: 0972935953, địa chỉ: 123A Hẻm 174, Đường Hàn Thuyên, Trấn Biên, Đồng Nai'), 0);
+    assert.equal(computeThinkingBudget('cọc 30% đi xác nhận lên đơn luôn'), 0);
+    assert.equal(computeThinkingBudget('So sánh bản Box và bản Card của Porsche Roxy vs Rexy nên mua con nào?'), 256);
+
+    const pRes = await db.query('SELECT ProductId, StockBox FROM Products WHERE StockBox >= 2 ORDER BY ProductId ASC LIMIT 1');
+    const productId = pRes.recordset[0].ProductId ?? pRes.recordset[0].productid;
+    const initStock = Number(pRes.recordset[0].StockBox ?? pRes.recordset[0].stockbox);
+    const guestSid = `mgt_guest_spxlife_${Date.now()}`;
+    let convId = null;
+    let ord = null;
+
+    try {
+      const cIns = await db.query(
+        `INSERT INTO chat_conversations (session_id, user_id, customer_name, status, unread_customer)
+         VALUES (@sid, NULL, 'Test SPX Push', 'bot_active', 0) RETURNING id`,
+        { sid: guestSid }
+      );
+      convId = cIns.recordset[0].id;
+
+      ord = await orderService.createOrder({
+        fullName: 'Test SPX Push',
+        phone: '0912345672',
+        address: '123A Hàn Thuyên, Phường Trấn Biên, Tỉnh Đồng Nai',
+        shippingMethod: 'SPX',
+        paymentMethod: 'DEPOSIT',
+        items: [{ productId, packType: 'box', quantity: 1 }]
+      }, null);
+
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message)
+         VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg)`,
+        { cid: convId, msg: `[PAYOS_CARD:${ord.code}|${ord.depositAmount}|1|${ord.payableOnDelivery}|https://pay.payos.vn/web/spxtest|970422|0981903400|DO%20QUOC%20THINH|${Date.now() + 300000}]` }
+      );
+
+      // Step A: Paid -> CONFIRMED
+      await orderService.updatePaymentStatus(ord.id, 'PARTIALLY_PAID', { paidAmount: ord.depositAmount });
+
+      // Step B: PREPARING
+      await orderService.transitionOrderStatus(ord.id, 'PREPARING', { isAdmin: true, note: 'Bắt đầu đóng gói' });
+
+      // Step C: SHIPPING + SPX Tracking Code (idempotent on duplicate same tracking, posts again if tracking changed)
+      const track1 = 'SPXVN2612TEST01';
+      await orderService.transitionOrderStatus(ord.id, 'SHIPPING', {
+        isAdmin: true,
+        trackingCode: track1,
+        trackingCarrier: 'SPX Express',
+        note: 'Bàn giao SPX'
+      });
+      const dupTrack = await notifyOrderPaymentEvent(ord, { eventType: 'TRACKING_ASSIGNED', trackingCode: track1 });
+      assert.equal(dupTrack.posted, false);
+      assert.equal(dupTrack.reason, 'already_notified');
+
+      // Step D: DELIVERED
+      await orderService.transitionOrderStatus(ord.id, 'DELIVERED', { isAdmin: true, note: 'Giao thành công' });
+
+      // Verify unread-count endpoint reports unread notifications without clearing them
+      const unreadRes = await requestJson('GET', `/api/chat/unread-count?sessionId=${encodeURIComponent(guestSid)}`);
+      assert.equal(unreadRes.status, 200);
+      assert.ok(Number(unreadRes.body.data.unreadCount) >= 4, 'Expected >= 4 proactive unread messages, got: ' + JSON.stringify(unreadRes.body));
+
+      // Verify all 4 lifecycle messages exist in chat_messages
+      const msgsRes = await db.query('SELECT message FROM chat_messages WHERE conversation_id = @cid ORDER BY id ASC', { cid: convId });
+      const joined = msgsRes.recordset.map(r => r.message).join('\n');
+      assert.ok(joined.includes('đối soát thành công'), 'Missing PAID message');
+      assert.ok(joined.includes('đang tiến hành đóng gói'), 'Missing PREPARING message');
+      assert.ok(joined.includes(track1) && joined.includes('https://spx.vn/detail/' + track1), 'Missing SPX tracking message');
+      assert.ok(joined.includes('đã được giao thành công'), 'Missing DELIVERED message');
+    } finally {
+      if (ord) {
+        await db.query('UPDATE Products SET StockBox = StockBox + 1 WHERE ProductId = @id', { id: productId }).catch(() => {});
+        await db.query('DELETE FROM OrderStatusHistory WHERE OrderId = @oid', { oid: ord.id }).catch(() => {});
+        await db.query('DELETE FROM OrderItems WHERE OrderId = @oid', { oid: ord.id }).catch(() => {});
+        await db.query('DELETE FROM Orders WHERE OrderId = @oid', { oid: ord.id }).catch(() => {});
+        await db.query('DELETE FROM Notifications WHERE Message LIKE @pat', { pat: `%${ord.code}%` }).catch(() => {});
+      }
+      if (convId) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: convId }).catch(() => {});
+        await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: convId }).catch(() => {});
+      }
+      const pEnd = await db.query('SELECT StockBox FROM Products WHERE ProductId = @id', { id: productId });
+      assert.equal(Number(pEnd.recordset[0].StockBox ?? pEnd.recordset[0].stockbox), initStock);
     }
   });
 });

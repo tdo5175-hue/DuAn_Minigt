@@ -789,6 +789,29 @@ async function transitionOrderStatus(orderIdOrCode, toStatus, { note, cancelReas
     }).catch((err) => {
       console.warn('[Notification] notifyOrderStatusChanged warning:', err.message);
     });
+
+    // Chủ động bắn tin nhắn tiến trình đơn hàng vào khung chat AI cho khách (idempotent, 0 tốn token AI)
+    if (target === 'PREPARING') {
+      await chatOrderNotifyService.notifyOrderPaymentEvent(finalOrder, {
+        eventType: 'PREPARING',
+        isPreOrderArrived: resOrder.isPreOrderArrived
+      }).catch(() => {});
+    } else if (target === 'SHIPPING' && trackingCode) {
+      await chatOrderNotifyService.notifyOrderPaymentEvent(finalOrder, {
+        eventType: 'TRACKING_ASSIGNED',
+        trackingCode,
+        trackingCarrier: trackingCarrier || 'SPX Express'
+      }).catch(() => {});
+    } else if (target === 'DELIVERED') {
+      await chatOrderNotifyService.notifyOrderPaymentEvent(finalOrder, {
+        eventType: 'DELIVERED'
+      }).catch(() => {});
+    } else if (target === 'CANCELLED' && Boolean(isAdmin) && !/sau 5 phút/i.test(String(cancelReason || note || ''))) {
+      await chatOrderNotifyService.notifyOrderPaymentEvent(finalOrder, {
+        eventType: 'ADMIN_CANCELLED',
+        cancelReason: cancelReason || note || null
+      }).catch(() => {});
+    }
   }
 
   if (target === 'DELIVERED' && finalOrder && (finalOrder.email || finalOrder.customer?.email)) {

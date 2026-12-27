@@ -1704,6 +1704,15 @@ router.put('/orders/:id/tracking', async (req, res, next) => {
         trackingCarrier: carrier || 'SPX Express',
         isAdminActor: true
       }).catch(() => {});
+
+      if (prevTracking !== cleanTracking) {
+        const chatOrderNotifyService = require('../services/chatOrderNotifyService');
+        await chatOrderNotifyService.notifyOrderPaymentEvent(updated, {
+          eventType: 'TRACKING_ASSIGNED',
+          trackingCode: cleanTracking,
+          trackingCarrier: carrier || 'SPX Express'
+        }).catch(() => {});
+      }
     }
     await auditService.logAdminAction({
       req,

@@ -914,6 +914,40 @@ function enrichMessagesWithLiveCards(rows = []) {
 }
 
 /**
+ * 1B. GET /api/chat/unread-count — Kiểm tra siêu nhẹ số tin nhắn mới chưa đọc cho nút tròn Bé Bot (KHÔNG xóa trạng thái chưa đọc)
+ */
+router.get('/unread-count', optionalAuth, async (req, res, next) => {
+  try {
+    await ensureChatSchema();
+    const sessionId = String(req.query.sessionId || '').trim();
+    if (!sessionId && !(req.user && req.user.userId)) {
+      return ok(res, { unreadCount: 0, latestPreview: '' });
+    }
+    const resolvedCtx = await resolveCanonicalConversation({
+      sessionId,
+      reqUser: req.user,
+      createIfMissing: false
+    });
+    if (!resolvedCtx.conv) {
+      return ok(res, { unreadCount: 0, latestPreview: '' });
+    }
+    const unreadCount = Math.max(0, Number(resolvedCtx.conv.unread_customer || 0));
+    let latestPreview = '';
+    if (unreadCount > 0) {
+      const lastBotRes = await db.query(`
+        SELECT message FROM chat_messages
+        WHERE conversation_id = @cid AND sender_type IN ('bot', 'admin')
+        ORDER BY id DESC LIMIT 1
+      `, { cid: resolvedCtx.conv.id });
+      latestPreview = String(lastBotRes.recordset?.[0]?.message || '').replace(/\[PAYOS_CARD:[^\]]+\]/g, '').replace(/\*\*|`/g, '').trim().slice(0, 90);
+    }
+    return ok(res, { unreadCount, latestPreview });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * 2. GET /api/chat/messages — Lấy lịch sử chat khách hàng (hỗ trợ đồng bộ đa thiết bị theo tài khoản + Incremental Sync `sinceId` + Đồng bộ thẻ sản phẩm sống)
  */
 router.get('/messages', optionalAuth, async (req, res, next) => {
