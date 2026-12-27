@@ -477,4 +477,41 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     assert.equal(tryFastPathFaq('hi còn 1215 ko', mockShop), null, 'Must never intercept greeting containing car SKU');
     assert.equal(tryFastPathFaq('chào admin', mockShop), null, 'Must never intercept admin escalation');
   });
+
+  it('12. Topic-based Newsletter subscription records topics & wave history on repeat registration, and public settings expose live waves', async () => {
+    const pub = await requestJson('GET', '/api/settings/public');
+    assert.equal(pub.status, 200);
+    assert.ok(Array.isArray(pub.body?.data?.newsletter_public_info?.topics), 'Public settings must expose newsletter topics');
+    assert.equal(pub.body.data.newsletter_public_info.topics.length, 5);
+
+    const testEmail = `nl.test.${Date.now()}@example.invalid`;
+    try {
+      const r1 = await requestJson('POST', '/api/newsletter', {
+        body: { email: testEmail, topics: ['f1'] }
+      });
+      assert.equal(r1.status, 201);
+      assert.equal(r1.body.data.isNew, true);
+      assert.deepEqual(r1.body.data.topics, ['f1']);
+      assert.equal(r1.body.data.waveCount, 1);
+
+      // Returning customer switches to a different topic/wave -> records second wave entry
+      const r2 = await requestJson('POST', '/api/newsletter', {
+        body: { email: testEmail, topics: ['lbwk', 'f1'] }
+      });
+      assert.equal(r2.status, 200);
+      assert.equal(r2.body.data.isNew, false);
+      assert.equal(r2.body.data.isNewWave, true);
+      assert.deepEqual(r2.body.data.topics, ['lbwk', 'f1']);
+      assert.equal(r2.body.data.waveCount, 2);
+
+      // Verify persisted columns in PostgreSQL
+      const rowRes = await db.query('SELECT Topics, LastWave, WaveHistory FROM Newsletter WHERE LOWER(Email) = @email LIMIT 1', { email: testEmail });
+      assert.equal(rowRes.recordset.length, 1);
+      const row = rowRes.recordset[0];
+      const hist = row.WaveHistory ?? row.wavehistory;
+      assert.equal(Array.isArray(hist) ? hist.length : JSON.parse(hist).length, 2);
+    } finally {
+      await db.query('DELETE FROM Newsletter WHERE LOWER(Email) = @email', { email: testEmail }).catch(() => {});
+    }
+  });
 });

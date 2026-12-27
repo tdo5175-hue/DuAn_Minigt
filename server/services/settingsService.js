@@ -9,20 +9,105 @@ const PUBLIC_KEYS = [
   'bank_id', 'bank_name', 'bank_account_no', 'bank_account_name', 'announcement',
   'store_theme_config', 'store_menu_config', 'hero_banners_config'
 ];
-const JSON_KEYS = ['store_theme_config', 'store_menu_config', 'hero_banners_config', 'custom_ribbon_presets', 'custom_ribbon_logos'];
+const JSON_KEYS = ['store_theme_config', 'store_menu_config', 'hero_banners_config', 'custom_ribbon_presets', 'custom_ribbon_logos', 'newsletter_topics_config'];
 const EDITABLE_KEYS = [
   ...PUBLIC_KEYS,
   'low_stock_threshold',
   'newsletter_batch_name',
   'newsletter_mail_subject',
   'newsletter_mail_body',
+  'newsletter_topics_config',
   'custom_ribbon_presets',
   'custom_ribbon_logos',
   'ai_daily_quota_limit',
   'ai_groq_daily_quota_limit'
 ];
 const NUMERIC_KEYS = ['shipping_fee', 'free_shipping_threshold', 'deposit_rate', 'low_stock_threshold', 'ai_daily_quota_limit', 'ai_groq_daily_quota_limit'];
-const LONG_TEXT_KEYS = ['newsletter_mail_body', 'store_theme_config', 'store_menu_config', 'hero_banners_config', 'custom_ribbon_presets', 'custom_ribbon_logos'];
+const LONG_TEXT_KEYS = ['newsletter_mail_body', 'newsletter_topics_config', 'store_theme_config', 'store_menu_config', 'hero_banners_config', 'custom_ribbon_presets', 'custom_ribbon_logos'];
+
+const NEWSLETTER_TOPICS = [
+  { key: 'preorder', label: 'Pre-Order Đợt Mới', shortLabel: 'Pre-Order' },
+  { key: 'lbwk', label: 'Liberty Walk LBWK', shortLabel: 'LBWK' },
+  { key: 'f1', label: 'Formula 1 & Motorsport', shortLabel: 'Formula 1' },
+  { key: 'ao_racing', label: 'AO Racing / GT3', shortLabel: 'AO Racing' },
+  { key: 'promo', label: 'Ưu Đãi & Voucher VIP', shortLabel: 'Ưu đãi' }
+];
+const NEWSLETTER_TOPIC_KEYS = NEWSLETTER_TOPICS.map(t => t.key);
+
+const DEFAULT_NEWSLETTER_TOPICS_CONFIG = {
+  preorder: {
+    batchName: 'Đợt mở cọc MINI GT & LBWK sắp tới',
+    subject: '[MINI GT BIÊN HÒA] Xác nhận đăng ký nhận lịch mở cọc — {batch_name}',
+    body: [
+      'Xin chào {email},',
+      '',
+      'Cảm ơn bạn đã đăng ký nhận thông báo sớm cho chủ đề {topic_name} ({batch_name}) tại {store_name}.',
+      '',
+      'Hệ thống đã lưu email của bạn vào danh sách ưu tiên. Ngay khi có lịch mở cọc chính thức, giá Box / Card và số lượng slot mới, chúng tôi sẽ gửi thông báo trực tiếp tới hộp thư này.',
+      '',
+      'Mọi nhu cầu tra cứu mẫu xe hoặc hỗ trợ đặt cọc nhanh, vui lòng liên hệ Hotline / Zalo: {hotline}.',
+      '',
+      'Trân trọng,',
+      '{store_name}'
+    ].join('\n')
+  },
+  lbwk: {
+    batchName: 'Đợt mở cọc Liberty Walk LBWK mới nhất',
+    subject: '[MINI GT BIÊN HÒA] Thông báo đợt xe Liberty Walk LBWK — {batch_name}',
+    body: [
+      'Xin chào {email},',
+      '',
+      'Bạn đã đăng ký theo dõi nhóm chủ đề {topic_name} ({batch_name}) tại {store_name}.',
+      '',
+      'Các mẫu LB-Silhouette WORKS (Silvia S15, GT-R R35, Huracán, Supra...) có số lượng giới hạn và thường hết suất cọc rất nhanh. Hệ thống sẽ ưu tiên gửi báo giá Box / Card và link giữ suất cọc 30% sớm nhất tới email này.',
+      '',
+      'Hotline / Zalo hỗ trợ: {hotline}',
+      '{store_name}'
+    ].join('\n')
+  },
+  f1: {
+    batchName: 'Đợt xe Formula 1 & Motorsport 1:64 mới',
+    subject: '[MINI GT BIÊN HÒA] Lịch xe Formula 1 1:64 — {batch_name}',
+    body: [
+      'Xin chào {email},',
+      '',
+      'Cảm ơn bạn đã đăng ký nhận tin nhóm {topic_name} ({batch_name}) tại {store_name}.',
+      '',
+      'Ngay khi các mẫu xe đua F1 bản quyền (Red Bull RB, Aston Martin AMR, McLaren, Lotus Classic...) mở cọc hoặc cập kho Biên Hòa, chúng tôi sẽ gửi thông báo kèm giá bản Box & Vỉ Card tới bạn ngay lập tức.',
+      '',
+      'Hotline / Zalo hỗ trợ: {hotline}',
+      '{store_name}'
+    ].join('\n')
+  },
+  ao_racing: {
+    batchName: 'Đợt xe IMSA AO Racing (Rexy / Roxy / Skeleton)',
+    subject: '[MINI GT BIÊN HÒA] Thông báo đợt xe AO Racing & GT3 — {batch_name}',
+    body: [
+      'Xin chào {email},',
+      '',
+      'Email của bạn đã được thêm vào danh sách ưu tiên nhóm {topic_name} ({batch_name}) tại {store_name}.',
+      '',
+      'Các phiên bản Porsche 911 GT3 R AO Racing (Rexy #80, Roxy #77, Skeleton...) và dòng GT3 IMSA sẽ được gửi thông báo sớm nhất kèm lịch về hàng và tỉ lệ săn Secret Chase 1/24.',
+      '',
+      'Hotline / Zalo hỗ trợ: {hotline}',
+      '{store_name}'
+    ].join('\n')
+  },
+  promo: {
+    batchName: 'Ưu đãi Thành viên & Voucher Săn Xe 1:64',
+    subject: '[MINI GT BIÊN HÒA] Mã ưu đãi & Deal hot 1:64 — {batch_name}',
+    body: [
+      'Xin chào {email},',
+      '',
+      'Cảm ơn bạn đã đăng ký nhận tin {topic_name} ({batch_name}) từ {store_name}.',
+      '',
+      'Bạn sẽ nhận được mã giảm giá riêng cho thành viên, thông báo xả kho cuối tuần và các combo săn xe 1:64 giá tốt nhất qua hộp thư này.',
+      '',
+      'Hotline / Zalo hỗ trợ: {hotline}',
+      '{store_name}'
+    ].join('\n')
+  }
+};
 
 const ALLOWED_THEME_KEYS = ['default', 'christmas', 'tet', 'f1_racing', 'halloween', 'black_friday'];
 const DEFAULT_THEME_CONFIG = {
@@ -414,19 +499,31 @@ const DEFAULT_SETTINGS = {
   custom_ribbon_logos: [],
   newsletter_batch_name: 'Đợt mở cọc MINI GT & LBWK sắp tới',
   newsletter_mail_subject: '[MINI GT BIÊN HÒA] Xác nhận đăng ký nhận lịch mở cọc — {batch_name}',
-  newsletter_mail_body: [
-    'Xin chào {email},',
-    '',
-    'Cảm ơn bạn đã đăng ký nhận thông báo sớm cho {batch_name} tại {store_name}.',
-    '',
-    'Hệ thống đã ghi nhận địa chỉ email của bạn vào danh sách ưu tiên. Ngay khi có lịch phát hành chính thức, giá cọc dự kiến và số lượng slot Pre-Order mới, chúng tôi sẽ gửi thông báo trực tiếp tới hộp thư này.',
-    '',
-    'Mọi nhu cầu tra cứu mẫu xe hoặc hỗ trợ đặt cọc nhanh, vui lòng liên hệ Hotline / Zalo: {hotline}.',
-    '',
-    'Trân trọng,',
-    '{store_name}'
-  ].join('\n')
+  newsletter_mail_body: DEFAULT_NEWSLETTER_TOPICS_CONFIG.preorder.body,
+  newsletter_topics_config: DEFAULT_NEWSLETTER_TOPICS_CONFIG
 };
+
+function normalizeNewsletterTopicsConfig(raw, legacy = {}) {
+  let obj = raw;
+  if (typeof obj === 'string') {
+    try { obj = JSON.parse(obj); } catch (_) { obj = {}; }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
+  const out = {};
+  for (const t of NEWSLETTER_TOPICS) {
+    const def = DEFAULT_NEWSLETTER_TOPICS_CONFIG[t.key];
+    const src = (obj[t.key] && typeof obj[t.key] === 'object') ? obj[t.key] : {};
+    const fallbackBatch = (t.key === 'preorder' && legacy.newsletter_batch_name) ? legacy.newsletter_batch_name : def.batchName;
+    const fallbackSubj = (t.key === 'preorder' && legacy.newsletter_mail_subject) ? legacy.newsletter_mail_subject : def.subject;
+    const fallbackBody = (t.key === 'preorder' && legacy.newsletter_mail_body) ? legacy.newsletter_mail_body : def.body;
+    out[t.key] = {
+      batchName: String(src.batchName ?? fallbackBatch).trim().slice(0, 200) || def.batchName,
+      subject: String(src.subject ?? fallbackSubj).trim().slice(0, 250) || def.subject,
+      body: String(src.body ?? fallbackBody).trim().slice(0, 10000) || def.body
+    };
+  }
+  return out;
+}
 
 function normalizeRibbonPresets(raw) {
   let arr = raw;
@@ -508,11 +605,14 @@ async function getAll(force = false) {
           out[k] = normalizeRibbonPresets(v);
         } else if (k === 'custom_ribbon_logos') {
           out[k] = normalizeRibbonLogos(v);
+        } else if (k === 'newsletter_topics_config') {
+          out[k] = normalizeNewsletterTopicsConfig(v, out);
         } else {
           out[k] = NUMERIC_KEYS.includes(k) ? (Number(v) || 0) : v;
         }
       }
     }
+    out.newsletter_topics_config = normalizeNewsletterTopicsConfig(out.newsletter_topics_config, out);
   } catch (err) {
     console.warn('Lỗi đọc bảng Settings từ DB, dùng cấu hình mặc định:', err.message);
   }
@@ -525,6 +625,16 @@ async function getPublic() {
   const all = await getAll(true);
   const pub = {};
   for (const k of PUBLIC_KEYS) pub[k] = all[k] ?? null;
+  const topicsCfg = normalizeNewsletterTopicsConfig(all.newsletter_topics_config, all);
+  pub.newsletter_public_info = {
+    defaultBatchName: topicsCfg.preorder.batchName,
+    topics: NEWSLETTER_TOPICS.map(t => ({
+      key: t.key,
+      label: t.label,
+      shortLabel: t.shortLabel,
+      batchName: topicsCfg[t.key]?.batchName || t.label
+    }))
+  };
   return pub;
 }
 
@@ -543,6 +653,8 @@ async function update(values) {
       val = JSON.stringify(normalizeRibbonPresets(v));
     } else if (k === 'custom_ribbon_logos') {
       val = JSON.stringify(normalizeRibbonLogos(v));
+    } else if (k === 'newsletter_topics_config') {
+      val = JSON.stringify(normalizeNewsletterTopicsConfig(v));
     } else {
       const maxLen = LONG_TEXT_KEYS.includes(k) ? 10000 : 1000;
       val = v === null || v === undefined ? '' : String(v).trim().slice(0, maxLen);
@@ -653,11 +765,15 @@ module.exports = {
   normalizeThemeConfig,
   normalizeMenuConfig,
   normalizeHeroBannersConfig,
+  normalizeNewsletterTopicsConfig,
   shippingFeeFor,
   buildVietQr,
   EDITABLE_KEYS,
   ALLOWED_THEME_KEYS,
   DEFAULT_THEME_CONFIG,
   DEFAULT_MENU_CONFIG,
-  DEFAULT_HERO_BANNERS_CONFIG
+  DEFAULT_HERO_BANNERS_CONFIG,
+  NEWSLETTER_TOPICS,
+  NEWSLETTER_TOPIC_KEYS,
+  DEFAULT_NEWSLETTER_TOPICS_CONFIG
 };

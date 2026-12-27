@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261227_08">
+  <link rel="stylesheet" href="css/style.css?v=20261227_09">
   <link rel="stylesheet" href="css/chat.css?v=20261227_03">
 </head>
 <body>
@@ -1535,27 +1535,63 @@
     </section>
 
     <!-- =====================================================================
-         11. NEWSLETTER SUBSCRIPTION
+         11. NEWSLETTER SUBSCRIPTION (TOPIC-BASED & LIVE WAVE SYNC)
          ===================================================================== -->
-    <section class="section newsletter-section" aria-label="Đăng ký nhận tin">
+    <section class="section newsletter-section" id="newsletter-subscribe" aria-label="Đăng ký nhận tin">
       <div class="container">
         <div class="newsletter-card newsletter-card-horizontal">
           <div class="newsletter-copy">
-            <span class="section-eyebrow" data-i18n="nl_eyebrow">KHÔNG BỎ LỠ MẪU HIẾM</span>
+            <div class="newsletter-eyebrow-row">
+              <span class="section-eyebrow" style="margin-bottom:0;" data-i18n="nl_eyebrow">KHÔNG BỎ LỠ MẪU HIẾM</span>
+              <span class="nl-live-wave-pill" id="nlCurrentWaveBadge">
+                <i class="fa-solid fa-bolt"></i>
+                <span id="nlCurrentWaveText">Đợt mở cọc MINI GT &amp; LBWK sắp tới</span>
+              </span>
+            </div>
             <h2 class="section-title newsletter-title" data-i18n="nl_title">ĐĂNG KÝ NHẬN THÔNG BÁO MỞ CỌC ĐỢT KẾ TIẾP</h2>
             <p class="section-desc newsletter-desc" data-i18n="nl_desc">
-              Nhận lịch mở cọc và mẫu mới từ MINI GT, LBWK, Kaido House, Pop Race qua email.
+              Chọn nhóm xe bạn quan tâm để nhận đúng lịch mở cọc, giá Box / Card và ưu đãi thành viên qua email.
             </p>
-            <div class="newsletter-trust-note" data-i18n="nl_trust_note">
-              <i class="fa-solid fa-circle-check"></i> Không spam — chỉ gửi khi mở cọc đợt mới &amp; ưu đãi thành viên.
+
+            <div class="nl-topic-picker" id="newsletterTopicSelector" role="group" aria-label="Chọn chủ đề nhận bản tin">
+              <span class="nl-topic-picker-label" data-i18n="nl_pick_label">Chủ đề bạn quan tâm:</span>
+              <div class="nl-topic-chips">
+                <button type="button" class="nl-topic-chip active" data-topic="preorder" onclick="toggleNewsletterTopic(this)">
+                  <i class="fa-solid fa-fire"></i> <span data-i18n="nl_t_preorder">Pre-Order Đợt Mới</span>
+                </button>
+                <button type="button" class="nl-topic-chip" data-topic="lbwk" onclick="toggleNewsletterTopic(this)">
+                  <i class="fa-solid fa-car-side"></i> <span data-i18n="nl_t_lbwk">Liberty Walk LBWK</span>
+                </button>
+                <button type="button" class="nl-topic-chip" data-topic="f1" onclick="toggleNewsletterTopic(this)">
+                  <i class="fa-solid fa-flag-checkered"></i> <span data-i18n="nl_t_f1">Formula 1</span>
+                </button>
+                <button type="button" class="nl-topic-chip" data-topic="ao_racing" onclick="toggleNewsletterTopic(this)">
+                  <i class="fa-solid fa-trophy"></i> <span data-i18n="nl_t_ao">AO Racing / GT3</span>
+                </button>
+                <button type="button" class="nl-topic-chip" data-topic="promo" onclick="toggleNewsletterTopic(this)">
+                  <i class="fa-solid fa-ticket"></i> <span data-i18n="nl_t_promo">Ưu Đãi &amp; Voucher</span>
+                </button>
+              </div>
             </div>
           </div>
+
           <div class="newsletter-action-col">
-            <form class="newsletter-form" onsubmit="handleNewsletterSubmit(event)">
-              <input type="email" id="newsletterEmail" class="newsletter-input" data-i18n-placeholder="nl_placeholder" placeholder="Nhập địa chỉ email nhận tin..." required>
-              <button type="submit" id="btnNewsletterSubmit" class="btn btn-primary" data-i18n="nl_btn">Đăng Ký</button>
-            </form>
-            <div id="newsletterFeedbackMsg" class="newsletter-feedback-msg" role="status" aria-live="polite"></div>
+            <div class="newsletter-form-panel">
+              <label for="newsletterEmail" class="newsletter-input-label" data-i18n="nl_input_label">
+                Email nhận lịch mở cọc &amp; thông báo đợt mới
+              </label>
+              <form class="newsletter-form" onsubmit="handleNewsletterSubmit(event)">
+                <div class="newsletter-input-wrap">
+                  <i class="fa-regular fa-envelope"></i>
+                  <input type="email" id="newsletterEmail" class="newsletter-input" data-i18n-placeholder="nl_placeholder" placeholder="Nhập địa chỉ email nhận tin..." required>
+                </div>
+                <button type="submit" id="btnNewsletterSubmit" class="btn btn-primary" data-i18n="nl_btn">Đăng Ký</button>
+              </form>
+              <div class="newsletter-trust-note" data-i18n="nl_trust_note">
+                <i class="fa-solid fa-circle-check"></i> Không spam — gửi đúng chủ đề đã chọn, quay lại đăng ký sẽ tự cập nhật đợt mới.
+              </div>
+              <div id="newsletterFeedbackMsg" class="newsletter-feedback-msg" role="status" aria-live="polite"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -2859,6 +2895,6 @@
   <!-- Unified API Client & Application Script -->
   <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261227_08"></script>
+  <script src="js/app.js?v=20261227_09"></script>
 </body>
 </html>

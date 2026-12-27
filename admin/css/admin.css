@@ -7502,6 +7502,226 @@ button, a, input, select, .order-tab-btn, .preorder-sub-btn, .nav-item, .btn-adm
   border-color: rgba(148, 163, 184, 0.35);
 }
 
+/* Newsletter CRM: Topic Tabs, Filter Pills, Bulk Send Bar & Wave History */
+.nl-topic-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 0 14px 0;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.nl-topic-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--admin-border);
+  background: #f8fafc;
+  color: var(--admin-text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.nl-topic-tab:hover {
+  border-color: #cbd5e1;
+  color: var(--admin-text-main);
+}
+
+.nl-topic-tab.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.nl-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.nl-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--admin-border);
+  background: #ffffff;
+  color: var(--admin-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.nl-filter-pill .nl-cnt {
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.nl-filter-pill.active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.nl-filter-pill.active .nl-cnt {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.nl-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--admin-border);
+}
+
+.nl-bulk-bar.has-selection {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.nl-bulk-left,
+.nl-bulk-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nl-bulk-left strong {
+  font-size: 12.5px;
+  color: var(--admin-text-main);
+}
+
+.nl-topic-pill-sm {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin: 0 4px 4px 0;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.nl-topic-pill-sm.t-preorder { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.nl-topic-pill-sm.t-lbwk { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.nl-topic-pill-sm.t-f1 { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.nl-topic-pill-sm.t-ao_racing { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.nl-topic-pill-sm.t-promo { background: #faf5ff; color: #7e22ce; border-color: #e9d5ff; }
+
+.nl-wave-badge {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--admin-text-main);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.nl-wave-count-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.nl-mail-badge.is-failed {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.nl-edit-topic-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nl-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--admin-border);
+  background: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nl-history-list {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nl-history-row {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+[data-theme="dark"] .nl-topic-tab:not(.active),
+[data-theme="dark"] .nl-filter-pill:not(.active),
+[data-theme="dark"] .nl-bulk-bar:not(.has-selection),
+[data-theme="dark"] .nl-check-pill,
+[data-theme="dark"] .nl-history-list {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .nl-bulk-bar.has-selection {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+[data-theme="dark"] .nl-history-row {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
 /* =====================================================================
    M3: 2-TIER ROLE BALANCED KPI GRID, PIN GATE MODAL, ACCOUNTS & AUDIT LOG
    ===================================================================== */

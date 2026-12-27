@@ -651,6 +651,9 @@ function applyStoreSettingsUI() {
     }
 
     // 7. Cập nhật hạn chốt cọc đợt này & đồng hồ đếm ngược
+    if (typeof syncNewsletterWaveBadge === 'function') {
+      syncNewsletterWaveBadge();
+    }
     if (storeSettings.preorder_deadline) {
       const deadlineDisplay = document.getElementById('preorderDeadlineDisplay');
       const dlStr = String(storeSettings.preorder_deadline).trim();
@@ -14714,8 +14717,44 @@ function initSearchTypewriter(input) {
 }
 
 // =====================================================================
-// 15. ĐĂNG KÝ BẢN TIN (NEWSLETTER)
+// 15. ĐĂNG KÝ BẢN TIN THEO CHỦ ĐỀ (NEWSLETTER)
 // =====================================================================
+function getSelectedNewsletterTopics() {
+  const chips = Array.from(document.querySelectorAll('#newsletterTopicSelector .nl-topic-chip.active'));
+  const keys = chips.map(el => el.getAttribute('data-topic')).filter(Boolean);
+  return keys.length ? keys : ['preorder'];
+}
+
+function syncNewsletterWaveBadge() {
+  const waveTextEl = document.getElementById('nlCurrentWaveText');
+  if (!waveTextEl) return;
+  const pubInfo = storeSettings?.newsletter_public_info;
+  const selected = getSelectedNewsletterTopics();
+  const primary = selected[0] || 'preorder';
+  if (pubInfo && Array.isArray(pubInfo.topics)) {
+    const found = pubInfo.topics.find(t => t.key === primary) || pubInfo.topics[0];
+    if (found && found.batchName) {
+      waveTextEl.textContent = found.batchName;
+      return;
+    }
+  }
+  if (pubInfo?.defaultBatchName) {
+    waveTextEl.textContent = pubInfo.defaultBatchName;
+  }
+}
+
+function toggleNewsletterTopic(btn) {
+  if (!btn) return;
+  const activeChips = document.querySelectorAll('#newsletterTopicSelector .nl-topic-chip.active');
+  if (btn.classList.contains('active') && activeChips.length <= 1) {
+    showToast('Vui lòng chọn ít nhất 1 chủ đề nhận bản tin!', 'info');
+    return;
+  }
+  btn.classList.toggle('active');
+  syncNewsletterWaveBadge();
+}
+window.toggleNewsletterTopic = toggleNewsletterTopic;
+
 async function handleNewsletterSubmit(e) {
   e.preventDefault();
   const input = document.getElementById('newsletterEmail');
@@ -14733,6 +14772,7 @@ async function handleNewsletterSubmit(e) {
     return;
   }
 
+  const topics = getSelectedNewsletterTopics();
   const prevBtnHtml = btn ? btn.innerHTML : '';
   if (btn) {
     btn.disabled = true;
@@ -14743,7 +14783,7 @@ async function handleNewsletterSubmit(e) {
     const json = await safeFetch('/api/newsletter', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email })
+      body: JSON.stringify({ email, topics })
     });
     const okMsg = json?.message || 'Đăng ký nhận lịch mở cọc thành công!';
     if (json && json.success === false) {
@@ -14753,21 +14793,23 @@ async function handleNewsletterSubmit(e) {
       }
       showToast(okMsg, 'error');
     } else {
+      const data = json?.data || {};
+      const topicStr = Array.isArray(data.topicLabels) && data.topicLabels.length ? data.topicLabels.join(', ') : '';
+      const waveStr = data.batchName ? `Đợt: ${data.batchName}` : '';
       if (feedbackEl) {
-        feedbackEl.textContent = okMsg;
+        feedbackEl.innerHTML = `<div>${escapeHtml(okMsg)}</div>${(waveStr || topicStr) ? `<div style="margin-top:4px; font-size:11.5px; opacity:0.9;">${escapeHtml(waveStr)}${waveStr && topicStr ? ' • ' : ''}${topicStr ? `Chủ đề: ${escapeHtml(topicStr)}` : ''}</div>` : ''}`;
         feedbackEl.className = 'newsletter-feedback-msg is-success';
       }
       showToast(okMsg, 'success');
-      input.value = '';
+      if (!currentUser?.email) input.value = '';
     }
   } catch (err) {
-    const fallbackMsg = 'Đăng ký nhận tin đợt mở cọc thành công!';
+    const errMsg = 'Không thể kết nối máy chủ đăng ký, vui lòng thử lại sau ít phút.';
     if (feedbackEl) {
-      feedbackEl.textContent = fallbackMsg;
-      feedbackEl.className = 'newsletter-feedback-msg is-success';
+      feedbackEl.textContent = errMsg;
+      feedbackEl.className = 'newsletter-feedback-msg is-error';
     }
-    showToast(fallbackMsg, 'success');
-    input.value = '';
+    showToast(errMsg, 'error');
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -15849,8 +15891,15 @@ const I18N_TRANSLATIONS = {
     // Newsletter
     nl_eyebrow: 'NEVER MISS A RARE DROP',
     nl_title: 'SUBSCRIBE FOR NEXT PRE-ORDER WAVE ALERTS',
-    nl_desc: 'Get pre-order schedules and new drops from MINI GT, LBWK, Kaido House, and Pop Race by email.',
-    nl_trust_note: '<i class="fa-solid fa-circle-check"></i> No spam — only new pre-order drops &amp; member offers.',
+    nl_desc: 'Pick the model series you collect to receive exact pre-order schedules, Box / Card pricing, and member offers.',
+    nl_pick_label: 'Topics you care about:',
+    nl_t_preorder: 'New Pre-Order',
+    nl_t_lbwk: 'Liberty Walk LBWK',
+    nl_t_f1: 'Formula 1',
+    nl_t_ao: 'AO Racing / GT3',
+    nl_t_promo: 'Deals &amp; Vouchers',
+    nl_input_label: 'Email for pre-order schedules &amp; new wave alerts',
+    nl_trust_note: '<i class="fa-solid fa-circle-check"></i> No spam — matched to your topics, re-subscribing updates your latest wave automatically.',
     nl_placeholder: 'Enter email for updates...',
     nl_btn: 'Subscribe',
     // Cart Drawer
@@ -16126,8 +16175,15 @@ const I18N_TRANSLATIONS = {
     // Newsletter
     nl_eyebrow: 'KHÔNG BỎ LỠ MẪU HIẾM',
     nl_title: 'ĐĂNG KÝ NHẬN THÔNG BÁO MỞ CỌC ĐỢT KẾ TIẾP',
-    nl_desc: 'Nhận lịch mở cọc và mẫu mới từ MINI GT, LBWK, Kaido House, Pop Race qua email.',
-    nl_trust_note: '<i class="fa-solid fa-circle-check"></i> Không spam — chỉ gửi khi mở cọc đợt mới &amp; ưu đãi thành viên.',
+    nl_desc: 'Chọn nhóm xe bạn quan tâm để nhận đúng lịch mở cọc, giá Box / Card và ưu đãi thành viên qua email.',
+    nl_pick_label: 'Chủ đề bạn quan tâm:',
+    nl_t_preorder: 'Pre-Order Đợt Mới',
+    nl_t_lbwk: 'Liberty Walk LBWK',
+    nl_t_f1: 'Formula 1',
+    nl_t_ao: 'AO Racing / GT3',
+    nl_t_promo: 'Ưu Đãi &amp; Voucher',
+    nl_input_label: 'Email nhận lịch mở cọc &amp; thông báo đợt mới',
+    nl_trust_note: '<i class="fa-solid fa-circle-check"></i> Không spam — gửi đúng chủ đề đã chọn, quay lại đăng ký sẽ tự cập nhật đợt mới.',
     nl_placeholder: 'Nhập địa chỉ email nhận tin...',
     nl_btn: 'Đăng Ký',
     // Cart Drawer

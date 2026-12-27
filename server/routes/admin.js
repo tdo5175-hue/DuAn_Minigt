@@ -2698,20 +2698,272 @@ router.get('/audit-logs', requireSuperAdmin, async (req, res, next) => {
 });
 
 // =====================================================================
-// 5. QUẢN LÝ BẢN TIN (NEWSLETTER SUBSCRIBERS)
+// 5. QUẢN LÝ BẢN TIN (NEWSLETTER SUBSCRIBERS — PHÂN CHỦ ĐỀ, CHỈNH SỬA & GỬI HÀNG LOẠT)
 // =====================================================================
+function parseNlJsonArr(raw, fallback = []) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try { const p = JSON.parse(raw); return Array.isArray(p) ? p : fallback; } catch (_) { return fallback; }
+  }
+  return fallback;
+}
+
+function sanitizeNlTopics(raw) {
+  const allowed = settingsService.NEWSLETTER_TOPIC_KEYS || ['preorder', 'lbwk', 'f1', 'ao_racing', 'promo'];
+  const arr = Array.isArray(raw) ? raw : (typeof raw === 'string' && raw.trim() ? raw.split(',') : []);
+  const out = [];
+  for (const item of arr) {
+    const k = String(item || '').trim().toLowerCase();
+    if (allowed.includes(k) && !out.includes(k)) out.push(k);
+  }
+  return out.length ? out : ['preorder'];
+}
+
+function formatSubscriberRow(row) {
+  const topics = sanitizeNlTopics(parseNlJsonArr(row.Topics ?? row.topics, ['preorder']));
+  const waveHistory = parseNlJsonArr(row.WaveHistory ?? row.wavehistory, []);
+  return {
+    SubscriberId: row.SubscriberId ?? row.subscriberid,
+    Email: row.Email ?? row.email,
+    CreatedAt: row.CreatedAt ?? row.createdat,
+    UpdatedAt: row.UpdatedAt ?? row.updatedat ?? row.CreatedAt ?? row.createdat,
+    LastMailSentAt: row.LastMailSentAt ?? row.lastmailsentat ?? null,
+    MailStatus: row.MailStatus ?? row.mailstatus ?? 'pending',
+    Topics: topics,
+    LastWave: row.LastWave ?? row.lastwave ?? '',
+    WaveHistory: waveHistory,
+    Note: row.Note ?? row.note ?? ''
+  };
+}
+
 router.get('/subscribers', async (req, res, next) => {
   try {
-    const { search } = req.query;
-    let where = '';
+    const search = String(req.query.search || '').trim();
+    const topicFilter = String(req.query.topic || '').trim().toLowerCase();
+    const clauses = [];
     const params = {};
-    if (search && search.trim()) {
-      where = 'WHERE Email ILIKE @search';
-      params.search = `%${search.trim()}%`;
+    if (search) {
+      clauses.push('(Email ILIKE @search OR COALESCE(LastWave, \'\') ILIKE @search OR COALESCE(Note, \'\') ILIKE @search)');
+      params.search = `%${search}%`;
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const result = await db.query(`SELECT * FROM Newsletter ${where} ORDER BY COALESCE(UpdatedAt, CreatedAt) DESC, SubscriberId DESC`, params);
+    const allRows = (result.recordset || []).map(formatSubscriberRow);
+
+    const topicCounts = { all: allRows.length };
+    for (const t of (settingsService.NEWSLETTER_TOPICS || [])) topicCounts[t.key] = 0;
+    for (const s of allRows) {
+      for (const k of s.Topics) {
+        if (topicCounts[k] !== undefined) topicCounts[k] += 1;
+      }
     }
 
-    const result = await db.query(`SELECT * FROM Newsletter ${where} ORDER BY CreatedAt DESC`, params);
-    return ok(res, result.recordset || [], 'Lấy danh sách bản tin thành công', { count: (result.recordset || []).length });
+    const filtered = (topicFilter && topicFilter !== 'all')
+      ? allRows.filter(s => s.Topics.includes(topicFilter))
+      : allRows;
+
+    return ok(res, filtered, 'Lấy danh sách bản tin thành công', {
+      count: filtered.length,
+      totalAll: allRows.length,
+      topicCounts
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/subscribers/:id', async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) throw badRequest('ID người đăng ký không hợp lệ');
+
+    const existingRes = await db.query('SELECT * FROM Newsletter WHERE SubscriberId = @id LIMIT 1', { id });
+    if (!existingRes.recordset || existingRes.recordset.length === 0) {
+      throw notFound('Không tìm thấy email đăng ký bản tin');
+    }
+    const prev = formatSubscriberRow(existingRes.recordset[0]);
+
+    const nextEmail = req.body.email !== undefined ? v.str(req.body.email, 150).toLowerCase() : prev.Email;
+    if (!v.isEmail(nextEmail)) throw badRequest('Địa chỉ email không hợp lệ');
+    const nextTopics = req.body.topics !== undefined ? sanitizeNlTopics(req.body.topics) : prev.Topics;
+    const nextWave = req.body.lastWave !== undefined ? v.str(req.body.lastWave, 200) : prev.LastWave;
+    const nextNote = req.body.note !== undefined ? v.str(req.body.note, 500) : prev.Note;
+
+    if (nextEmail !== prev.Email.toLowerCase()) {
+      const dup = await db.query('SELECT SubscriberId FROM Newsletter WHERE LOWER(Email) = @email AND SubscriberId <> @id LIMIT 1', { email: nextEmail, id });
+      if (dup.recordset && dup.recordset.length > 0) {
+        throw badRequest(`Email ${nextEmail} đã tồn tại trong danh sách đăng ký`);
+      }
+    }
+
+    const nextHistory = [...prev.WaveHistory];
+    if (nextWave && nextWave !== prev.LastWave) {
+      const labelMap = new Map((settingsService.NEWSLETTER_TOPICS || []).map(t => [t.key, t.label]));
+      nextHistory.unshift({
+        wave: nextWave,
+        primaryTopic: nextTopics[0],
+        topics: nextTopics,
+        topicLabels: nextTopics.map(k => labelMap.get(k) || k),
+        subscribedAt: new Date().toISOString(),
+        editedByAdmin: true
+      });
+      if (nextHistory.length > 20) nextHistory.length = 20;
+    }
+
+    const upd = await db.query(`
+      UPDATE Newsletter
+      SET Email = @email,
+          Topics = CAST(@topics AS JSONB),
+          LastWave = @lastWave,
+          WaveHistory = CAST(@history AS JSONB),
+          Note = @note,
+          UpdatedAt = NOW()
+      WHERE SubscriberId = @id
+      RETURNING *
+    `, {
+      id,
+      email: nextEmail,
+      topics: JSON.stringify(nextTopics),
+      lastWave: nextWave || null,
+      history: JSON.stringify(nextHistory),
+      note: nextNote || null
+    });
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'UPDATE_SUBSCRIBER',
+      targetType: 'subscriber',
+      targetId: String(id),
+      summary: `Cập nhật đăng ký bản tin ${nextEmail} (Chủ đề: ${nextTopics.join(', ')})`
+    });
+
+    return ok(res, formatSubscriberRow(upd.recordset[0]), 'Đã cập nhật thông tin đăng ký nhận tin');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/subscribers/bulk-send', async (req, res, next) => {
+  try {
+    const rawIds = Array.isArray(req.body.subscriberIds) ? req.body.subscriberIds : [];
+    const ids = [...new Set(rawIds.map(x => parseInt(x, 10)).filter(n => Number.isInteger(n) && n > 0))];
+    if (!ids.length) throw badRequest('Vui lòng chọn ít nhất 1 email để gửi');
+    if (ids.length > 100) throw badRequest('Mỗi lần gửi tối đa 100 email để đảm bảo ổn định SMTP');
+
+    const mode = req.body.mode === 'specific_topic' ? 'specific_topic' : 'match_topic';
+    const topicKeys = settingsService.NEWSLETTER_TOPIC_KEYS || ['preorder', 'lbwk', 'f1', 'ao_racing', 'promo'];
+    const specificKey = topicKeys.includes(String(req.body.topicKey || '').toLowerCase())
+      ? String(req.body.topicKey).toLowerCase()
+      : 'preorder';
+
+    const settings = await settingsService.getAll(true);
+    const topicsCfg = settingsService.normalizeNewsletterTopicsConfig(settings.newsletter_topics_config, settings);
+    const topicLabelMap = new Map((settingsService.NEWSLETTER_TOPICS || []).map(t => [t.key, t.label]));
+
+    const override = req.body.customOverride && typeof req.body.customOverride === 'object' ? req.body.customOverride : null;
+    const rowsRes = await db.query(
+      `SELECT * FROM Newsletter WHERE SubscriberId = ANY($1::int[]) ORDER BY SubscriberId DESC`,
+      [ids]
+    );
+    const targets = (rowsRes.recordset || []).map(formatSubscriberRow);
+    if (!targets.length) throw badRequest('Không tìm thấy email hợp lệ nào trong danh sách đã chọn');
+
+    const results = [];
+    let sentCount = 0;
+    let failedCount = 0;
+    let smtpNotConfigured = false;
+
+    const CONCURRENCY = 3;
+    for (let i = 0; i < targets.length; i += CONCURRENCY) {
+      const chunk = targets.slice(i, i + CONCURRENCY);
+      const chunkRes = await Promise.all(chunk.map(async (sub) => {
+        const chosenTopicKey = mode === 'specific_topic' ? specificKey : (sub.Topics[0] || 'preorder');
+        const baseTpl = topicsCfg[chosenTopicKey] || topicsCfg.preorder;
+        const batchName = (mode === 'specific_topic' && override?.batchName)
+          ? v.str(override.batchName, 200)
+          : baseTpl.batchName;
+        const subject = (mode === 'specific_topic' && override?.subject)
+          ? v.str(override.subject, 250)
+          : baseTpl.subject;
+        const body = (mode === 'specific_topic' && override?.body)
+          ? v.str(override.body, 10000)
+          : baseTpl.body;
+        const topicName = mode === 'specific_topic'
+          ? (topicLabelMap.get(chosenTopicKey) || chosenTopicKey)
+          : sub.Topics.map(k => topicLabelMap.get(k) || k).join(', ');
+
+        const mailRes = await mailService.sendNewsletterWelcomeEmail(sub.Email, {
+          ...settings,
+          newsletter_batch_name: batchName,
+          newsletter_mail_subject: subject,
+          newsletter_mail_body: body,
+          topicName
+        });
+
+        const okSent = Boolean(mailRes.sent);
+        if (okSent) sentCount += 1;
+        else {
+          failedCount += 1;
+          if (mailRes.error === 'SMTP_NOT_CONFIGURED') smtpNotConfigured = true;
+        }
+
+        const nextStatus = okSent ? 'sent' : (mailRes.error === 'SMTP_NOT_CONFIGURED' ? 'pending_smtp' : 'failed');
+        const nextHistory = [...sub.WaveHistory];
+        if (okSent) {
+          nextHistory.unshift({
+            wave: batchName,
+            primaryTopic: chosenTopicKey,
+            topics: mode === 'specific_topic' ? [chosenTopicKey] : sub.Topics,
+            topicLabels: [topicName],
+            subscribedAt: new Date().toISOString(),
+            sentByAdminCampaign: true
+          });
+          if (nextHistory.length > 20) nextHistory.length = 20;
+        }
+
+        await db.query(`
+          UPDATE Newsletter
+          SET LastMailSentAt = CASE WHEN @sent THEN NOW() ELSE LastMailSentAt END,
+              MailStatus = @status,
+              LastWave = CASE WHEN @sent THEN @lastWave ELSE LastWave END,
+              WaveHistory = CAST(@history AS JSONB),
+              UpdatedAt = NOW()
+          WHERE SubscriberId = @id
+        `, {
+          id: sub.SubscriberId,
+          sent: okSent,
+          status: nextStatus,
+          lastWave: batchName,
+          history: JSON.stringify(nextHistory)
+        }).catch(() => {});
+
+        return {
+          subscriberId: sub.SubscriberId,
+          email: sub.Email,
+          topicKey: chosenTopicKey,
+          batchName,
+          sent: okSent,
+          error: mailRes.error || null
+        };
+      }));
+      results.push(...chunkRes);
+    }
+
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'BULK_SEND_NEWSLETTER',
+      targetType: 'newsletter_campaign',
+      targetId: mode === 'specific_topic' ? specificKey : 'match_topic',
+      summary: `Gửi chiến dịch email (${mode === 'specific_topic' ? specificKey : 'đúng chủ đề từng khách'}): thành công ${sentCount}/${targets.length}`
+    });
+
+    const msg = smtpNotConfigured
+      ? 'Máy chủ chưa cấu hình EMAIL_USER / EMAIL_PASS để gửi SMTP'
+      : `Đã gửi thành công ${sentCount}/${targets.length} email${failedCount > 0 ? ` (${failedCount} lỗi)` : ''}!`;
+
+    return ok(res, { total: targets.length, sentCount, failedCount, smtpNotConfigured, results }, msg);
   } catch (error) {
     next(error);
   }
@@ -2737,23 +2989,30 @@ router.delete('/subscribers/:id', async (req, res, next) => {
   }
 });
 
-// Lấy mẫu email bản tin mở cọc
+// Lấy mẫu email bản tin mở cọc (hỗ trợ đa chủ đề)
 router.get('/newsletter-template', async (req, res, next) => {
   try {
     const settings = settingsService.getAll ? await settingsService.getAll(true) : {};
+    const templates = settingsService.normalizeNewsletterTopicsConfig(settings.newsletter_topics_config, settings);
     return ok(res, {
-      batchName: settings.newsletter_batch_name || '',
-      subject: settings.newsletter_mail_subject || '',
-      body: settings.newsletter_mail_body || ''
+      topics: settingsService.NEWSLETTER_TOPICS,
+      templates,
+      batchName: templates.preorder.batchName,
+      subject: templates.preorder.subject,
+      body: templates.preorder.body
     }, 'Lấy mẫu email bản tin thành công');
   } catch (error) {
     next(error);
   }
 });
 
-// Lưu mẫu email bản tin mở cọc
+// Lưu mẫu email bản tin theo từng chủ đề
 router.put('/newsletter-template', async (req, res, next) => {
   try {
+    const topicKeys = settingsService.NEWSLETTER_TOPIC_KEYS || ['preorder', 'lbwk', 'f1', 'ao_racing', 'promo'];
+    const rawKey = String(req.body.topicKey || 'preorder').trim().toLowerCase();
+    const topicKey = topicKeys.includes(rawKey) ? rawKey : 'preorder';
+
     const batchName = v.str(req.body.batchName ?? req.body.newsletter_batch_name, 200);
     const subject = v.str(req.body.subject ?? req.body.newsletter_mail_subject, 250);
     const body = v.str(req.body.body ?? req.body.newsletter_mail_body, 10000);
@@ -2761,42 +3020,69 @@ router.put('/newsletter-template', async (req, res, next) => {
     if (!subject) throw badRequest('Vui lòng nhập tiêu đề email (Subject)');
     if (!body) throw badRequest('Vui lòng nhập nội dung email');
 
-    const updated = await settingsService.update({
-      newsletter_batch_name: batchName || 'Đợt mở cọc sắp tới',
-      newsletter_mail_subject: subject,
-      newsletter_mail_body: body
-    });
+    const currentSettings = await settingsService.getAll(true);
+    const templates = settingsService.normalizeNewsletterTopicsConfig(currentSettings.newsletter_topics_config, currentSettings);
+    templates[topicKey] = {
+      batchName: batchName || templates[topicKey].batchName,
+      subject,
+      body
+    };
+
+    const updatePayload = {
+      newsletter_topics_config: templates
+    };
+    if (topicKey === 'preorder') {
+      updatePayload.newsletter_batch_name = templates.preorder.batchName;
+      updatePayload.newsletter_mail_subject = templates.preorder.subject;
+      updatePayload.newsletter_mail_body = templates.preorder.body;
+    }
+
+    const updated = await settingsService.update(updatePayload);
+    const savedTemplates = settingsService.normalizeNewsletterTopicsConfig(updated.newsletter_topics_config, updated);
+
     await auditService.logAdminAction({
       req,
       adminUser: req.dbUser,
       action: 'UPDATE_NEWSLETTER_TEMPLATE',
       targetType: 'newsletter_template',
-      targetId: 'default',
-      summary: `Cập nhật mẫu email bản tin: "${subject.slice(0, 80)}"`
+      targetId: topicKey,
+      summary: `Cập nhật mẫu email bản tin [${topicKey}]: "${subject.slice(0, 80)}"`
     });
     return ok(res, {
-      batchName: updated.newsletter_batch_name,
-      subject: updated.newsletter_mail_subject,
-      body: updated.newsletter_mail_body
-    }, 'Đã lưu mẫu email bản tin mở cọc thành công');
+      topicKey,
+      topics: settingsService.NEWSLETTER_TOPICS,
+      templates: savedTemplates,
+      batchName: savedTemplates[topicKey].batchName,
+      subject: savedTemplates[topicKey].subject,
+      body: savedTemplates[topicKey].body
+    }, `Đã lưu mẫu email cho chủ đề thành công`);
   } catch (error) {
     next(error);
   }
 });
 
-// Gửi thử mẫu email bản tin mở cọc
+// Gửi thử mẫu email bản tin theo chủ đề
 router.post('/newsletter-template/test', async (req, res, next) => {
   try {
     const testEmail = v.str(req.body.testEmail || req.body.email, 150).toLowerCase();
     if (!v.isEmail(testEmail)) {
       throw badRequest('Vui lòng nhập địa chỉ email nhận thử hợp lệ');
     }
+    const topicKeys = settingsService.NEWSLETTER_TOPIC_KEYS || ['preorder', 'lbwk', 'f1', 'ao_racing', 'promo'];
+    const rawKey = String(req.body.topicKey || 'preorder').trim().toLowerCase();
+    const topicKey = topicKeys.includes(rawKey) ? rawKey : 'preorder';
+    const topicMeta = (settingsService.NEWSLETTER_TOPICS || []).find(t => t.key === topicKey);
+
     const settings = settingsService.getAll ? await settingsService.getAll() : {};
+    const templates = settingsService.normalizeNewsletterTopicsConfig(settings.newsletter_topics_config, settings);
+    const tpl = templates[topicKey] || templates.preorder;
+
     const merged = {
       ...settings,
-      newsletter_batch_name: v.str(req.body.batchName, 200) || settings.newsletter_batch_name,
-      newsletter_mail_subject: v.str(req.body.subject, 250) || settings.newsletter_mail_subject,
-      newsletter_mail_body: v.str(req.body.body, 10000) || settings.newsletter_mail_body
+      newsletter_batch_name: v.str(req.body.batchName, 200) || tpl.batchName,
+      newsletter_mail_subject: v.str(req.body.subject, 250) || tpl.subject,
+      newsletter_mail_body: v.str(req.body.body, 10000) || tpl.body,
+      topicName: topicMeta ? topicMeta.label : topicKey
     };
     const result = await mailService.sendNewsletterWelcomeEmail(testEmail, merged);
     if (!result.sent) {
@@ -2813,10 +3099,10 @@ router.post('/newsletter-template/test', async (req, res, next) => {
       adminUser: req.dbUser,
       action: 'TEST_NEWSLETTER_TEMPLATE',
       targetType: 'newsletter_template',
-      targetId: testEmail,
-      summary: `Gửi thử email bản tin tới ${testEmail}`
+      targetId: `${topicKey}:${testEmail}`,
+      summary: `Gửi thử email bản tin [${topicKey}] tới ${testEmail}`
     });
-    return ok(res, result, `Đã gửi thử email bản tin tới ${testEmail}`);
+    return ok(res, result, `Đã gửi thử email chủ đề "${merged.topicName}" tới ${testEmail}`);
   } catch (error) {
     next(error);
   }

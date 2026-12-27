@@ -345,6 +345,8 @@ function interpolateNewsletterVars(template, vars) {
     .replace(/\{email\}/gi, vars.email)
     .replace(/\{batch_name\}/gi, vars.batchName)
     .replace(/\{dot_mo_coc\}/gi, vars.batchName)
+    .replace(/\{topic_name\}/gi, vars.topicName || 'Pre-Order Đợt Mới')
+    .replace(/\{chu_de\}/gi, vars.topicName || 'Pre-Order Đợt Mới')
     .replace(/\{store_name\}/gi, vars.storeName)
     .replace(/\{hotline\}/gi, vars.hotline);
 }
@@ -358,6 +360,7 @@ async function sendNewsletterWelcomeEmail(recipientEmail, settings = {}) {
   const vars = {
     email: toEmail,
     batchName: String(settings.newsletter_batch_name || settings.batchName || 'Đợt mở cọc MINI GT & LBWK sắp tới').trim(),
+    topicName: String(settings.topicName || settings.newsletter_topic_name || 'Pre-Order Đợt Mới').trim(),
     storeName: String(settings.store_name || 'MINI GT STORE BIÊN HÒA').trim(),
     hotline: String(settings.store_hotline || '0981.903.400').trim()
   };
@@ -405,8 +408,13 @@ async function sendNewsletterWelcomeEmail(recipientEmail, settings = {}) {
           <div style="margin-top:4px; font-size:18px; font-weight:800; color:#ffffff;">Thông Báo Mở Cọc Pre-Order 1:64</div>
         </div>
         <div style="padding:26px 24px;">
-          <div style="display:inline-block; margin-bottom:16px; padding:4px 10px; border-radius:6px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px; font-weight:700; color:#0f172a;">
-            Đợt: ${escapeHtml(vars.batchName)}
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px;">
+            <span style="display:inline-block; padding:4px 10px; border-radius:6px; background:#fef2f2; border:1px solid #fecaca; font-size:12px; font-weight:700; color:#b91c1c;">
+              Chủ đề: ${escapeHtml(vars.topicName)}
+            </span>
+            <span style="display:inline-block; padding:4px 10px; border-radius:6px; background:#f8fafc; border:1px solid #e2e8f0; font-size:12px; font-weight:700; color:#0f172a;">
+              Đợt: ${escapeHtml(vars.batchName)}
+            </span>
           </div>
           ${bodyParagraphsHtml}
         </div>

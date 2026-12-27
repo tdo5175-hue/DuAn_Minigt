@@ -4968,7 +4968,7 @@ body.dark-mode .newsletter-input::placeholder {
   white-space: nowrap;
 }
 
-/* Horizontal Newsletter Card */
+/* Horizontal Newsletter Card (Topic-based & Theme-Synced) */
 .newsletter-section {
   padding: 2.75rem 0;
 }
@@ -4980,28 +4980,146 @@ body.dark-mode .newsletter-input::placeholder {
   align-items: center;
   gap: 28px;
   text-align: left;
-  padding: 2.1rem 2.4rem;
+  padding: 2.2rem 2.4rem;
+  border-top: 3px solid var(--color-primary);
+  position: relative;
+}
+
+.newsletter-eyebrow-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.nl-live-wave-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  border: 1px solid rgba(var(--color-primary-rgb), 0.25);
+  padding: 3px 10px;
+  border-radius: 999px;
+  max-width: 100%;
+}
+
+.nl-live-wave-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .newsletter-card-horizontal .newsletter-title {
   font-size: clamp(19px, 2vw, 24px);
-  margin: 6px 0 8px 0;
+  margin: 4px 0 8px 0;
   text-align: left;
 }
 
 .newsletter-card-horizontal .newsletter-desc {
-  margin: 0 0 10px 0;
+  margin: 0 0 14px 0;
   text-align: left;
   max-width: none;
 }
 
-.newsletter-trust-note {
+.nl-topic-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-topic-picker-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.nl-topic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.nl-topic-chip {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.nl-topic-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.nl-topic-chip.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(var(--color-primary-rgb), 0.24);
+}
+
+.newsletter-form-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.newsletter-input-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.newsletter-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.newsletter-input-wrap i {
+  position: absolute;
+  left: 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.newsletter-input-wrap .newsletter-input {
+  width: 100%;
+  padding-left: 38px;
+}
+
+.newsletter-trust-note {
+  display: inline-flex;
+  align-items: flex-start;
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
   color: #059669;
+  line-height: 1.45;
+}
+
+.newsletter-trust-note i {
+  margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .newsletter-card-horizontal .newsletter-form {
@@ -5013,6 +5131,59 @@ body.dark-mode .newsletter-input::placeholder {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.newsletter-feedback-msg {
+  font-size: 12.5px;
+  line-height: 1.5;
+  border-radius: 10px;
+  display: none;
+}
+
+.newsletter-feedback-msg.is-success,
+.newsletter-feedback-msg.is-error {
+  display: block;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+
+.newsletter-feedback-msg.is-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.newsletter-feedback-msg.is-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+[data-theme="dark"] .newsletter-form-panel,
+body.dark-mode .newsletter-form-panel {
+  background: #0b1120 !important;
+  border-color: #263554 !important;
+}
+
+[data-theme="dark"] .nl-topic-chip:not(.active),
+body.dark-mode .nl-topic-chip:not(.active) {
+  background: #162238 !important;
+  border-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .newsletter-feedback-msg.is-success,
+body.dark-mode .newsletter-feedback-msg.is-success {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+
+[data-theme="dark"] .newsletter-feedback-msg.is-error,
+body.dark-mode .newsletter-feedback-msg.is-error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
 }
 
 /* Warranty Policy Modal */

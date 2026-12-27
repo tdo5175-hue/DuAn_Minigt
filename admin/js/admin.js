@@ -10754,24 +10754,62 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   // =====================================================================
-  // 8. TAB 5: BẢN TIN (NEWSLETTER & AUTO-EMAIL TEMPLATE)
+  // 8. TAB 5: BẢN TIN (NEWSLETTER CRM — ĐA CHỦ ĐỀ, CHỈNH SỬA & GỬI HÀNG LOẠT)
   // =====================================================================
-  function interpolateNlPreview(text, batchName) {
+  const NL_TOPIC_META = {
+    preorder: { label: 'Pre-Order Đợt Mới', short: 'Pre-Order' },
+    lbwk: { label: 'Liberty Walk LBWK', short: 'LBWK' },
+    f1: { label: 'Formula 1 & Motorsport', short: 'Formula 1' },
+    ao_racing: { label: 'AO Racing / GT3', short: 'AO Racing' },
+    promo: { label: 'Ưu Đãi & Voucher VIP', short: 'Ưu đãi' }
+  };
+  let nlTemplatesByTopic = {};
+  let nlActiveTopicKey = 'preorder';
+  let nlSubscriberTopicFilter = 'all';
+  const nlSelectedSubIds = new Set();
+
+  function interpolateNlPreview(text, batchName, topicLabel) {
     return String(text || '')
       .replace(/\{email\}/gi, 'khachhang@gmail.com')
       .replace(/\{batch_name\}|\{dot_mo_coc\}/gi, batchName || 'Đợt mở cọc sắp tới')
+      .replace(/\{topic_name\}|\{chu_de\}/gi, topicLabel || 'Pre-Order Đợt Mới')
       .replace(/\{store_name\}/gi, 'MINI GT STORE BIÊN HÒA')
       .replace(/\{hotline\}/gi, '0981.903.400');
   }
 
   function updateNewsletterLivePreview() {
+    const meta = NL_TOPIC_META[nlActiveTopicKey] || NL_TOPIC_META.preorder;
     const batch = document.getElementById('nlBatchNameInput')?.value.trim() || 'Đợt mở cọc MINI GT & LBWK sắp tới';
     const subj = document.getElementById('nlMailSubjectInput')?.value || '';
     const body = document.getElementById('nlMailBodyInput')?.value || '';
     const subjEl = document.getElementById('nlLivePreviewSubject');
     const bodyEl = document.getElementById('nlLivePreviewBody');
-    if (subjEl) subjEl.textContent = interpolateNlPreview(subj, batch) || '--';
-    if (bodyEl) bodyEl.textContent = interpolateNlPreview(body, batch) || '--';
+    const tagEl = document.getElementById('nlPreviewTopicTag');
+    if (tagEl) tagEl.textContent = meta.label;
+    if (subjEl) subjEl.textContent = interpolateNlPreview(subj, batch, meta.label) || '--';
+    if (bodyEl) bodyEl.textContent = interpolateNlPreview(body, batch, meta.label) || '--';
+    // Keep unsaved local edits in memory when switching tabs
+    if (nlActiveTopicKey) {
+      nlTemplatesByTopic[nlActiveTopicKey] = { batchName: batch, subject: subj, body };
+    }
+  }
+
+  function selectNewsletterTemplateTopic(topicKey) {
+    const key = NL_TOPIC_META[topicKey] ? topicKey : 'preorder';
+    nlActiveTopicKey = key;
+    document.querySelectorAll('#nlTemplateTopicTabs .nl-topic-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-topic') === key);
+    });
+    const tpl = nlTemplatesByTopic[key] || {};
+    const b = document.getElementById('nlBatchNameInput');
+    const s = document.getElementById('nlMailSubjectInput');
+    const body = document.getElementById('nlMailBodyInput');
+    const saveLbl = document.getElementById('btnSaveNewsletterTplLabel');
+    if (b) b.value = tpl.batchName || '';
+    if (s) s.value = tpl.subject || '';
+    if (body) body.value = tpl.body || '';
+    if (saveLbl) saveLbl.textContent = `Lưu mẫu: ${NL_TOPIC_META[key].short}`;
+    updateNewsletterLivePreview();
   }
 
   function insertNewsletterVar(token) {
@@ -10789,13 +10827,16 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     try {
       const res = await api.get('/api/admin/newsletter-template');
       if (res && res.success && res.data) {
-        const b = document.getElementById('nlBatchNameInput');
-        const s = document.getElementById('nlMailSubjectInput');
-        const body = document.getElementById('nlMailBodyInput');
-        if (b) b.value = res.data.batchName || '';
-        if (s) s.value = res.data.subject || '';
-        if (body) body.value = res.data.body || '';
-        updateNewsletterLivePreview();
+        if (res.data.templates && typeof res.data.templates === 'object') {
+          nlTemplatesByTopic = { ...res.data.templates };
+        } else {
+          nlTemplatesByTopic.preorder = {
+            batchName: res.data.batchName || '',
+            subject: res.data.subject || '',
+            body: res.data.body || ''
+          };
+        }
+        selectNewsletterTemplateTopic(nlActiveTopicKey || 'preorder');
       }
     } catch (_) {}
   }
@@ -10816,10 +10857,19 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
     }
     try {
-      const res = await api.put('/api/admin/newsletter-template', { batchName, subject, body });
+      const res = await api.put('/api/admin/newsletter-template', {
+        topicKey: nlActiveTopicKey,
+        batchName,
+        subject,
+        body
+      });
       if (res && res.success) {
-        adminToast(res.message || 'Đã lưu mẫu email bản tin mở cọc thành công!', 'success');
+        if (res.data?.templates) nlTemplatesByTopic = { ...res.data.templates };
+        adminToast(`Đã lưu mẫu email cho chủ đề "${NL_TOPIC_META[nlActiveTopicKey]?.label || nlActiveTopicKey}"!`, 'success');
         updateNewsletterLivePreview();
+        if (api && typeof api.emitRealtimeSync === 'function') {
+          api.emitRealtimeSync('SETTINGS_UPDATED', {});
+        }
       } else {
         adminToast(res?.message || 'Không thể lưu mẫu email', 'error');
       }
@@ -10850,7 +10900,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...';
     }
     try {
-      const res = await api.post('/api/admin/newsletter-template/test', { testEmail, batchName, subject, body });
+      const res = await api.post('/api/admin/newsletter-template/test', {
+        testEmail,
+        topicKey: nlActiveTopicKey,
+        batchName,
+        subject,
+        body
+      });
       if (res && res.success) {
         adminToast(res.message || `Đã gửi thử email tới ${testEmail}`, 'success');
       } else {
@@ -10866,17 +10922,74 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }
   }
 
-  async function loadSubscribers() {
+  function setSubscriberTopicFilter(topicKey) {
+    nlSubscriberTopicFilter = topicKey || 'all';
+    document.querySelectorAll('#nlSubscriberTopicFilters .nl-filter-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-topic') === nlSubscriberTopicFilter);
+    });
+    loadSubscribers(false);
+  }
+
+  function syncBulkNewsletterToolbar() {
+    const visibleIds = (cachedSubscribers || []).map(s => Number(s.SubscriberId));
+    const selectedVisibleCount = visibleIds.filter(id => nlSelectedSubIds.has(id)).length;
+    const totalSelected = nlSelectedSubIds.size;
+
+    const lbl = document.getElementById('nlSelectedCountLabel');
+    const bar = document.getElementById('nlBulkActionBar');
+    const btn = document.getElementById('btnBulkSendNewsletter');
+    const btnTxt = document.getElementById('btnBulkSendNewsletterText');
+    const masterCb = document.getElementById('nlSelectAllCheckbox');
+
+    if (lbl) lbl.textContent = `Đã chọn ${totalSelected} email`;
+    if (bar) bar.classList.toggle('has-selection', totalSelected > 0);
+    if (btn) btn.disabled = totalSelected === 0;
+    if (btnTxt) btnTxt.textContent = totalSelected > 0 ? `Gửi Email Hàng Loạt (${totalSelected})` : 'Gửi Email Hàng Loạt';
+    if (masterCb) {
+      masterCb.checked = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+      masterCb.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < visibleIds.length;
+    }
+  }
+
+  function toggleSubscriberCheckbox(id, checked) {
+    const numId = Number(id);
+    if (!Number.isInteger(numId) || numId <= 0) return;
+    if (checked) nlSelectedSubIds.add(numId);
+    else nlSelectedSubIds.delete(numId);
+    syncBulkNewsletterToolbar();
+  }
+
+  function selectAllVisibleSubscribers(checked) {
+    const visibleIds = (cachedSubscribers || []).map(s => Number(s.SubscriberId));
+    if (checked) {
+      visibleIds.forEach(id => nlSelectedSubIds.add(id));
+    } else {
+      nlSelectedSubIds.clear();
+    }
+    document.querySelectorAll('#subscribersTbody input.nl-row-cb').forEach(cb => {
+      cb.checked = nlSelectedSubIds.has(Number(cb.value));
+    });
+    syncBulkNewsletterToolbar();
+  }
+
+  async function loadSubscribers(alsoLoadTpl = true) {
     startProgressBar();
-    renderTableSkeletons('subscribersTbody', 4, 5);
+    renderTableSkeletons('subscribersTbody', 4, 6);
     const search = document.getElementById('subscriberSearchInput')?.value.trim();
     try {
-      const [res] = await Promise.all([
-        api.get('/api/admin/subscribers', { search }),
-        loadNewsletterTemplate()
-      ]);
-      if (res && res.success && res.data) {
+      const tasks = [api.get('/api/admin/subscribers', { search, topic: nlSubscriberTopicFilter })];
+      if (alsoLoadTpl) tasks.push(loadNewsletterTemplate());
+      const [res] = await Promise.all(tasks);
+      if (res && res.success && Array.isArray(res.data)) {
         cachedSubscribers = res.data;
+        const counts = res.meta?.topicCounts || res.topicCounts || {};
+        const setCnt = (elId, val) => { const el = document.getElementById(elId); if (el) el.textContent = String(val ?? 0); };
+        setCnt('nlCntAll', counts.all ?? res.data.length);
+        setCnt('nlCntPreorder', counts.preorder ?? 0);
+        setCnt('nlCntLbwk', counts.lbwk ?? 0);
+        setCnt('nlCntF1', counts.f1 ?? 0);
+        setCnt('nlCntAo', counts.ao_racing ?? 0);
+        setCnt('nlCntPromo', counts.promo ?? 0);
         renderSubscribersTable(cachedSubscribers);
       } else {
         cachedSubscribers = [];
@@ -10890,7 +11003,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
 
   const handleSubscriberSearchDebounced = debounce(() => {
-    loadSubscribers();
+    loadSubscribers(false);
   }, 350);
 
   function renderSubscribersTable(subscribers) {
@@ -10898,31 +11011,194 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     if (!tbody) return;
 
     if (!subscribers || !subscribers.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:#64748b;">${t('subscribers_empty', 'Không có người đăng ký nào')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b;">${t('subscribers_empty', 'Không có người đăng ký nào')}</td></tr>`;
+      syncBulkNewsletterToolbar();
       return;
     }
 
+    const locale = localStorage.getItem('minigt_lang') === 'en' ? 'en-US' : 'vi-VN';
     tbody.innerHTML = subscribers.map(s => {
+      const id = Number(s.SubscriberId);
       const mailStatus = String(s.MailStatus || s.mailstatus || '').toLowerCase();
       const isSent = mailStatus === 'sent' || Boolean(s.LastMailSentAt || s.lastmailsentat);
+      const isFailed = mailStatus === 'failed';
+      const topics = Array.isArray(s.Topics) && s.Topics.length ? s.Topics : ['preorder'];
+      const history = Array.isArray(s.WaveHistory) ? s.WaveHistory : [];
+      const lastWave = s.LastWave || history[0]?.wave || 'Chưa gắn đợt';
+      const note = s.Note || '';
+      const lastSentTime = s.LastMailSentAt ? new Date(s.LastMailSentAt).toLocaleString(locale) : '';
+      const badgeCls = isFailed ? 'is-failed' : (isSent ? 'is-sent' : 'is-pending');
+      const badgeTxt = isFailed ? 'Lỗi gửi mail' : (isSent ? 'Đã gửi email' : 'Chờ gửi');
+
+      const topicPills = topics.map(k => {
+        const meta = NL_TOPIC_META[k] || { short: k };
+        return `<span class="nl-topic-pill-sm t-${escapeHtml(k)}">${escapeHtml(meta.short)}</span>`;
+      }).join('');
+
       return `
         <tr>
-          <td>#${s.SubscriberId}</td>
-          <td><strong style="color:var(--admin-text-main);">${escapeHtml(s.Email)}</strong></td>
-          <td style="color:var(--admin-text-muted);">${new Date(s.CreatedAt).toLocaleString(localStorage.getItem('minigt_lang') === 'en' ? 'en-US' : 'vi-VN')}</td>
-          <td>
-            <span class="nl-mail-badge ${isSent ? 'is-sent' : 'is-pending'}">
-              ${isSent ? t('nl_mail_sent', 'Đã gửi email') : t('nl_mail_pending', 'Chờ cấu hình / Lưu DB')}
-            </span>
+          <td style="text-align:center;">
+            <input type="checkbox" class="nl-row-cb" value="${id}" ${nlSelectedSubIds.has(id) ? 'checked' : ''} onchange="toggleSubscriberCheckbox(${id}, this.checked)" aria-label="Chọn ${escapeHtml(s.Email)}">
           </td>
-          <td style="text-align:right;">
-            <button class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px; color:#dc2626;" onclick="deleteSubscriber(${s.SubscriberId})" title="${t('btn_delete', 'Xóa')}">
-              <i class="fa-solid fa-trash-can"></i> ${t('btn_delete', 'Xóa')}
+          <td>
+            <div style="font-weight:700; color:var(--admin-text-main);">${escapeHtml(s.Email)}</div>
+            <div style="font-size:11px; color:var(--admin-text-muted); margin-top:2px;">
+              #${id} • ĐK: ${new Date(s.CreatedAt).toLocaleDateString(locale)}
+              ${note ? ` • <span style="color:#0284c7; font-weight:600;">${escapeHtml(note)}</span>` : ''}
+            </div>
+          </td>
+          <td>${topicPills}</td>
+          <td>
+            <div class="nl-wave-badge" title="${escapeHtml(lastWave)}">${escapeHtml(lastWave)}</div>
+            <div>
+              <button type="button" class="nl-wave-count-btn" onclick="openEditSubscriberModal(${id})">
+                <i class="fa-solid fa-clock-rotate-left"></i> ${history.length > 0 ? `${history.length} lượt đợt` : 'Xem / Sửa'}
+              </button>
+            </div>
+          </td>
+          <td>
+            <span class="nl-mail-badge ${badgeCls}">${badgeTxt}</span>
+            ${lastSentTime ? `<div style="font-size:10.5px; color:var(--admin-text-muted); margin-top:3px;">${escapeHtml(lastSentTime)}</div>` : ''}
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="sendSingleSubscriberEmail(${id})" title="Gửi ngay mẫu đúng chủ đề khách đã đăng ký">
+              <i class="fa-solid fa-paper-plane"></i> Gửi
+            </button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="openEditSubscriberModal(${id})" title="Chỉnh sửa đăng ký & xem lịch sử đợt">
+              <i class="fa-solid fa-pen"></i> Sửa
+            </button>
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px; color:#dc2626;" onclick="deleteSubscriber(${id})" title="${t('btn_delete', 'Xóa')}">
+              <i class="fa-solid fa-trash-can"></i>
             </button>
           </td>
         </tr>
       `;
     }).join('');
+    syncBulkNewsletterToolbar();
+  }
+
+  function openEditSubscriberModal(id) {
+    const sub = (cachedSubscribers || []).find(s => Number(s.SubscriberId) === Number(id));
+    if (!sub) return;
+    document.getElementById('editSubId').value = String(sub.SubscriberId);
+    document.getElementById('editSubEmail').value = sub.Email || '';
+    document.getElementById('editSubWave').value = sub.LastWave || '';
+    document.getElementById('editSubNote').value = sub.Note || '';
+
+    const topics = Array.isArray(sub.Topics) ? sub.Topics : ['preorder'];
+    document.querySelectorAll('#editSubTopicsWrap input[type="checkbox"]').forEach(cb => {
+      cb.checked = topics.includes(cb.value);
+    });
+
+    const histEl = document.getElementById('editSubWaveHistoryList');
+    const history = Array.isArray(sub.WaveHistory) ? sub.WaveHistory : [];
+    const locale = localStorage.getItem('minigt_lang') === 'en' ? 'en-US' : 'vi-VN';
+    if (histEl) {
+      if (!history.length) {
+        histEl.innerHTML = '<div style="font-size:12px; color:#64748b; padding:6px;">Chưa ghi nhận lượt đăng ký theo đợt nào (khách cũ trước bản cập nhật).</div>';
+      } else {
+        histEl.innerHTML = history.map(h => {
+          const ts = h.subscribedAt ? new Date(h.subscribedAt).toLocaleString(locale) : '';
+          const tLabels = Array.isArray(h.topicLabels) && h.topicLabels.length
+            ? h.topicLabels.join(', ')
+            : (Array.isArray(h.topics) ? h.topics.map(k => NL_TOPIC_META[k]?.short || k).join(', ') : '');
+          const srcTag = h.sentByAdminCampaign
+            ? '<span style="color:#2563eb; font-weight:700;">[Admin gửi chiến dịch]</span>'
+            : (h.editedByAdmin ? '<span style="color:#d97706; font-weight:700;">[Admin cập nhật]</span>' : '<span style="color:#059669; font-weight:700;">[Khách đăng ký]</span>');
+          return `
+            <div class="nl-history-row">
+              <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong>${escapeHtml(h.wave || 'Đợt mở cọc')}</strong>
+                <span style="font-size:11px; color:#64748b;">${escapeHtml(ts)}</span>
+              </div>
+              <div style="font-size:11.5px; color:#475569; margin-top:3px;">${srcTag} ${tLabels ? `• Chủ đề: ${escapeHtml(tLabels)}` : ''}</div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    openAdminModal('editSubscriberModal');
+  }
+
+  async function saveSubscriberEdit(e) {
+    if (e) e.preventDefault();
+    const id = parseInt(document.getElementById('editSubId')?.value, 10);
+    const email = document.getElementById('editSubEmail')?.value.trim() || '';
+    const lastWave = document.getElementById('editSubWave')?.value.trim() || '';
+    const note = document.getElementById('editSubNote')?.value.trim() || '';
+    const topics = Array.from(document.querySelectorAll('#editSubTopicsWrap input[type="checkbox"]:checked')).map(cb => cb.value);
+    if (!topics.length) {
+      adminToast('Vui lòng chọn ít nhất 1 chủ đề cho khách hàng!', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('btnSaveSubscriberEdit');
+    const prevHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...'; }
+    try {
+      const res = await api.put(`/api/admin/subscribers/${id}`, { email, topics, lastWave, note });
+      if (res && res.success) {
+        adminToast(res.message || 'Đã cập nhật thông tin đăng ký!', 'success');
+        closeAdminModal('editSubscriberModal');
+        loadSubscribers(false);
+      } else {
+        adminToast(res?.message || 'Không thể cập nhật đăng ký', 'error');
+      }
+    } catch (err) {
+      adminToast('Lỗi cập nhật: ' + err.message, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = prevHtml; }
+    }
+  }
+
+  async function sendBulkNewsletterEmails(overrideIds = null, overrideMode = null) {
+    const ids = Array.isArray(overrideIds) ? overrideIds : Array.from(nlSelectedSubIds);
+    if (!ids.length) {
+      adminToast('Vui lòng tích chọn ít nhất 1 email để gửi!', 'error');
+      return;
+    }
+    const modeVal = overrideMode || document.getElementById('nlBulkSendMode')?.value || 'match_topic';
+    const isMatchTopic = modeVal === 'match_topic';
+    const modeDesc = isMatchTopic
+      ? 'tự động gửi đúng mẫu theo chủ đề từng khách đã đăng ký'
+      : `gửi mẫu chủ đề <strong>${escapeHtml(NL_TOPIC_META[modeVal]?.label || modeVal)}</strong>`;
+
+    await adminConfirm({
+      title: `Gửi email tới ${ids.length} khách hàng?`,
+      message: `Hệ thống sẽ ${modeDesc} tới <strong>${ids.length} email</strong> đã chọn và lưu lại lịch sử đợt gửi.`,
+      type: 'info',
+      confirmText: `Gửi ngay (${ids.length})`,
+      onConfirm: async () => {
+        const btn = document.getElementById('btnBulkSendNewsletter');
+        const prevHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...'; }
+        try {
+          const payload = isMatchTopic
+            ? { subscriberIds: ids, mode: 'match_topic' }
+            : { subscriberIds: ids, mode: 'specific_topic', topicKey: modeVal };
+          const res = await api.post('/api/admin/subscribers/bulk-send', payload);
+          if (res && res.success) {
+            const d = res.data || {};
+            adminToast(res.message || `Đã gửi ${d.sentCount || 0}/${d.total || ids.length} email`, d.failedCount > 0 ? 'warning' : 'success');
+            if (!overrideIds) nlSelectedSubIds.clear();
+            loadSubscribers(false);
+          } else {
+            adminToast(res?.message || 'Không thể gửi email hàng loạt', 'error');
+          }
+        } catch (err) {
+          adminToast('Lỗi gửi hàng loạt: ' + err.message, 'error');
+          throw err;
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = prevHtml; }
+          syncBulkNewsletterToolbar();
+        }
+      }
+    });
+  }
+
+  async function sendSingleSubscriberEmail(id) {
+    return sendBulkNewsletterEmails([Number(id)], 'match_topic');
   }
 
   async function deleteSubscriber(id) {
@@ -10934,8 +11210,9 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       onConfirm: async () => {
         try {
           await api.delete(`/api/admin/subscribers/${id}`);
+          nlSelectedSubIds.delete(Number(id));
           adminToast('Đã xóa người đăng ký', 'info');
-          loadSubscribers();
+          loadSubscribers(false);
           loadDashboard();
         } catch (err) {
           adminToast('Lỗi: ' + err.message, 'error');
@@ -13497,6 +13774,14 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.loadSubscribers = loadSubscribers;
   window.handleSubscriberSearchDebounced = handleSubscriberSearchDebounced;
   window.deleteSubscriber = deleteSubscriber;
+  window.selectNewsletterTemplateTopic = selectNewsletterTemplateTopic;
+  window.setSubscriberTopicFilter = setSubscriberTopicFilter;
+  window.toggleSubscriberCheckbox = toggleSubscriberCheckbox;
+  window.selectAllVisibleSubscribers = selectAllVisibleSubscribers;
+  window.openEditSubscriberModal = openEditSubscriberModal;
+  window.saveSubscriberEdit = saveSubscriberEdit;
+  window.sendBulkNewsletterEmails = sendBulkNewsletterEmails;
+  window.sendSingleSubscriberEmail = sendSingleSubscriberEmail;
   window.updateNewsletterLivePreview = updateNewsletterLivePreview;
   window.insertNewsletterVar = insertNewsletterVar;
   window.loadNewsletterTemplate = loadNewsletterTemplate;
