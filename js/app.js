@@ -6067,10 +6067,17 @@ function updateQuickViewPriceDisplay(productId) {
     : Math.max(1, Math.min(packStock, totalStock > 0 ? totalStock : packStock));
   const minusBtn = document.getElementById(`qvQtyMinus_${productId}`);
   const plusBtn = document.getElementById(`qvQtyPlus_${productId}`);
+  const maxHintEl = document.getElementById(`qvMaxStockHint_${productId}`);
   if (minusBtn) minusBtn.classList.toggle('is-min-reached', qty <= 1);
   if (plusBtn) {
     plusBtn.classList.toggle('is-max-reached', qty >= effectiveMax);
-    plusBtn.setAttribute('aria-disabled', qty >= effectiveMax ? 'true' : 'false');
+    plusBtn.removeAttribute('aria-disabled');
+    plusBtn.title = qty >= effectiveMax
+      ? (isEn ? `Maximum ${effectiveMax} available` : `Đã đạt tối đa ${effectiveMax} tại shop`)
+      : (isEn ? 'Increase quantity' : 'Tăng số lượng');
+  }
+  if (maxHintEl && qty < effectiveMax) {
+    maxHintEl.style.display = 'none';
   }
 }
 window.updateQuickViewPriceDisplay = updateQuickViewPriceDisplay;
@@ -6115,30 +6122,31 @@ function changeQuickViewQty(productId, delta) {
       : Math.max(1, Math.min(packStock, totalStock > 0 ? totalStock : packStock));
   }
   const current = parseInt(input.value, 10) || 1;
+  const maxHintEl = document.getElementById(`qvMaxStockHint_${productId}`);
   if (delta > 0 && current >= maxQty) {
     const packLabel = chosenPack === 'card'
       ? (isEn ? 'Blister Card' : 'Bản Vỉ Card')
       : (isEn ? 'Paper Box' : 'Bản Hộp Box');
-    if (isPreOrder && maxQty === 5 && packStock >= 5) {
-      showToast(
-        isEn
+    const warnMsg = (isPreOrder && maxQty === 5 && packStock >= 5)
+      ? (isEn
           ? 'Maximum 5 Pre-Order slots per model in a single order!'
-          : 'Mỗi đơn chỉ được đặt cọc tối đa 5 xe cho mẫu này để đảm bảo quyền lợi sưu tầm!',
-        'warning'
-      );
-    } else {
-      showToast(
-        isEn
+          : 'Mỗi đơn chỉ được đặt cọc tối đa 5 xe cho mẫu này để đảm bảo quyền lợi sưu tầm!')
+      : (isEn
           ? `Reached maximum available stock (${maxQty} ${packLabel})!`
-          : `Đã đạt số lượng tối đa shop hiện có (${maxQty} ${chosenPack === 'card' ? 'vỉ Card' : 'hộp Box'})!`,
-        'warning'
-      );
+          : `Đã đạt số lượng tối đa shop hiện có (${maxQty} ${chosenPack === 'card' ? 'vỉ Card' : 'hộp Box'})!`);
+    showToast(warnMsg, 'warning');
+    if (maxHintEl) {
+      maxHintEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>${escapeHtml(warnMsg)}</span>`;
+      maxHintEl.style.display = 'flex';
     }
     updateQuickViewPriceDisplay(productId);
     return;
   }
   const next = Math.max(1, Math.min(maxQty, current + delta));
   input.value = String(next);
+  if (maxHintEl && next < maxQty) {
+    maxHintEl.style.display = 'none';
+  }
   updateQuickViewPriceDisplay(productId);
 }
 window.changeQuickViewQty = changeQuickViewQty;
@@ -6450,6 +6458,7 @@ async function openQuickView(productId) {
             <i class="fa-${isWish ? 'solid' : 'regular'} fa-heart" style="color:${isWish ? '#dc2626' : 'inherit'}; font-size: 15px;"></i>
           </button>
         </div>
+        <div id="qvMaxStockHint_${pId}" class="qv-max-stock-hint" style="display:none;" role="status" aria-live="polite"></div>
 
         <!-- Bảng thông số kỹ thuật tinh gọn, khoa học cho Collector -->
         <div class="qv-specs-grid">

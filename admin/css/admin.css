@@ -13105,16 +13105,25 @@ body {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    max-height: 330px !important;
+    height: auto !important;
+    max-height: none !important;
     border-right: none !important;
     border-bottom: 1px solid var(--admin-border) !important;
+  }
+
+  #pane-chat .admin-conversations-list {
+    max-height: 290px !important;
+    overflow-y: auto !important;
+    padding: 10px !important;
+    gap: 8px !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   #pane-chat .admin-chat-main {
     width: 100% !important;
     min-width: 0 !important;
     min-height: 440px !important;
-    max-height: 72dvh !important;
+    max-height: 75dvh !important;
   }
 
   #pane-chat .admin-chat-kpi-grid {
@@ -13317,6 +13326,10 @@ body {
     overflow-y: auto !important;
   }
 
+  .modal-card.admin-auth-card {
+    padding: 0 !important;
+  }
+
   .modal-card .form-grid,
   .modal-card .form-row,
   .modal-card .product-form-grid,
@@ -13362,16 +13375,101 @@ body {
     gap: 6px !important;
   }
 
-  #pane-chat .admin-chat-main-header {
-    padding: 10px 12px !important;
-    flex-wrap: wrap !important;
+  /* Fix Bộ máy Bé Bot AI 4 action buttons wrapping into cramped 2-line pills */
+  #pane-chat .ai-quota-head {
+    flex-direction: column !important;
+    align-items: flex-start !important;
     gap: 8px !important;
   }
 
-  #pane-chat .admin-chat-reply-bar,
-  #pane-chat .chat-reply-form {
-    padding: 8px 10px !important;
+  #pane-chat .ai-quota-title-group {
+    width: 100%;
+    flex-wrap: wrap !important;
     gap: 6px !important;
+  }
+
+  #pane-chat .ai-quota-actions {
+    width: 100%;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  #pane-chat .ai-quota-actions .ai-quota-btn {
+    height: auto !important;
+    min-height: 32px !important;
+    padding: 5px 10px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+  }
+
+  #pane-chat .admin-chat-main-header {
+    padding: 10px 12px !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+
+  #pane-chat .admin-chat-cust-profile {
+    width: 100%;
+    min-width: 0;
+    align-items: flex-start !important;
+    gap: 9px !important;
+  }
+
+  #pane-chat .admin-chat-cust-avatar {
+    width: 38px !important;
+    height: 38px !important;
+    flex-shrink: 0;
+  }
+
+  #pane-chat .admin-chat-cust-meta {
+    min-width: 0;
+    flex: 1;
+  }
+
+  #pane-chat .admin-chat-cust-sub {
+    font-size: 11.5px !important;
+    line-height: 1.4 !important;
+    overflow-wrap: anywhere;
+  }
+
+  #pane-chat .admin-chat-header-btns {
+    width: 100%;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  #pane-chat .admin-chat-header-btns .btn-chat-act {
+    font-size: 11.5px !important;
+    padding: 5px 9px !important;
+    white-space: nowrap !important;
+  }
+
+  #pane-chat .admin-reply-form {
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+
+  #pane-chat .admin-reply-input {
+    min-width: 0 !important;
+    flex: 1 !important;
+  }
+
+  #pane-chat .admin-reply-send-btn {
+    white-space: nowrap !important;
+    padding: 0 12px !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* Prevent any inline min-width selects/cards from pushing viewport wider on phone */
+  .tab-pane,
+  .admin-card,
+  #nlBulkSendMode {
+    max-width: 100% !important;
+    min-width: 0 !important;
   }
 }
 

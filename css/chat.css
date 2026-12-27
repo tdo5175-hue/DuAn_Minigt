@@ -2110,6 +2110,25 @@ body.dark-mode .ai-chat-window {
     padding: 18px 14px 12px !important;
   }
 
+  .ai-chat-titles {
+    min-width: 0;
+  }
+
+  .ai-chat-status {
+    font-size: 11px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #aiChatLauncher.ai-chat-launcher {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px !important;
+    right: auto !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+
   .ai-chat-header::before {
     content: '';
     position: absolute;

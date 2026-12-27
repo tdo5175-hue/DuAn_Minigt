@@ -3103,9 +3103,9 @@ button.hero-pack-pill:hover {
 
 button.hero-pack-pill.active {
   background: #ffffff !important;
-  color: #e10600 !important;
-  border-color: #e10600 !important;
-  box-shadow: 0 4px 14px rgba(225, 6, 0, 0.22) !important;
+  color: var(--color-primary, #e10600) !important;
+  border-color: var(--color-primary, #e10600) !important;
+  box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.24) !important;
   transform: translateY(-2px);
 }
 
@@ -3153,8 +3153,8 @@ body.dark-mode button.hero-pack-pill {
 [data-theme="dark"] button.hero-pack-pill.active,
 body.dark-mode button.hero-pack-pill.active {
   background: #0f172a !important;
-  color: #f87171 !important;
-  border-color: #ef4444 !important;
+  color: var(--color-primary, #f87171) !important;
+  border-color: var(--color-primary, #ef4444) !important;
 }
 
 /* =====================================================================
