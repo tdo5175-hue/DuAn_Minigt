@@ -142,7 +142,7 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #e10600 0%, #b91c1c 100%);
+  background: linear-gradient(135deg, var(--color-primary, #e10600) 0%, var(--color-primary-hover, #b91c1c) 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -470,7 +470,7 @@
 }
 
 .btn-hero-red {
-  background: #e10600;
+  background: var(--color-primary, #e10600);
   color: #ffffff;
   font-weight: 700;
   font-size: 13.5px;
@@ -481,14 +481,15 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 4px 14px rgba(225, 6, 0, 0.25);
-  transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
+  box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.28);
+  transition: transform 0.2s, background 0.2s, box-shadow 0.2s, filter 0.2s;
 }
 
 .btn-hero-red:hover {
-  background: #b91c1c;
+  background: var(--color-primary-hover, var(--color-primary, #b91c1c));
+  filter: brightness(0.94);
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(225, 6, 0, 0.35);
+  box-shadow: 0 6px 20px rgba(var(--color-primary-rgb), 0.36);
 }
 
 .btn-hero-white {
@@ -851,7 +852,7 @@
   left: 0;
   height: 100%;
   width: 0%;
-  background: #e10600;
+  background: var(--color-primary, #e10600);
   border-radius: 4px;
   animation: heroDotProgress 10s linear forwards;
 }
@@ -4376,7 +4377,7 @@ html[data-theme="dark"] .gt3-dino-img-wrap {
   position: absolute;
   top: 2px;
   right: 18%;
-  background: #e10600;
+  background: var(--color-primary, #e10600);
   color: #ffffff;
   font-size: 9px;
   font-weight: 800;

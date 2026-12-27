@@ -444,7 +444,7 @@ header nav.desktop-only,
     padding: 0 !important;
     border-radius: 0 !important;
     margin: 0 !important;
-    min-height: 470px !important;
+    min-height: 455px !important;
     position: relative !important;
   }
 
@@ -453,21 +453,21 @@ header nav.desktop-only,
   }
 
   /* =====================================================================
-     HERO CAROUSEL: ĐỒNG NHẤT CHIỀU CAO 470PX TRÊN MOBILE (LOẠI BỎ KHOẢNG TRẮNG)
+     HERO CAROUSEL MOBILE: CHIỀU CAO LINH HOẠT AN TOÀN (KHÔNG CẮT TIÊU ĐỀ)
      ===================================================================== */
   .hero-slide {
-    height: 470px !important;
-    min-height: 470px !important;
-    max-height: 470px !important;
+    height: auto !important;
+    min-height: 455px !important;
+    max-height: none !important;
     overflow: hidden !important;
   }
 
   .hero-slide.active {
     display: flex !important;
     flex-direction: column !important;
-    height: 470px !important;
-    min-height: 470px !important;
-    max-height: 470px !important;
+    height: auto !important;
+    min-height: 455px !important;
+    max-height: none !important;
     overflow: hidden !important;
   }
 
@@ -475,7 +475,7 @@ header nav.desktop-only,
   .hero-slide[data-slide-index="0"].active {
     display: flex !important;
     flex-direction: column !important;
-    justify-content: space-between !important;
+    justify-content: flex-start !important;
     background: var(--bg-card, #ffffff) !important;
   }
 
@@ -487,7 +487,8 @@ header nav.desktop-only,
     width: 100% !important;
     position: relative !important;
     overflow: hidden !important;
-    background: #f8fafc !important;
+    background: #f1f5f9 !important;
+    box-shadow: inset 0 -14px 22px -14px rgba(15, 23, 42, 0.22) !important;
   }
 
   [data-theme="dark"] .hero-image-stage,
@@ -522,10 +523,10 @@ header nav.desktop-only,
   .hero-fleet-mobile-bar {
     display: flex !important;
     flex-direction: column !important;
-    justify-content: center !important;
-    padding: 12px 14px 28px !important;
+    justify-content: flex-start !important;
+    padding: 14px 14px 20px !important;
     background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-top: 1px solid #e2e8f0 !important;
+    border-top: 1px solid rgba(var(--color-primary-rgb), 0.14) !important;
     border-radius: 0 0 14px 14px !important;
     flex: 1 !important;
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05) !important;
@@ -535,35 +536,35 @@ header nav.desktop-only,
     display: inline-flex !important;
     align-items: center !important;
     gap: 5px !important;
-    background: rgba(225, 6, 0, 0.08) !important;
-    color: #e10600 !important;
+    background: rgba(var(--color-primary-rgb), 0.1) !important;
+    color: var(--color-primary, #e10600) !important;
     font-size: 10px !important;
     font-weight: 800 !important;
-    padding: 3px 9px !important;
+    padding: 3.5px 10px !important;
     border-radius: 99px !important;
-    margin-bottom: 5px !important;
+    margin-bottom: 6px !important;
     width: fit-content !important;
     letter-spacing: 0.04em !important;
   }
 
   .fleet-mobile-title {
-    font-size: 15px !important;
+    font-size: 16px !important;
     font-weight: 900 !important;
     color: #0f172a !important;
-    margin: 0 0 4px !important;
+    margin: 0 0 6px !important;
     line-height: 1.25 !important;
-    letter-spacing: -0.01em !important;
+    letter-spacing: -0.015em !important;
   }
 
   .fleet-mobile-desc {
     font-size: 11.5px !important;
     color: #475569 !important;
-    margin: 0 0 8px !important;
-    line-height: 1.4 !important;
-    background: rgba(241, 245, 249, 0.8) !important;
-    padding: 5px 9px !important;
-    border-radius: 8px !important;
-    border: 1px dashed #cbd5e1 !important;
+    margin: 0 0 10px !important;
+    line-height: 1.45 !important;
+    background: rgba(var(--color-primary-rgb), 0.05) !important;
+    padding: 7px 10px !important;
+    border-radius: 10px !important;
+    border: 1px solid rgba(var(--color-primary-rgb), 0.16) !important;
   }
 
   .fleet-mobile-actions {
@@ -573,7 +574,7 @@ header nav.desktop-only,
 
   .fleet-mobile-actions button {
     flex: 1 !important;
-    padding: 9px 12px !important;
+    padding: 10px 12px !important;
     font-size: 12.5px !important;
     font-weight: 700 !important;
     border-radius: 10px !important;
@@ -584,8 +585,9 @@ header nav.desktop-only,
   }
 
   .fleet-mobile-actions .btn-primary {
-    background: linear-gradient(135deg, #e10600 0%, #b91c1c 100%) !important;
-    box-shadow: 0 4px 12px rgba(225, 6, 0, 0.28) !important;
+    background: linear-gradient(135deg, var(--color-primary, #e10600) 0%, var(--color-primary-hover, var(--color-primary, #b91c1c)) 100%) !important;
+    border-color: var(--color-primary, #e10600) !important;
+    box-shadow: 0 4px 12px rgba(var(--color-primary-rgb), 0.28) !important;
   }
 
   [data-theme="dark"] .hero-fleet-mobile-bar,
@@ -609,14 +611,14 @@ header nav.desktop-only,
   /* Slide 2 (LBWK) & Slide 3 (F1) Showrooms */
   .hero-slide-lbwk,
   .hero-slide-f1 {
-    padding: 14px 14px 28px !important;
-    height: 100% !important;
-    min-height: 470px !important;
-    max-height: 470px !important;
+    padding: 18px 14px 24px !important;
+    height: auto !important;
+    min-height: 455px !important;
+    max-height: none !important;
     overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
-    justify-content: center !important;
+    justify-content: flex-start !important;
     background-size: cover !important;
     background-position: center !important;
     box-sizing: border-box !important;
@@ -625,10 +627,10 @@ header nav.desktop-only,
   .hero-banner-stage-box {
     position: relative !important;
     width: 100% !important;
-    height: 100% !important;
+    height: auto !important;
     padding: 0 !important;
     display: flex !important;
-    align-items: center !important;
+    align-items: flex-start !important;
   }
 
   .hero-lbwk-grid {
@@ -713,14 +715,14 @@ header nav.desktop-only,
 
   /* Slide 4: AO Racing Dino Trio */
   .hero-slide-ao {
-    padding: 14px 12px 28px !important;
-    height: 100% !important;
-    min-height: 470px !important;
-    max-height: 470px !important;
+    padding: 18px 12px 24px !important;
+    height: auto !important;
+    min-height: 455px !important;
+    max-height: none !important;
     overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
-    justify-content: center !important;
+    justify-content: flex-start !important;
     background-size: cover !important;
     box-sizing: border-box !important;
   }

@@ -5813,6 +5813,9 @@ function renderCartDrawer() {
 }
 
 function openCartDrawer() {
+  if (typeof isChatOpen !== 'undefined' && isChatOpen && typeof closeAiChat === 'function') {
+    closeAiChat();
+  }
   renderCartDrawer();
   const overlay = document.getElementById('cartDrawerOverlay');
   if (overlay) overlay.classList.add('active');
@@ -5870,7 +5873,7 @@ function buildQuickViewGalleryHTML(pId, pName, galleryImages, activeIndex, prici
     if (total >= 6) {
       subItems.push(`
         <div class="qv-gallery-subitem qv-subitem-viewall" onclick="openStorefrontGalleryLightbox(0, event)" title="${isEn ? `View all ${total} photos` : `Xem toàn bộ ${total} ảnh`}">
-          <i class="fa-solid fa-expand" style="font-size:15px; color:#e10600; margin-bottom:2px;"></i>
+          <i class="fa-solid fa-expand" style="font-size:15px; color:var(--color-primary, #e10600); margin-bottom:2px;"></i>
           <span style="font-size:10px; font-weight:800; line-height:1.2;">+${total}<br><span style="font-size:8.5px; color:#64748b;">${isEn ? 'All' : 'Tất cả'}</span></span>
         </div>
       `);
@@ -5881,7 +5884,7 @@ function buildQuickViewGalleryHTML(pId, pName, galleryImages, activeIndex, prici
   return `
     <div class="qv-gallery-main" onclick="openStorefrontGalleryLightbox(${safeIdx}, event)" title="${isEn ? 'Click to view full-screen gallery' : 'Bấm để phóng to toàn màn hình'}">
       <div class="qv-main-badge-left">
-        ${pricing && pricing.hasDiscount && !isSoldOut ? `<span style="background:#e11d48; color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:7px; box-shadow:0 4px 10px rgba(225,29,72,0.3);">-${pricing.discountPercent}% ${isEn ? 'OFF' : 'TRỰC TIẾP'}</span>` : ''}
+        ${pricing && pricing.hasDiscount && !isSoldOut ? `<span style="background:var(--color-primary, #e10600); color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:7px; box-shadow:0 4px 10px rgba(var(--color-primary-rgb), 0.3);">-${pricing.discountPercent}% ${isEn ? 'OFF' : 'TRỰC TIẾP'}</span>` : ''}
       </div>
       <div class="qv-main-counter-right">
         <i class="fa-regular fa-images"></i>
@@ -6055,6 +6058,20 @@ function updateQuickViewPriceDisplay(productId) {
   if (actionBtn && !actionBtn.disabled && !isSoldOut) {
     actionBtn.innerHTML = `<i class="fa-solid fa-bag-shopping"></i> <span>${isPreOrder ? (isEn ? 'Pre-Order' : 'Đặt cọc') : (isEn ? 'Buy Now' : 'Mua ngay')} • ${formatVND(totalFinal)}</span>`;
   }
+
+  // Đồng bộ trạng thái nút +/- theo giới hạn kho hiện tại (giữ onclick để bấm + vẫn hiện thông báo giới hạn)
+  const packStock = chosen === 'card' ? (pricing.stockCard ?? 0) : (pricing.stockBox ?? 0);
+  const totalStock = typeof prod.Stock === 'number' ? prod.Stock : (typeof prod.stock === 'number' ? prod.stock : packStock);
+  const effectiveMax = isPreOrder
+    ? Math.min(5, Math.max(1, packStock))
+    : Math.max(1, Math.min(packStock, totalStock > 0 ? totalStock : packStock));
+  const minusBtn = document.getElementById(`qvQtyMinus_${productId}`);
+  const plusBtn = document.getElementById(`qvQtyPlus_${productId}`);
+  if (minusBtn) minusBtn.classList.toggle('is-min-reached', qty <= 1);
+  if (plusBtn) {
+    plusBtn.classList.toggle('is-max-reached', qty >= effectiveMax);
+    plusBtn.setAttribute('aria-disabled', qty >= effectiveMax ? 'true' : 'false');
+  }
 }
 window.updateQuickViewPriceDisplay = updateQuickViewPriceDisplay;
 
@@ -6083,16 +6100,43 @@ function trackProductClickSilent(productId) {
 function changeQuickViewQty(productId, delta) {
   const input = document.getElementById(`qvQtyInput_${productId}`);
   if (!input) return;
+  const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
   const prod = (allProducts && allProducts.length ? allProducts : FALLBACK_PRODUCTS).find(p => (p.ProductId || p.id) == productId);
   const pricing = prod ? getProductBoxCardPricing(prod) : null;
   const isPreOrder = prod ? String(prod.Status || prod.status || '').toLowerCase() === 'pre_order' : false;
   const chosenPack = prod ? getSelectedPackForProduct(prod) : 'box';
   let maxQty = 20;
+  let packStock = 20;
   if (prod && pricing) {
-    const packStock = chosenPack === 'card' ? (pricing.stockCard ?? 0) : (pricing.stockBox ?? 0);
-    maxQty = isPreOrder ? Math.min(5, Math.max(1, packStock)) : Math.max(1, packStock);
+    packStock = chosenPack === 'card' ? (pricing.stockCard ?? 0) : (pricing.stockBox ?? 0);
+    const totalStock = typeof prod.Stock === 'number' ? prod.Stock : (typeof prod.stock === 'number' ? prod.stock : packStock);
+    maxQty = isPreOrder
+      ? Math.min(5, Math.max(1, packStock))
+      : Math.max(1, Math.min(packStock, totalStock > 0 ? totalStock : packStock));
   }
   const current = parseInt(input.value, 10) || 1;
+  if (delta > 0 && current >= maxQty) {
+    const packLabel = chosenPack === 'card'
+      ? (isEn ? 'Blister Card' : 'Bản Vỉ Card')
+      : (isEn ? 'Paper Box' : 'Bản Hộp Box');
+    if (isPreOrder && maxQty === 5 && packStock >= 5) {
+      showToast(
+        isEn
+          ? 'Maximum 5 Pre-Order slots per model in a single order!'
+          : 'Mỗi đơn chỉ được đặt cọc tối đa 5 xe cho mẫu này để đảm bảo quyền lợi sưu tầm!',
+        'warning'
+      );
+    } else {
+      showToast(
+        isEn
+          ? `Reached maximum available stock (${maxQty} ${packLabel})!`
+          : `Đã đạt số lượng tối đa shop hiện có (${maxQty} ${chosenPack === 'card' ? 'vỉ Card' : 'hộp Box'})!`,
+        'warning'
+      );
+    }
+    updateQuickViewPriceDisplay(productId);
+    return;
+  }
   const next = Math.max(1, Math.min(maxQty, current + delta));
   input.value = String(next);
   updateQuickViewPriceDisplay(productId);
@@ -6139,6 +6183,9 @@ function handleQuickViewPurchase(productId, event, buyNow = true) {
 window.handleQuickViewPurchase = handleQuickViewPurchase;
 
 async function openQuickView(productId) {
+  if (typeof isChatOpen !== 'undefined' && isChatOpen && typeof closeAiChat === 'function') {
+    closeAiChat();
+  }
   if (typeof pauseHeroSlider === 'function') pauseHeroSlider();
 
   let prod = (allProducts && allProducts.length ? allProducts : FALLBACK_PRODUCTS).find(p => (p.ProductId || p.id) == productId);
@@ -6281,7 +6328,7 @@ async function openQuickView(productId) {
         <!-- Mô tả chi tiết mô hình đặt cân đối ngay dưới Gallery cột trái (không để khoảng trắng lệch cột) -->
         <div class="qv-description-box qv-desc-under-gallery">
           <div class="qv-description-title">
-            <i class="fa-solid fa-circle-info" style="color:#e10600;"></i>
+            <i class="fa-solid fa-circle-info" style="color:var(--color-primary, #e10600);"></i>
             <span>${isEn ? 'Collector Model Description' : 'Mô tả chi tiết mô hình'}</span>
           </div>
           <div class="qv-description-content">${escapeHtml(pDesc)}</div>
@@ -6295,7 +6342,7 @@ async function openQuickView(productId) {
             <span class="badge ${isPreOrder ? 'badge-preorder' : (isSoldOut ? 'badge-soldout' : 'badge-instock')}">
               ${isPreOrder ? 'PRE-ORDER 2026' : (isSoldOut ? (isEn ? 'SOLD OUT' : 'HẾT HÀNG') : (isEn ? 'IN STOCK' : 'SẴN HÀNG GIAO NGAY'))}
             </span>
-            <span class="qv-brand-pill"><i class="fa-solid fa-shield-halved" style="color:#ef4444;"></i> ${escapeHtml(pBrand)}</span>
+            <span class="qv-brand-pill"><i class="fa-solid fa-shield-halved" style="color:var(--color-primary, #ef4444);"></i> ${escapeHtml(pBrand)}</span>
             <span style="font-size:12px; color:${qvTextMuted}; font-weight:800; font-family:monospace;">#${escapeHtml(pSku)} • Car #${escapeHtml(String(pCarNum))}</span>
           </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="copyProductLink(${pId})" style="padding:3px 9px; font-size:11.5px; border-radius:6px; height:28px; display:inline-flex; align-items:center; gap:5px; font-weight:700;" title="${isEn ? 'Copy link to share this model' : 'Sao chép link chia sẻ mẫu xe này'}">
@@ -6328,7 +6375,7 @@ async function openQuickView(productId) {
         <!-- Khung giá động theo quy cách Box / Card & Số lượng -->
         <div id="qvPriceBox_${pId}" style="padding: 12px 16px; background: ${qvBoxBg}; border-radius: 12px; border: 1.5px solid ${qvBorderColor};">
           <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
-            <span id="qvCurrentPrice_${pId}" style="font-size: 1.7rem; font-weight: 900; color: #e11d48; letter-spacing:-0.02em;">${formatVND(currentFinal)}</span>
+            <span id="qvCurrentPrice_${pId}" style="font-size: 1.7rem; font-weight: 900; color: var(--color-primary, #e10600); letter-spacing:-0.02em;">${formatVND(currentFinal)}</span>
             <span id="qvOldPrice_${pId}" style="font-size: 0.98rem; color: #94a3b8; text-decoration: line-through; display: ${pricing.hasDiscount && currentOrig > currentFinal ? 'inline' : 'none'};">${formatVND(currentOrig)}</span>
             ${pricing.hasDiscount ? `<span style="font-size:11.5px; font-weight:800; color:#059669; background:rgba(16, 185, 129, 0.15); padding:3px 9px; border-radius:99px;">${isEn ? `Save ${pricing.discountPercent}% (-${formatVND(currentOrig - currentFinal)})` : `Đã trừ ${pricing.discountPercent}% (-${formatVND(currentOrig - currentFinal)})`}</span>` : ''}
           </div>
@@ -6364,7 +6411,7 @@ async function openQuickView(productId) {
             <button type="button" class="qv-pack-option ${activePack === 'box' && !isBoxDisabled ? 'active' : ''} ${isBoxDisabled ? 'disabled' : ''}" ${isBoxDisabled ? 'disabled' : ''} onclick="selectQuickViewPack(${pId}, 'box')">
               <div class="qv-pack-opt-top">
                 <span><i class="fa-solid fa-cube" style="color:#ea580c;"></i> ${isEn ? 'Paper Box' : 'Bản Hộp Giấy (Box)'}</span>
-                ${activePack === 'box' && !isBoxDisabled ? '<i class="fa-solid fa-circle-check" style="color:#e10600;"></i>' : ''}
+                ${activePack === 'box' && !isBoxDisabled ? '<i class="fa-solid fa-circle-check" style="color:var(--color-primary, #e10600);"></i>' : ''}
               </div>
               <div class="qv-pack-opt-price">${pricing.packagingType === 'card_only' ? (isEn ? 'Not Produced' : 'Không phát hành') : formatVND(pricing.finalPriceBox)}</div>
               <div class="qv-pack-opt-stock">${escapeHtml(boxStockLabel)}</div>
@@ -6372,7 +6419,7 @@ async function openQuickView(productId) {
             <button type="button" class="qv-pack-option ${activePack === 'card' && !isCardDisabled ? 'active' : ''} ${isCardDisabled ? 'disabled' : ''}" ${isCardDisabled ? 'disabled' : ''} onclick="selectQuickViewPack(${pId}, 'card')">
               <div class="qv-pack-opt-top">
                 <span><i class="fa-solid fa-shield-halved" style="color:#2563eb;"></i> ${isEn ? 'Blister Card' : 'Bản Vỉ Nhựa (Card)'}</span>
-                ${activePack === 'card' && !isCardDisabled ? '<i class="fa-solid fa-circle-check" style="color:#e10600;"></i>' : ''}
+                ${activePack === 'card' && !isCardDisabled ? '<i class="fa-solid fa-circle-check" style="color:var(--color-primary, #e10600);"></i>' : ''}
               </div>
               <div class="qv-pack-opt-price">${pricing.packagingType === 'box_only' ? (isEn ? 'Not Produced' : 'Không phát hành') : formatVND(pricing.finalPriceCard)}</div>
               <div class="qv-pack-opt-stock">${escapeHtml(cardStockLabel)}</div>
@@ -6383,9 +6430,9 @@ async function openQuickView(productId) {
         <!-- Chọn số lượng + Thêm giỏ + Mua ngay + Yêu thích (Chuẩn 1 hàng gọn đẹp trên PC, 2 hàng cân đối trên Mobile) -->
         <div class="qv-purchase-row">
           <div class="qv-qty-stepper" aria-label="Số lượng">
-            <button type="button" onclick="changeQuickViewQty(${pId}, -1)" ${isSoldOut ? 'disabled' : ''}>−</button>
+            <button type="button" id="qvQtyMinus_${pId}" onclick="changeQuickViewQty(${pId}, -1)" ${isSoldOut ? 'disabled' : ''}>−</button>
             <input type="number" id="qvQtyInput_${pId}" value="1" min="1" max="${isPreOrder ? Math.min(5, Math.max(1, activePack === 'card' ? pricing.stockCard : pricing.stockBox)) : Math.max(1, activePack === 'card' ? pricing.stockCard : pricing.stockBox)}" readonly>
-            <button type="button" onclick="changeQuickViewQty(${pId}, 1)" ${isSoldOut ? 'disabled' : ''}>+</button>
+            <button type="button" id="qvQtyPlus_${pId}" onclick="changeQuickViewQty(${pId}, 1)" ${isSoldOut ? 'disabled' : ''}>+</button>
           </div>
 
           <button type="button" class="btn btn-outline qv-btn-cart" ${isSoldOut ? 'disabled' : ''} onclick="handleQuickViewPurchase(${pId}, event, false)">
@@ -6511,7 +6558,7 @@ function renderQuickViewExtraSection(productId, related = []) {
   extraEl.innerHTML = `
     <div>
       <h4 class="qv-extra-heading">
-        <span><i class="fa-solid fa-layer-group" style="color:#e10600; margin-right:6px;"></i>${isEn ? 'Related Models in This Collection' : 'Mẫu Xe Cùng Bộ Sưu Tập Đề Xuất'}</span>
+        <span><i class="fa-solid fa-layer-group" style="color:var(--color-primary, #e10600); margin-right:6px;"></i>${isEn ? 'Related Models in This Collection' : 'Mẫu Xe Cùng Bộ Sưu Tập Đề Xuất'}</span>
       </h4>
       <div class="qv-related-grid">
         ${related.slice(0, 4).map(rp => {
@@ -6568,12 +6615,12 @@ function selectQuickViewPack(productId, packType) {
       const top1 = opts[1].querySelector('.qv-pack-opt-top');
       if (top0) {
         const chk0 = top0.querySelector('.fa-circle-check');
-        if (chosen === 'box' && !chk0) top0.insertAdjacentHTML('beforeend', '<i class="fa-solid fa-circle-check" style="color:#e10600;"></i>');
+        if (chosen === 'box' && !chk0) top0.insertAdjacentHTML('beforeend', '<i class="fa-solid fa-circle-check" style="color:var(--color-primary, #e10600);"></i>');
         if (chosen !== 'box' && chk0) chk0.remove();
       }
       if (top1) {
         const chk1 = top1.querySelector('.fa-circle-check');
-        if (chosen === 'card' && !chk1) top1.insertAdjacentHTML('beforeend', '<i class="fa-solid fa-circle-check" style="color:#e10600;"></i>');
+        if (chosen === 'card' && !chk1) top1.insertAdjacentHTML('beforeend', '<i class="fa-solid fa-circle-check" style="color:var(--color-primary, #e10600);"></i>');
         if (chosen !== 'card' && chk1) chk1.remove();
       }
     }
@@ -10914,7 +10961,7 @@ function updateUserHeaderUI() {
     }
     if (mobBottomUserIcon) {
       mobBottomUserIcon.className = 'fa-solid fa-user-check';
-      mobBottomUserIcon.style.color = '#dc2626';
+      mobBottomUserIcon.style.color = 'var(--color-primary, #dc2626)';
     }
   } else {
     const guestSig = JSON.stringify([0, isEn ? 1 : 0]);
@@ -18020,6 +18067,48 @@ function toggleAiChat() {
   }
 }
 window.toggleAiChat = toggleAiChat;
+
+// Tự động thu gọn Chat Box AI khi khách nhấn ra ngoài vùng chat / chuyển thao tác khác (nhấn lại launcher sẽ mở đúng phiên chat chung)
+(function initAiChatAutoDismiss() {
+  if (window.__aiChatAutoDismissBound) return;
+  window.__aiChatAutoDismissBound = true;
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!isChatOpen) return;
+    const win = document.getElementById('aiChatWindow');
+    const launcher = document.getElementById('aiChatLauncher');
+    const zaloBtn = document.getElementById('zaloSideAppBtn');
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    const target = e.target;
+
+    if (
+      (win && (path.includes(win) || win.contains(target))) ||
+      (launcher && (path.includes(launcher) || launcher.contains(target))) ||
+      (zaloBtn && (path.includes(zaloBtn) || zaloBtn.contains(target)))
+    ) {
+      return;
+    }
+
+    // Không đóng ngược nếu khách vừa bấm đúng nút chủ động mở Chat AI (menu Tiện ích, footer, toast...)
+    const el = target && target.nodeType === 1 ? target : target?.parentElement;
+    if (el) {
+      if (el.closest('.store-toast, .toast-container, #toastContainer, [data-keep-ai-chat="1"]')) return;
+      const triggerEl = el.closest('[onclick]');
+      if (triggerEl) {
+        const oc = String(triggerEl.getAttribute('onclick') || '');
+        if (/(openAiChat|toggleAiChat|openAiChatForOrderSupport)/.test(oc)) return;
+      }
+    }
+
+    closeAiChat();
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isChatOpen) {
+      closeAiChat();
+    }
+  });
+})();
 
 function renderChatUnreadBadge(count, previewText = '') {
   const badge = document.getElementById('aiChatUnreadBadge');

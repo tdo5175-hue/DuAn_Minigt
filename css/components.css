@@ -5746,33 +5746,27 @@ html.is-hero-booting #heroSliderWrap {
 @media (max-width: 768px) {
   .hero-banner-logos.pos-top_left,
   .hero-banner-logos.pos-top_right {
-    top: 10px;
+    top: 8px;
     left: 10px;
     right: auto;
   }
   .hero-banner-logo-img {
-    max-height: 28px !important;
+    max-height: 22px !important;
   }
-  .hero-banner-free-logo img,
-  .hero-banner-stage-box .hero-banner-free-logo img {
-    height: auto !important;
-    max-height: 28px !important;
-    max-width: 105px;
-    opacity: 0.94;
-  }
-  .hero-banner-free-logo.hb-style-pill,
-  .hero-banner-free-logo.hb-style-glass {
-    padding: 3px 6px;
-    border-radius: 7px;
+  /* Ẩn logo thả nổi căn theo tọa độ laptop (%) trên điện thoại để tránh đè lên tên xe & giá */
+  .hero-banner-free-logo {
+    display: none !important;
   }
   .hero-mobile-hs-chips {
     display: flex;
     gap: 7px;
     overflow-x: auto;
-    padding: 2px 1px 6px;
+    padding: 2px 18px 6px 1px;
     margin-bottom: 10px;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 88%, transparent 100%);
   }
   .hero-mobile-hs-chips::-webkit-scrollbar {
     display: none;
@@ -5784,12 +5778,17 @@ html.is-hero-booting #heroSliderWrap {
     align-items: flex-start;
     gap: 1px;
     padding: 6px 10px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: #ffffff;
-    border: 1px solid #cbd5e1;
+    border: 1px solid rgba(var(--color-primary-rgb), 0.22);
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
     cursor: pointer;
     text-align: left;
+    transition: border-color 0.16s ease, transform 0.16s ease;
+  }
+  .hero-mobile-hs-chip:active {
+    transform: scale(0.97);
+    border-color: var(--color-primary, #e10600);
   }
   .hero-mobile-hs-chip strong {
     font-size: 10.5px;
@@ -5799,8 +5798,8 @@ html.is-hero-booting #heroSliderWrap {
   }
   .hero-mobile-hs-chip span {
     font-size: 10px;
-    font-weight: 700;
-    color: #dc2626;
+    font-weight: 800;
+    color: var(--color-primary, #dc2626);
     line-height: 1.2;
   }
   [data-theme="dark"] .hero-mobile-hs-chip,
@@ -7656,16 +7655,16 @@ body.dark-mode .search-active-banner {
 
 .qv-pack-option.active:first-child,
 .qv-pack-option.active.is-box {
-  border-color: #dc2626 !important;
-  background: #fff7f7 !important;
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.16) !important;
+  border-color: var(--color-primary, #dc2626) !important;
+  background: var(--color-primary-light, #fff7f7) !important;
+  box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.18) !important;
 }
 
 .qv-pack-option.active:last-child,
 .qv-pack-option.active.is-card {
-  border-color: #2563eb !important;
-  background: #eff6ff !important;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.16) !important;
+  border-color: var(--color-primary, #2563eb) !important;
+  background: var(--color-primary-light, #eff6ff) !important;
+  box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.18) !important;
 }
 
 .qv-pack-option-title {
@@ -7679,12 +7678,12 @@ body.dark-mode .search-active-banner {
 
 .qv-pack-option.active:first-child .qv-pack-option-title,
 .qv-pack-option.active.is-box .qv-pack-option-title {
-  color: #dc2626 !important;
+  color: var(--color-primary, #dc2626) !important;
 }
 
 .qv-pack-option.active:last-child .qv-pack-option-title,
 .qv-pack-option.active.is-card .qv-pack-option-title {
-  color: #1d4ed8 !important;
+  color: var(--color-primary, #1d4ed8) !important;
 }
 
 .qv-pack-option-price {
@@ -8677,9 +8676,9 @@ body.dark-mode [id^="qvPriceBox_"] {
 .qv-main-nav-btn.next { right: 10px; }
 
 .qv-main-nav-btn:hover {
-  background: #e10600;
+  background: var(--color-primary, #e10600);
   color: #ffffff;
-  border-color: #e10600;
+  border-color: var(--color-primary, #e10600);
   transform: translateY(-50%) scale(1.08);
 }
 
@@ -8703,7 +8702,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-back-primary-btn:hover {
-  background: #e10600;
+  background: var(--color-primary, #e10600);
 }
 
 .qv-zoom-hint-pill {
@@ -8775,8 +8774,8 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-subitem-viewall:hover {
-  background: #fef2f2;
-  border-color: #e10600;
+  background: var(--color-primary-light, #fef2f2);
+  border-color: var(--color-primary, #e10600);
 }
 
 .qv-gallery-subitem img {
@@ -8787,7 +8786,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-gallery-subitem:hover {
-  border-color: #f87171;
+  border-color: rgba(var(--color-primary-rgb), 0.65);
   transform: translateY(-2px);
   box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
 }
@@ -8797,8 +8796,8 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-gallery-subitem.active {
-  border-color: #e10600;
-  box-shadow: 0 0 0 3px rgba(225, 6, 0, 0.16);
+  border-color: var(--color-primary, #e10600);
+  box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.18);
 }
 
 .qv-subitem-index-tag {
@@ -8832,7 +8831,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-gallery-subitem:hover .qv-more-overlay {
-  background: rgba(225, 6, 0, 0.82);
+  background: rgba(var(--color-primary-rgb), 0.84);
 }
 
 .qv-more-count {
@@ -8871,7 +8870,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-guarantee-chip i {
-  color: #e10600;
+  color: var(--color-primary, #e10600);
   font-size: 13px;
   flex-shrink: 0;
 }
@@ -8980,14 +8979,14 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .qv-pack-option:hover:not(.disabled) {
-  border-color: #f87171;
-  background: #fffafa;
+  border-color: rgba(var(--color-primary-rgb), 0.6);
+  background: var(--color-primary-light, #fffafa);
 }
 
 .qv-pack-option.active {
-  border-color: #e10600;
-  background: #fff5f5;
-  box-shadow: 0 4px 12px rgba(225, 6, 0, 0.12);
+  border-color: var(--color-primary, #e10600);
+  background: var(--color-primary-light, #fff5f5);
+  box-shadow: 0 4px 12px rgba(var(--color-primary-rgb), 0.15);
 }
 
 .qv-pack-option.disabled {
@@ -9011,7 +9010,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 .qv-pack-opt-price {
   font-size: 14px;
   font-weight: 900;
-  color: #e10600;
+  color: var(--color-primary, #e10600);
 }
 
 .qv-pack-opt-stock {
@@ -9104,6 +9103,12 @@ body.dark-mode [id^="qvPriceBox_"] {
 
 .qv-qty-stepper button:hover {
   background: #e2e8f0;
+}
+
+.qv-qty-stepper button.is-max-reached,
+.qv-qty-stepper button.is-min-reached {
+  opacity: 0.45;
+  color: #94a3b8;
 }
 
 .qv-qty-stepper input {
@@ -9316,7 +9321,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .storefront-lightbox-counter {
-  background: #e10600;
+  background: var(--color-primary, #e10600);
   color: #ffffff;
   font-size: 12px;
   font-weight: 800;
@@ -9349,8 +9354,8 @@ body.dark-mode [id^="qvPriceBox_"] {
 }
 
 .storefront-lightbox-close:hover {
-  background: #e10600;
-  border-color: #e10600;
+  background: var(--color-primary, #e10600);
+  border-color: var(--color-primary, #e10600);
 }
 
 .storefront-lightbox-stage {
@@ -9403,8 +9408,8 @@ body.dark-mode [id^="qvPriceBox_"] {
 .storefront-lightbox-nav.next { right: 12px; }
 
 .storefront-lightbox-nav:hover {
-  background: #e10600;
-  border-color: #e10600;
+  background: var(--color-primary, #e10600);
+  border-color: var(--color-primary, #e10600);
   transform: translateY(-50%) scale(1.08);
 }
 
@@ -9441,7 +9446,7 @@ body.dark-mode [id^="qvPriceBox_"] {
 .storefront-lightbox-thumb.active,
 .storefront-lightbox-thumb:hover {
   opacity: 1;
-  border-color: #ef4444;
+  border-color: var(--color-primary, #ef4444);
   transform: translateY(-2px);
 }
 
@@ -11237,7 +11242,7 @@ body.dark-mode .mobile-bottom-nav .mob-nav-item {
 
 [data-theme="dark"] .mobile-bottom-nav .mob-nav-item.active,
 body.dark-mode .mobile-bottom-nav .mob-nav-item.active {
-  color: #ff4d4d !important;
+  color: var(--color-primary, #ff4d4d) !important;
 }
 
 /* =====================================================================
