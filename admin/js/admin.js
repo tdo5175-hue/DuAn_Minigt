@@ -11118,7 +11118,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       }
     }
 
-    openAdminModal('editSubscriberModal');
+    document.getElementById('editSubscriberModal')?.classList.add('active');
   }
 
   async function saveSubscriberEdit(e) {

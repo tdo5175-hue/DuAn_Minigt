@@ -3400,13 +3400,11 @@
   </div>
 
   <!-- MODAL CHỈNH SỬA ĐĂNG KÝ BẢN TIN & XEM LỊCH SỬ CÁC ĐỢT -->
-  <div class="admin-modal-overlay" id="editSubscriberModal" onclick="if(event.target===this) closeAdminModal('editSubscriberModal')">
-    <div class="admin-modal-card" style="max-width:600px;">
-      <div class="admin-modal-header">
-        <h3><i class="fa-solid fa-user-pen"></i> Chỉnh Sửa Đăng Ký Bản Tin</h3>
-        <button type="button" class="btn-close-modal" onclick="closeAdminModal('editSubscriberModal')">&times;</button>
-      </div>
-      <form id="editSubscriberForm" onsubmit="saveSubscriberEdit(event)" style="padding:1.25rem;">
+  <div class="modal-overlay" id="editSubscriberModal" style="z-index: 1245;" onclick="if(event.target===this) closeAdminModal('editSubscriberModal')">
+    <div class="modal-card" style="max-width:600px;">
+      <button type="button" class="modal-close" onclick="closeAdminModal('editSubscriberModal')" aria-label="Đóng">✕</button>
+      <h3 style="font-size:17px; font-weight:800; margin-bottom:14px;"><i class="fa-solid fa-user-pen" style="color:var(--admin-primary);"></i> Chỉnh Sửa Đăng Ký Bản Tin</h3>
+      <form id="editSubscriberForm" onsubmit="saveSubscriberEdit(event)">
         <input type="hidden" id="editSubId">
         <div class="form-group">
           <label class="form-label" for="editSubEmail">Địa chỉ Email *</label>
@@ -3446,6 +3444,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261224_01"></script>
-  <script src="js/admin.js?v=20261227_09"></script>
+  <script src="js/admin.js?v=20261227_11"></script>
 </body>
 </html>
