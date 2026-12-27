@@ -23,6 +23,8 @@ const {
   verifyAndRepairSkuMentions
 } = require('../services/aiAgentService');
 const aiChatService = require('../services/aiChatService');
+const orderService = require('../services/orderService');
+const { notifyOrderPaymentEvent } = require('../services/chatOrderNotifyService');
 
 let server;
 let basePort;
@@ -265,5 +267,116 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     assert.equal(tryFastPathFaq('Tân, sdt: 0972935953, địa chỉ: 123A Hẻm 174, Đường Hàn Thuyên, Trấn Biên, Đồng Nai', storeData), null);
     assert.equal(tryFastPathFaq('ý là địa chỉ của mình á', storeData), null);
     assert.ok(tryFastPathFaq('Showroom ở đâu vậy shop?', storeData)?.message?.includes('Biên Hòa'));
+  });
+
+  it('9. Payment lifecycle chat notifications are DB-verified, race-safe (advisory lock) & auto-cancel after 5m', async () => {
+    const pRes = await db.query('SELECT ProductId, Sku, StockBox FROM Products WHERE StockBox >= 3 ORDER BY ProductId ASC LIMIT 1');
+    assert.ok(pRes.recordset.length > 0, 'Need a product with StockBox >= 3');
+    const productId = pRes.recordset[0].ProductId ?? pRes.recordset[0].productid;
+    const initStock = Number(pRes.recordset[0].StockBox ?? pRes.recordset[0].stockbox);
+
+    let convId = null;
+    const createdOrders = [];
+
+    try {
+      // Seed isolated test chat conversation
+      const cIns = await db.query(
+        `INSERT INTO chat_conversations (session_id, user_id, customer_name, status)
+         VALUES (@sid, NULL, 'Test Pay Lifecycle', 'bot_active') RETURNING id`,
+        { sid: `mgt_guest_paylife_${Date.now()}` }
+      );
+      convId = cIns.recordset[0].id;
+
+      // --- Case A: Verified Paid Notification + Security & Concurrency Guard ---
+      const ordA = await orderService.createOrder({
+        fullName: 'Test Pay Confirmed',
+        phone: '0912345670',
+        address: '123A Hàn Thuyên, Phường Trấn Biên, Tỉnh Đồng Nai',
+        shippingMethod: 'SPX',
+        paymentMethod: 'DEPOSIT',
+        items: [{ productId, packType: 'box', quantity: 1 }]
+      }, null);
+      createdOrders.push({ id: ordA.id, code: ordA.code, restoreStock: true });
+
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message)
+         VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg)`,
+        { cid: convId, msg: `Đã tạo đơn #${ordA.code}\n[PAYOS_CARD:${ordA.code}|${ordA.depositAmount}|1|${ordA.payableOnDelivery}|https://pay.payos.vn/web/test|970422|0981903400|DO%20QUOC%20THINH|${Date.now() + 300000}]` }
+      );
+
+      // Security: calling PAID notify BEFORE DB confirms payment MUST be rejected
+      const forged = await notifyOrderPaymentEvent(ordA, { eventType: 'PAID', paidAmount: ordA.depositAmount });
+      assert.equal(forged.posted, false);
+      assert.equal(forged.reason, 'not_paid_in_db');
+
+      // Real DB payment confirmation (automatically emits 1 chat message) + 3 concurrent duplicate calls
+      const paidOrd = await orderService.updatePaymentStatus(ordA.id, 'PARTIALLY_PAID', {
+        paidAmount: ordA.depositAmount,
+        note: 'Unit test verified PayOS payment'
+      });
+      assert.equal(paidOrd.status, 'CONFIRMED');
+      await Promise.all([
+        notifyOrderPaymentEvent(paidOrd, { eventType: 'PAID', paidAmount: ordA.depositAmount }),
+        notifyOrderPaymentEvent(paidOrd, { eventType: 'PAID', paidAmount: ordA.depositAmount }),
+        notifyOrderPaymentEvent(paidOrd, { eventType: 'PAID', paidAmount: ordA.depositAmount })
+      ]);
+
+      // Must NOT allow EXPIRED_CANCELLED message on an already-paid order
+      const staleCancel = await notifyOrderPaymentEvent(paidOrd, { eventType: 'EXPIRED_CANCELLED' });
+      assert.equal(staleCancel.posted, false);
+      assert.equal(staleCancel.reason, 'not_cancelled_unpaid_in_db');
+
+      const paidMsgs = await db.query(
+        `SELECT id, message FROM chat_messages WHERE conversation_id = @cid AND message LIKE @pat AND message ILIKE '%đối soát thành công%'`,
+        { cid: convId, pat: `%#${ordA.code}%` }
+      );
+      assert.equal(paidMsgs.recordset.length, 1, 'Expected EXACTLY 1 paid confirmation bubble');
+
+      // --- Case B: 5-Minute Expiration via GET /api/orders/check-status/:code ---
+      const ordB = await orderService.createOrder({
+        fullName: 'Test Pay Expired',
+        phone: '0912345671',
+        address: '123A Hàn Thuyên, Phường Trấn Biên, Tỉnh Đồng Nai',
+        shippingMethod: 'SPX',
+        paymentMethod: 'DEPOSIT',
+        items: [{ productId, packType: 'box', quantity: 1 }]
+      }, null);
+      createdOrders.push({ id: ordB.id, code: ordB.code, restoreStock: false }); // auto-cancel restores stock!
+
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message)
+         VALUES (@cid, 'bot', 'Bé Bot AI Săn Xe', @msg)`,
+        { cid: convId, msg: `Đã tạo đơn #${ordB.code}\n[PAYOS_CARD:${ordB.code}|${ordB.depositAmount}|1|${ordB.payableOnDelivery}|https://pay.payos.vn/web/test2|970422|0981903400|DO%20QUOC%20THINH|${Date.now() - 10000}]` }
+      );
+      await db.query("UPDATE Orders SET CreatedAt = NOW() - INTERVAL '6 minutes' WHERE OrderId = @oid", { oid: ordB.id });
+
+      const st1 = await requestJson('GET', `/api/orders/check-status/${encodeURIComponent(ordB.code)}`);
+      assert.equal(st1.status, 200);
+      assert.equal(st1.body.data.status, 'CANCELLED');
+
+      // Second poll MUST NOT duplicate the cancellation message
+      await requestJson('GET', `/api/orders/check-status/${encodeURIComponent(ordB.code)}`);
+      const cancelMsgs = await db.query(
+        `SELECT id, message FROM chat_messages WHERE conversation_id = @cid AND message LIKE @pat AND message ILIKE '%quá hạn **5 phút**%'`,
+        { cid: convId, pat: `%#${ordB.code}%` }
+      );
+      assert.equal(cancelMsgs.recordset.length, 1, 'Expected EXACTLY 1 expiry cancellation bubble');
+    } finally {
+      for (const o of createdOrders) {
+        if (o.restoreStock) {
+          await db.query('UPDATE Products SET StockBox = StockBox + 1 WHERE ProductId = @id', { id: productId }).catch(() => {});
+        }
+        await db.query('DELETE FROM OrderStatusHistory WHERE OrderId = @oid', { oid: o.id }).catch(() => {});
+        await db.query('DELETE FROM OrderItems WHERE OrderId = @oid', { oid: o.id }).catch(() => {});
+        await db.query('DELETE FROM Orders WHERE OrderId = @oid', { oid: o.id }).catch(() => {});
+        await db.query('DELETE FROM Notifications WHERE Message LIKE @pat', { pat: `%${o.code}%` }).catch(() => {});
+      }
+      if (convId) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: convId }).catch(() => {});
+        await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: convId }).catch(() => {});
+      }
+      const pEnd = await db.query('SELECT StockBox FROM Products WHERE ProductId = @id', { id: productId });
+      assert.equal(Number(pEnd.recordset[0].StockBox ?? pEnd.recordset[0].stockbox), initStock, 'Stock must be restored identically');
+    }
   });
 });

@@ -471,8 +471,9 @@ router.get('/check-status/:code', optionalAuth, async (req, res, next) => {
               const targetPaymentStatus = (fin.isPartialDeposit && !isFullPaidNow) ? 'PARTIALLY_PAID' : 'PAID';
               const formattedAmount = new Intl.NumberFormat('vi-VN').format(actualPaid);
 
-              // Tự động khôi phục đơn nếu từng bị hủy oan sau 5p và cập nhật xác nhận thanh toán
+              // Tự động khôi phục đơn nếu từng bị hủy oan sau 5p và cập nhật xác nhận thanh toán (kèm số tiền thực nhận)
               await orderService.updatePaymentStatus(oid, targetPaymentStatus, {
+                paidAmount: actualPaid,
                 note: `PayOS API: Đối soát VietQR thành công (${targetPaymentStatus}). Số tiền Shop nhận: ${formattedAmount}đ`
               });
 
@@ -488,6 +489,19 @@ router.get('/check-status/:code', optionalAuth, async (req, res, next) => {
         }
       } catch (payosCheckErr) {
         // Bỏ qua lỗi nếu PayOS chưa nhận tiền hoặc link chưa sẵn sàng
+      }
+    }
+
+    // SAU KHI ĐÃ ĐỐI CHIẾU LIVE VỚI PAYOS MÀ VẪN CHƯA THANH TOÁN & QUÁ 5 PHÚT -> KÍCH HOẠT TỰ HỦY & HOÀN KHO NGAY!
+    if (
+      String(o.status || '').toUpperCase() === 'PENDING' &&
+      String(o.paymentStatus || 'UNPAID').toUpperCase() === 'UNPAID' &&
+      ['VIETQR_PAYOS', 'PAYOS', 'BANK_TRANSFER', 'DEPOSIT'].includes(String(o.paymentMethod || '').toUpperCase())
+    ) {
+      const createdMs = new Date(o.createdAt || o.CreatedAt || Date.now()).getTime();
+      if (Number.isFinite(createdMs) && Date.now() - createdMs >= 5 * 60 * 1000) {
+        const refreshed = await orderService.getOrderByCodeOrId(q, { skipAutoCancel: false });
+        if (refreshed) o = refreshed;
       }
     }
 
@@ -1074,8 +1088,9 @@ router.post('/payos-webhook', async (req, res) => {
           const targetPaymentStatus = (fin.isPartialDeposit && !isFullPaidNow) ? 'PARTIALLY_PAID' : 'PAID';
           const formattedAmount = new Intl.NumberFormat('vi-VN').format(paidAmount);
 
-          // Tự động khôi phục đơn nếu từng bị CANCELLED, trừ lại kho và đổi Status = CONFIRMED
+          // Tự động khôi phục đơn nếu từng bị CANCELLED, trừ lại kho và đổi Status = CONFIRMED (kèm số tiền thực nhận)
           await orderService.updatePaymentStatus(oid, targetPaymentStatus, {
+            paidAmount,
             note: `PayOS Webhook: Đối soát VietQR tự động thành công (${targetPaymentStatus}). Số tiền Shop nhận: ${formattedAmount}đ`
           });
 

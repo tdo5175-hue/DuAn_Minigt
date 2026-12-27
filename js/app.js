@@ -17897,6 +17897,113 @@ function extractSkusFromChatText(text) {
 }
 
 let _chatPayosTimerInterval = null;
+const _chatPayosLastPollAt = {};
+const _chatPayosInFlight = {};
+const PAYOS_WARNED_STORAGE_KEY = 'minigt_payos_warned_orders_v1';
+
+function hasWarnedPayosOrder(orderCode) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(PAYOS_WARNED_STORAGE_KEY) || '[]');
+    return Array.isArray(arr) && arr.includes(String(orderCode || '').toUpperCase());
+  } catch (_) {
+    return false;
+  }
+}
+
+function markWarnedPayosOrder(orderCode) {
+  const code = String(orderCode || '').toUpperCase();
+  if (!code) return;
+  try {
+    const arr = JSON.parse(localStorage.getItem(PAYOS_WARNED_STORAGE_KEY) || '[]');
+    const next = Array.isArray(arr) ? arr.filter(x => x !== code) : [];
+    next.push(code);
+    localStorage.setItem(PAYOS_WARNED_STORAGE_KEY, JSON.stringify(next.slice(-30)));
+  } catch (_) {}
+}
+
+function showChatPayosExpiringWarningOnce(orderCode, amountNumber) {
+  const code = String(orderCode || '').trim().toUpperCase();
+  if (!code || hasWarnedPayosOrder(code)) return;
+  const box = document.getElementById('aiChatMessages');
+  if (!box || box.querySelector(`[data-payos-warn="${code}"]`)) return;
+  markWarnedPayosOrder(code);
+
+  const amtTxt = Number(amountNumber) > 0 ? ` **${formatVND(amountNumber)}**` : '';
+  const warnText = `⏰ **Sắp hết hạn giữ kho (còn dưới 1 phút)!**\nĐơn hàng **#${code}** chưa ghi nhận thanh toán${amtTxt} qua PayOS. Anh/chị hoàn tất chuyển khoản sớm để tránh hệ thống tự động hủy đơn & nhả tồn kho nhé!`;
+  const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const row = renderChatMessageBubble('bot', 'Bé Bot AI Săn Xe', warnText, nowStr, { isLocalWarning: true });
+  row.dataset.payosWarn = code;
+  box.appendChild(row);
+  scrollChatToBottom();
+}
+
+function updateChatSuggestionsForOrderState(orderCode, state) {
+  const box = document.getElementById('aiChatMessages');
+  if (!box || typeof renderChatSuggestions !== 'function') return;
+  const nextChips = state === 'PAID'
+    ? [`Kiểm tra đơn #${orderCode}`, 'Xe nào đang có sẵn?', 'Shop có mã giảm giá không?']
+    : [`Đặt lại đơn #${orderCode}`, 'Xe nào đang có sẵn?', 'Shop có mã giảm giá không?'];
+  box.querySelectorAll('.ai-chat-inline-suggestions').forEach(el => el.remove());
+  const suggEl = renderChatSuggestions(nextChips);
+  if (suggEl) box.appendChild(suggEl);
+}
+
+function lockChatPayosCardVisualState(cardEl, orderCode, state) {
+  if (!cardEl) return;
+  const safeCode = escapeHtml(orderCode);
+  const qrWrap = cardEl.querySelector('.payos-card-qr-wrap');
+  const openBtn = cardEl.querySelector('.btn-chat-payos-open');
+  const checkBtn = cardEl.querySelector('.btn-chat-payos-check');
+
+  if (state === 'PAID') {
+    cardEl.classList.add('is-paid-locked');
+    cardEl.classList.remove('is-expired-locked');
+    if (qrWrap && !qrWrap.classList.contains('is-paid-locked')) {
+      qrWrap.classList.add('is-paid-locked');
+      qrWrap.innerHTML = `
+        <div class="payos-qr-state-stamp is-paid">
+          <i class="fa-solid fa-circle-check"></i>
+          <div>
+            <strong>ĐÃ ĐỐI SOÁT THANH TOÁN</strong>
+            <span>Mã QR đã khóa tự động để chống chuyển nhầm 2 lần</span>
+          </div>
+        </div>
+      `;
+    }
+    if (openBtn) {
+      const viewBtn = document.createElement('button');
+      viewBtn.type = 'button';
+      viewBtn.className = 'btn-chat-payos-view';
+      viewBtn.innerHTML = '<i class="fa-solid fa-box-open"></i> Xem chi tiết đơn';
+      viewBtn.onclick = () => {
+        if (typeof openOrderFromChat === 'function') openOrderFromChat(orderCode);
+      };
+      openBtn.replaceWith(viewBtn);
+    }
+    if (checkBtn) {
+      checkBtn.innerHTML = '<i class="fa-solid fa-truck-fast"></i> Cập nhật vận đơn SPX';
+    }
+  } else if (state === 'CANCELLED') {
+    cardEl.classList.add('is-expired-locked');
+    if (qrWrap && !qrWrap.classList.contains('is-expired-locked')) {
+      qrWrap.classList.add('is-expired-locked');
+      qrWrap.innerHTML = `
+        <div class="payos-qr-state-stamp is-cancelled">
+          <i class="fa-solid fa-hourglass-end"></i>
+          <div>
+            <strong>HẾT HẠN 5 PHÚT — ĐƠN ĐÃ HỦY</strong>
+            <span>Tồn kho đã tự hoàn lại — không chuyển khoản vào mã cũ này</span>
+          </div>
+        </div>
+      `;
+    }
+    if (openBtn) {
+      openBtn.classList.add('is-disabled');
+      openBtn.setAttribute('aria-disabled', 'true');
+      openBtn.removeAttribute('href');
+    }
+  }
+}
 
 function formatPayosCountdownText(remainSec) {
   const sec = Math.max(0, Math.floor(Number(remainSec || 0)));
@@ -17913,11 +18020,26 @@ function tickChatPayosTimers() {
     if (el.dataset.payosDone === '1') return;
     const expMs = Number(el.dataset.payosExpires || 0);
     if (!expMs) return;
+    const orderCode = el.dataset.payosOrder;
     const remainSec = Math.max(0, Math.ceil((expMs - now) / 1000));
     if (remainSec > 0) {
       activeCount++;
       el.innerHTML = `<i class="fa-regular fa-clock"></i> ${formatPayosCountdownText(remainSec)}`;
       el.classList.toggle('is-urgent', remainSec <= 60);
+
+      // Mốc sắp hết hạn (<= 60 giây): đối soát thật với Backend trước rồi mới hiện đúng 1 lần cảnh báo nếu vẫn UNPAID
+      if (orderCode && remainSec <= 60 && el.dataset.warnChecked !== '1' && !hasWarnedPayosOrder(orderCode)) {
+        el.dataset.warnChecked = '1';
+        _chatPayosLastPollAt[orderCode] = now;
+        checkChatPayosOrderStatus(orderCode, null, { silent: true, warnIfUnpaid: true });
+      } else if (orderCode && isChatOpen && !document.hidden) {
+        // Tự động đối soát ngầm mỗi 6 giây khi thẻ PayOS đang chờ thanh toán (tự dừng khi Paid/Cancelled)
+        const lastPoll = _chatPayosLastPollAt[orderCode] || 0;
+        if (now - lastPoll >= 6000 && !_chatPayosInFlight[orderCode]) {
+          _chatPayosLastPollAt[orderCode] = now;
+          checkChatPayosOrderStatus(orderCode, null, { silent: true });
+        }
+      }
     } else {
       el.dataset.payosDone = '1';
       el.classList.remove('is-urgent');
@@ -17930,7 +18052,6 @@ function tickChatPayosTimers() {
         openBtn.setAttribute('aria-disabled', 'true');
         openBtn.removeAttribute('href');
       }
-      const orderCode = el.dataset.payosOrder;
       if (orderCode && el.dataset.autoChecked !== '1') {
         el.dataset.autoChecked = '1';
         checkChatPayosOrderStatus(orderCode, null, { silent: true });
@@ -17951,6 +18072,20 @@ function ensureChatPayosTimersRunning() {
       _chatPayosTimerInterval = setInterval(tickChatPayosTimers, 1000);
     }
   }, 50);
+}
+
+function syncLatestChatPayosCardsOnce() {
+  if (typeof document === 'undefined') return;
+  const box = document.getElementById('aiChatMessages');
+  if (!box) return;
+  const cards = Array.from(box.querySelectorAll('.ai-chat-payos-card[data-payos-order]')).slice(-2);
+  cards.forEach((card) => {
+    const code = card.dataset.payosOrder;
+    if (code && !card.classList.contains('is-paid-locked') && !card.classList.contains('is-expired-locked')) {
+      _chatPayosLastPollAt[code] = Date.now();
+      checkChatPayosOrderStatus(code, null, { silent: true });
+    }
+  });
 }
 
 function buildChatPayosCardHtml(rawPayload) {
@@ -17984,7 +18119,7 @@ function buildChatPayosCardHtml(rawPayload) {
   }
 
   return `
-    <div class="ai-chat-payos-card" data-payos-order="${safeCode}">
+    <div class="ai-chat-payos-card" data-payos-order="${safeCode}" data-payos-amount="${amount}">
       <div class="payos-card-head">
         <span class="payos-card-badge"><i class="fa-solid fa-bolt"></i> PayOS VietQR 24/7</span>
         <div class="payos-card-head-right">
@@ -18014,7 +18149,7 @@ function buildChatPayosCardHtml(rawPayload) {
       <div class="payos-card-status ${isAlreadyExpired ? 'is-cancelled' : ''}" id="chatPayosStatus_${safeDomId}">
         ${isAlreadyExpired
           ? `<i class="fa-solid fa-hourglass-end"></i> Link PayOS đã hết hạn 5 phút — bấm <strong>Kiểm tra đã duyệt chưa</strong> để xem trạng thái đơn #${safeCode}.`
-          : `<i class="fa-regular fa-clock"></i> Mã QR có hiệu lực <strong>5 phút</strong> (quá 5p tự hủy &amp; hoàn kho). PayOS tự duyệt ngay khi tiền về, sau đó Admin đóng gói lên mã SPX.`}
+          : `<i class="fa-regular fa-clock"></i> Mã QR có hiệu lực <strong>5 phút</strong> (quá 5p tự hủy &amp; hoàn kho). Hệ thống tự đối soát &amp; báo ngay khi tiền về!`}
       </div>
       <div class="payos-card-actions">
         ${safeUrl ? `<a ${isAlreadyExpired ? 'aria-disabled="true"' : `href="${safeUrl}" target="_blank" rel="noopener noreferrer"`} class="btn-chat-payos-open ${isAlreadyExpired ? 'is-disabled' : ''}"><i class="fa-solid fa-up-right-from-square"></i> Mở cổng PayOS</a>` : ''}
@@ -18029,9 +18164,16 @@ function buildChatPayosCardHtml(rawPayload) {
 async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
   const cleanCode = String(orderCode || '').trim().toUpperCase();
   if (!cleanCode) return;
+  if (_chatPayosInFlight[cleanCode] && opts.silent) return;
+  _chatPayosInFlight[cleanCode] = true;
+
   const domKey = cleanCode.replace(/[^A-Z0-9_]/g, '_');
   const statusEl = document.getElementById(`chatPayosStatus_${domKey}`);
   const timerEl = document.getElementById(`chatPayosTimer_${domKey}`);
+  const cardEl = statusEl ? statusEl.closest('.ai-chat-payos-card') : document.querySelector(`.ai-chat-payos-card[data-payos-order="${cleanCode}"]`);
+  const wasAlreadyPaid = Boolean(cardEl && cardEl.classList.contains('is-paid-locked'));
+  const wasAlreadyCancelled = Boolean(cardEl && cardEl.classList.contains('is-expired-locked'));
+
   if (btnEl) {
     btnEl.disabled = true;
     btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra...';
@@ -18051,7 +18193,14 @@ async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
           timerEl.classList.add('is-paid');
           timerEl.innerHTML = '<i class="fa-solid fa-check"></i> Đã thanh toán';
         }
-        if (!opts.silent) showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
+        lockChatPayosCardVisualState(cardEl, cleanCode, 'PAID');
+        if (!wasAlreadyPaid) {
+          updateChatSuggestionsForOrderState(cleanCode, 'PAID');
+          if (typeof pollChatMessages === 'function') {
+            setTimeout(() => pollChatMessages(), 350);
+          }
+          showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
+        }
       } else if (ordSt === 'CANCELLED') {
         statusEl.className = 'payos-card-status is-cancelled';
         statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Đơn #${escapeHtml(cleanCode)} đã hủy${o.cancelReason ? `: ${escapeHtml(o.cancelReason)}` : ' (quá hạn thanh toán 5 phút)'}.`;
@@ -18061,8 +18210,21 @@ async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
           timerEl.classList.add('is-expired');
           timerEl.innerHTML = '<i class="fa-solid fa-ban"></i> Đã hủy';
         }
+        lockChatPayosCardVisualState(cardEl, cleanCode, 'CANCELLED');
+        if (!wasAlreadyCancelled) {
+          updateChatSuggestionsForOrderState(cleanCode, 'CANCELLED');
+          if (typeof pollChatMessages === 'function') {
+            setTimeout(() => pollChatMessages(), 350);
+          }
+        }
       } else {
-        statusEl.innerHTML = `<i class="fa-regular fa-clock"></i> PayOS chưa ghi nhận giao dịch về cho #${escapeHtml(cleanCode)}. Nếu anh/chị vừa chuyển, vui lòng chờ 10–20 giây rồi bấm kiểm tra lại ạ!`;
+        if (opts.warnIfUnpaid) {
+          const amt = Number(cardEl?.dataset?.payosAmount || o.qrTransferAmount || o.depositAmount || 0);
+          showChatPayosExpiringWarningOnce(cleanCode, amt);
+        }
+        if (!opts.silent) {
+          statusEl.innerHTML = `<i class="fa-regular fa-clock"></i> PayOS chưa ghi nhận giao dịch về cho #${escapeHtml(cleanCode)}. Nếu anh/chị vừa chuyển, vui lòng chờ 10–20 giây rồi bấm kiểm tra lại ạ!`;
+        }
       }
     }
   } catch (err) {
@@ -18070,9 +18232,13 @@ async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
       statusEl.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> Chưa kiểm tra được trạng thái (${escapeHtml(err.message || 'lỗi mạng')}).`;
     }
   } finally {
+    delete _chatPayosInFlight[cleanCode];
     if (btnEl) {
       btnEl.disabled = false;
-      btnEl.innerHTML = '<i class="fa-solid fa-rotate"></i> Kiểm tra đã duyệt chưa';
+      const isNowPaid = Boolean(cardEl && cardEl.classList.contains('is-paid-locked'));
+      btnEl.innerHTML = isNowPaid
+        ? '<i class="fa-solid fa-truck-fast"></i> Cập nhật vận đơn SPX'
+        : '<i class="fa-solid fa-rotate"></i> Kiểm tra đã duyệt chưa';
     }
   }
 }
@@ -18401,6 +18567,7 @@ async function loadChatHistory(forceReload = false) {
 
         recentActionNotifs.forEach(n => box.appendChild(n));
         syncResolvedEscalationIdsInDom(resolvedIds);
+        syncLatestChatPayosCardsOnce();
         scrollChatToBottom();
       }
     }

@@ -7,6 +7,7 @@ const { getSettings } = require('./settingsService');
 const { calcDiscountedPrice } = require('./productService');
 const mailService = require('./mailService');
 const notificationService = require('./notificationService');
+const chatOrderNotifyService = require('./chatOrderNotifyService');
 const { badRequest, notFound, conflict, forbidden } = require('../utils/http');
 const v = require('../utils/validate');
 
@@ -799,7 +800,7 @@ async function transitionOrderStatus(orderIdOrCode, toStatus, { note, cancelReas
   return finalOrder;
 }
 
-async function updatePaymentStatus(orderId, paymentStatus, { actorId = null, note = null } = {}) {
+async function updatePaymentStatus(orderId, paymentStatus, { actorId = null, note = null, paidAmount = null } = {}) {
   const allowed = ['UNPAID', 'PARTIALLY_PAID', 'PAID', 'REFUND_PENDING', 'REFUNDED'];
   const target = String(paymentStatus || '').toUpperCase();
   if (!allowed.includes(target)) throw badRequest('Trạng thái thanh toán không hợp lệ');
@@ -890,6 +891,15 @@ async function updatePaymentStatus(orderId, paymentStatus, { actorId = null, not
     }).catch((err) => {
       console.warn('[Notification] notifyPaymentUpdated warning:', err.message);
     });
+
+    // Tự động gửi tin nhắn xác nhận đối soát thành công vào đúng cuộc hội thoại AI Chatbox (idempotent 1 lần)
+    if (['PAID', 'PARTIALLY_PAID'].includes(target)) {
+      await chatOrderNotifyService.notifyOrderPaymentEvent(updatedOrder, {
+        eventType: 'PAID',
+        paidAmount,
+        isAutoPayos: isAutoWebhook
+      }).catch(() => {});
+    }
   }
   return updatedOrder;
 }
@@ -1317,12 +1327,15 @@ async function autoCancelExpiredUnpaidOrders({ force = false } = {}) {
         const oid = ord.OrderId || ord.orderid;
         const code = ord.OrderCode || ord.ordercode;
         try {
-          await transitionOrderStatus(oid, 'CANCELLED', {
+          const cancelledOrder = await transitionOrderStatus(oid, 'CANCELLED', {
             actorId: null,
             isAdmin: true,
             cancelReason: 'Hệ thống tự động hủy sau 5 phút do khách chưa thanh toán / chuyển cọc',
             note: 'Hệ thống tự động hủy đơn sau 5 phút do quá thời hạn thanh toán VietQR / MB Bank'
           });
+          await chatOrderNotifyService.notifyOrderPaymentEvent(cancelledOrder, {
+            eventType: 'EXPIRED_CANCELLED'
+          }).catch(() => {});
           count++;
           console.log(`[AUTO-CANCEL] Đã tự động hủy đơn quá hạn 5p #${code}`);
         } catch (cancelErr) {
@@ -1706,12 +1719,15 @@ async function getOrderByCodeOrId(idOrCode, { skipAutoCancel = false } = {}) {
       const hasPendingTransferSignal = checkOsh.recordset && checkOsh.recordset.length > 0;
 
       if (!hasPendingTransferSignal) {
-        await transitionOrderStatus(oid, 'CANCELLED', {
+        const cancelledOrder = await transitionOrderStatus(oid, 'CANCELLED', {
           actorId: null,
           isAdmin: true,
           cancelReason: 'Hệ thống tự động hủy sau 5 phút do khách chưa thanh toán / chuyển cọc',
           note: 'Hệ thống tự động hủy đơn sau 5 phút do quá thời hạn thanh toán PayOS VietQR'
         });
+        await chatOrderNotifyService.notifyOrderPaymentEvent(cancelledOrder, {
+          eventType: 'EXPIRED_CANCELLED'
+        }).catch(() => {});
         return getOrderByCodeOrId(idOrCode, { skipAutoCancel: true });
       }
     } catch (e) {
