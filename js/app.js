@@ -6063,6 +6063,10 @@ async function openQuickView(productId) {
 
   const isEn = typeof currentSiteLang !== 'undefined' && currentSiteLang === 'en';
   const pId = prod.ProductId || prod.id;
+  // Ghi nhớ mẫu xe khách đang xem để Bé Bot AI hiểu ngay ngữ cảnh khi khách hỏi "mẫu này / bản vỉ còn không?"
+  try {
+    window.__lastViewedProductSku = String(prod.Sku || prod.sku || '').trim().toUpperCase();
+  } catch (_) {}
 
   try {
     history.replaceState(null, '', '#product-' + pId);
@@ -18087,6 +18091,8 @@ function formatChatText(str) {
       return `\u0000CTOK${idx}\u0000`;
     };
 
+    // Gỡ dấu backtick thừa bọc quanh [SKU] (VD `[MGT01052]`) để luôn render thành nút bấm xem nhanh đồng nhất
+    s = s.replace(/`(\[[A-Z0-9][A-Z0-9\-_]{1,22}\])`/gi, '$1');
     // Inline code `...`
     s = s.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code class="chat-inline-code">${code}</code>`));
     // Markdown link [label](https://...) — render gọn đẹp, tránh hiện URL thô trong bong bóng chat
@@ -18572,9 +18578,27 @@ async function handleSendChatMessage(e) {
 
   try {
     const guestSessionId = getPendingGuestChatSessionId();
+    const qvModal = document.getElementById('quickViewModal');
+    const isQvOpen = Boolean(qvModal && (qvModal.classList.contains('active') || qvModal.style.display === 'flex' || qvModal.style.display === 'block'));
+    const activeProductSku = isQvOpen ? String(window.__lastViewedProductSku || '').trim() : '';
+    const cartItemsPayload = Array.isArray(cart)
+      ? cart.slice(0, 10).map(ci => {
+          const pMatch = (allProducts || []).find(p => Number(p.ProductId || p.id) === Number(ci.productId || ci.id));
+          return {
+            sku: String(ci.sku || pMatch?.Sku || pMatch?.sku || '').trim(),
+            productId: Number(ci.productId || ci.id || 0) || null,
+            name: String(ci.name || pMatch?.Name || pMatch?.name || '').slice(0, 80),
+            packaging: String(ci.packType || ci.packagingOption || 'box').toLowerCase() === 'card' ? 'card' : 'box',
+            quantity: Math.max(1, parseInt(ci.quantity, 10) || 1)
+          };
+        }).filter(ci => ci.sku || ci.productId)
+      : [];
+
     const res = await api.post('/api/chat/message', {
       sessionId,
       ...(guestSessionId ? { guestSessionId } : {}),
+      ...(activeProductSku ? { activeProductSku } : {}),
+      ...(cartItemsPayload.length ? { cartItems: cartItemsPayload } : {}),
       message: text,
       customerName,
       customerEmail,

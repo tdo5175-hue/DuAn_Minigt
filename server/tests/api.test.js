@@ -14,7 +14,14 @@ const db = require('../config/db');
 const app = require('../server');
 const { signToken } = require('../middleware/auth');
 const { createRateLimiter, isAllowedCorsOrigin } = require('../middleware/security');
-const { validateVietnameseAddress } = require('../services/aiAgentService');
+const {
+  validateVietnameseAddress,
+  matchExactProductByCode,
+  findSimilarInStockProducts,
+  buildCompactCatalogIndex,
+  verifyAndRepairSkuMentions
+} = require('../services/aiAgentService');
+const aiChatService = require('../services/aiChatService');
 
 let server;
 let basePort;
@@ -217,5 +224,40 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     assert.equal(statuses[2].calledNext, false);
     assert.equal(statuses[2].statusCode, 429);
     assert.ok(Number(statuses[2].retryAfter) >= 1);
+  });
+
+  it('8. AI SKU/CarNumber matcher, sold-out alternatives, compact catalog & hallucination guardrail work accurately', async () => {
+    const storeData = await aiChatService.getStoreData();
+    const products = storeData.products || [];
+    assert.ok(products.length > 0, 'Store catalog should not be empty');
+
+    // Test MGT1215 lookup via "1215", "MGT01215" (leading-zero typo), and "MGT1215"
+    const m1 = matchExactProductByCode(products, '1215');
+    const m2 = matchExactProductByCode(products, 'MGT01215');
+    const m3 = matchExactProductByCode(products, 'MGT1215');
+    assert.ok(m1 && /1215/i.test(m1.Sku), 'Expected MGT1215 for "1215", got: ' + m1?.Sku);
+    assert.equal(m2?.Sku, m1.Sku, 'MGT01215 must normalize to MGT1215');
+    assert.equal(m3?.Sku, m1.Sku);
+
+    // Test CarNumber lookup "1201" -> #PR101
+    const pr = matchExactProductByCode(products, '1201');
+    assert.ok(pr && /PR101/i.test(pr.Sku), 'Expected PR101 via CarNumber 1201, got: ' + pr?.Sku);
+
+    // Non-existent SKU MUST return null (never random products[0]!)
+    assert.equal(matchExactProductByCode(products, 'MGT999999'), null);
+
+    // Similar alternatives for BMW M4 GT3 EVO must be in-stock & relevant (not itself)
+    const alts = findSimilarInStockProducts(products, m1, 3);
+    assert.ok(alts.every(a => a.sku !== m1.Sku && a.status !== 'sold_out'));
+
+    // Compact catalog index includes real SKU & CarNumber
+    const idxText = buildCompactCatalogIndex(storeData);
+    assert.ok(idxText.includes(`[${m1.Sku}]`), 'Compact catalog must contain MGT1215');
+
+    // Hallucination guardrail unwraps backticks & repairs MGT01215 -> [MGT1215] & strips fake [FAKE999]
+    const repaired = verifyAndRepairSkuMentions('Mẫu `[MGT01215]` và `[FAKE999]`!', products);
+    assert.ok(repaired.includes(`[${m1.Sku}]`), 'Should repair [MGT01215] -> [MGT1215]: ' + repaired);
+    assert.ok(!repaired.includes('`['), 'Should unwrap backticks around [SKU]: ' + repaired);
+    assert.ok(!repaired.includes('[FAKE999]'), 'Should strip brackets from non-existent SKU: ' + repaired);
   });
 });

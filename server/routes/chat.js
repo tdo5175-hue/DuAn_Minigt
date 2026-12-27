@@ -724,12 +724,27 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
         })),
         { sender_type: 'user', message: userMessage }
       ];
+      // Nhận ngữ cảnh trang hiện tại (mẫu xe đang mở xem & giỏ hàng trên trình duyệt) để Bé Bot trả lời thông minh theo mạch
+      const activeProductSku = String(req.body.activeProductSku || '').trim().slice(0, 32);
+      const rawCartItems = Array.isArray(req.body.cartItems) ? req.body.cartItems.slice(0, 10) : [];
+      const cartItems = rawCartItems
+        .filter(ci => ci && (ci.sku || ci.productId))
+        .map(ci => ({
+          sku: String(ci.sku || '').trim().slice(0, 32),
+          productId: Number(ci.productId || 0) || null,
+          name: String(ci.name || '').trim().slice(0, 80),
+          packaging: String(ci.packaging || 'box').toLowerCase() === 'card' ? 'card' : 'box',
+          quantity: Math.max(1, Math.min(20, parseInt(ci.quantity, 10) || 1))
+        }));
+
       botResult = await aiChatService.generateBotReply(userMessage, historyForAi, {
         sessionId: convId,
         customerName,
         userId: hasVerifiedAuth ? userId : null,
         customerEmail: hasVerifiedAuth ? customerEmail : '',
         customerPhone: hasVerifiedAuth ? customerPhone : '',
+        activeProductSku,
+        cartItems,
         waitingAdmin: false
       });
     }

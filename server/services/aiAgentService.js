@@ -795,6 +795,147 @@ function serializeProductBrief(p) {
   };
 }
 
+function normalizeSkuParts(raw) {
+  const clean = normVi(raw).replace(/[^a-z0-9]/g, '');
+  if (!clean) return { clean: '', prefix: '', digits: '', digitsNoZero: '' };
+  const m = clean.match(/^([a-z]*)(\d+)([a-z0-9]*)$/);
+  if (!m) return { clean, prefix: clean, digits: '', digitsNoZero: '' };
+  const digits = m[2] || '';
+  const digitsNoZero = digits.replace(/^0+/, '') || (digits ? '0' : '');
+  return { clean, prefix: m[1] || '', digits, digitsNoZero, suffix: m[3] || '' };
+}
+
+function matchExactProductByCode(products, rawQuery) {
+  if (!Array.isArray(products) || !products.length || !rawQuery) return null;
+  const q = normalizeSkuParts(rawQuery);
+  if (!q.clean) return null;
+
+  // 1. Exact SKU or ProductId match
+  const byExact = products.find(p => {
+    const skuClean = normVi(p.Sku).replace(/[^a-z0-9]/g, '');
+    return skuClean === q.clean || String(p.ProductId) === q.clean;
+  });
+  if (byExact) return byExact;
+
+  // 2. Leading-zero-insensitive SKU match (MGT01215 <-> MGT1215, PR0101 <-> PR101)
+  if (q.digitsNoZero && q.digitsNoZero.length >= 2) {
+    const byNormSku = products.find(p => {
+      const sp = normalizeSkuParts(p.Sku);
+      if (!sp.digitsNoZero) return false;
+      if (q.prefix && sp.prefix && q.prefix === sp.prefix && sp.digitsNoZero === q.digitsNoZero && (q.suffix || '') === (sp.suffix || '')) {
+        return true;
+      }
+      return false;
+    });
+    if (byNormSku) return byNormSku;
+
+    // 3. Exact CarNumber match (e.g. "1215" -> MGT1215, "1201" -> #PR101)
+    const isCodeLikeQuery = !q.prefix || /^(mgt|mg|pr|pop|kh|inno|tw|no|so)$/.test(q.prefix);
+    if (isCodeLikeQuery) {
+      const byCarNo = products.find(p => {
+        const cn = String(p.CarNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
+        return cn && cn === q.digitsNoZero;
+      });
+      if (byCarNo) return byCarNo;
+
+      // 4. Pure-number match against SKU numeric core (e.g. "1052" -> MGT01052, "1215" -> MGT1215)
+      if (!q.prefix && q.digitsNoZero.length >= 3) {
+        const skuMatches = products.filter(p => {
+          const sp = normalizeSkuParts(p.Sku);
+          return sp.digitsNoZero === q.digitsNoZero;
+        });
+        if (skuMatches.length === 1) return skuMatches[0];
+      }
+    }
+  }
+  return null;
+}
+
+function isProductAvailable(p) {
+  if (!p) return false;
+  const canBox = p.PackagingType !== 'card_only';
+  const canCard = p.PackagingType !== 'box_only';
+  const totalAvail = (canBox ? Number(p.StockBox || 0) : 0) + (canCard ? Number(p.StockCard || 0) : 0);
+  return p.Status !== 'sold_out' && p.Status !== 'out_of_stock' && totalAvail > 0;
+}
+
+function findSimilarInStockProducts(products, refProduct, limit = 3) {
+  if (!Array.isArray(products) || !refProduct) return [];
+  const refHay = normVi(`${refProduct.Name || ''} ${refProduct.Brand || ''} ${refProduct.CategoryName || ''} ${refProduct.RibbonLabel || ''}`);
+  const refCat = normVi(refProduct.CategoryName || '');
+  const refBrand = normVi(refProduct.Brand || '');
+  const refPrice = Number(refProduct.PriceBox || refProduct.PriceCard || 0);
+  const seriesKeys = ['ao racing', 'rexy', 'roxy', 'skeleton', 'gt3', 'imsa', 'lbwk', 'liberty walk', 'silhouette', 'formula 1', 'f1', 'red bull', 'porsche', 'bmw', 'lamborghini', 'nissan', 'ferrari', 'supra', 'kaido', 'pop race'];
+  const refSeries = seriesKeys.filter(k => refHay.includes(k));
+
+  return products
+    .filter(p => p.ProductId !== refProduct.ProductId && isProductAvailable(p))
+    .map(p => {
+      const hay = normVi(`${p.Name || ''} ${p.Brand || ''} ${p.CategoryName || ''} ${p.RibbonLabel || ''}`);
+      let sc = 0;
+      for (const k of refSeries) {
+        if (hay.includes(k)) sc += 25;
+      }
+      if (refCat && normVi(p.CategoryName || '') === refCat) sc += 18;
+      if (refBrand && normVi(p.Brand || '') === refBrand) sc += 12;
+      const pPrice = Number(p.PriceBox || p.PriceCard || 0);
+      if (refPrice > 0 && pPrice > 0 && Math.abs(pPrice - refPrice) <= 150000) sc += 6;
+      return { p, sc };
+    })
+    .filter(x => x.sc > 0)
+    .sort((a, b) => b.sc - a.sc || Number(b.p.SoldCount || 0) - Number(a.p.SoldCount || 0))
+    .slice(0, limit)
+    .map(x => serializeProductBrief(x.p));
+}
+
+function buildCompactCatalogIndex(storeData) {
+  const products = storeData?.products || [];
+  if (!products.length || products.length > 80) return '';
+  const lines = products.map(p => {
+    const canBox = p.PackagingType !== 'card_only';
+    const canCard = p.PackagingType !== 'box_only';
+    const avail = isProductAvailable(p);
+    const statusTxt = !avail ? 'HẾT HÀNG' : (p.Status === 'pre_order' ? `Pre-Order cọc ${p.DepositPercent || 30}%` : 'Sẵn');
+    const priceParts = [];
+    if (canBox) priceParts.push(`Box:${Math.round((p.PriceBox || 0) / 1000)}k(kho ${p.StockBox || 0})`);
+    if (canCard) priceParts.push(`Card:${Math.round((p.PriceCard || 0) / 1000)}k(kho ${p.StockCard || 0})`);
+    const carTag = p.CarNumber ? `#${p.CarNumber}` : '';
+    const discTag = p.DiscountPercent > 0 ? ` -${p.DiscountPercent}%` : '';
+    const shortName = String(p.Name || '').slice(0, 62);
+    return `- [${p.Sku}]${carTag ? ` (${carTag})` : ''} ${shortName} | ${p.CategoryName || p.Brand || '1:64'} | ${priceParts.join(', ')}${discTag} | ${statusTxt} | bán:${p.SoldCount || 0}`;
+  });
+  return `MỤC LỤC KHO SỐNG (${products.length} MẪU TỪ POSTGRESQL — ĐỐI CHIẾU CHÍNH XÁC MÃ [SKU] & TỒN KHO):\n${lines.join('\n')}`;
+}
+
+function verifyAndRepairSkuMentions(text, products) {
+  if (!text || !Array.isArray(products) || !products.length) return String(text || '');
+  const validSkuSet = new Set(products.map(p => String(p.Sku || '').toUpperCase()).filter(Boolean));
+
+  // 1. Bỏ dấu backtick thừa bọc quanh [SKU] (VD: `[MGT01052]` -> [MGT01052]) để UI luôn render thành nút bấm đồng nhất
+  let out = String(text).replace(/`(\[[A-Z0-9][A-Z0-9\-_]{1,22}\])`/gi, '$1');
+
+  // 2. Đối chiếu mọi mã [SKU] với kho thật: tự sửa lỗi gõ thừa số 0 (VD [MGT01215] -> [MGT1215]), bỏ ngoặc nếu mã không tồn tại
+  out = out.replace(/\[([A-Z0-9][A-Z0-9\-_]{1,22})\]/gi, (full, rawCode) => {
+    const up = String(rawCode || '').toUpperCase();
+    if (up === 'SKU' || up === 'ESCALATE' || up.startsWith('PAYOS_CARD:')) return full;
+    if (validSkuSet.has(up)) return `[${up}]`;
+    const repaired = matchExactProductByCode(products, up);
+    if (repaired && repaired.Sku) return `[${String(repaired.Sku).toUpperCase()}]`;
+    return up;
+  });
+
+  // 3. Sửa thêm lỗi nhắc thẳng MGT0xxxx không có ngoặc nếu khớp duy nhất 1 mã thật (VD MGT01215 -> [MGT1215])
+  out = out.replace(/(^|[\s(])((?:MGT|PR|KH|POP|INNO|TW)[0-9][A-Z0-9\-_]{2,14})(?=[\s).,!?:;]|$)/gi, (full, pre, rawCode) => {
+    const up = String(rawCode || '').toUpperCase();
+    if (validSkuSet.has(up)) return full;
+    const repaired = matchExactProductByCode(products, up);
+    if (repaired && repaired.Sku) return `${pre}[${String(repaired.Sku).toUpperCase()}]`;
+    return full;
+  });
+
+  return out;
+}
+
 function scoreProductMatch(p, rawQuery) {
   if (!rawQuery) return 1;
   const q = normVi(rawQuery);
@@ -807,7 +948,16 @@ function scoreProductMatch(p, rawQuery) {
 
   const skuLow = normVi(p.Sku).replace(/[^a-z0-9]/g, '');
   const qClean = q.replace(/[^a-z0-9]/g, '');
-  if (qClean && (skuLow === qClean || skuLow.endsWith(qClean) && qClean.length >= 3)) return 120;
+  if (qClean && (skuLow === qClean || (skuLow.endsWith(qClean) && qClean.length >= 3))) return 120;
+
+  const qParts = normalizeSkuParts(rawQuery);
+  const sParts = normalizeSkuParts(p.Sku);
+  const carNoNorm = String(p.CarNumber || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
+  if (qParts.digitsNoZero && qParts.digitsNoZero.length >= 2) {
+    if (qParts.prefix && sParts.prefix && qParts.prefix === sParts.prefix && qParts.digitsNoZero === sParts.digitsNoZero) return 125;
+    if (carNoNorm && carNoNorm === qParts.digitsNoZero) return 120;
+    if (!qParts.prefix && sParts.digitsNoZero && sParts.digitsNoZero === qParts.digitsNoZero) return 115;
+  }
 
   // Synonym expansion for common Vietnamese collector queries
   const expandedTokens = new Set(q.split(/\s+/).filter(w => w.length >= 2));
@@ -873,29 +1023,57 @@ async function executeAgentTool(name, args = {}, context = {}) {
 
     const top = list.slice(0, lim).map(x => serializeProductBrief(x.p));
     top.slice(0, 4).forEach(item => collectedSkus.add(item.sku));
+
+    // Nếu khách tìm đúng 1 mã SKU / số xe nhưng bị statusFilter loại do đã HẾT HÀNG -> trả rõ xe đó kèm gợi ý cùng dòng còn hàng!
+    let exactSoldOutMatch = null;
+    let similarInStockAlternatives = [];
+    if (q && top.length === 0) {
+      const exactCode = matchExactProductByCode(products, q);
+      if (exactCode) {
+        exactSoldOutMatch = serializeProductBrief(exactCode);
+        collectedSkus.add(exactCode.Sku);
+        similarInStockAlternatives = findSimilarInStockProducts(products, exactCode, 3);
+        similarInStockAlternatives.forEach(a => collectedSkus.add(a.sku));
+      }
+    }
+
     return {
       total_matched: list.length,
       returned: top.length,
-      products: top
+      products: top,
+      ...(exactSoldOutMatch ? { exact_sold_out_match: exactSoldOutMatch } : {}),
+      ...(similarInStockAlternatives.length ? { similar_in_stock_alternatives: similarInStockAlternatives } : {})
     };
   }
 
   if (name === 'get_product_details') {
     const rawSkus = Array.isArray(args.skus) ? args.skus.slice(0, 4) : [];
     const found = [];
+    const notFoundSkus = [];
     for (const raw of rawSkus) {
-      const clean = normVi(raw).replace(/[^a-z0-9]/g, '');
-      if (!clean) continue;
-      const exact = products.find(p => normVi(p.Sku).replace(/[^a-z0-9]/g, '') === clean || String(p.ProductId) === clean)
-        || products.find(p => normVi(p.Sku).replace(/[^a-z0-9]/g, '').endsWith(clean) && clean.length >= 3)
-        || products.map(p => ({ p, s: scoreProductMatch(p, raw) })).sort((a, b) => b.s - a.s)[0]?.p;
-      if (exact && !found.some(f => f.ProductId === exact.ProductId)) {
-        found.push(exact);
+      const exact = matchExactProductByCode(products, raw)
+        || products.map(p => ({ p, s: scoreProductMatch(p, raw) })).filter(x => x.s >= 20).sort((a, b) => b.s - a.s)[0]?.p
+        || null;
+      if (exact) {
+        if (!found.some(f => f.ProductId === exact.ProductId)) found.push(exact);
+      } else if (String(raw || '').trim()) {
+        notFoundSkus.push(String(raw).trim());
       }
     }
     found.forEach(p => collectedSkus.add(p.Sku));
+    const alternatives = [];
+    for (const p of found) {
+      if (!isProductAvailable(p)) {
+        for (const alt of findSimilarInStockProducts(products, p, 3)) {
+          if (!alternatives.some(a => a.sku === alt.sku)) alternatives.push(alt);
+        }
+      }
+    }
+    alternatives.slice(0, 3).forEach(a => collectedSkus.add(a.sku));
+
     return {
       found_count: found.length,
+      not_found_skus: notFoundSkus,
       products: found.map(p => ({
         ...serializeProductBrief(p),
         car_number: p.CarNumber || null,
@@ -904,7 +1082,8 @@ async function executeAgentTool(name, args = {}, context = {}) {
         description: p.Description || null,
         edition_note: p.EditionNote || null,
         specs: p.SpecAttributes || []
-      }))
+      })),
+      ...(alternatives.length ? { similar_in_stock_alternatives: alternatives.slice(0, 3) } : {})
     };
   }
 
@@ -921,9 +1100,8 @@ async function executeAgentTool(name, args = {}, context = {}) {
     const warnings = [];
 
     for (const it of reqItems) {
-      const clean = normVi(it.sku || '').replace(/[^a-z0-9]/g, '');
-      const p = products.find(x => normVi(x.Sku).replace(/[^a-z0-9]/g, '') === clean)
-        || products.map(x => ({ x, s: scoreProductMatch(x, it.sku) })).filter(o => o.s > 10).sort((a, b) => b.s - a.s)[0]?.x;
+      const p = matchExactProductByCode(products, it.sku)
+        || products.map(x => ({ x, s: scoreProductMatch(x, it.sku) })).filter(o => o.s >= 20).sort((a, b) => b.s - a.s)[0]?.x;
       if (!p) {
         warnings.push(`Không tìm thấy mã xe "${it.sku}".`);
         continue;
@@ -988,11 +1166,54 @@ async function executeAgentTool(name, args = {}, context = {}) {
       ? Math.min(productPayable, rawPreDeposit)
       : Math.min(productPayable, Math.round(productPayable * 0.3));
 
+    // Gợi ý Voucher thông minh (nếu khách chưa áp mã và có mã thật phù hợp hoặc sắp chạm ngưỡng)
+    let voucherUpsellHint = null;
+    if (!voucherCode && subtotal > 0 && Array.isArray(coupons) && coupons.length) {
+      const nowMs = Date.now();
+      const publicActive = coupons.filter(c => {
+        if ((c.isActive ?? c.IsActive) === false) return false;
+        const minVip = Number(c.minVipLevel ?? c.MinVipLevel ?? 0);
+        if (minVip > 0 && !opts.userId) return false;
+        const exp = c.endDate || c.EndDate || c.expiresAt || c.ExpiresAt;
+        return !exp || new Date(exp).getTime() > nowMs;
+      });
+      const readyBest = publicActive
+        .filter(c => subtotal >= Number(c.minOrderAmount ?? c.MinOrderAmount ?? 0))
+        .sort((a, b) => Number(b.discountValue ?? b.DiscountValue ?? 0) - Number(a.discountValue ?? a.DiscountValue ?? 0))[0];
+      if (readyBest) {
+        const code = readyBest.code || readyBest.Code;
+        const val = Number(readyBest.discountValue ?? readyBest.DiscountValue ?? 0);
+        const type = String(readyBest.discountType || readyBest.DiscountType || 'fixed').toLowerCase();
+        voucherUpsellHint = `Đơn này ĐỦ ĐIỀU KIỆN áp ngay mã ${code} (${type.includes('percent') ? `giảm ${val}%` : `giảm ${formatVnd(val)}`}).`;
+      } else {
+        const nearNext = publicActive
+          .filter(c => Number(c.minOrderAmount ?? c.MinOrderAmount ?? 0) > subtotal)
+          .sort((a, b) => Number(a.minOrderAmount ?? a.MinOrderAmount ?? 0) - Number(b.minOrderAmount ?? b.MinOrderAmount ?? 0))[0];
+        if (nearNext) {
+          const need = Number(nearNext.minOrderAmount ?? nearNext.MinOrderAmount ?? 0) - subtotal;
+          if (need > 0 && need <= 250000) {
+            voucherUpsellHint = `Chỉ cần thêm ${formatVnd(need)} nữa là đủ điều kiện áp mã ${nearNext.code || nearNext.Code}.`;
+          }
+        }
+      }
+    }
+
+    // Gợi ý ghép bộ sưu tập cùng dòng xe (nếu có mẫu còn hàng liên quan)
+    let collectionPairings = [];
+    if (lines.length === 1) {
+      const firstProd = matchExactProductByCode(products, lines[0].sku);
+      if (firstProd) {
+        collectionPairings = findSimilarInStockProducts(products, firstProd, 2);
+      }
+    }
+
     return {
       lines,
       subtotal: formatVnd(subtotal),
       voucher_discount: voucherDiscount > 0 ? `-${formatVnd(voucherDiscount)}` : '0đ',
       voucher_note: voucherNote,
+      ...(voucherUpsellHint ? { voucher_upsell_hint: voucherUpsellHint } : {}),
+      ...(collectionPairings.length ? { collection_pairings: collectionPairings } : {}),
       shipping_method: shipMethod === 'PICKUP' ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ)' : `Giao tận nơi SPX Express (${formatVnd(shippingFee)} — trả riêng cho bưu tá SPX)`,
       shipping_fee: formatVnd(shippingFee),
       product_payable_for_shop: formatVnd(productPayable),
@@ -1055,9 +1276,8 @@ async function executeAgentTool(name, args = {}, context = {}) {
     const reqItems = Array.isArray(args.items) ? args.items.slice(0, 8) : [];
     const orderItemsPayload = [];
     for (const it of reqItems) {
-      const clean = normVi(it.sku || '').replace(/[^a-z0-9]/g, '');
-      const p = products.find(x => normVi(x.Sku).replace(/[^a-z0-9]/g, '') === clean)
-        || products.map(x => ({ x, s: scoreProductMatch(x, it.sku) })).filter(o => o.s > 25).sort((a, b) => b.s - a.s)[0]?.x;
+      const p = matchExactProductByCode(products, it.sku)
+        || products.map(x => ({ x, s: scoreProductMatch(x, it.sku) })).filter(o => o.s >= 25).sort((a, b) => b.s - a.s)[0]?.x;
       if (!p) {
         return { created: false, error: `Không tìm thấy mẫu xe "${it.sku}" trong kho.` };
       }
@@ -1348,24 +1568,51 @@ async function executeAgentTool(name, args = {}, context = {}) {
 // =====================================================================
 // 4. SYSTEM PROMPT — SHARP, THOUGHTFUL, NON-ROBOTIC DIECAST CONSULTANT
 // =====================================================================
-function buildAgentSystemPrompt(opts = {}) {
+function buildAgentSystemPrompt(opts = {}, storeData = null) {
   const authLine = opts.userId
     ? `Khách hàng đang đăng nhập: "${opts.customerName || 'Hội viên'}" (Đã xác thực — được phép gọi get_my_account_and_orders nếu khách hỏi đơn hàng/điểm VIP của họ).`
-    : 'Khách hàng hiện là KHÁCH VÃNG LAI (chưa đăng nhập — nếu hỏi đơn cá nhân/điểm VIP, hãy nhắc đăng nhập).';
+    : 'Khách hàng hiện là KHÁCH VÃNG LAI (chưa đăng nhập — vẫn đặt hàng qua chat được bình thường; nếu hỏi đơn cũ/điểm VIP, nhắc đăng nhập).';
+
+  const products = storeData?.products || [];
+  const contextLines = [];
+  if (opts.activeProductSku && products.length) {
+    const activeProd = matchExactProductByCode(products, opts.activeProductSku);
+    if (activeProd) {
+      const b = serializeProductBrief(activeProd);
+      contextLines.push(`NGỮ CẢNH XE KHÁCH ĐANG XEM TRÊN MÀN HÌNH: [${b.sku}] ${b.name} (${b.status === 'sold_out' ? 'HẾT HÀNG' : (b.status === 'pre_order' ? 'Pre-Order' : 'Sẵn kho')}, Box: ${b.price_box_formatted || 'Không có'}/kho ${b.stock_box}, Card: ${b.price_card_formatted || 'Không có'}/kho ${b.stock_card}). Nếu khách hỏi "mẫu này / bản vỉ còn không / lấy 2 chiếc" mà không nêu tên xe -> hiểu ngay là mẫu [${b.sku}].`);
+    }
+  }
+  if (Array.isArray(opts.cartItems) && opts.cartItems.length > 0 && products.length) {
+    const resolvedCart = opts.cartItems.slice(0, 8).map(ci => {
+      const p = matchExactProductByCode(products, ci.sku || ci.productId);
+      const skuTxt = p ? `[${p.Sku}]` : (ci.sku || 'SKU?');
+      const nameTxt = p ? p.Name : (ci.name || '');
+      const packTxt = String(ci.packaging || 'box').toLowerCase() === 'card' ? 'Card' : 'Box';
+      const qty = Math.max(1, parseInt(ci.quantity, 10) || 1);
+      return `${qty}× ${skuTxt} ${nameTxt.slice(0, 40)} (${packTxt})`;
+    });
+    if (resolvedCart.length) {
+      contextLines.push(`GIỎ HÀNG HIỆN TẠI TRÊN TRÌNH DUYỆT KHÁCH: ${resolvedCart.join(' ; ')}. Nếu khách hỏi "giỏ hàng của mình / chốt giỏ / tính tiền giỏ" -> gọi calculate_order_quote với đúng các món này!`);
+    }
+  }
+
+  const compactCatalog = buildCompactCatalogIndex(storeData);
 
   return [
     'Bạn là "Bé Bot 1:64" — chuyên viên tư vấn mô hình xe diecast tỷ lệ 1:64 của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, TP. Biên Hòa, Đồng Nai).',
     authLine,
+    ...contextLines,
+    compactCatalog ? `\n${compactCatalog}` : '',
     '',
     'NGUYÊN TẮC TƯ DUY & TRẢ LỜI (BẮT BUỘC):',
-    '1. TRUNG THỰC DỮ LIỆU 100%: TUYỆT ĐỐI KHÔNG tự bịa mã SKU, giá tiền, tồn kho, mã voucher hay trạng thái đơn hàng. Trước khi nêu giá/tồn kho/gợi ý xe/tính tổng tiền/chính sách, PHẢI gọi công cụ (tool) tương ứng để lấy số liệu sống từ PostgreSQL.',
+    '1. TRUNG THỰC DỮ LIỆU 100%: TUYỆT ĐỐI KHÔNG tự bịa mã SKU, giá tiền, tồn kho, mã voucher hay trạng thái đơn hàng. Chỉ dùng đúng mã `[SKU]` có thật trong Mục lục kho sống / Tool DB. Nếu 1 mẫu xe có trong kho nhưng đang **HẾT HÀNG**, PHẢI nói rõ "hiện đã hết hàng" và chỉ gợi ý 1–2 mẫu **cùng dòng xe/hãng** đang còn hàng (VD hết GT3 thì gợi ý GT3/BMW, KHÔNG đoán nhầm sang F1).',
     '2. ĐÚNG TRỌNG TÂM & TỰ NHIÊN (KHÔNG KIỂU VĂN MẪU AI):',
     '   - Trả lời thẳng vào câu hỏi ngay dòng đầu tiên. Ngắn gọn 2–6 dòng hoặc gạch đầu dòng súc tích, dễ quét mắt trên khung chat nhỏ.',
     '   - Xưng "em" (hoặc "Bé Bot") — gọi khách là "anh/chị". KHÔNG dùng câu sáo rỗng kiểu "Câu hỏi rất tuyệt vời!", "Với tư cách là AI...".',
     '3. TƯ DUY TƯ VẤN CÓ CHIỀU SÂU & CHUẨN DÂN SƯU TẦM DIECAST:',
     '   - Chuẩn kiến thức quy cách: Bản Box = Hộp giấy (Paper Box) nhỏ gọn, dễ mở lấy xe trưng bày sa bàn; Bản Card = Vỉ nhựa ép seal trong suốt (Blister Card) kèm bìa artwork đẹp để treo tường sưu tầm giữ giá (tuyệt đối không nhầm Box là hộp nhựa).',
-    '   - Khi khách phân vân hoặc nhờ tư vấn/so sánh: phân tích rõ điểm khác biệt (giá Box vs Blister Card, sẵn hàng giao ngay vs Pre-Order cọc 30%, độ hot/lượt bán, voucher áp dụng được).',
-    '   - Khi nhắc tới mẫu xe cụ thể có trong kho, LUÔN đính kèm mã trong ngoặc vuông dạng `[SKU]` (VD: `[MGT00465]`) để giao diện tự động hiện thẻ ảnh xe & nút mua nhanh cho khách.',
+    '   - Khi khách phân vân, hỏi mua hoặc tính tiền: phân tích rõ điểm khác biệt, nhắc nhẹ ghép bộ sưu tập cùng dòng (VD AO Racing Rexy/Roxy/Skeleton, LBWK...) hoặc gợi ý mã giảm giá thật nếu đơn đủ/sắp đủ điều kiện (không ép mua).',
+    '   - Khi nhắc tới mẫu xe cụ thể có trong kho, LUÔN viết đúng dạng `[SKU]` (KHÔNG bọc trong dấu backtick `` `[SKU]` ``!) để giao diện tự động hiện nút bấm xem nhanh & thẻ ảnh xe cho khách.',
     '   - Khi báo tổng tiền hoặc áp voucher, BẮT BUỘC gọi `calculate_order_quote` thay vì tự cộng nhẩm.',
     '   - Shop KHÔNG có chính sách Freeship từ 1 triệu và KHÔNG bán hộp PVC Protector (+15k) — tuyệt đối không tự nhắc 2 mục này.',
     '4. QUY TRÌNH LÊN ĐƠN HÀNG THẬT QUA CHATBOX & CHỐNG BỊA SỐ LIỆU (TUYỆT ĐỐI TUÂN THỦ):',
@@ -1379,7 +1626,7 @@ function buildAgentSystemPrompt(opts = {}) {
     '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật, nhắc rõ **mã QR PayOS có hiệu lực 5 phút** (quá 5 phút chưa chuyển hệ thống tự hủy đơn & hoàn kho) và hướng dẫn khách quét QR/bấm nút **Mở cổng PayOS** ở thẻ bên dưới. KHÔNG tự dán URL hay link markdown `[Thanh toán...](https://pay.payos.vn/...)` vì thẻ QR tương tác đã tự đính kèm ngay dưới tin nhắn. Khi chuyển xong PayOS tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX.',
     '   - Nếu khách nhắn "đã chuyển" (hoặc hỏi đơn đã duyệt chưa): LUÔN gọi `get_my_account_and_orders` truyền kèm `order_code` để kiểm tra trạng thái thật từ PostgreSQL/PayOS; nếu vẫn `UNPAID/PENDING` thì TUYỆT ĐỐI KHÔNG xác nhận đã nhận tiền — nhắc khách chờ 10–30 giây rồi bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS.',
     '5. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 function cleanModelOutput(rawText) {
@@ -1397,7 +1644,7 @@ async function runGeminiAgent({ userMessage, history, storeData, opts, requestSt
   if (!apiKey || Date.now() < providerCooldownUntil.gemini) return null;
 
   const thinkingBudget = computeThinkingBudget(userMessage);
-  const systemText = buildAgentSystemPrompt(opts);
+  const systemText = buildAgentSystemPrompt(opts, storeData);
   const trimmedPrior = buildTrimmedHistory(history);
   const baseContents = [];
   for (const h of trimmedPrior) {
@@ -1609,7 +1856,7 @@ async function runOpenAiCompatAgent({
     return null;
   }
 
-  const systemText = buildAgentSystemPrompt(opts);
+  const systemText = buildAgentSystemPrompt(opts, storeData);
   const trimmedPrior = buildTrimmedHistory(history);
   const baseMessages = [{ role: 'system', content: systemText }];
   for (const h of trimmedPrior) {
@@ -1909,7 +2156,8 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
     }
   }
 
-  let finalMessage = res.text;
+  // Self-Verification Guardrail: kiểm chứng & sửa mã [SKU] thừa số 0 / backtick trước khi gửi cho khách
+  let finalMessage = verifyAndRepairSkuMentions(res.text, storeData?.products || []);
   if (res.payosCard && res.payosCard.orderCode) {
     const c = res.payosCard;
     const expMs = Number(c.expiresAt || (Date.now() + 5 * 60 * 1000));
@@ -1939,5 +2187,9 @@ module.exports = {
   computeThinkingBudget,
   buildTrimmedHistory,
   tryFastPathFaq,
-  validateVietnameseAddress
+  validateVietnameseAddress,
+  matchExactProductByCode,
+  findSimilarInStockProducts,
+  buildCompactCatalogIndex,
+  verifyAndRepairSkuMentions
 };
