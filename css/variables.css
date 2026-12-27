@@ -144,7 +144,7 @@ body.dark-mode {
   --color-gray-50:  #0b1120;
   --color-white:    #0f172a;
 
-  --color-primary-light: rgba(225, 6, 0, 0.18);
+  --color-primary-light: rgba(var(--color-primary-rgb), 0.18);
 
   --bg-page: #070b14;
   --bg-surface: #0f172a;
@@ -160,7 +160,7 @@ body.dark-mode {
   --card-stage-bg: radial-gradient(circle at 50% 35%, #1e293b 0%, #0b132b 100%);
 
   --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.45);
-  --shadow-card-hover: 0 18px 38px rgba(0, 0, 0, 0.65), 0 0 22px rgba(225, 6, 0, 0.2);
+  --shadow-card-hover: 0 18px 38px rgba(0, 0, 0, 0.65), 0 0 22px rgba(var(--color-primary-rgb), 0.22);
 }
 
 /* =====================================================================
@@ -170,6 +170,7 @@ body.dark-mode {
   --color-primary: #0284c7;
   --color-primary-hover: #0369a1;
   --color-primary-light: #e0f2fe;
+  --color-primary-rgb: 2, 132, 199;
   --color-accent-green: #0ea5e9;
   --color-accent-gold: #7dd3fc;
   --seasonal-ice-bg: #e0f2fe;
@@ -185,6 +186,7 @@ body.dark-mode {
   --color-primary: #b91c1c;
   --color-primary-hover: #991b1b;
   --color-primary-light: #fef2f2;
+  --color-primary-rgb: 185, 28, 28;
   --color-accent-gold: #f59e0b;
   --seasonal-tet-cream: #fef3c7;
 }
@@ -192,18 +194,29 @@ body.dark-mode {
 [data-seasonal-theme="f1_racing"] {
   --color-primary: #e10600;
   --color-primary-hover: #b80500;
+  --color-primary-light: #ffeded;
+  --color-primary-rgb: 225, 6, 0;
   --seasonal-f1-carbon: #0f172a;
 }
 
 [data-seasonal-theme="halloween"] {
   --color-primary: #ea580c;
   --color-primary-hover: #c2410c;
+  --color-primary-light: #fff7ed;
+  --color-primary-rgb: 234, 88, 12;
   --color-accent-gold: #a855f7;
 }
 
 [data-seasonal-theme="black_friday"] {
   --color-primary: #ca8a04;
   --color-primary-hover: #a16207;
+  --color-primary-light: #fefce8;
+  --color-primary-rgb: 202, 138, 4;
   --color-accent-gold: #facc15;
+}
+
+[data-theme="dark"][data-seasonal-theme],
+body.dark-mode[data-seasonal-theme] {
+  --color-primary-light: rgba(var(--color-primary-rgb), 0.18);
 }
 
