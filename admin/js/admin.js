@@ -14111,7 +14111,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     const tokensToday = Number(gt.totalTokens || 0) + Number(grt.totalTokens || 0) + Number(cft.totalTokens || 0);
     setTxt('aiLocalTodayReplies', fmtNum(lt.chatReplies || 0));
     setTxt('aiTotal30dReplies', fmtNum(total30d));
-    setTxt('aiTotalTokensMeta', `Token hôm nay: ${fmtNum(tokensToday)} • Bộ máy cũ tự chạy khi hết quota`);
+    setTxt('aiTotalTokensMeta', `Token hôm nay: ${fmtNum(tokensToday)} • Mini-Agent DB + FAQ Admin tự chạy 0đ khi hết quota`);
 
     const gemInput = document.getElementById('inputAiGeminiLimit');
     const groqInput = document.getElementById('inputAiGroqLimit');

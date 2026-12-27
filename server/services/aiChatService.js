@@ -1149,7 +1149,7 @@ function detectEscalation(ctx, history = []) {
 function buildEscalationMessage(reason, rawQuestion, relatedOrderCode = null) {
   const shortQ = String(rawQuestion || '').length > 85 ? String(rawQuestion).slice(0, 82) + '...' : String(rawQuestion || '');
   const orderBadge = relatedOrderCode ? ` (Đơn liên quan: **#${relatedOrderCode}**)` : '';
-  const tailNote = '\n\n💡 _Trong lúc chờ Admin phản hồi câu hỏi này, anh/chị **vẫn có thể hỏi Bé Bot bình thường** về giá xe, tồn kho, mã giảm giá, tiến trình đơn SPX... em vẫn trả lời ngay lập tức ạ!_ ✨';
+  const tailNote = `\n\n📞 Cần hỗ trợ gấp anh/chị nhắn trực tiếp **Zalo Showroom ${SHOP.hotline}** _(icon Zalo xanh ngay góc dưới)_.\n💡 _Trong lúc chờ Admin phản hồi, anh/chị **vẫn có thể tra giá xe, tồn kho, tính giỏ hàng, săn voucher & theo dõi đơn SPX** ngay tại đây — em xử lý tức thì từ dữ liệu kho ạ!_`;
 
   switch (reason) {
     case 'complaint_defect':
@@ -1675,10 +1675,10 @@ function appendSecondaryIntents(baseMsg, ctx, coupons, skipKeys = {}) {
   const I = ctx.intents;
   const extras = [];
   if (I.shipping && !skipKeys.shipping && !baseMsg.includes('SPX Express')) {
-    extras.push(`🚚 **Vận chuyển:** Giao nhanh **SPX Express** toàn quốc phí chỉ **${formatVnd(SHOP.shippingFee)}** (hộp cứng chống sốc 4 lớp), **FREESHIP 0đ** cho đơn từ **${formatVnd(SHOP.freeShipThreshold)}**.`);
+    extras.push(`🚚 **Vận chuyển:** Giao nhanh **SPX Express** toàn quốc đồng giá **${formatVnd(SHOP.shippingFee)}** (bọc chống sốc 3 lớp bảo vệ góc hộp), hoặc **Nhận tại Showroom Biên Hòa (0đ ship, giữ xe 7 ngày)**.`);
   }
-  if (I.payment && !skipKeys.payment && !baseMsg.includes('VietQR')) {
-    extras.push(`💳 **Thanh toán:** Quét **VietQR tự động** (${SHOP.bankName}) xác nhận trong vài giây, đặt cọc 30% cho xe Pre-Order, hoặc **Ship COD** cho hội viên VIP Bạch Kim trở lên (tích lũy trên 1 triệu).`);
+  if (I.payment && !skipKeys.payment && !baseMsg.includes('VietQR') && !baseMsg.includes('PayOS')) {
+    extras.push(`💳 **Thanh toán:** Quét **PayOS VietQR tự động 24/7** (Full 100% hoặc Đặt cọc 30% + COD phần còn lại, hiệu lực QR 5 phút), hoặc **Ship COD 100%** cho hội viên VIP Bạch Kim trở lên (tích lũy trên 1 triệu).`);
   }
   if (I.boxcard && !skipKeys.boxcard && !baseMsg.includes('Blister Card')) {
     extras.push('📦 **Box vs Card:** Bản **Box** (hộp giấy) tiết kiệm hơn và dễ mở ngắm xe; bản **Card** (vỉ nhựa ép tranh Art) sang trọng để treo trưng bày & làm quà tặng.');
@@ -2531,23 +2531,27 @@ function answerLoggedInOrders(userCtx) {
   );
 }
 
-function answerMyCart(userCtx, products, coupons) {
-  if (!userCtx || !userCtx.isLoggedIn) {
+function answerMyCart(userCtx, products, coupons, browserCartItems = []) {
+  const liveBrowserItems = Array.isArray(browserCartItems) ? browserCartItems.filter(Boolean) : [];
+  const cloudItems = (userCtx && userCtx.isLoggedIn && Array.isArray(userCtx.cartItems)) ? userCtx.cartItems : [];
+  const rawItems = liveBrowserItems.length > 0 ? liveBrowserItems : cloudItems;
+
+  if (!rawItems.length && (!userCtx || !userCtx.isLoggedIn)) {
     return reply(
-      '🔐 Dạ anh/chị vui lòng **đăng nhập tài khoản** để Bé Bot đọc giỏ hàng đồng bộ đám mây và tính mã giảm giá hời nhất cho mình nhé!\n\n' +
-      '_(Hoặc anh/chị nhắn trực tiếp tên mẫu xe, VD: "tính tiền Roxy bản Card" để em báo giá liền ạ!)_',
-      ['Xe nào đang giảm giá?', 'Shop có mã giảm giá không?', 'Hướng dẫn đặt hàng']
+      '🛍️ Giỏ hàng trên trình duyệt của anh/chị hiện đang trống ạ!\n\n' +
+      'Anh/chị có thể bấm **+ Giỏ hàng** trên thẻ xe bất kỳ (hoặc đăng nhập để đồng bộ giỏ hàng cũ) rồi bấm lại **"Tính tiền giỏ hàng"** để em tính tổng + chọn mã giảm giá hời nhất ngay nhé!',
+      ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Shop có mã giảm giá không?']
     );
   }
-  const rawItems = Array.isArray(userCtx.cartItems) ? userCtx.cartItems : [];
   if (!rawItems.length) {
     return reply(
-      `🛍️ Giỏ hàng đồng bộ trên tài khoản của anh/chị hiện đang trống ạ!\n\nAnh/chị có thể bấm **+Box / +Card** trên thẻ xe bất kỳ (trên Laptop hay Điện thoại đều tự động lưu đồng bộ) rồi hỏi lại em nhé! ✨`,
+      `🛍️ Giỏ hàng của anh/chị hiện đang trống ạ!\n\nAnh/chị có thể bấm **+ Giỏ hàng** trên thẻ xe bất kỳ rồi hỏi lại em để tính tổng & gợi ý voucher tối ưu nhé!`,
       ['Xe nào đang giảm giá?', 'Xe nào đang có sẵn?', 'Shop có mã giảm giá không?']
     );
   }
 
   const byId = new Map(products.map(p => [Number(p.ProductId), p]));
+  const bySku = new Map(products.map(p => [String(p.Sku || '').toUpperCase(), p]));
   let subtotal = 0;
   let depositSub = 0;
   let hasPreOrder = false;
@@ -2555,10 +2559,11 @@ function answerMyCart(userCtx, products, coupons) {
   const lines = [];
 
   for (const item of rawItems) {
-    const pid = Number(item.productId || item.id);
+    const pid = Number(item.productId || item.id || 0);
+    const skuKey = String(item.sku || '').trim().toUpperCase();
     const qty = Math.max(1, Number(item.quantity) || 1);
-    const reqPack = String(item.packType || 'box').toLowerCase() === 'card' ? 'card' : 'box';
-    const liveProd = byId.get(pid);
+    const reqPack = String(item.packaging || item.packType || 'box').toLowerCase() === 'card' ? 'card' : 'box';
+    const liveProd = (pid > 0 ? byId.get(pid) : null) || (skuKey ? bySku.get(skuKey) : null);
     if (liveProd) {
       const pack = effectivePack(liveProd, reqPack);
       const unit = priceOf(liveProd, pack);
@@ -2568,12 +2573,12 @@ function answerMyCart(userCtx, products, coupons) {
         hasPreOrder = true;
         depositSub += depositOfProduct(liveProd, lineTotal);
       }
-      if (matchedSkus.length < 3) matchedSkus.push(liveProd.Sku);
+      if (matchedSkus.length < 4 && !matchedSkus.includes(liveProd.Sku)) matchedSkus.push(liveProd.Sku);
       lines.push(`• ${qty} × **[${liveProd.Sku}] ${liveProd.Name}** (${packName(pack)}): **${formatVnd(lineTotal)}**`);
     } else {
       const fallbackPrice = Math.max(0, Number(item.price) || 0);
       subtotal += fallbackPrice * qty;
-      lines.push(`• ${qty} × **${item.name || `#${pid}`}** (${packName(reqPack)}): **${formatVnd(fallbackPrice * qty)}**`);
+      lines.push(`• ${qty} × **${item.name || skuKey || `#${pid}`}** (${packName(reqPack)}): **${formatVnd(fallbackPrice * qty)}**`);
     }
   }
 
@@ -2584,29 +2589,30 @@ function answerMyCart(userCtx, products, coupons) {
     const s = calcCouponSaving(c, subtotal);
     if (s > bestSave) { bestSave = s; bestCode = c.code; }
   }
-  if (userCtx.vip && userCtx.vip.couponCode) {
+  if (userCtx && userCtx.vip && userCtx.vip.couponCode) {
     const vipSave = Math.min(roundK((subtotal * userCtx.vip.discountPercent) / 100), userCtx.vip.maxDiscount || Infinity);
     if (vipSave > bestSave) { bestSave = vipSave; bestCode = userCtx.vip.couponCode; }
   }
 
   const out = [
-    `🛍️ **Giỏ hàng đồng bộ hiện tại của anh/chị (${rawItems.length} dòng sản phẩm):**`,
+    `🛍️ **Giỏ hàng hiện tại của anh/chị (${rawItems.length} mẫu xe):**`,
     '',
     ...lines,
     '',
     `• Tạm tính tiền xe: **${formatVnd(subtotal)}**`,
-    `• Phí ship SPX Express: **${formatVnd(ship)}**`
+    `• Phí ship SPX Express: **${formatVnd(ship)}** _(hoặc **0đ** khi nhận tại Showroom Biên Hòa, giữ xe 7 ngày)_`
   ];
   if (bestCode && bestSave > 0) {
     out.push(`• 🎟️ **Mã khuyên dùng hời nhất:** nhập **${bestCode}** giảm ngay **-${formatVnd(bestSave)}** → Tổng thanh toán cả ship chỉ còn **${formatVnd(Math.max(0, subtotal - bestSave) + ship)}**!`);
   } else {
-    out.push(`• 💰 **Tổng thanh toán tạm tính: ${formatVnd(subtotal + ship)}**`);
+    out.push(`• 💰 **Tổng thanh toán tạm tính (gồm ship SPX): ${formatVnd(subtotal + ship)}**`);
   }
   if (hasPreOrder && depositSub > 0) {
-    out.push(`• ⏳ Phần cọc giữ suất cho mẫu Pre-Order trong giỏ: **${formatVnd(depositSub)}**.`);
+    out.push(`• ⏳ Phần cọc 30% cho mẫu Pre-Order trong giỏ: **${formatVnd(depositSub)}**.`);
   }
+  out.push(`• 💳 Bấm **biểu tượng Giỏ hàng** góc trên để tiến hành thanh toán tự động **PayOS VietQR 24/7** ngay ạ!`);
 
-  return reply(out.join('\n'), ['Hướng dẫn đặt hàng', 'Shop có mã giảm giá không?', 'Kiểm tra đơn hàng của tôi'], { matchedProducts: matchedSkus });
+  return reply(out.join('\n'), ['Shop có mã giảm giá không?', 'Phí ship thế nào?', 'Xe nào đang giảm giá?'], { matchedProducts: matchedSkus });
 }
 
 function answerOrderLookup(lookup, ctx = null) {
@@ -2906,9 +2912,9 @@ async function runEngine(ctx, history, opts) {
   const orderLookup = await lookupOrderSmart(ctx.raw, I.orderTracking || I.myOrderAsk, products, history, ctx, authUserCtx);
   if (orderLookup) return answerOrderLookup(orderLookup, ctx);
 
-  // 1b. Tra cứu đơn hàng hoặc giỏ hàng đồng bộ của tài khoản đang đăng nhập
+  // 1b. Tra cứu đơn hàng hoặc giỏ hàng đồng bộ / giỏ hàng trình duyệt
   if (I.myCartAsk) {
-    return answerMyCart(authUserCtx, products, coupons);
+    return answerMyCart(authUserCtx, products, coupons, opts?.cartItems || []);
   }
   if (I.myOrderAsk || I.orderTracking) {
     if (authUserCtx && authUserCtx.isLoggedIn) {
@@ -3364,7 +3370,7 @@ function buildOpenAiMessages(systemInstruction, history, userMessage) {
 
 function buildConciseRagSystemPrompt(catalogContext) {
   return `Bạn là "Bé Bot Săn Xe 1:64" của "${SHOP.name}" (${SHOP.address} · Hotline/Zalo ${SHOP.hotline}).
-Chính sách: Ship SPX ${formatVnd(SHOP.shippingFee)} (Nam 1–2 ngày, Trung 2–3 ngày, Bắc 3–4 ngày; Freeship từ ${formatVnd(SHOP.freeShipThreshold)}). Thanh toán VietQR (${SHOP.bankName}), Pre-Order cọc ${Math.round(SHOP.depositRate * 100)}%, Ship COD mở từ VIP Bạch Kim (>1.000.000đ). Hạng VIP: Hạng Đồng -> Hạng Bạc -> Hạng Vàng -> VIP Bạch Kim -> VIP Kim Cương.
+Chính sách: Ship SPX đồng giá ${formatVnd(SHOP.shippingFee)} (Nam 1–2 ngày, Trung 2–3 ngày, Bắc 3–4 ngày) hoặc Nhận tại Showroom 0đ giữ 7 ngày. Thanh toán PayOS VietQR 24/7 (Full 100% / Cọc 30%+COD), Ship COD mở từ VIP Bạch Kim (>1.000.000đ). Hạng VIP: Hạng Đồng -> Hạng Bạc -> Hạng Vàng -> VIP Bạch Kim -> VIP Kim Cương.
 
 DỮ LIỆU CSDL THỰC TẾ (NGUỒN SỰ THẬT DUY NHẤT):
 ${catalogContext}
@@ -3531,15 +3537,279 @@ function finalizeBotResult(resObj) {
   };
 }
 
-async function generateBotReply(userMessage, conversationHistory = [], opts = {}) {
+// =====================================================================
+// 9. TIER 4 MINI-AGENT HELPERS: GUEST NON-PII ORDER CHECK & ADMIN-LEARNED QA CACHE
+// =====================================================================
+async function lookupGuestOrderCodeNonPii(orderCode) {
+  const code = String(orderCode || '').trim().replace(/^#/, '').toUpperCase();
+  if (!code || !/^MGT-[A-Z0-9\-]{5,}$/i.test(code)) return null;
+  try {
+    const res = await db.query(`
+      SELECT OrderCode, Status, PaymentStatus, PaymentMethod, ShippingMethod, TrackingCode, Total, DepositAmount
+      FROM Orders WHERE UPPER(OrderCode) = @code LIMIT 1
+    `, { code });
+    const row = res.recordset?.[0];
+    if (!row) {
+      return reply(
+        `Dạ em chưa tìm thấy đơn hàng **#${code}** trong hệ thống ạ. Anh/chị kiểm tra lại chính xác mã đơn hoặc bấm mục **Tra cứu đơn cọc** trên thanh menu giúp em nhé!`,
+        ['Xe nào đang có sẵn?', 'Shop có mã giảm giá không?', 'Gặp Admin hỗ trợ']
+      );
+    }
+    const ordCode = row.OrderCode ?? row.ordercode;
+    const ordStatus = String(row.Status ?? row.status ?? 'PENDING').toUpperCase();
+    const payStatus = String(row.PaymentStatus ?? row.paymentstatus ?? 'UNPAID').toUpperCase();
+    const shipMethod = String(row.ShippingMethod ?? row.shippingmethod ?? 'SPX').toUpperCase();
+    const tracking = row.TrackingCode ?? row.trackingcode ?? null;
+    const totalVal = Number(row.Total ?? row.total ?? 0);
+    const depVal = Number(row.DepositAmount ?? row.depositamount ?? 0);
+
+    const statusVi = {
+      PENDING: 'Chờ thanh toán / xác nhận',
+      CONFIRMED: 'Đã duyệt (PayOS xác nhận thành công)',
+      PREPARING: 'Shop đang đóng gói chống sốc',
+      SHIPPING: 'Đang giao qua SPX Express',
+      DELIVERED: 'Đã giao thành công',
+      CANCELLED: 'Đã hủy'
+    }[ordStatus] || ordStatus;
+
+    const payVi = (payStatus === 'PAID' || payStatus === 'PARTIALLY_PAID')
+      ? (payStatus === 'PARTIALLY_PAID' ? 'Đã nhận cọc 30%' : 'Đã thanh toán 100%')
+      : (ordStatus === 'CANCELLED' ? 'Đã hủy' : 'Chưa ghi nhận thanh toán');
+
+    const lines = [
+      `📦 **Trạng thái đơn hàng #${ordCode}** _(tra cứu nhanh không hiển thị thông tin cá nhân)_:`,
+      `• **Trạng thái:** ${statusVi}`,
+      `• **Thanh toán:** ${payVi}${totalVal > 0 ? ` · Tổng đơn: **${formatVnd(totalVal)}**` : ''}${depVal > 0 ? ` (Cọc: ${formatVnd(depVal)})` : ''}`,
+      `• **Giao nhận:** ${shipMethod === 'PICKUP' ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ ship)' : 'SPX Express'}${tracking ? ` · Mã vận đơn SPX: **${tracking}**` : ''}`
+    ];
+    if (ordStatus === 'PENDING' && payStatus === 'UNPAID') {
+      lines.push(`• ⏳ Mã QR PayOS có hiệu lực **5 phút**; nếu anh/chị đã chuyển khoản xin chờ 10–30 giây để hệ thống tự duyệt, hoặc liên hệ Zalo **${SHOP.hotline}** nếu cần hỗ trợ.`);
+    }
+    return reply(
+      lines.join('\n'),
+      tracking ? ['Phí ship thế nào?', 'Xe nào đang có sẵn?'] : ['Xe nào đang có sẵn?', 'Shop có mã giảm giá không?']
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+let adminLearnedQaCache = { expiresAt: 0, pairs: [] };
+const ADMIN_QA_CACHE_TTL_MS = 5 * 60 * 1000;
+const PII_QA_REGEX = /\b0[35789]\d{7,9}\b|@|mgt-[a-z0-9\-]{4,}|spxvn|stk\s*\d{6,}/i;
+
+async function getAdminLearnedQaPairs() {
+  if (Date.now() < adminLearnedQaCache.expiresAt) return adminLearnedQaCache.pairs;
+  try {
+    const res = await db.query(`
+      WITH ordered AS (
+        SELECT conversation_id, sender_type, message,
+               LAG(sender_type) OVER (PARTITION BY conversation_id ORDER BY id) AS prev_sender,
+               LAG(message) OVER (PARTITION BY conversation_id ORDER BY id) AS prev_msg
+        FROM chat_messages
+        WHERE created_at >= NOW() - INTERVAL '90 days'
+      )
+      SELECT prev_msg AS question, message AS answer
+      FROM ordered
+      WHERE sender_type = 'admin'
+        AND prev_sender = 'user'
+        AND LENGTH(TRIM(COALESCE(prev_msg, ''))) BETWEEN 8 AND 160
+        AND LENGTH(TRIM(COALESCE(message, ''))) BETWEEN 12 AND 450
+      ORDER BY conversation_id DESC
+      LIMIT 80
+    `);
+    const pairs = [];
+    for (const r of (res.recordset || [])) {
+      const q = String(r.question || '').trim();
+      const a = String(r.answer || '').trim();
+      if (!q || !a || PII_QA_REGEX.test(q) || PII_QA_REGEX.test(a)) continue;
+      const qTokens = Array.from(new Set(
+        normalize(q).split(/\s+/).filter(w => w.length >= 2 && !STOPWORDS.has(w))
+      ));
+      if (qTokens.length < 2) continue;
+      pairs.push({ q, a, tokens: qTokens });
+    }
+    adminLearnedQaCache = { expiresAt: Date.now() + ADMIN_QA_CACHE_TTL_MS, pairs };
+    return pairs;
+  } catch (_) {
+    return adminLearnedQaCache.pairs || [];
+  }
+}
+
+async function lookupAdminLearnedAnswer(rawQuestion) {
+  const qTokens = Array.from(new Set(
+    normalize(rawQuestion).split(/\s+/).filter(w => w.length >= 2 && !STOPWORDS.has(w))
+  ));
+  if (qTokens.length < 2) return null;
+  const pairs = await getAdminLearnedQaPairs();
+  if (!pairs.length) return null;
+
+  const qSet = new Set(qTokens);
+  let best = null;
+  let bestScore = 0;
+  for (const p of pairs) {
+    let overlap = 0;
+    for (const tk of p.tokens) {
+      if (qSet.has(tk)) overlap += 1;
+    }
+    if (overlap < 2) continue;
+    const union = qSet.size + p.tokens.length - overlap;
+    const jaccard = union > 0 ? overlap / union : 0;
+    if (jaccard > bestScore) {
+      bestScore = jaccard;
+      best = p;
+    }
+  }
+  if (!best || bestScore < 0.55) return null;
+  return reply(
+    `${best.a}\n\n_📌 (Trả lời nhanh theo giải đáp chính thức từ Admin Showroom — cần hỗ trợ thêm anh/chị cứ nhắn tiếp nhé!)_`,
+    ['Xe nào đang có sẵn?', 'Tính tiền giỏ hàng', 'Shop có mã giảm giá không?']
+  );
+}
+
+async function runLocalMiniAgent(userMessage, conversationHistory = [], opts = {}, preloadedStoreData = null) {
   const startedAt = Date.now();
-  // Đảm bảo dữ liệu sản phẩm luôn đồng bộ 100% với PostgreSQL TRƯỚC KHI phân tích câu hỏi
-  const storeData = await getStoreData();
+  const storeData = preloadedStoreData || await getStoreData();
   const ctx = analyze(userMessage);
   const activeOrderCode = extractOrderCodeFromText(ctx.raw, cachedProducts) || getContextOrderCodeFromHistory(conversationHistory, cachedProducts);
 
-  // TẦNG 1 & 2: AI AGENT CÓ THINKING + TOOL CALLING (Gemini -> Groq/OpenAI dự phòng)
-  // Cho phép Agent tự đọc ngữ cảnh & gọi Tool DB chính xác thay vì bị chặn sớm bởi regex.
+  // 1. Zero-token static policy FAQ (Showroom, Ship SPX, Bảo hành 48h, Secret Chase, PayOS/Cọc 30%, Box vs Card...)
+  const fastFaq = aiAgentService.tryFastPathFaq(userMessage, storeData);
+  if (fastFaq) {
+    await aiAgentService.recordAiUsage({
+      provider: 'local_fallback',
+      chatReplies: 1,
+      latencyMs: Date.now() - startedAt,
+      model: 'local_faq_0token'
+    });
+    return finalizeBotResult({
+      message: fastFaq.message,
+      isEscalated: false,
+      confident: true,
+      suggestions: fastFaq.suggestions || [],
+      matchedProducts: [],
+      aiProvider: 'local_fallback',
+      aiModel: 'local_faq_0token'
+    });
+  }
+
+  // 2. Escalation tường minh (khiếu nại lỗi, hoàn tiền, mua sỉ >=5 xe, đòi gặp Admin)
+  const reason = detectEscalation(ctx, conversationHistory);
+  if (reason) {
+    await aiAgentService.recordAiUsage({
+      provider: 'local_fallback',
+      chatReplies: 1,
+      latencyMs: Date.now() - startedAt,
+      model: 'local_rule_engine'
+    });
+    return finalizeBotResult({
+      message: buildEscalationMessage(reason, ctx.raw, activeOrderCode),
+      isEscalated: true,
+      confident: true,
+      suggestions: activeOrderCode
+        ? [`Kiểm tra chi tiết đơn #${activeOrderCode}`, 'Xe nào đang có sẵn?', 'Tính tiền giỏ hàng']
+        : ['Xe nào đang có sẵn?', 'Tính tiền giỏ hàng', 'Shop có mã giảm giá không?'],
+      matchedProducts: [],
+      reason,
+      aiProvider: 'local_fallback',
+      aiModel: 'local_rule_engine'
+    });
+  }
+
+  // 3. Khách vãng lai hỏi đơn/giỏ: cho phép tính giỏ trình duyệt & tra trạng thái non-PII theo mã đơn #MGT-...
+  const isVerifiedUser = Boolean(opts && opts.userId && Number(opts.userId) > 0);
+  if (!isVerifiedUser) {
+    const explicitOrderCode = extractOrderCodeFromText(ctx.raw, cachedProducts);
+    if (explicitOrderCode) {
+      const guestOrdRes = await lookupGuestOrderCodeNonPii(explicitOrderCode);
+      if (guestOrdRes) {
+        await aiAgentService.recordAiUsage({
+          provider: 'local_fallback',
+          chatReplies: 1,
+          latencyMs: Date.now() - startedAt,
+          model: 'local_mini_agent'
+        });
+        return finalizeBotResult({ ...guestOrdRes, aiProvider: 'local_fallback', aiModel: 'local_mini_agent' });
+      }
+    }
+    const hasBrowserCart = Array.isArray(opts?.cartItems) && opts.cartItems.length > 0;
+    const asksPersonalOrderOrVip = ctx.intents.myOrderAsk ||
+      (ctx.intents.myCartAsk && !hasBrowserCart) ||
+      /\b(vip cua toi|hang vip cua toi|hang hien tai cua toi|don hang cua toi)\b/.test(ctx.text);
+    if (asksPersonalOrderOrVip) {
+      await aiAgentService.recordAiUsage({
+        provider: 'local_fallback',
+        chatReplies: 1,
+        latencyMs: Date.now() - startedAt,
+        model: 'local_mini_agent'
+      });
+      return finalizeBotResult({
+        ...answerOrderLookup({ mode: 'auth_required', found: false, orders: [], query: '' }, ctx),
+        aiProvider: 'local_fallback',
+        aiModel: 'local_mini_agent'
+      });
+    }
+  }
+
+  // 4. Bộ máy Mini-Agent PostgreSQL (tìm xe -> mini-card mua ngay, tính giỏ & voucher tốt nhất, tra đơn & SPX...)
+  let engineRes = null;
+  try {
+    engineRes = await runEngine(ctx, conversationHistory, opts);
+  } catch (err) {
+    console.warn('[AI CHAT] Lỗi bộ máy suy luận:', err.message);
+  }
+
+  const engineUnderstood = engineRes && !(engineRes.isEscalated && engineRes.reason === 'not_understood');
+  if (engineUnderstood) {
+    await aiAgentService.recordAiUsage({
+      provider: 'local_fallback',
+      chatReplies: 1,
+      latencyMs: Date.now() - startedAt,
+      model: 'local_mini_agent'
+    });
+    return finalizeBotResult({ ...engineRes, aiProvider: 'local_fallback', aiModel: 'local_mini_agent' });
+  }
+
+  // 5. Kho giải đáp tự học từ lịch sử Admin đã trả lời trước đó (0 token, lọc sạch PII)
+  const learnedRes = await lookupAdminLearnedAnswer(ctx.raw);
+  if (learnedRes) {
+    await aiAgentService.recordAiUsage({
+      provider: 'local_fallback',
+      chatReplies: 1,
+      latencyMs: Date.now() - startedAt,
+      model: 'local_admin_faq'
+    });
+    return finalizeBotResult({ ...learnedRes, aiProvider: 'local_fallback', aiModel: 'local_admin_faq' });
+  }
+
+  // 6. Không khớp ý định nào -> Chuyển Admin + Zalo 0981.903.400 + nút tự phục vụ
+  await aiAgentService.recordAiUsage({
+    provider: 'local_fallback',
+    chatReplies: 1,
+    latencyMs: Date.now() - startedAt,
+    model: 'local_rule_engine'
+  });
+
+  return finalizeBotResult({
+    ...(engineRes || {
+      message: buildEscalationMessage('not_understood', ctx.raw, activeOrderCode),
+      isEscalated: true,
+      confident: false,
+      reason: 'not_understood'
+    }),
+    suggestions: ['Xe nào đang có sẵn?', 'Tính tiền giỏ hàng', 'Shop có mã giảm giá không?'],
+    matchedProducts: [],
+    aiProvider: 'local_fallback',
+    aiModel: 'local_rule_engine'
+  });
+}
+
+async function generateBotReply(userMessage, conversationHistory = [], opts = {}) {
+  // Đảm bảo dữ liệu sản phẩm luôn đồng bộ 100% với PostgreSQL TRƯỚC KHI phân tích câu hỏi
+  const storeData = await getStoreData();
+  const ctx = analyze(userMessage);
+
+  // TẦNG 1, 2, 3: AI AGENT CÓ THINKING + TOOL CALLING (Gemini -> Groq -> Cloudflare Workers AI)
   if (aiAgentService.hasConfiguredLlm()) {
     try {
       const agentRes = await aiAgentService.runSmartSalesAgent({
@@ -3580,78 +3850,18 @@ async function generateBotReply(userMessage, conversationHistory = [], opts = {}
         });
       }
     } catch (agentErr) {
-      console.warn('[AI AGENT] Fallback sang bộ máy nội bộ:', agentErr.message);
+      console.warn('[AI AGENT] Fallback sang Tầng 4 Mini-Agent PostgreSQL:', agentErr.message);
     }
   }
 
-  // TẦNG 3 (FALLBACK NỘI BỘ 0-TOKEN): Khi thiếu API key hoặc cả Gemini & Groq đều hết hạn mức 429 / lỗi mạng
-  const reason = detectEscalation(ctx, conversationHistory);
-  if (reason) {
-    await aiAgentService.recordAiUsage({
-      provider: 'local_fallback',
-      chatReplies: 1,
-      latencyMs: Date.now() - startedAt,
-      model: 'local_rule_engine'
-    });
-    return finalizeBotResult({
-      message: buildEscalationMessage(reason, ctx.raw, activeOrderCode),
-      isEscalated: true,
-      confident: true,
-      suggestions: activeOrderCode
-        ? [`Kiểm tra chi tiết đơn #${activeOrderCode}`, 'Xe nào đang giảm giá?']
-        : ['Xe nào đang giảm giá?', 'Shop có mã giảm giá không?'],
-      matchedProducts: [],
-      reason,
-      aiProvider: 'local_fallback'
-    });
-  }
-
-  const isVerifiedUser = Boolean(opts && opts.userId && Number(opts.userId) > 0);
-  if (!isVerifiedUser) {
-    const asksPersonalOrderOrVip = ctx.intents.myOrderAsk || ctx.intents.myCartAsk ||
-      Boolean(extractOrderCodeFromText(ctx.raw, cachedProducts)) ||
-      /\b(vip cua toi|hang vip cua toi|hang hien tai cua toi|don hang cua toi)\b/.test(ctx.text);
-    if (asksPersonalOrderOrVip) {
-      await aiAgentService.recordAiUsage({
-        provider: 'local_fallback',
-        chatReplies: 1,
-        latencyMs: Date.now() - startedAt,
-        model: 'local_rule_engine'
-      });
-      return finalizeBotResult(answerOrderLookup({ mode: 'auth_required', found: false, orders: [], query: '' }, ctx));
-    }
-  }
-
-  let engineRes = null;
-  try {
-    engineRes = await runEngine(ctx, conversationHistory, opts);
-  } catch (err) {
-    console.warn('[AI CHAT] Lỗi bộ máy suy luận:', err.message);
-  }
-
-  await aiAgentService.recordAiUsage({
-    provider: 'local_fallback',
-    chatReplies: 1,
-    latencyMs: Date.now() - startedAt,
-    model: 'local_rule_engine'
-  });
-
-  const engineUnderstood = engineRes && !(engineRes.isEscalated && engineRes.reason === 'not_understood');
-  if (engineUnderstood) return finalizeBotResult({ ...engineRes, aiProvider: 'local_fallback' });
-
-  return finalizeBotResult(engineRes || {
-    message: buildEscalationMessage('not_understood', ctx.raw, activeOrderCode),
-    isEscalated: true,
-    confident: false,
-    suggestions: ['Xe nào đang có sẵn?'],
-    matchedProducts: [],
-    reason: 'not_understood',
-    aiProvider: 'local_fallback'
-  });
+  // TẦNG 4 (MINI-AGENT POSTGRESQL 0-TOKEN): Khi hết hạn mức cả 3 tầng AI cloud hoặc lỗi mạng
+  return runLocalMiniAgent(userMessage, conversationHistory, opts, storeData);
 }
 
 module.exports = {
   generateBotReply,
+  runLocalMiniAgent,
+  lookupAdminLearnedAnswer,
   getStoreData,
   invalidateStoreCache,
   getCatalogSignature,

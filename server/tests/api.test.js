@@ -596,4 +596,56 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       }
     }
   });
+
+  it('14. Tier 4 Mini-Agent handles guest browser cart, 0-token policy FAQs, product cards, Zalo escalation & compact LLM prompts', async () => {
+    const aiAgent = require('../services/aiAgentService');
+    const aiChat = require('../services/aiChatService');
+    const storeData = await aiChat.getStoreData();
+    assert.ok(storeData.products.length > 0, 'Store must have live products');
+
+    // A. Token optimization: PayOS card raw metadata compressed in trimmed history & system prompt stays lean
+    const histWithPayos = [
+      { sender_type: 'user', message: 'Chốt đơn giúp em' },
+      { sender_type: 'bot', message: 'Đã tạo đơn #MGT-TEST1!\n[PAYOS_CARD:MGT-TEST1|361000|0|0|https://pay.payos.vn/web/abc1234567890|970422|0123456789|TEST%20USER|1799999999000]' },
+      { sender_type: 'user', message: 'Kiểm tra giúp em' }
+    ];
+    const trimmed = aiAgent.buildTrimmedHistory(histWithPayos);
+    assert.equal(trimmed.length, 2);
+    assert.ok(trimmed[1].text.includes('[Thẻ QR PayOS #MGT-TEST1]'), 'PayOS card payload must be compressed in history');
+    assert.ok(!trimmed[1].text.includes('https://pay.payos.vn/web/'), 'Raw PayOS URL should not bloat history tokens');
+
+    const prompt = aiAgent.buildAgentSystemPrompt({}, storeData);
+    assert.ok(prompt.length < 4500, `Compact system prompt should stay lean (<4500 chars, got ${prompt.length})`);
+
+    // B. Expanded 0-token fast-path FAQs (48h warranty, Secret Chase, payment policy)
+    const wFaq = aiAgent.tryFastPathFaq('chính sách bảo hành 48h thế nào?', storeData);
+    assert.ok(wFaq && wFaq.message.includes('48'), 'Warranty FAQ must hit 0-token fast path');
+    const cFaq = aiAgent.tryFastPathFaq('secret chase là gì?', storeData);
+    assert.ok(cFaq && cFaq.message.includes('1/24'), 'Secret Chase FAQ must hit 0-token fast path');
+    const pFaq = aiAgent.tryFastPathFaq('shop thanh toán thế nào?', storeData);
+    assert.ok(pFaq && pFaq.message.includes('PayOS'), 'Payment FAQ must hit 0-token fast path');
+
+    // C. Tier 4 Mini-Agent computes guest browser cart with live DB prices & returns real product mini-cards
+    const sampleProd = storeData.products.find(p => p.Status !== 'sold_out' && (p.StockBox > 0 || p.StockCard > 0));
+    assert.ok(sampleProd, 'Need at least one available product');
+    const cartRes = await aiChat.runLocalMiniAgent(
+      'Tính tiền giỏ hàng giúp mình',
+      [],
+      {
+        cartItems: [{ productId: sampleProd.ProductId, sku: sampleProd.Sku, packaging: sampleProd.StockBox > 0 ? 'box' : 'card', quantity: 2 }]
+      },
+      storeData
+    );
+    assert.equal(cartRes.isEscalated, false, 'Guest with browser cart must NOT be rejected or escalated');
+    assert.equal(cartRes.aiProvider, 'local_fallback');
+    assert.ok(cartRes.message.includes(sampleProd.Sku), 'Cart quote must include the live SKU');
+    assert.ok(cartRes.message.includes('PayOS'), 'Cart quote must guide customer to PayOS checkout');
+    assert.ok(Array.isArray(cartRes.matchedProductCards) && cartRes.matchedProductCards.length >= 1, 'Tier 4 must attach clickable product mini-cards');
+
+    // D. Tier 4 escalation includes direct Zalo hotline + self-serve chips
+    const escRes = await aiChat.runLocalMiniAgent('Tôi muốn mua sỉ 20 xe giá đại lý', [], {}, storeData);
+    assert.equal(escRes.isEscalated, true);
+    assert.ok(escRes.message.includes('0981.903.400'), 'Escalation must guide customer to direct Zalo hotline');
+    assert.ok(Array.isArray(escRes.suggestions) && escRes.suggestions.length >= 2);
+  });
 });

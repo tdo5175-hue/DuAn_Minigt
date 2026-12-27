@@ -237,8 +237,8 @@ function validateVietnameseAddress(rawAddress) {
 
 const DEFAULT_GEMINI_MODELS = [
   process.env.GEMINI_MODEL || 'gemini-3-flash-preview',
-  'gemini-3.1-flash-lite-preview',
-  'gemini-3.5-flash-lite'
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite'
 ];
 
 const DEFAULT_GROQ_MODELS = [
@@ -256,11 +256,20 @@ const LLM_TIMEOUT_MS = Math.max(5000, Number(process.env.GEMINI_TIMEOUT_MS) || 8
 const LLM_ORDER_TIMEOUT_MS = Math.max(LLM_TIMEOUT_MS, 14000);
 const MAX_TOOL_ROUNDS = 5;
 const MAX_HISTORY_TURNS = 12;
-const MAX_HISTORY_CHARS = 500;
+const MAX_HISTORY_CHARS = 340;
 const SESSION_RATE_WINDOW_MS = 60 * 1000;
 const SESSION_MAX_MSGS_PER_MIN = 8;
 const COOLDOWN_ON_429_MS = 45 * 1000;
 const BROKEN_MODEL_COOLDOWN_MS = 30 * 60 * 1000;
+
+function getGeminiApiKeys() {
+  const rawList = [
+    ...String(process.env.GEMINI_API_KEYS || '').split(/[,\s;]+/),
+    process.env.GEMINI_API_KEY || '',
+    process.env.GOOGLE_API_KEY || ''
+  ].map(k => String(k || '').trim()).filter(Boolean);
+  return Array.from(new Set(rawList));
+}
 
 const providerCooldownUntil = { gemini: 0, groq: 0, cloudflare: 0 };
 const modelCooldownUntil = new Map();
@@ -406,7 +415,7 @@ async function getAiUsageDashboard() {
   const groqDailyLimit = Math.max(10, parseInt(cfg?.ai_groq_daily_quota_limit, 10) || 1000);
   const cfDailyLimit = Math.max(10, parseInt(cfg?.ai_cf_daily_quota_limit, 10) || 250);
 
-  const geminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  const geminiKey = getGeminiApiKeys().length > 0;
   const groqKey = Boolean(process.env.GROQ_API_KEY);
   const cfKey = hasCloudflareWorkersAi();
   const openaiKey = Boolean(process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.LLM_API_KEY);
@@ -575,11 +584,15 @@ function buildTrimmedHistory(history) {
   const prior = list.slice(-(MAX_HISTORY_TURNS + 1), -1);
   const out = [];
   for (const h of prior) {
-    const txt = String(h?.message || '').trim();
-    if (!txt) continue;
+    // Rút gọn thẻ PayOS raw metadata trong lịch sử cũ để tiết kiệm prompt token
+    const rawTxt = String(h?.message || '')
+      .replace(/\[PAYOS_CARD:([^|\]]+)[^\]]*\]/gi, '[Thẻ QR PayOS #$1]')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    if (!rawTxt) continue;
     out.push({
       isUser: h.sender_type === 'user',
-      text: txt.length > MAX_HISTORY_CHARS ? `${txt.slice(0, MAX_HISTORY_CHARS)}…` : txt
+      text: rawTxt.length > MAX_HISTORY_CHARS ? `${rawTxt.slice(0, MAX_HISTORY_CHARS)}…` : rawTxt
     });
   }
   return out;
@@ -610,6 +623,9 @@ function tryFastPathFaq(userMessage, storeData) {
   const asksShipping = /\b(phi ship|tien ship|ship bao nhieu|ship the nao|ship het|freeship|mien phi ship|chinh sach van chuyen|chinh sach giao hang|van chuyen the nao|giao hang mat bao lau|bao lau giao)\b/.test(t);
   const asksBoxCard = (/\bbox\b/.test(t) && /\b(card|vi|blister)\b/.test(t))
     || /\b(phan biet box|box khac card|ban hop va ban vi|hop giay va vi)\b/.test(t);
+  const asksWarranty = /\b(bao hanh|doi tra|unbox 48h|quay video khui|chinh sach bao hanh|chinh sach doi tra)\b/.test(t);
+  const asksChase = /\b(secret chase|chase la gi|ty le chase|san chase|ti le trung chase|xe chase)\b/.test(t);
+  const asksPaymentPolicy = /\b(thanh toan the nao|cach thanh toan|hinh thuc thanh toan|payos la gi|vietqr la gi|co ship cod khong|co cod khong|chinh sach dat coc|dat coc bao nhieu)\b/.test(t);
   const asksCreators = /\b(ai tao web|ai la nguoi tao web|ai lam web|nhom tac gia|tac gia web|do an nay)\b/.test(t);
   // Pure short greeting or gratitude only (never intercept "ok/dạ/vâng" which confirm an active order)
   const isPureGreeting = /^(hi+|he+l+o+|hey+|chao|xin chao|chao shop|chao ban|chao em|chao bot|chao be bot|alo+|shop oi|bot oi|be bot oi|good morning|good afternoon|good evening)(?:\s+(?:nha|nhe|a))?[!?.~\s]*$/.test(t);
@@ -652,6 +668,24 @@ function tryFastPathFaq(userMessage, storeData) {
       suggestions: ['Xe nào đang có sẵn?', 'Tìm xe dưới 400k']
     };
   }
+  if (asksWarranty) {
+    return {
+      message: `Dạ chính sách **Bảo hành Unbox 48h** tại MINI GT Biên Hòa ạ:\n- Quay **video mở hộp liền mạch** từ lúc còn nguyên tem SPX khi nhận hàng.\n- **Đổi mới hoặc hoàn tiền 100%** trong vòng **48 giờ** nếu xe gãy cánh gió/bánh, lỗi sơn nặng từ nhà sản xuất hoặc cấn móp hộp nặng do vận chuyển.\n- Đơn Pre-Order hoàn cọc **100%** nếu hãng hủy lịch sản xuất.`,
+      suggestions: ['Phí ship thế nào?', 'Xe nào đang có sẵn?']
+    };
+  }
+  if (asksChase) {
+    return {
+      message: `Dạ **Secret Chase** là phiên bản siêu hiếm của MINI GT / Kaido House (thân mạ Chrome/Raw hoặc phối màu đặc biệt, tỷ lệ chuẩn nhà máy khoảng **1/24**).\n- Shop bán **100% nguyên seal xưởng chưa bóc/lựa trước**, bảo toàn trọn vẹn cơ hội săn trúng Chase cho anh/chị!`,
+      suggestions: ['Xe nào đang có sẵn?', 'Phân biệt Box và Card']
+    };
+  }
+  if (asksPaymentPolicy) {
+    return {
+      message: `Dạ shop hỗ trợ thanh toán **PayOS VietQR tự động duyệt 24/7** (hiệu lực mã QR 5 phút):\n- **Chuyển khoản Full 100%** hoặc **Đặt cọc 30% + COD phần còn lại** khi nhận xe SPX.\n- **Ship COD 100% (không cần cọc):** Mở khóa tự động cho hội viên **VIP Bạch Kim trở lên** (tích lũy > 1.000.000đ, áp dụng xe có sẵn).`,
+      suggestions: ['Xe nào đang có sẵn?', 'Shop đang có mã giảm giá nào?']
+    };
+  }
   if (asksCreators) {
     return {
       message: `Website **MINI GT STORE BIÊN HÒA** là Đồ án Thiết kế Web Thương mại Điện tử tại **Trường Đại Học Lạc Hồng (LHU)**, thực hiện bởi 2 thành viên:\n- **Đỗ Quốc Thịnh:** Full-Stack Lead (Backend, PostgreSQL & AI Chatbox)\n- **Nguyễn Đình Nam:** Frontend & UI/UX Architect.`,
@@ -667,143 +701,131 @@ function tryFastPathFaq(userMessage, storeData) {
 const TOOL_DECLARATIONS = [
   {
     name: 'search_products',
-    description: 'Tìm kiếm & lọc danh sách mô hình xe 1:64 trong kho theo từ khóa (tên xe, hãng, dòng xe, màu sắc, mã SKU, số hiệu), tầm giá, tình trạng (sẵn hàng / pre-order), quy cách (box / card) hoặc đang giảm giá.',
+    description: 'Tìm/lọc xe 1:64 theo từ khóa, tầm giá, trạng thái (in_stock/pre_order), quy cách (box/card) hoặc sale.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        query: { type: 'STRING', description: 'Từ khóa tìm xe (VD: "porsche rexy", "s15 lbwk", "f1 red bull", "supra", "lamborghini", "xe màu hồng", "MGT00465"). Để trống nếu lọc toàn bộ kho.' },
-        status: { type: 'STRING', description: 'Lọc trạng thái: "in_stock" (sẵn hàng giao ngay), "pre_order" (đặt cọc trước), hoặc "all".' },
-        packaging: { type: 'STRING', description: 'Lọc quy cách còn hàng: "box", "card", hoặc "any".' },
-        min_price: { type: 'NUMBER', description: 'Giá tối thiểu (VNĐ), VD: 200000.' },
-        max_price: { type: 'NUMBER', description: 'Giá tối đa (VNĐ), VD: 500000.' },
-        discount_only: { type: 'BOOLEAN', description: 'True nếu chỉ lấy các mẫu xe đang giảm giá / sale.' },
-        sort_by: { type: 'STRING', description: '"relevance", "best_selling", "price_asc", "price_desc", hoặc "discount_desc".' },
-        limit: { type: 'NUMBER', description: 'Số mẫu trả về (mặc định 6, tối đa 10).' }
+        query: { type: 'STRING', description: 'Tên xe/hãng/màu/SKU (VD: "rexy", "s15", "MGT00465").' },
+        status: { type: 'STRING', description: '"in_stock" | "pre_order" | "all".' },
+        packaging: { type: 'STRING', description: '"box" | "card" | "any".' },
+        min_price: { type: 'NUMBER', description: 'Giá min (VNĐ).' },
+        max_price: { type: 'NUMBER', description: 'Giá max (VNĐ).' },
+        discount_only: { type: 'BOOLEAN', description: 'True nếu chỉ lấy xe đang giảm giá.' },
+        sort_by: { type: 'STRING', description: '"relevance" | "best_selling" | "price_asc" | "price_desc" | "discount_desc".' },
+        limit: { type: 'NUMBER', description: 'Số mẫu (mặc định 6, max 10).' }
       }
     }
   },
   {
     name: 'get_product_details',
-    description: 'Xem thông tin chi tiết, giá Box/Card chính xác, tồn kho từng loại, % cọc Pre-Order, ngày dự kiến về và mô tả của 1 đến 4 mã SKU cụ thể (dùng khi khách hỏi sâu 1 mẫu hoặc so sánh các mẫu).',
+    description: 'Lấy chi tiết giá Box/Card, tồn kho, cọc Pre-Order và mô tả cho 1–4 SKU.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        skus: {
-          type: 'ARRAY',
-          items: { type: 'STRING' },
-          description: 'Danh sách mã SKU hoặc từ khóa mã xe (VD: ["MGT00465", "MGT00550"]).'
-        }
+        skus: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Danh sách SKU hoặc mã xe.' }
       },
       required: ['skus']
     }
   },
   {
     name: 'calculate_order_quote',
-    description: 'Tính chính xác 100% tổng tiền đơn hàng, giảm giá voucher, phí ship SPX (hoặc miễn phí nhận tại Showroom / Freeship), tiền cọc 30% (nếu Pre-Order hoặc chọn đặt cọc) và kiểm tra điều kiện Ship COD. BẮT BUỘC gọi công cụ này khi báo tổng tiền nhiều món hoặc tính mã giảm giá.',
+    description: 'Tính chính xác tổng tiền, giảm voucher, phí ship SPX/Showroom, tiền cọc 30% và điều kiện COD.',
     parameters: {
       type: 'OBJECT',
       properties: {
         items: {
           type: 'ARRAY',
-          description: 'Danh sách sản phẩm khách muốn tính tiền.',
           items: {
             type: 'OBJECT',
             properties: {
-              sku: { type: 'STRING', description: 'Mã SKU sản phẩm.' },
-              packaging: { type: 'STRING', description: '"box" hoặc "card" (mặc định "box").' },
-              quantity: { type: 'NUMBER', description: 'Số lượng (mặc định 1).' }
+              sku: { type: 'STRING', description: 'Mã SKU.' },
+              packaging: { type: 'STRING', description: '"box" | "card".' },
+              quantity: { type: 'NUMBER', description: 'Số lượng.' }
             },
             required: ['sku']
           }
         },
-        shipping_method: { type: 'STRING', description: '"SPX" (giao tận nơi) hoặc "PICKUP" (nhận tại Showroom Biên Hòa, phí ship 0đ).' },
-        voucher_code: { type: 'STRING', description: 'Mã giảm giá khách muốn áp thử (nếu có).' }
+        shipping_method: { type: 'STRING', description: '"SPX" | "PICKUP".' },
+        voucher_code: { type: 'STRING', description: 'Mã giảm giá (nếu có).' }
       },
       required: ['items']
     }
   },
   {
     name: 'validate_customer_address',
-    description: 'Kiểm tra và chuẩn hóa địa chỉ giao hàng Việt Nam của khách hàng theo cả 2 hệ thống: 34 Tỉnh/TP sau sáp nhập (2 cấp: Tỉnh/TP + Phường/Xã) và 63 Tỉnh/TP trước sáp nhập (3 cấp: Tỉnh/TP + Quận/Huyện + Phường/Xã). LUÔN gọi tool này trước khi lên đơn giao SPX.',
+    description: 'Chuẩn hóa địa chỉ VN (34 tỉnh mới 2 cấp & 63 tỉnh cũ 3 cấp). Gọi trước khi lên đơn SPX.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        address: { type: 'STRING', description: 'Địa chỉ đầy đủ khách cung cấp (VD: "123A Hàn Thuyên, P. Trấn Biên, Đồng Nai" hoặc "38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai").' }
+        address: { type: 'STRING', description: 'Địa chỉ đầy đủ khách gửi.' }
       },
       required: ['address']
     }
   },
   {
     name: 'create_order_from_chat',
-    description: 'Tạo ĐƠN HÀNG THẬT trong cơ sở dữ liệu PostgreSQL (trừ kho thật, tạo mã đơn thật, thông báo Admin và tự sinh mã thanh toán VietQR PayOS 24/7 thật). CHỈ gọi sau khi đã xác nhận đủ: (1) mẫu xe + bản box/card + số lượng, (2) họ tên + SĐT 10 số + địa chỉ đã kiểm tra hợp lệ (nếu giao SPX) hoặc ngày hẹn lấy (nếu PICKUP), (3) phương thức thanh toán khách chọn (VIETQR_PAYOS full 100% hoặc DEPOSIT cọc 30% + COD, hoặc COD nếu đủ VIP Bạch Kim), và (4) khách đã xác nhận đồng ý chốt đơn.',
+    description: 'Tạo ĐƠN THẬT trong PostgreSQL + mã QR PayOS 24/7. Chỉ gọi sau khi đủ xe, thông tin nhận, hình thức TT và khách đồng ý chốt.',
     parameters: {
       type: 'OBJECT',
       properties: {
         items: {
           type: 'ARRAY',
-          description: 'Danh sách xe đặt mua.',
           items: {
             type: 'OBJECT',
             properties: {
-              sku: { type: 'STRING', description: 'Mã SKU chính xác (VD: "MGT01052").' },
-              packaging: { type: 'STRING', description: '"box" hoặc "card".' },
-              quantity: { type: 'NUMBER', description: 'Số lượng (>= 1).' }
+              sku: { type: 'STRING' },
+              packaging: { type: 'STRING', description: '"box" | "card".' },
+              quantity: { type: 'NUMBER' }
             },
             required: ['sku']
           }
         },
-        customer_name: { type: 'STRING', description: 'Họ tên người nhận hàng.' },
-        phone: { type: 'STRING', description: 'Số điện thoại Việt Nam 10 số (bắt đầu bằng 0).' },
-        email: { type: 'STRING', description: 'Email khách hàng (nếu có).' },
-        address: { type: 'STRING', description: 'Địa chỉ giao hàng đầy đủ (bắt buộc nếu shipping_method là SPX).' },
-        shipping_method: { type: 'STRING', description: '"SPX" (giao tận nơi) hoặc "PICKUP" (nhận tại Showroom Biên Hòa, 0đ ship).' },
-        pickup_date: { type: 'STRING', description: 'Ngày hẹn nhận tại Showroom dạng YYYY-MM-DD (bắt buộc nếu shipping_method là PICKUP, trong vòng 7 ngày).' },
-        payment_method: { type: 'STRING', description: '"VIETQR_PAYOS" (Chuyển khoản Full 100% tự động PayOS), "DEPOSIT" (Đặt cọc 30% tự động PayOS + phần còn lại COD), hoặc "COD" (chỉ dành cho VIP Bạch Kim+ và không có xe Pre-Order).' },
-        voucher_code: { type: 'STRING', description: 'Mã giảm giá khách muốn áp dụng (nếu có).' },
-        confirmed_by_customer: { type: 'BOOLEAN', description: 'PHẢI là true khi khách đã xác nhận đồng ý lên đơn.' }
+        customer_name: { type: 'STRING' },
+        phone: { type: 'STRING', description: 'SĐT VN 10 số.' },
+        email: { type: 'STRING' },
+        address: { type: 'STRING', description: 'Địa chỉ giao SPX.' },
+        shipping_method: { type: 'STRING', description: '"SPX" | "PICKUP".' },
+        pickup_date: { type: 'STRING', description: 'YYYY-MM-DD (nếu PICKUP, <=7 ngày).' },
+        payment_method: { type: 'STRING', description: '"VIETQR_PAYOS" (Full 100%) | "DEPOSIT" (Cọc 30%+COD) | "COD" (VIP4+).' },
+        voucher_code: { type: 'STRING' },
+        confirmed_by_customer: { type: 'BOOLEAN', description: 'true khi khách đã xác nhận chốt.' }
       },
       required: ['items', 'customer_name', 'phone', 'payment_method', 'confirmed_by_customer']
     }
   },
   {
     name: 'get_active_promotions_and_vouchers',
-    description: 'Lấy danh sách mã giảm giá / voucher đang hoạt động của cửa hàng và bảng quyền lợi 5 hạng thành viên VIP (Đồng, Bạc, Vàng, Bạch Kim, Kim Cương).',
-    parameters: {
-      type: 'OBJECT',
-      properties: {}
-    }
+    description: 'Lấy danh sách voucher đang hoạt động, xe sale và quyền lợi hạng VIP.',
+    parameters: { type: 'OBJECT', properties: {} }
   },
   {
     name: 'get_store_policies',
-    description: 'Tra cứu chính sách chính thức của MINI GT Biên Hòa: vận chuyển SPX, nhận tại Showroom Biên Hòa (giữ xe tối đa 7 ngày), thanh toán VietQR PayOS / cọc 30% / điều kiện COD, phân biệt Box vs Blister Card, tích điểm đổi quà, hoặc thông tin nhóm tác giả & đồ án.',
+    description: 'Tra chính sách shop (ship SPX, Showroom 7 ngày, PayOS/COD, Box vs Card, tích điểm, tác giả).',
     parameters: {
       type: 'OBJECT',
       properties: {
-        topic: {
-          type: 'STRING',
-          description: 'Chủ đề: "all", "shipping", "showroom_pickup", "payment_cod_deposit", "box_vs_card", "loyalty", hoặc "creators".'
-        }
+        topic: { type: 'STRING', description: '"all"|"shipping"|"showroom_pickup"|"payment_cod_deposit"|"box_vs_card"|"loyalty"|"creators".' }
       }
     }
   },
   {
     name: 'get_my_account_and_orders',
-    description: 'Tra cứu hồ sơ cá nhân (họ tên, SĐT, địa chỉ đã lưu, hạng VIP, quyền dùng Ship COD, voucher khả dụng), điểm tích lũy và danh sách đơn hàng / mã vận đơn SPX của CHÍNH khách hàng đang đăng nhập.',
+    description: 'Xem hồ sơ/đơn hàng/SPX của khách đăng nhập, hoặc kiểm tra trạng thái PayOS thật của 1 order_code (kể cả khách vãng lai).',
     parameters: {
       type: 'OBJECT',
       properties: {
-        order_code: { type: 'STRING', description: 'Mã đơn hàng cụ thể nếu khách hỏi 1 đơn (VD: "MGT-261224-1234"). Để trống để xem các đơn gần nhất.' }
+        order_code: { type: 'STRING', description: 'Mã đơn MGT-... (tùy chọn).' }
       }
     }
   },
   {
     name: 'escalate_to_human_admin',
-    description: 'Chuyển yêu cầu cho Admin Thịnh & Nam trực tiếp hỗ trợ. CHỈ gọi khi: khách khiếu nại hàng lỗi/hư hỏng, yêu cầu hủy đơn/hoàn tiền phức tạp, hỏi mua sỉ số lượng lớn (>= 5 xe), hoặc khách chủ động yêu cầu gặp nhân viên/Admin.',
+    description: 'Chuyển Admin Thịnh & Nam khi khiếu nại lỗi, hoàn tiền, mua sỉ >=5 xe hoặc khách đòi gặp người thật.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        reason: { type: 'STRING', description: 'Mã lý do ngắn: "complaint", "refund_cancel", "wholesale", "human_requested", hoặc "complex_issue".' },
-        summary: { type: 'STRING', description: 'Tóm tắt ngắn gọn 1 câu vấn đề của khách để Admin nắm ngay.' }
+        reason: { type: 'STRING', description: '"complaint"|"refund_cancel"|"wholesale"|"human_requested"|"complex_issue".' },
+        summary: { type: 'STRING', description: 'Tóm tắt 1 câu.' }
       },
       required: ['reason', 'summary']
     }
@@ -940,16 +962,16 @@ function buildCompactCatalogIndex(storeData) {
     const canBox = p.PackagingType !== 'card_only';
     const canCard = p.PackagingType !== 'box_only';
     const avail = isProductAvailable(p);
-    const statusTxt = !avail ? 'HẾT HÀNG' : (p.Status === 'pre_order' ? `Pre-Order cọc ${p.DepositPercent || 30}%` : 'Sẵn');
+    const statusTxt = !avail ? 'HẾT' : (p.Status === 'pre_order' ? `PO${p.DepositPercent || 30}%` : 'Sẵn');
     const priceParts = [];
-    if (canBox) priceParts.push(`Box:${Math.round((p.PriceBox || 0) / 1000)}k(kho ${p.StockBox || 0})`);
-    if (canCard) priceParts.push(`Card:${Math.round((p.PriceCard || 0) / 1000)}k(kho ${p.StockCard || 0})`);
+    if (canBox) priceParts.push(`B:${Math.round((p.PriceBox || 0) / 1000)}k(${p.StockBox || 0})`);
+    if (canCard) priceParts.push(`C:${Math.round((p.PriceCard || 0) / 1000)}k(${p.StockCard || 0})`);
     const carTag = p.CarNumber ? `#${p.CarNumber}` : '';
     const discTag = p.DiscountPercent > 0 ? ` -${p.DiscountPercent}%` : '';
-    const shortName = String(p.Name || '').slice(0, 62);
-    return `- [${p.Sku}]${carTag ? ` (${carTag})` : ''} ${shortName} | ${p.CategoryName || p.Brand || '1:64'} | ${priceParts.join(', ')}${discTag} | ${statusTxt} | bán:${p.SoldCount || 0}`;
+    const shortName = String(p.Name || '').slice(0, 48);
+    return `[${p.Sku}]${carTag ? `(${carTag})` : ''} ${shortName}|${priceParts.join(' ')}${discTag}|${statusTxt}`;
   });
-  return `MỤC LỤC KHO SỐNG (${products.length} MẪU TỪ POSTGRESQL — ĐỐI CHIẾU CHÍNH XÁC MÃ [SKU] & TỒN KHO):\n${lines.join('\n')}`;
+  return `KHO (${products.length} mẫu; B=Box, C=Card, ngoặc=tồn):\n${lines.join('\n')}`;
 }
 
 function verifyAndRepairSkuMentions(text, products) {
@@ -1615,8 +1637,8 @@ async function executeAgentTool(name, args = {}, context = {}) {
 // =====================================================================
 function buildAgentSystemPrompt(opts = {}, storeData = null) {
   const authLine = opts.userId
-    ? `Khách hàng đang đăng nhập: "${opts.customerName || 'Hội viên'}" (Đã xác thực — được phép gọi get_my_account_and_orders nếu khách hỏi đơn hàng/điểm VIP của họ).`
-    : 'Khách hàng hiện là KHÁCH VÃNG LAI (chưa đăng nhập — vẫn đặt hàng qua chat được bình thường; nếu hỏi đơn cũ/điểm VIP, nhắc đăng nhập).';
+    ? `Khách đã đăng nhập: "${opts.customerName || 'Hội viên'}" (được gọi get_my_account_and_orders).`
+    : 'Khách vãng lai (đặt hàng qua chat bình thường; hỏi đơn cũ/VIP thì nhắc đăng nhập).';
 
   const products = storeData?.products || [];
   const contextLines = [];
@@ -1624,54 +1646,36 @@ function buildAgentSystemPrompt(opts = {}, storeData = null) {
     const activeProd = matchExactProductByCode(products, opts.activeProductSku);
     if (activeProd) {
       const b = serializeProductBrief(activeProd);
-      contextLines.push(`NGỮ CẢNH XE KHÁCH ĐANG XEM TRÊN MÀN HÌNH: [${b.sku}] ${b.name} (${b.status === 'sold_out' ? 'HẾT HÀNG' : (b.status === 'pre_order' ? 'Pre-Order' : 'Sẵn kho')}, Box: ${b.price_box_formatted || 'Không có'}/kho ${b.stock_box}, Card: ${b.price_card_formatted || 'Không có'}/kho ${b.stock_card}). Nếu khách hỏi "mẫu này / bản vỉ còn không / lấy 2 chiếc" mà không nêu tên xe -> hiểu ngay là mẫu [${b.sku}].`);
+      contextLines.push(`XE ĐANG XEM: [${b.sku}] ${b.name} (${b.status}, B:${b.price_box_formatted || '-'}/${b.stock_box}, C:${b.price_card_formatted || '-'}/${b.stock_card}). Khách nói "mẫu này" -> [${b.sku}].`);
     }
   }
   if (Array.isArray(opts.cartItems) && opts.cartItems.length > 0 && products.length) {
     const resolvedCart = opts.cartItems.slice(0, 8).map(ci => {
       const p = matchExactProductByCode(products, ci.sku || ci.productId);
       const skuTxt = p ? `[${p.Sku}]` : (ci.sku || 'SKU?');
-      const nameTxt = p ? p.Name : (ci.name || '');
       const packTxt = String(ci.packaging || 'box').toLowerCase() === 'card' ? 'Card' : 'Box';
       const qty = Math.max(1, parseInt(ci.quantity, 10) || 1);
-      return `${qty}× ${skuTxt} ${nameTxt.slice(0, 40)} (${packTxt})`;
+      return `${qty}x${skuTxt}(${packTxt})`;
     });
     if (resolvedCart.length) {
-      contextLines.push(`GIỎ HÀNG HIỆN TẠI TRÊN TRÌNH DUYỆT KHÁCH: ${resolvedCart.join(' ; ')}. Nếu khách hỏi "giỏ hàng của mình / chốt giỏ / tính tiền giỏ" -> gọi calculate_order_quote với đúng các món này!`);
+      contextLines.push(`GIỎ HÀNG TRÌNH DUYỆT: ${resolvedCart.join(', ')}. Hỏi tính/chốt giỏ -> gọi calculate_order_quote.`);
     }
   }
 
   const compactCatalog = buildCompactCatalogIndex(storeData);
 
   return [
-    'Bạn là "Bé Bot 1:64" — chuyên viên tư vấn mô hình xe diecast tỷ lệ 1:64 của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, TP. Biên Hòa, Đồng Nai).',
+    'Bạn là "Bé Bot 1:64" của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, Biên Hòa). Xưng "em", gọi "anh/chị", trả lời thẳng trọng tâm 2–6 dòng, tự nhiên, không sáo rỗng.',
     authLine,
     ...contextLines,
     compactCatalog ? `\n${compactCatalog}` : '',
     '',
-    'NGUYÊN TẮC TƯ DUY & TRẢ LỜI (BẮT BUỘC):',
-    '1. TRUNG THỰC DỮ LIỆU 100%: TUYỆT ĐỐI KHÔNG tự bịa mã SKU, giá tiền, tồn kho, mã voucher hay trạng thái đơn hàng. Chỉ dùng đúng mã `[SKU]` có thật trong Mục lục kho sống / Tool DB. Nếu 1 mẫu xe có trong kho nhưng đang **HẾT HÀNG**, PHẢI nói rõ "hiện đã hết hàng" và chỉ gợi ý 1–2 mẫu **cùng dòng xe/hãng** đang còn hàng (VD hết GT3 thì gợi ý GT3/BMW, KHÔNG đoán nhầm sang F1).',
-    '2. ĐÚNG TRỌNG TÂM & TỰ NHIÊN (KHÔNG KIỂU VĂN MẪU AI):',
-    '   - Trả lời thẳng vào câu hỏi ngay dòng đầu tiên. Ngắn gọn 2–6 dòng hoặc gạch đầu dòng súc tích, dễ quét mắt trên khung chat nhỏ.',
-    '   - Xưng "em" (hoặc "Bé Bot") — gọi khách là "anh/chị". KHÔNG dùng câu sáo rỗng kiểu "Câu hỏi rất tuyệt vời!", "Với tư cách là AI...".',
-    '3. TƯ DUY TƯ VẤN CÓ CHIỀU SÂU & CHUẨN DÂN SƯU TẦM DIECAST:',
-    '   - Chuẩn kiến thức quy cách: Bản Box = Hộp giấy (Paper Box) nhỏ gọn, dễ mở lấy xe trưng bày sa bàn; Bản Card = Vỉ nhựa ép seal trong suốt (Blister Card) kèm bìa artwork đẹp để treo tường sưu tầm giữ giá (tuyệt đối không nhầm Box là hộp nhựa).',
-    '   - Khi khách phân vân, hỏi mua hoặc tính tiền: phân tích rõ điểm khác biệt, nhắc nhẹ ghép bộ sưu tập cùng dòng (VD AO Racing Rexy/Roxy/Skeleton, LBWK...) hoặc gợi ý mã giảm giá thật nếu đơn đủ/sắp đủ điều kiện (không ép mua).',
-    '   - Khi nhắc tới mẫu xe cụ thể có trong kho, LUÔN viết đúng dạng `[SKU]` (KHÔNG bọc trong dấu backtick `` `[SKU]` ``!) để giao diện tự động hiện nút bấm xem nhanh & thẻ ảnh xe cho khách.',
-    '   - Khi báo tổng tiền hoặc áp voucher, BẮT BUỘC gọi `calculate_order_quote` thay vì tự cộng nhẩm.',
-    '   - Shop KHÔNG có chính sách Freeship từ 1 triệu và KHÔNG bán hộp PVC Protector (+15k) — tuyệt đối không tự nhắc 2 mục này.',
-    '4. QUY TRÌNH LÊN ĐƠN HÀNG THẬT QUA CHATBOX & CHỐNG BỊA SỐ LIỆU (TUYỆT ĐỐI TUÂN THỦ):',
-    '   - CẤM TUYỆT ĐỐI tự bịa số tài khoản ngân hàng (như 0123456789), CẤM tự bịa mã đơn kiểu "(Ví dụ)" hoặc mã đơn giả khi CHƯA gọi `create_order_from_chat`, CẤM báo "đã xác nhận đơn / đã nhận cọc" khi khách chỉ nhắn chữ "đã chuyển".',
-    '   - Khi khách muốn đặt mua xe (cả khách vãng lai lẫn đã đăng nhập):',
-    '     (a) Xác nhận rõ mẫu xe `[SKU]`, phiên bản **Box hay Card**, và **số lượng**.',
-    '     (b) Nếu khách đã đăng nhập: gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers` để kiểm tra sẵn Tên, SĐT, Địa chỉ và gợi ý Voucher, hỏi khách xác nhận dùng thông tin đó hay muốn đổi.',
-    '     (c) Nếu khách vãng lai (hoặc thiếu thông tin): hỏi **Họ tên**, **SĐT (10 số)** và **Địa chỉ giao hàng** rồi LUÔN gọi `validate_customer_address` để đối chiếu chuẩn 34 Tỉnh/TP sau sáp nhập (2 cấp) & 63 Tỉnh/TP trước sáp nhập (3 cấp). Nếu thiếu Phường/Xã hoặc số nhà, hỏi bổ sung cho đủ. Nhắc nhẹ 1 câu: anh/chị có thể đăng nhập trước khi chốt để đơn tự vào mục Đơn hàng của tôi & tích điểm VIP (đoạn chat hiện tại cũng tự động lưu vào tài khoản khi đăng nhập ạ).',
-    '     (d) Hỏi khách chọn **Chuyển khoản Full 100% (PayOS VietQR tự động)** hay **Đặt cọc trước 30% + COD phần còn lại (PayOS VietQR tự động)** (hoặc **Ship COD 100%** nếu khách đã đăng nhập đạt VIP Bạch Kim+ và không có xe Pre-Order).',
-    '     (e) Tóm tắt báo giá từ `calculate_order_quote` và hỏi khách xác nhận chốt đơn. CHỈ khi khách đồng ý chốt đơn mới gọi THẲNG `create_order_from_chat` với `confirmed_by_customer: true` (không cần gọi lại 3 tool kiểm tra trước đó vì `create_order_from_chat` đã tự đối chiếu kho & địa chỉ).',
-    '   - Sau khi `create_order_from_chat` tạo đơn thật & sinh mã PayOS thành công: báo đúng mã đơn thật, nhắc rõ **mã QR PayOS có hiệu lực 5 phút** (quá 5 phút chưa chuyển hệ thống tự hủy đơn & hoàn kho) và hướng dẫn khách quét QR/bấm nút **Mở cổng PayOS** ở thẻ bên dưới. KHÔNG tự dán URL hay link markdown `[Thanh toán...](https://pay.payos.vn/...)` vì thẻ QR tương tác đã tự đính kèm ngay dưới tin nhắn. Khi chuyển xong PayOS tự động duyệt đơn sang Đã duyệt (CONFIRMED), sau đó Admin sẽ đóng gói và lên mã vận đơn SPX.',
-    '   - Nếu khách nhắn "đã chuyển" (hoặc hỏi đơn đã duyệt chưa): LUÔN gọi `get_my_account_and_orders` truyền kèm `order_code` để kiểm tra trạng thái thật từ PostgreSQL/PayOS; nếu vẫn `UNPAID/PENDING` thì TUYỆT ĐỐI KHÔNG xác nhận đã nhận tiền — nhắc khách chờ 10–30 giây rồi bấm nút "Kiểm tra đã duyệt chưa" trên thẻ PayOS.',
-    '   - Nếu khách nhắn "Đặt lại đơn #MGT-..." (sau khi đơn cũ hết hạn 5 phút): đối chiếu lại mẫu xe, số lượng, tên/SĐT/địa chỉ từ lịch sử hội thoại, xác nhận lại hình thức thanh toán (Full 100% hay Cọc 30%) rồi gọi `create_order_from_chat` tạo đơn mới ngay.',
-    '5. CHUYỂN ADMIN ĐÚNG LÚC: Chỉ gọi `escalate_to_human_admin` khi khách khiếu nại lỗi/hỏng, tranh chấp hoàn tiền, hỏi mua sỉ >= 5 xe, hoặc yêu cầu gặp người thật.'
+    'LUẬT BẮT BUỘC:',
+    '1. DỮ LIỆU THẬT 100%: Không bịa SKU, giá, tồn kho, STK, mã đơn hay voucher. Nhắc xe trong kho LUÔN viết dạng `[SKU]` (không bọc backtick). Mẫu hết hàng phải báo rõ "hết hàng" và chỉ gợi ý 1–2 mẫu cùng dòng đang còn.',
+    '2. CHUẨN DIECAST & CHÍNH SÁCH: Box = Hộp giấy; Card = Vỉ nhựa Blister. Báo tổng tiền/voucher PHẢI gọi `calculate_order_quote`. Shop KHÔNG có Freeship từ 1tr và KHÔNG bán hộp PVC +15k.',
+    '3. LÊN ĐƠN THẬT: Hỏi đủ (a) `[SKU]` + Box/Card + SL; (b) khách đăng nhập gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers`, khách vãng lai hỏi Tên + SĐT 10 số + Địa chỉ rồi gọi `validate_customer_address` (34 tỉnh mới & 63 tỉnh cũ; nhắc nhẹ 1 câu có thể đăng nhập để lưu đơn & tích VIP); (c) chọn PayOS Full 100% / Cọc 30%+COD (hoặc COD 100% nếu VIP4+ hàng sẵn); (d) báo giá bằng `calculate_order_quote` và CHỈ gọi `create_order_from_chat` (`confirmed_by_customer: true`) khi khách đồng ý chốt.',
+    '4. SAU KHI TẠO ĐƠN & CHECK CHUYỂN KHOẢN: Báo mã đơn thật, nhắc QR PayOS hiệu lực 5 phút (quá hạn tự hủy & hoàn kho), hướng dẫn quét/bấm thẻ PayOS bên dưới (KHÔNG tự dán URL/link PayOS). Khách nhắn "đã chuyển" PHẢI gọi `get_my_account_and_orders(order_code)` kiểm tra DB thật — còn PENDING/UNPAID tuyệt đối không xác nhận đã nhận tiền. Khách nhắn "Đặt lại đơn #MGT-..." -> lấy lại thông tin từ lịch sử, xác nhận thanh toán rồi gọi `create_order_from_chat`.',
+    '5. CHUYỂN ADMIN: Chỉ gọi `escalate_to_human_admin` khi khiếu nại lỗi, hoàn tiền, mua sỉ >=5 xe hoặc khách đòi gặp người thật.'
   ].filter(Boolean).join('\n');
 }
 
@@ -1686,8 +1690,8 @@ function cleanModelOutput(rawText) {
 // 5. PROVIDER RUNNERS: GEMINI (NATIVE THINKING + TOOLS) & GROQ (OPENAI TOOLS)
 // =====================================================================
 async function runGeminiAgent({ userMessage, history, storeData, opts, requestState }) {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey || Date.now() < providerCooldownUntil.gemini) return null;
+  const apiKeys = getGeminiApiKeys();
+  if (!apiKeys.length || Date.now() < providerCooldownUntil.gemini) return null;
 
   const thinkingBudget = computeThinkingBudget(userMessage);
   const systemText = buildAgentSystemPrompt(opts, storeData);
@@ -1706,67 +1710,70 @@ async function runGeminiAgent({ userMessage, history, storeData, opts, requestSt
 
   const modelsToTry = Array.from(new Set(DEFAULT_GEMINI_MODELS.filter(Boolean)));
 
-  for (const modelName of modelsToTry) {
-    if (isModelCoolingDown('gemini', modelName)) continue;
-    const contents = baseContents.map(c => ({ role: c.role, parts: c.parts.map(p => ({ ...p })) }));
-    const collectedSkus = new Set();
-    const escalationState = { triggered: false, reason: null, summary: null };
-    const payosState = { card: null };
-    let apiCalls = 0;
-    let toolCalls = 0;
-    let promptTokens = 0;
-    let completionTokens = 0;
-    const startedAt = Date.now();
-    let switchNextModel = false;
+  for (let ki = 0; ki < apiKeys.length; ki++) {
+    const apiKey = apiKeys[ki];
+    for (const modelName of modelsToTry) {
+      const modelKey = `k${ki}:${modelName}`;
+      if (isModelCoolingDown('gemini', modelKey)) continue;
+      const contents = baseContents.map(c => ({ role: c.role, parts: c.parts.map(p => ({ ...p })) }));
+      const collectedSkus = new Set();
+      const escalationState = { triggered: false, reason: null, summary: null };
+      const payosState = { card: null };
+      let apiCalls = 0;
+      let toolCalls = 0;
+      let promptTokens = 0;
+      let completionTokens = 0;
+      const startedAt = Date.now();
+      let switchNextModel = false;
 
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const controller = new AbortController();
-      const timeoutMs = resolveTurnTimeoutMs(userMessage, Boolean(requestState?.createdOrder));
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        const generationConfig = {
-          temperature: 0.25,
-          topP: 0.9,
-          maxOutputTokens: 900
-        };
-        if (/2\.5|3/.test(modelName) && !/flash-lite/i.test(modelName)) {
-          generationConfig.thinkingConfig = { thinkingBudget: round === 0 ? thinkingBudget : 0 };
-        }
-
-        apiCalls += 1;
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemText }] },
-              contents,
-              tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-              generationConfig
-            })
+      for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+        const controller = new AbortController();
+        const timeoutMs = resolveTurnTimeoutMs(userMessage, Boolean(requestState?.createdOrder));
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const generationConfig = {
+            temperature: 0.25,
+            topP: 0.9,
+            maxOutputTokens: 900
+          };
+          if (/2\.5|3/.test(modelName) && !/flash-lite/i.test(modelName)) {
+            generationConfig.thinkingConfig = { thinkingBudget: round === 0 ? thinkingBudget : 0 };
           }
-        );
 
-        if (resp.status === 429) {
-          markModelCooldown('gemini', modelName, COOLDOWN_ON_429_MS);
-          recordAiUsage({
-            provider: 'gemini',
-            apiCalls: 1,
-            rateLimit429: 1,
-            model: modelName,
-            errorMsg: `HTTP 429 on ${modelName}`
-          }).catch(() => {});
-          switchNextModel = true;
-          break;
-        }
+          apiCalls += 1;
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemText }] },
+                contents,
+                tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+                generationConfig
+              })
+            }
+          );
 
-        if (!resp.ok) {
-          const errBody = await resp.text().catch(() => '');
-          if (resp.status === 400 || resp.status === 404) {
-            markModelCooldown('gemini', modelName, BROKEN_MODEL_COOLDOWN_MS);
+          if (resp.status === 429) {
+            markModelCooldown('gemini', modelKey, COOLDOWN_ON_429_MS);
+            recordAiUsage({
+              provider: 'gemini',
+              apiCalls: 1,
+              rateLimit429: 1,
+              model: modelName,
+              errorMsg: `HTTP 429 on ${modelName}`
+            }).catch(() => {});
+            switchNextModel = true;
+            break;
           }
+
+          if (!resp.ok) {
+            const errBody = await resp.text().catch(() => '');
+            if (resp.status === 400 || resp.status === 404) {
+              markModelCooldown('gemini', modelKey, BROKEN_MODEL_COOLDOWN_MS);
+            }
           recordAiUsage({
             provider: 'gemini',
             apiCalls: 1,
@@ -1862,7 +1869,8 @@ async function runGeminiAgent({ userMessage, history, storeData, opts, requestSt
       }
     }
 
-    if (!switchNextModel) break;
+      if (!switchNextModel) break;
+    }
   }
 
   // All Gemini Flash models failed or hit 429 -> short 45s cooldown so traffic fails over fast
@@ -2122,8 +2130,7 @@ async function runCloudflareWorkersAiAgent({ userMessage, history, storeData, op
 // =====================================================================
 function hasConfiguredLlm() {
   return Boolean(
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
+    getGeminiApiKeys().length > 0 ||
     process.env.GROQ_API_KEY ||
     hasCloudflareWorkersAi() ||
     process.env.OPENAI_API_KEY ||
@@ -2239,11 +2246,13 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
 
 module.exports = {
   hasConfiguredLlm,
+  getGeminiApiKeys,
   runSmartSalesAgent,
   recordAiUsage,
   getAiUsageDashboard,
   computeThinkingBudget,
   buildTrimmedHistory,
+  buildAgentSystemPrompt,
   tryFastPathFaq,
   validateVietnameseAddress,
   matchExactProductByCode,
