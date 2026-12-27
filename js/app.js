@@ -634,6 +634,10 @@ function applyStoreSettingsUI() {
       document.querySelectorAll('.store-address-dynamic').forEach(el => {
         el.textContent = storeSettings.store_address;
       });
+      const aboutMapLink = document.getElementById('aboutMapLink');
+      if (aboutMapLink) {
+        aboutMapLink.href = `https://maps.google.com/?q=${encodeURIComponent(storeSettings.store_address)}`;
+      }
     }
 
     // 6. Đồng bộ phí ship SPX Express & địa chỉ Showroom vào Checkout
@@ -4345,6 +4349,10 @@ function updateFilterCounts() {
       badge.textContent = `(${count})`;
     }
   });
+  const liveModelEl = document.getElementById('aboutLiveModelCount');
+  if (liveModelEl && Array.isArray(allProducts) && allProducts.length > 0) {
+    liveModelEl.textContent = `${allProducts.length}+`;
+  }
 }
 
 // =====================================================================
@@ -14779,6 +14787,12 @@ async function handleNewsletterSubmit(e) {
 // =====================================================================
 // 16. MODAL & NAVIGATION UTILITIES (MOBILE DRAWER, FILTER & SCROLL)
 // =====================================================================
+function openWarrantyModal() {
+  const modal = document.getElementById('warrantyPolicyModal');
+  if (modal) modal.classList.add('active');
+}
+window.openWarrantyModal = openWarrantyModal;
+
 function closeModal(modalId) {
   const modal = document.getElementById(modalId);
   if (modal) modal.classList.remove('active');
@@ -15495,7 +15509,7 @@ function setupScrollReveal() {
     threshold: 0.08
   });
 
-  document.querySelectorAll('.section-header, .benefit-card, .combo-card, .flow-step, .metric-card').forEach(el => {
+  document.querySelectorAll('.section-header, .benefit-card, .combo-card, .flow-step, .metric-card, .scale-visual-ruler, .about-metric-card, .warranty-highlight-strip').forEach(el => {
     el.classList.add('reveal-on-scroll');
     scrollObserver.observe(el);
   });
@@ -15816,36 +15830,60 @@ const I18N_TRANSLATIONS = {
     // Workflow & Guarantees Section
     wf_eyebrow: '100% TRANSPARENCY &amp; PEACE OF MIND',
     wf_title: 'OFFICIAL PRE-ORDER WORKFLOW &amp; GUARANTEES',
-    wf_desc: 'International 4-step pre-order workflow combined with 4 golden guarantees protecting your collector rights and mint-corner condition.',
-    wf_col1_title: '4 Easy Pre-Order Steps',
-    wf_col1_sub: 'Professional process — Fast &amp; automated',
-    wf_s1_title: 'Select Model &amp; Deposit 30–50%',
-    wf_s1_desc: 'Pick your favorite SKU and place a quick deposit via automated 24/7 VietQR or at our showroom.',
-    wf_s2_title: 'Receive Order Code &amp; Digital Receipt',
-    wf_s2_desc: 'Automatically synced with SQL Server database, issuing your order code and instant confirmation.',
-    wf_s3_title: 'Track Container Shipment Live',
-    wf_s3_desc: 'Continuous status updates from TSM-Model factory in Hong Kong/China to Bien Hoa warehouse.',
-    wf_s4_title: 'Pay Balance &amp; Receive via SPX',
-    wf_s4_desc: 'Express nationwide delivery with factory seals and 4-layer corner-mint protection.',
-    wf_col2_title: '4 Golden Store Guarantees',
-    wf_col2_sub: 'Diecast collector protection standards',
+    wf_desc: 'Transparent 4-step ordering &amp; pre-order process with instant 24/7 PayOS VietQR verification and 48-hour unboxing warranty.',
+    wf_col1_title: '4 Easy Order &amp; Pre-Order Steps',
+    wf_col1_sub: 'Automated 24/7 — Clear live status updates',
+    wf_s1_title: 'Pick Model &amp; Deposit 30% or Pay Full 100%',
+    wf_s1_desc: 'Choose Box or Blister Card, apply vouchers, and generate a PayOS VietQR directly on the site or via AI Chat.',
+    wf_s2_title: 'Instant PayOS VietQR Auto-Approval',
+    wf_s2_desc: 'PostgreSQL (Supabase) verifies your transfer 24/7 within the 5-minute QR window and locks your stock immediately.',
+    wf_s3_title: '3-Layer Packing &amp; Auto SPX Tracking',
+    wf_s3_desc: '3-layer shockproof bubble wrap + rigid carton. Once SPX tracking is issued, Bé Bot AI automatically messages you.',
+    wf_s4_title: 'SPX Express Delivery or Bien Hoa Pickup',
+    wf_s4_desc: 'Nationwide SPX Express delivery (COD balance) or 0đ pickup at Bien Hoa Showroom with a 7-day hold.',
+    wf_col2_title: '4 Golden Collector Guarantees',
+    wf_col2_sub: 'Die-cast 1:64 collector protection standards',
     wf_g1_title: '100% Authentic Factory Sealed',
-    wf_g1_desc: 'Official distribution of TSM-Model, Pop Race and Kaido House with anti-counterfeit hologram seals.',
-    wf_g2_title: '4-Layer Shockproof Packaging',
-    wf_g2_desc: '5-layer rigid carton box with 4-sided bubble wrap, guaranteeing Corner Mint box condition.',
-    wf_g3_title: 'Global 1/24 Secret Chase Opportunity',
-    wf_g3_desc: 'Master carton pre-orders have a fair factory chance of pulling rare Chrome or Raw Metal Chase cars.',
-    wf_g4_title: '100% Flexible Deposit Refund',
-    wf_g4_desc: 'Full 100% deposit refund with zero fees if the manufacturer cancels production or delays past commitment.',
+    wf_g1_desc: 'Official distribution of TSM-Model (MINI GT), Pop Race, and Kaido House with anti-counterfeit seals.',
+    wf_g2_title: '3-Layer Shockproof Corner-Mint Packing',
+    wf_g2_desc: 'Multi-direction bubble wrap + rigid outer carton keeping paper boxes and blister cards safe via SPX.',
+    wf_g3_title: 'Fair Global 1/24 Secret Chase Odds',
+    wf_g3_desc: 'Factory-sealed inventory with zero cherry-picking, preserving your genuine chance at Chrome / Raw Chase cars.',
+    wf_g4_title: '48h Unbox Warranty &amp; 100% Deposit Refund',
+    wf_g4_desc: '48-hour exchange/support with uncut unbox video for major damage; 100% fee-free refund if manufacturer cancels.',
+    wf_strip_title: '48-Hour Collector Warranty &amp; Return Policy',
+    wf_strip_desc: 'Record an uncut unboxing video upon SPX delivery to guarantee 100% transparent replacement or refund protection.',
+    wf_strip_btn: 'View Warranty Policy',
+    // About Us Section
+    about_eyebrow: 'ABOUT US • DIRECT SHOWROOM',
+    about_title: 'San Xe Bien Hoa — Trusted 1:64 Die-Cast Collector Hub',
+    about_lead: 'Built out of passion for 1:64 scale models, <strong>MINI GT STORE BIEN HOA</strong> distributes authentic <strong>MINI GT (TSM-Model)</strong>, <strong>Pop Race</strong>, and <strong>Kaido House</strong> — with transparent Box &amp; Card pricing, factory-sealed stock, and direct inspection at our Bien Hoa showroom.',
+    about_p1: '<strong>Physical Showroom in Bien Hoa:</strong> Visit in person, pick up with 0đ shipping, and hold orders up to 7 days.',
+    about_p2: '<strong>Live Inventory &amp; Box / Card Pricing:</strong> Synced in real time with zero hidden markups at checkout.',
+    about_p3: '<strong>24/7 Admin &amp; Bé Bot AI Support:</strong> Live SKU lookup, voucher check, PayOS checkout, and automatic SPX tracking alerts.',
+    about_btn_warranty: 'Warranty Policy',
+    about_btn_bot: 'Chat with Bé Bot AI / Admin',
+    about_btn_map: 'Showroom Directions',
+    about_m1_label: '1:64 In-Stock &amp; Pre-Order Models',
+    about_m1_sub: 'Real-time warehouse sync',
+    about_m2_label: 'Authentic Factory Sealed',
+    about_m2_sub: 'TSM-Model • Pop Race • Kaido',
+    about_m3_label: 'Unbox Exchange Warranty',
+    about_m3_sub: '3-layer collector shockproof packing',
+    about_m4_label: 'Auto PayOS VietQR Approval',
+    about_m4_sub: 'Nationwide SPX Express &amp; COD',
+    about_card_head: 'MINI GT Bien Hoa Showroom • Open Daily',
+    about_card_hours: '08:00 – 21:00 (Monday – Sunday, including holidays)',
     // Newsletter
     nl_eyebrow: 'NEVER MISS A RARE DROP',
     nl_title: 'SUBSCRIBE FOR NEXT PRE-ORDER WAVE ALERTS',
     nl_desc: 'Get pre-order schedules and new drops from MINI GT, LBWK, Kaido House, and Pop Race by email.',
+    nl_trust_note: '<i class="fa-solid fa-circle-check"></i> No spam — only new pre-order drops &amp; member offers.',
     nl_placeholder: 'Enter email for updates...',
     nl_btn: 'Subscribe',
     // Cart Drawer
     cart_drawer_title: 'Collector Pre-Order Cart',
-    cart_drawer_sub: '30-Day Box Saver • 100% Factory Sealed',
+    cart_drawer_sub: '7-Day Showroom Hold • 100% Factory Sealed',
     cart_sum_total: '<i class="fa-solid fa-tags"></i> Total Order Value:',
     cart_sum_deposit: '<i class="fa-solid fa-shield-halved"></i> Required Deposit (30%):',
     cart_sum_remain: '<i class="fa-solid fa-hand-holding-dollar"></i> Balance on Delivery (70%):',
@@ -15854,14 +15892,32 @@ const I18N_TRANSLATIONS = {
     ft_about_text: '<strong>MINI GT STORE BIEN HOA</strong> — Authorized distributor of official 1:64 die-cast scale models from TrueScale Miniatures (TSM-Model), Pop Race and Kaido House in Vietnam.',
     ft_col2_title: 'Collections',
     ft_col3_title: 'Customer Care',
-    ft_link_track: 'Track Pre-Order Status',
+    ft_link_about: 'About Us &amp; Showroom',
+    ft_link_track: 'Track Order &amp; SPX Status',
     ft_link_wf: 'Pre-Order Slot Workflow',
-    ft_link_warranty: 'Mint Box Warranty Policy',
+    ft_link_warranty: 'Warranty &amp; Return Policy',
     ft_link_chase: '1/24 Secret Chase Guide',
     ft_link_account: 'Member Account &amp; Orders',
     mark_all_read: 'Mark all as read',
     ft_col4_title: 'Payment &amp; System',
-    ft_col4_desc: 'Automated SQL Server inventory &amp; order management. Supports 24/7 VietQR MB Bank instant order confirmation within 30 seconds.'
+    ft_col4_desc: 'Real-time inventory &amp; order sync on PostgreSQL (Supabase). Instant 24/7 PayOS VietQR confirmation and nationwide SPX Express delivery.',
+    // Warranty Modal
+    wp_badge: 'COLLECTOR 1:64 PROTECTION',
+    wp_title: 'Model &amp; Box Warranty &amp; Return Policy',
+    wp_sub: 'Applies to all SPX Express deliveries and direct Showroom Bien Hoa pickups.',
+    wp_r1_title: '1. Free Replacement / Support (within 48 hours)',
+    wp_r1_i1: 'Wrong SKU, wrong edition (Box / Card), or missing items compared to your confirmed order.',
+    wp_r1_i2: 'Major factory defects: missing mirrors, wheels, wing, broken axle, or major paint flaw.',
+    wp_r1_i3: 'Severely crushed paper box or blister card caused during SPX Express transit.',
+    wp_r2_title: '2. Required Condition — Uncut 48h Unboxing Video',
+    wp_r2_desc: 'Please record a <strong>continuous, unedited video</strong> showing the sealed parcel and SPX waybill through unboxing and inspection, and send it to Zalo <strong>0981.903.400</strong> or AI Chat within <strong>48 hours</strong> of delivery.',
+    wp_r3_title: '3. Standard Global 1:64 Die-Cast Exclusions',
+    wp_r3_i1: 'Micro mass-production tolerances (tiny decal offset, minor baseplate scuffs).',
+    wp_r3_i2: 'Items already unsealed for display, user drop damage, or claims without an unboxing video.',
+    wp_r4_title: '4. Pre-Order &amp; Showroom Pickup Guarantee',
+    wp_r4_desc: '<strong>100% fee-free deposit refund</strong> if TSM-Model / Pop Race cancels production or misses commitment. Showroom Bien Hoa pickups can inspect outer box/card condition before paying the balance.',
+    wp_btn_chat: 'Ask Bé Bot AI / Open Claim',
+    wp_btn_zalo: 'Zalo Support: 0981.903.400'
   },
   vi: {
     // Topbar & Navigation
@@ -16072,36 +16128,60 @@ const I18N_TRANSLATIONS = {
     // Workflow & Guarantees Section
     wf_eyebrow: 'MINH BẠCH &amp; AN TÂM TUYỆT ĐỐI',
     wf_title: 'QUY TRÌNH &amp; CAM KẾT ĐẶT CỌC CHÍNH HÃNG',
-    wf_desc: 'Quy trình cọc 4 bước chuẩn quốc tế kết hợp 4 cam kết vàng bảo chứng quyền lợi và tình trạng xe góc hộp hoàn hảo cho mọi nhà sưu tập.',
-    wf_col1_title: '4 Bước Đặt Cọc An Tâm',
-    wf_col1_sub: 'Quy trình chuyên nghiệp - Tiết kiệm thời gian',
-    wf_s1_title: 'Chọn mẫu &amp; Đặt cọc 30-50%',
-    wf_s1_desc: 'Chọn mã xe yêu thích và đặt cọc nhanh qua chuyển khoản VietQR tự động hoặc tại store.',
-    wf_s2_title: 'Nhận Mã Đơn Cọc &amp; Biên nhận',
-    wf_s2_desc: 'Hệ thống tự động đồng bộ CSDL SQL Server, cấp mã vận đơn và gửi xác nhận tức thì.',
-    wf_s3_title: 'Theo dõi Lộ trình Vận chuyển',
-    wf_s3_desc: 'Cập nhật trạng thái liên tục từ nhà máy TSM-Model tại Trung Quốc/Hồng Kông về kho Biên Hòa.',
-    wf_s4_title: 'Thanh toán &amp; Nhận xe SPX',
-    wf_s4_desc: 'Giao xe hỏa tốc toàn quốc kèm seal bảo chứng niêm phong, chống móp cấn góc hộp.',
-    wf_col2_title: '4 Cam Kết Vàng Từ Store',
-    wf_col2_sub: 'Tiêu chuẩn bảo vệ người chơi mô hình diecast',
-    wf_g1_title: '100% Chính Hãng Tem Seal',
-    wf_g1_desc: 'Phân phối chuẩn hãng TSM-Model, Pop Race và Kaido House. Đầy đủ tem chống hàng giả.',
-    wf_g2_title: 'Bọc Chống Sốc 4 Lớp Chuyên Dụng',
-    wf_g2_desc: 'Thùng carton cứng 5 lớp, lót bóng khí 4 mặt, cam kết bảo vệ góc hộp hoàn hảo (Corner Mint).',
-    wf_g3_title: 'Cơ Chế Săn Xe Chase 1/24 Toàn Cầu',
-    wf_g3_desc: 'Khách đặt trước nguyên thùng có tỉ lệ bóc trúng xe Chase hiếm mạ chrome hoặc raw metal.',
-    wf_g4_title: 'Hoàn Tiền Cọc 100% Linh Hoạt',
-    wf_g4_desc: 'Store hoàn 100% cọc không mất phí nếu hãng hủy lịch sản xuất hoặc trễ hạn cam kết.',
+    wf_desc: 'Quy trình đặt xe &amp; Pre-Order 4 bước minh bạch, thanh toán PayOS VietQR tự duyệt tức thì và bảo hành đổi trả 48 giờ bảo chứng quyền lợi mọi nhà sưu tập.',
+    wf_col1_title: '4 Bước Đặt Xe &amp; Pre-Order An Tâm',
+    wf_col1_sub: 'Tự động hóa 24/7 — Minh bạch từng trạng thái',
+    wf_s1_title: 'Chọn mẫu &amp; Cọc 30% hoặc Thanh toán Full 100%',
+    wf_s1_desc: 'Chọn bản Box hoặc Vỉ Card yêu thích, áp mã giảm giá và tạo mã QR PayOS trực tiếp trên web hoặc qua Bé Bot AI.',
+    wf_s2_title: 'PayOS VietQR Tự Duyệt Tức Thì',
+    wf_s2_desc: 'Hệ thống PostgreSQL (Supabase) đối soát giao dịch 24/7 trong 5 phút, cấp mã đơn và giữ xe ngay lập tức.',
+    wf_s3_title: 'Đóng Gói 3 Lớp &amp; Báo Mã SPX Tự Động',
+    wf_s3_desc: 'Bọc xốp nổ chống sốc 3 lớp, thùng carton cứng. Ngay khi lên vận đơn SPX, Bé Bot AI tự nhắn mã theo dõi cho bạn.',
+    wf_s4_title: 'Nhận Xe SPX hoặc Ghé Showroom Biên Hòa',
+    wf_s4_desc: 'Giao tận nơi SPX Express (COD phần còn lại) hoặc nhận trực tiếp tại Showroom Biên Hòa (0đ ship, giữ xe 7 ngày).',
+    wf_col2_title: '4 Cam Kết Vàng &amp; Bảo Hành Collector',
+    wf_col2_sub: 'Tiêu chuẩn bảo vệ người chơi mô hình die-cast 1:64',
+    wf_g1_title: '100% Chính Hãng Nguyên Seal Nhà Máy',
+    wf_g1_desc: 'Phân phối chuẩn hãng TSM-Model (MINI GT), Pop Race và Kaido House. Nguyên seal, đầy đủ tem chống giả.',
+    wf_g2_title: 'Đóng Gói Chống Sốc 3 Lớp Bảo Vệ Góc Hộp',
+    wf_g2_desc: 'Bọc xốp nổ đa chiều kết hợp thùng carton cứng bảo vệ góc hộp giấy &amp; vỉ Blister an toàn suốt hành trình SPX.',
+    wf_g3_title: 'Cơ Chế Săn Xe Secret Chase 1/24 Minh Bạch',
+    wf_g3_desc: 'Hàng nguyên seal xuất xưởng không qua lựa trước, bảo toàn cơ hội mở trúng phiên bản Chase hiếm mạ Chrome / Raw.',
+    wf_g4_title: 'Bảo Hành Unbox 48h &amp; Hoàn Cọc 100%',
+    wf_g4_desc: 'Hỗ trợ đổi trả trong 48h nếu có video unbox lỗi nặng/móp hộp; hoàn 100% cọc không phí nếu hãng hủy lịch sản xuất.',
+    wf_strip_title: 'Chính Sách Bảo Hành &amp; Đổi Trả Collector 48 Giờ',
+    wf_strip_desc: 'Quay video mở hộp liền mạch khi nhận hàng SPX để được bảo vệ quyền lợi đổi mới hoặc hoàn tiền minh bạch 100%.',
+    wf_strip_btn: 'Xem Chính Sách Bảo Hành',
+    // About Us Section
+    about_eyebrow: 'VỀ CHÚNG TÔI • SHOWROOM TRỰC TIẾP',
+    about_title: 'Săn Xe Biên Hòa — Điểm Hẹn Của Người Chơi Die-Cast 1:64',
+    about_lead: 'Thành lập từ niềm đam mê xe mô hình tỉ lệ 1:64, <strong>MINI GT STORE BIÊN HÒA</strong> chuyên phân phối mô hình chính hãng <strong>MINI GT (TSM-Model)</strong>, <strong>Pop Race</strong> và <strong>Kaido House</strong> — cam kết giá niêm yết rõ ràng giữa bản Box &amp; Vỉ Card, nguyên seal nhà máy và hỗ trợ kiểm xe trực tiếp tại Showroom.',
+    about_p1: '<strong>Showroom thực tế tại Biên Hòa:</strong> Ghé xem tận mắt, nhận xe 0đ phí ship và giữ đơn 7 ngày.',
+    about_p2: '<strong>Minh bạch tồn kho &amp; giá Box / Card:</strong> Đồng bộ thời gian thực, không báo giá ảo hay nâng giá khi chốt đơn.',
+    about_p3: '<strong>Hỗ trợ 24/7 kết hợp Admin &amp; Bé Bot AI:</strong> Tra mã xe, áp voucher, thanh toán PayOS và báo mã vận đơn SPX tự động.',
+    about_btn_warranty: 'Chính Sách Bảo Hành',
+    about_btn_bot: 'Nhắn Bé Bot AI / Admin',
+    about_btn_map: 'Chỉ đường Showroom',
+    about_m1_label: 'Mẫu 1:64 trên kệ &amp; Pre-Order',
+    about_m1_sub: 'Đồng bộ kho sống từng giây',
+    about_m2_label: 'Chính hãng nguyên Seal',
+    about_m2_sub: 'TSM-Model • Pop Race • Kaido',
+    about_m3_label: 'Bảo hành đổi trả Unbox',
+    about_m3_sub: 'Chống sốc 3 lớp chuẩn Collector',
+    about_m4_label: 'PayOS VietQR tự duyệt',
+    about_m4_sub: 'SPX Express toàn quốc &amp; COD',
+    about_card_head: 'Showroom MINI GT Biên Hòa • Mở cửa hằng ngày',
+    about_card_hours: '08:00 – 21:00 (Thứ 2 – Chủ Nhật, kể cả ngày lễ)',
     // Newsletter
     nl_eyebrow: 'KHÔNG BỎ LỠ MẪU HIẾM',
     nl_title: 'ĐĂNG KÝ NHẬN THÔNG BÁO MỞ CỌC ĐỢT KẾ TIẾP',
     nl_desc: 'Nhận lịch mở cọc và mẫu mới từ MINI GT, LBWK, Kaido House, Pop Race qua email.',
+    nl_trust_note: '<i class="fa-solid fa-circle-check"></i> Không spam — chỉ gửi khi mở cọc đợt mới &amp; ưu đãi thành viên.',
     nl_placeholder: 'Nhập địa chỉ email nhận tin...',
     nl_btn: 'Đăng Ký',
     // Cart Drawer
     cart_drawer_title: 'Giỏ Đặt Cọc Mô Hình',
-    cart_drawer_sub: 'Lưu kho 30 ngày • 100% Nguyên seal chính hãng',
+    cart_drawer_sub: 'Giữ xe Showroom 7 ngày • 100% Nguyên seal chính hãng',
     cart_sum_total: '<i class="fa-solid fa-tags"></i> Tổng giá trị đơn xe:',
     cart_sum_deposit: '<i class="fa-solid fa-shield-halved"></i> Tiền cọc giữ mẫu (30%):',
     cart_sum_remain: '<i class="fa-solid fa-hand-holding-dollar"></i> Còn lại khi nhận xe (70%):',
@@ -16110,14 +16190,32 @@ const I18N_TRANSLATIONS = {
     ft_about_text: '<strong>MINI GT STORE BIÊN HÒA</strong> — Đại lý chuyên phân phối mô hình xe die-cast 1:64 bản quyền chính thức từ TrueScale Miniatures (TSM-Model), Pop Race và Kaido House tại Việt Nam.',
     ft_col2_title: 'Bộ Sưu Tập',
     ft_col3_title: 'Chăm Sóc Khách Hàng',
-    ft_link_track: 'Tra cứu tiến độ cọc',
+    ft_link_about: 'Về chúng tôi &amp; Showroom',
+    ft_link_track: 'Tra cứu tiến độ đơn &amp; SPX',
     ft_link_wf: 'Quy trình giữ slot Pre-Order',
-    ft_link_warranty: 'Chính sách bảo hành hộp xe',
+    ft_link_warranty: 'Chính sách bảo hành &amp; đổi trả',
     ft_link_chase: 'Cơ chế săn Secret Chase',
     ft_link_account: 'Tài khoản &amp; Đơn mua',
     mark_all_read: 'Đánh dấu tất cả đã đọc',
     ft_col4_title: 'Thanh Toán &amp; Hệ Thống',
-    ft_col4_desc: 'Hệ thống quản lý dữ liệu tự động đồng bộ máy chủ CSDL SQL Server. Hỗ trợ quét mã VietQR MB Bank tự động xác nhận đơn cọc sau 30 giây.'
+    ft_col4_desc: 'Đồng bộ kho &amp; đơn hàng thời gian thực trên nền tảng PostgreSQL (Supabase). Hỗ trợ quét mã PayOS VietQR 24/7 tự động xác nhận tức thì và giao hàng SPX Express toàn quốc.',
+    // Warranty Modal
+    wp_badge: 'BẢO CHỨNG COLLECTOR 1:64',
+    wp_title: 'Chính Sách Bảo Hành &amp; Đổi Trả Hộp Xe',
+    wp_sub: 'Áp dụng cho toàn bộ đơn hàng giao qua SPX Express và nhận trực tiếp tại Showroom MINI GT Biên Hòa.',
+    wp_r1_title: '1. Trường hợp được đổi mới / hỗ trợ miễn phí (trong 48 giờ)',
+    wp_r1_i1: 'Giao nhầm mã xe, sai phiên bản (Box / Card) hoặc thiếu số lượng so với đơn đã duyệt.',
+    wp_r1_i2: 'Lỗi nhà sản xuất nghiêm trọng: thiếu gương, bánh xe, cánh gió, gãy trục hoặc lỗi sơn mảng lớn.',
+    wp_r1_i3: 'Hộp giấy hoặc vỉ Blister bị móp vỡ nặng trong quá trình vận chuyển SPX Express.',
+    wp_r2_title: '2. Điều kiện bắt buộc — Video Unbox liền mạch trong 48h',
+    wp_r2_desc: 'Quý khách vui lòng quay video <strong>không cắt ghép</strong> từ lúc kiện hàng còn nguyên băng keo &amp; thấy rõ mã vận đơn SPX cho tới khi mở kiểm tra xe, sau đó gửi về Zalo <strong>0981.903.400</strong> hoặc khung Chat AI trong vòng <strong>48 giờ</strong> kể từ khi nhận hàng.',
+    wp_r3_title: '3. Ngoại lệ theo tiêu chuẩn Die-Cast 1:64 toàn cầu',
+    wp_r3_i1: 'Sai số siêu nhỏ đặc thù sản xuất hàng loạt (lệch decal/tem li ti, vết xước nhẹ ở mặt đáy gầm xe).',
+    wp_r3_i2: 'Sản phẩm đã tháo seal trưng bày, rơi vỡ do tác động người dùng hoặc không có video unbox kèm theo.',
+    wp_r4_title: '4. Cam kết Pre-Order &amp; Nhận xe tại Showroom',
+    wp_r4_desc: 'Hoàn <strong>100% tiền cọc</strong> không mất phí nếu hãng TSM-Model / Pop Race hủy lịch sản xuất hoặc trễ hạn cam kết. Khách nhận xe trực tiếp tại Showroom Biên Hòa được kiểm tra ngoại quan hộp/vỉ trước khi thanh toán phần còn lại.',
+    wp_btn_chat: 'Hỏi Bé Bot AI / Gửi khiếu nại',
+    wp_btn_zalo: 'Zalo Hỗ Trợ: 0981.903.400'
   }
 };
 
