@@ -16526,7 +16526,6 @@ let seasonalCanvasRaf = null;
 let seasonalCanvasResizeHandler = null;
 let seasonalCanvasBurstParticles = [];
 let seasonalFireworkRockets = [];
-let seasonalSantaBubbleTimer = null;
 const MAX_SEASONAL_BURST_PARTICLES = 420;
 let seasonalPointerPos = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
 
@@ -16550,10 +16549,6 @@ function stopSeasonalCanvasEngine() {
 }
 
 function clearAllSeasonalDecorations() {
-  if (seasonalSantaBubbleTimer) {
-    clearTimeout(seasonalSantaBubbleTimer);
-    seasonalSantaBubbleTimer = null;
-  }
   document.querySelectorAll(
     '.seasonal-scene-ornament, .seasonal-header-cap, .seasonal-header-lights, .seasonal-hero-snowcap, .seasonal-bottom-dock, .seasonal-santa-sleigh, .tet-corner-ornament, .seasonal-f1-lights'
   ).forEach(el => el.remove());
@@ -16685,19 +16680,6 @@ function fireTetFireworkSalvo(btnEl, ev) {
   }
 }
 window.fireTetFireworkSalvo = fireTetFireworkSalvo;
-
-function interactSeasonalSanta(btnEl, ev) {
-  if (ev && ev.stopPropagation) ev.stopPropagation();
-  if (btnEl) {
-    btnEl.classList.add('is-waving', 'show-bubble');
-    if (seasonalSantaBubbleTimer) clearTimeout(seasonalSantaBubbleTimer);
-    seasonalSantaBubbleTimer = setTimeout(() => {
-      btnEl.classList.remove('show-bubble', 'is-waving');
-    }, 3200);
-  }
-  triggerSeasonalBurst('christmas', btnEl, ev);
-}
-window.interactSeasonalSanta = interactSeasonalSanta;
 
 function triggerSeasonalBurst(themeKey, el, ev) {
   if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -16910,7 +16892,6 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
   let frameCounter = 0;
   let lastFrameTs = 0;
   const FRAME_MIN_MS = isMob ? 34 : 30; // ~30-33fps mượt nhẹ, tránh GPU compositor flush trên Windows Chrome
-  const sleighStartTs = performance.now();
 
   const tick = (nowTs) => {
     if (document.hidden) {
@@ -16929,31 +16910,6 @@ function renderSeasonalParticles(themeKey, enableEffects, forceBurstOnly = false
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
     frameCounter += 1;
-
-    // Tính vị trí vệt sao xe trượt tuyết bằng toán học theo chu kỳ 22s (0 layout read, không gây layout thrashing!)
-    if (themeKey === 'christmas' && enableEffects && frameCounter % 3 === 0) {
-      const cycle = ((lastFrameTs - sleighStartTs) % 22000) / 22000;
-      if (cycle > 0.03 && cycle < 0.65) {
-        const progress = cycle / 0.66;
-        const sx = -240 + progress * (w + 500);
-        const sy = 148 + Math.sin(progress * Math.PI * 2) * 14;
-        if (sx > 0 && sx < w) {
-          pushSeasonalBurstParticle({
-            x: sx,
-            y: sy + (Math.random() - 0.5) * 10,
-            vx: -0.7 - Math.random() * 0.9,
-            vy: 0.4 + Math.random() * 0.9,
-            size: 1.8 + Math.random() * 2.1,
-            color: frameCounter % 6 === 0 ? '#fde047' : '#bae6fd',
-            life: 1,
-            decay: 0.03 + Math.random() * 0.015,
-            drag: 0.98,
-            gravity: 0.02,
-            twinkle: true
-          });
-        }
-      }
-    }
 
     if (themeKey === 'tet' && enableEffects && frameCounter % 150 === 0 && !isMob && seasonalFireworkRockets.length < 2) {
       launchTetRocket(w * (0.25 + Math.random() * 0.5), h - 18, w, h);
@@ -17110,35 +17066,6 @@ function renderSeasonalDecorations(themeKey) {
       lights.innerHTML = Array.from({ length: bulbTotal }, (_, idx) => `<span class="seasonal-header-bulb ${bulbColors[idx % bulbColors.length]}"></span>`).join('');
       header.appendChild(lights);
     }
-
-    const sleigh = document.createElement('div');
-    sleigh.className = 'seasonal-santa-sleigh';
-    sleigh.setAttribute('aria-hidden', 'true');
-    sleigh.innerHTML = '<svg width="240" height="72" viewBox="0 0 240 72" aria-hidden="true"><defs><linearGradient id="slRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><linearGradient id="slGold" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#eab308"/></linearGradient></defs><path d="M12 52 C28 58 64 58 84 48 L90 54 C68 64 26 64 10 56 Z" fill="url(#slGold)"/><path d="M18 34 L34 34 C38 42 54 44 62 34 L76 34 C76 47 64 52 44 52 L22 52 C14 52 14 40 18 34 Z" fill="url(#slRed)" stroke="#facc15" stroke-width="1.5"/><rect x="28" y="24" width="12" height="10" rx="2" fill="#22c55e" stroke="#fef08a" stroke-width="1"/><rect x="41" y="26" width="10" height="8" rx="1.5" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/><circle cx="52" cy="25" r="7" fill="#dc2626"/><circle cx="52" cy="16" r="5" fill="#fed7aa"/><path d="M47 13 C48 7 56 6 61 11 L56 14 Z" fill="#dc2626" stroke="#ffffff" stroke-width="1"/><circle cx="62" cy="11" r="2" fill="#ffffff"/><path d="M48 19 C50 23 55 23 57 19" fill="#ffffff"/><path d="M76 40 Q105 38 134 38 M76 44 Q118 42 178 38" stroke="#facc15" stroke-width="1.2" fill="none" stroke-dasharray="3 2"/><g transform="translate(122,22)"><path d="M12 24 C10 17 20 14 28 16 L34 11 L40 13 L37 18 L34 25 L36 37 L32 37 L30 27 L18 27 L16 37 L12 37 Z" fill="#92400e"/><path d="M35 10 L39 4 M37 7 L41 6 M34 11 L32 5" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round"/><circle cx="40" cy="13.5" r="1.8" fill="#ef4444"/><rect x="27" y="15" width="7" height="3" rx="1" fill="#dc2626"/></g><g transform="translate(172,18)"><path d="M12 24 C10 17 20 14 28 16 L34 11 L40 13 L37 18 L34 25 L36 37 L32 37 L30 27 L18 27 L16 37 L12 37 Z" fill="#b45309"/><path d="M35 10 L39 4 M37 7 L41 6 M34 11 L32 5" stroke="#fde68a" stroke-width="1.4" stroke-linecap="round"/><circle cx="40.5" cy="13.5" r="2.2" fill="#ef4444"/><rect x="27" y="15" width="7" height="3" rx="1" fill="#facc15"/></g></svg>';
-    document.body.appendChild(sleigh);
-
-    const dock = document.createElement('div');
-    dock.className = 'seasonal-bottom-dock is-christmas-dock';
-
-    const santaBtn = document.createElement('button');
-    santaBtn.type = 'button';
-    santaBtn.className = 'seasonal-santa-btn';
-    santaBtn.title = 'Bấm vào Ông Già Noel!';
-    santaBtn.setAttribute('aria-label', 'Ông Già Noel Giáng Sinh');
-    santaBtn.innerHTML = '<span class="seasonal-santa-bubble">Ho Ho Ho! Giáng Sinh An Lành!</span><svg width="68" height="84" viewBox="0 0 72 90" aria-hidden="true"><defs><linearGradient id="stRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><radialGradient id="stFace" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#ffedd5"/><stop offset="100%" stop-color="#fdba74"/></radialGradient></defs><rect x="21" y="74" width="11" height="12" rx="3" fill="#1e293b"/><rect x="40" y="74" width="11" height="12" rx="3" fill="#1e293b"/><ellipse cx="36" cy="58" rx="20" ry="20" fill="url(#stRed)" stroke="#991b1b" stroke-width="1"/><rect x="17" y="55" width="38" height="6" rx="2" fill="#0f172a"/><rect x="31" y="53.5" width="10" height="9" rx="2" fill="#facc15" stroke="#ca8a04" stroke-width="1"/><rect x="33" y="55.5" width="6" height="5" rx="1" fill="#0f172a"/><rect x="20" y="70" width="32" height="6" rx="3" fill="#ffffff" stroke="#bae6fd" stroke-width="0.9"/><g class="santa-arm-wave"><path d="M51 48 C59 42 63 34 62 29" stroke="#dc2626" stroke-width="7.5" stroke-linecap="round" fill="none"/><circle cx="62" cy="27" r="4.5" fill="#ffffff" stroke="#bae6fd" stroke-width="0.9"/></g><path d="M21 48 C14 53 12 59 15 62" stroke="#dc2626" stroke-width="7.5" stroke-linecap="round" fill="none"/><circle cx="15" cy="62" r="4" fill="#ffffff"/><circle cx="36" cy="29" r="12.5" fill="url(#stFace)"/><circle cx="31.5" cy="27.5" r="1.4" fill="#0f172a"/><circle cx="40.5" cy="27.5" r="1.4" fill="#0f172a"/><circle cx="29" cy="31" r="2.2" fill="#fca5a5" opacity="0.7"/><circle cx="43" cy="31" r="2.2" fill="#fca5a5" opacity="0.7"/><circle cx="36" cy="30.5" r="2.3" fill="#ef4444"/><path d="M23 32 C23 48 49 48 49 32 C45 37 27 37 23 32 Z" fill="#ffffff" stroke="#e0f2fe" stroke-width="0.9"/><path d="M23 22 C25 7 42 4 53 13 L48 22 Z" fill="url(#stRed)" stroke="#991b1b" stroke-width="1"/><rect x="21" y="19" width="30" height="5.5" rx="2.7" fill="#ffffff" stroke="#bae6fd" stroke-width="0.8"/><circle cx="55" cy="14" r="4" fill="#ffffff" stroke="#bae6fd" stroke-width="1"/></svg>';
-    santaBtn.onclick = (ev) => interactSeasonalSanta(santaBtn, ev);
-
-    const treeBtn = document.createElement('button');
-    treeBtn.type = 'button';
-    treeBtn.className = 'seasonal-xmas-tree-btn';
-    treeBtn.title = 'Bấm vào Cây Thông Noel để rung đèn & bắn tuyết!';
-    treeBtn.setAttribute('aria-label', 'Cây Thông Noel Giáng Sinh');
-    treeBtn.innerHTML = '<svg width="118" height="148" viewBox="0 0 120 150" aria-hidden="true"><defs><linearGradient id="xmPine1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="55%" stop-color="#15803d"/><stop offset="100%" stop-color="#14532d"/></linearGradient><linearGradient id="xmPine2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#16a34a"/><stop offset="100%" stop-color="#064e3b"/></linearGradient><radialGradient id="xmStarHalo" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="rgba(250,204,21,0.75)"/><stop offset="100%" stop-color="rgba(250,204,21,0)"/></radialGradient><linearGradient id="xmTrunk" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#78350f"/><stop offset="60%" stop-color="#92400e"/><stop offset="100%" stop-color="#451a03"/></linearGradient><linearGradient id="xmGiftRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><linearGradient id="xmGiftGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fde047"/><stop offset="100%" stop-color="#ca8a04"/></linearGradient><linearGradient id="xmGiftIce" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><circle cx="60" cy="14" r="14" fill="url(#xmStarHalo)"/><rect x="52" y="114" width="16" height="22" rx="2" fill="url(#xmTrunk)"/><polygon points="60,58 14,116 106,116" fill="url(#xmPine2)" stroke="#14532d" stroke-width="1.2"/><path d="M14,116 Q32,107 46,116 Q60,108 74,116 Q88,107 106,116 L101,111 L19,111 Z" fill="#ffffff" opacity="0.9"/><polygon points="60,36 22,86 98,86" fill="url(#xmPine1)" stroke="#14532d" stroke-width="1.2"/><path d="M22,86 Q36,78 48,86 Q60,79 72,86 Q84,78 98,86 L93,81 L27,81 Z" fill="#ffffff" opacity="0.92"/><polygon points="60,18 32,56 88,56" fill="url(#xmPine1)" stroke="#14532d" stroke-width="1.2"/><path d="M32,56 Q43,49 52,56 Q60,50 68,56 Q77,49 88,56 L84,51 L36,51 Z" fill="#ffffff" opacity="0.95"/><path d="M40,46 Q60,56 80,44" stroke="#facc15" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M28,74 Q60,86 92,72" stroke="#facc15" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M20,102 Q60,115 100,100" stroke="#fde047" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="52" cy="40" r="4" fill="#dc2626" stroke="#fef08a" stroke-width="0.9"/><circle cx="69" cy="47" r="3.8" fill="#38bdf8" stroke="#ffffff" stroke-width="0.9"/><circle cx="43" cy="68" r="4.4" fill="#facc15" stroke="#ffffff" stroke-width="0.9"/><circle cx="64" cy="64" r="4.4" fill="#dc2626" stroke="#fef08a" stroke-width="0.9"/><circle cx="79" cy="76" r="4" fill="#e2e8f0" stroke="#38bdf8" stroke-width="0.9"/><circle cx="35" cy="96" r="4.6" fill="#38bdf8" stroke="#ffffff" stroke-width="0.9"/><circle cx="58" cy="93" r="4.8" fill="#facc15" stroke="#ffffff" stroke-width="0.9"/><circle cx="84" cy="98" r="4.6" fill="#dc2626" stroke="#fef08a" stroke-width="0.9"/><circle cx="46" cy="48" r="2.2" fill="#fef08a"><animate attributeName="opacity" values="1;0.25;1" dur="1s" repeatCount="indefinite"/></circle><circle cx="75" cy="54" r="2.2" fill="#f87171"><animate attributeName="opacity" values="0.25;1;0.25" dur="1.15s" repeatCount="indefinite"/></circle><circle cx="53" cy="77" r="2.4" fill="#38bdf8"><animate attributeName="opacity" values="1;0.3;1" dur="0.95s" repeatCount="indefinite"/></circle><circle cx="71" cy="83" r="2.4" fill="#fde047"><animate attributeName="opacity" values="0.3;1;0.3" dur="1.25s" repeatCount="indefinite"/></circle><circle cx="46" cy="107" r="2.4" fill="#4ade80"><animate attributeName="opacity" values="1;0.25;1" dur="1.05s" repeatCount="indefinite"/></circle><circle cx="72" cy="108" r="2.4" fill="#fb7185"><animate attributeName="opacity" values="0.25;1;0.25" dur="0.9s" repeatCount="indefinite"/></circle><polygon points="60,4 63.5,11 71,12 65.5,17 67,24.5 60,21 53,24.5 54.5,17 49,12 56.5,11" fill="#fde047" stroke="#eab308" stroke-width="1"/><rect x="12" y="122" width="24" height="22" rx="3" fill="url(#xmGiftRed)" stroke="#ffffff" stroke-width="1.1"/><rect x="22" y="122" width="4" height="22" fill="#fef08a"/><rect x="12" y="131" width="24" height="4" fill="#fef08a"/><rect x="38" y="127" width="20" height="17" rx="2.5" fill="url(#xmGiftIce)" stroke="#ffffff" stroke-width="1.1"/><rect x="46" y="127" width="4" height="17" fill="#ffffff"/><rect x="64" y="126" width="22" height="18" rx="3" fill="url(#xmGiftGold)" stroke="#ffffff" stroke-width="1.1"/><rect x="73" y="126" width="4" height="18" fill="#dc2626"/><rect x="88" y="120" width="20" height="24" rx="3" fill="url(#xmGiftRed)" stroke="#ffffff" stroke-width="1.1"/><rect x="96" y="120" width="4" height="24" fill="#22c55e"/></svg>';
-    treeBtn.onclick = (ev) => triggerSeasonalBurst('christmas', treeBtn, ev);
-
-    dock.appendChild(santaBtn);
-    dock.appendChild(treeBtn);
-    document.body.appendChild(dock);
   } else if (themeKey === 'tet') {
     const ann = document.querySelector('.announcement-ticker');
     if (ann) {
