@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Modular CSS Bundle -->
-  <link rel="stylesheet" href="css/style.css?v=20261227_12">
+  <link rel="stylesheet" href="css/style.css?v=20261227_14">
   <link rel="stylesheet" href="css/chat.css?v=20261227_13">
 </head>
 <body>
@@ -1645,6 +1645,10 @@
               <span class="summary-label" data-i18n="cart_sum_total"><i class="fa-solid fa-tags"></i> Tổng giá trị đơn xe:</span>
               <span class="summary-val" id="cartTotalAmount">0đ</span>
             </div>
+            <div class="cart-summary-row savings-row" id="cartSavingsRow" style="display:none;">
+              <span class="summary-label"><i class="fa-solid fa-sparkles"></i> Tiết kiệm trực tiếp:</span>
+              <span class="summary-val" id="cartSavingsAmount">-0đ</span>
+            </div>
             <div class="cart-summary-row highlight-deposit">
               <span class="summary-label" data-i18n="cart_sum_deposit"><i class="fa-solid fa-shield-halved"></i> Tiền cọc giữ mẫu (30%):</span>
               <span class="summary-val deposit-val" id="cartDepositAmount">0đ</span>
@@ -2926,6 +2930,6 @@
   <!-- Unified API Client & Application Script -->
   <script src="js/api.js?v=20261224_01"></script>
   <script src="js/vnAddressSelector.js?v=20261223_06"></script>
-  <script src="js/app.js?v=20261227_13"></script>
+  <script src="js/app.js?v=20261227_14"></script>
 </body>
 </html>

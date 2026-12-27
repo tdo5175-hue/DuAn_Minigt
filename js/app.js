@@ -5527,11 +5527,31 @@ function toggleAllCartSelection(selectAll) {
 }
 window.toggleAllCartSelection = toggleAllCartSelection;
 
+async function removeSelectedCartItems() {
+  const selected = cart.filter(it => it.selected !== false);
+  if (!selected.length) return;
+  const { confirmed } = await showStoreConfirm({
+    title: 'Xóa các mẫu đã chọn?',
+    message: `Bạn có chắc chắn muốn xóa <strong>${selected.length} mẫu xe đã chọn</strong> khỏi giỏ hàng không?`,
+    type: 'danger',
+    confirmText: 'Xóa đã chọn',
+    cancelText: 'Giữ lại'
+  });
+  if (!confirmed) return;
+  cart = cart.filter(it => it.selected === false);
+  saveCart();
+  renderCartDrawer();
+  showToast(`Đã xóa ${selected.length} mẫu đã chọn khỏi giỏ hàng`, 'info');
+}
+window.removeSelectedCartItems = removeSelectedCartItems;
+
 function renderCartDrawer() {
   const itemsContainer = document.getElementById('cartDrawerItems');
   const totalAmountEl = document.getElementById('cartTotalAmount');
   const depositAmountEl = document.getElementById('cartDepositAmount');
   const remainingAmountEl = document.getElementById('cartRemainingAmount');
+  const savingsRowEl = document.getElementById('cartSavingsRow');
+  const savingsAmountEl = document.getElementById('cartSavingsAmount');
   const headerCountPill = document.getElementById('cartHeaderCountPill');
   if (!itemsContainer) return;
 
@@ -5550,6 +5570,7 @@ function renderCartDrawer() {
     if (totalAmountEl) totalAmountEl.textContent = '0đ';
     if (depositAmountEl) depositAmountEl.textContent = '0đ';
     if (remainingAmountEl) remainingAmountEl.textContent = '0đ';
+    if (savingsRowEl) savingsRowEl.style.display = 'none';
     const checkoutBtn = document.querySelector('.btn-checkout-drawer');
     if (checkoutBtn) {
       const span = checkoutBtn.querySelector('span');
@@ -5565,27 +5586,28 @@ function renderCartDrawer() {
   const selectedCount = selectedItems.length;
   const selectedQty = selectedItems.reduce((acc, it) => acc + (it.quantity || 1), 0);
   const isAllSelected = cart.length > 0 && selectedCount === cart.length;
+  const isPartialSelected = selectedCount > 0 && selectedCount < cart.length;
   const isNoneSelected = selectedCount === 0;
 
   let total = 0;
   let totalDeposit = 0;
+  let totalSaved = 0;
 
   const headerHtml = `
-    <div class="cart-drawer-toolbar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding:10px 12px; background:#fff; border-radius:10px; border:1px solid #e2e8f0; gap:8px; flex-wrap:wrap;">
-      <label class="cart-select-all-label" style="display:inline-flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#1e293b; cursor:pointer; user-select:none;">
-        <input type="checkbox" class="cart-select-checkbox" ${isAllSelected ? 'checked' : ''} onchange="toggleAllCartSelection(this.checked)" style="width:18px; height:18px; accent-color:#e10600; cursor:pointer;">
-        <span>${isEn ? `Selected ${selectedCount}/${cart.length} (${selectedQty} pcs)` : `Đã chọn ${selectedCount}/${cart.length} mẫu (${selectedQty} chiếc)`}</span>
+    <div class="cart-drawer-toolbar">
+      <label class="cart-select-all-label">
+        <input type="checkbox" class="cart-select-checkbox" ${isAllSelected ? 'checked' : ''} onchange="toggleAllCartSelection(this.checked)">
+        <span>${isEn ? `Select all (${selectedCount}/${cart.length} • ${selectedQty} pcs)` : `Chọn tất cả (${selectedCount}/${cart.length} mẫu • ${selectedQty} xe)`}</span>
       </label>
-      <div style="display:flex; align-items:center; gap:6px;">
-        <button type="button" class="cart-unselect-all-btn" onclick="toggleAllCartSelection(false)" title="Bỏ chọn tất cả sản phẩm" style="background:${isNoneSelected ? '#f8fafc' : '#eff6ff'}; border:1px solid ${isNoneSelected ? '#e2e8f0' : '#bfdbfe'}; color:${isNoneSelected ? '#94a3b8' : '#2563eb'}; font-size:11.5px; font-weight:700; cursor:pointer; padding:4px 8px; border-radius:6px; transition:all 0.15s ease;">
-          <i class="fa-solid fa-square-minus"></i> ${isEn ? 'Uncheck all' : 'Bỏ chọn tất cả'}
-        </button>
-        <button type="button" class="cart-select-all-btn" onclick="toggleAllCartSelection(true)" title="Chọn tất cả sản phẩm" style="background:#f1f5f9; border:1px solid #e2e8f0; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer; padding:4px 8px; border-radius:6px; transition:all 0.15s ease;">
-          <i class="fa-solid fa-check-double"></i> ${isEn ? 'Check all' : 'Chọn tất cả'}
-        </button>
-        <span style="color:#cbd5e1;">|</span>
-        <button type="button" style="color:#dc2626; border:none; background:none; font-size:11.5px; cursor:pointer; font-weight:700; display:inline-flex; align-items:center; gap:3px; padding:4px 6px;" onclick="clearCart()" title="Xóa toàn bộ giỏ hàng">
-          <i class="fa-solid fa-trash-can"></i> ${isEn ? 'Clear' : 'Xóa hết'}
+      <div class="cart-toolbar-actions">
+        ${isPartialSelected ? `
+          <button type="button" class="cart-toolbar-btn is-muted" onclick="removeSelectedCartItems()" title="Xóa các mẫu đang chọn">
+            <i class="fa-regular fa-trash-can"></i> ${isEn ? 'Remove selected' : 'Xóa đã chọn'}
+          </button>
+          <span class="cart-toolbar-sep">|</span>
+        ` : ''}
+        <button type="button" class="cart-toolbar-btn is-danger" onclick="clearCart()" title="Xóa toàn bộ giỏ hàng">
+          <i class="fa-solid fa-trash-can"></i> ${isEn ? 'Clear all' : 'Xóa hết'}
         </button>
       </div>
     </div>
@@ -5600,7 +5622,9 @@ function renderCartDrawer() {
       priceBox: it.priceBox || it.price || 350000,
       priceCard: it.priceCard || ((it.price || 350000) + 60000),
       finalPriceBox: it.finalPriceBox || it.price || 350000,
-      finalPriceCard: it.finalPriceCard || ((it.price || 350000) + 60000)
+      finalPriceCard: it.finalPriceCard || ((it.price || 350000) + 60000),
+      stockBox: 99,
+      stockCard: 99
     };
     const pack = it.packType || 'box';
     const unitPrice = pack === 'card' ? pricing.finalPriceCard : pricing.finalPriceBox;
@@ -5613,35 +5637,50 @@ function renderCartDrawer() {
 
     if (isSelected) {
       total += unitPrice * it.quantity;
+      if (origPrice > unitPrice) {
+        totalSaved += (origPrice - unitPrice) * it.quantity;
+      }
       if (isPreOrder) {
         totalDeposit += it.depositAmount * it.quantity;
       }
     }
 
+    const packStock = pack === 'card' ? (pricing.stockCard ?? 0) : (pricing.stockBox ?? 0);
+    const totalProdStock = prod ? (typeof prod.Stock === 'number' ? prod.Stock : (typeof prod.stock === 'number' ? prod.stock : packStock)) : packStock;
+    const maxAllowedQty = isPreOrder ? Math.min(5, packStock || 5) : Math.max(0, Math.min(packStock, totalProdStock));
+    const atStockLimit = maxAllowedQty > 0 && it.quantity >= maxAllowedQty;
+
     const boxDisabled = pricing.packagingType === 'card_only' || (!isPreOrder && (pricing.stockBox ?? 0) <= 0);
     const cardDisabled = pricing.packagingType === 'box_only' || (!isPreOrder && (pricing.stockCard ?? 0) <= 0);
 
-    // Xác định ảnh hợp lệ có fallback onerror (ưu tiên ảnh Card nếu chọn bản Card)
-    let itemImg = it.imageUrl;
+    // Luôn ưu tiên ảnh đúng theo quy cách đang chọn (Card -> CardImageUrl, Box -> ảnh Box đầu tiên)
     const cardImg = prod ? (prod.cardImageUrl || prod.CardImageUrl) : null;
+    const boxGallery = prod ? getProductGalleryImages(prod) : [];
+    const boxImg = boxGallery[0] || (prod ? (prod.ImageUrl || prod.image) : null);
+    let itemImg = '';
     if (pack === 'card' && cardImg) {
       itemImg = resolveStorefrontImageUrl(cardImg);
-    } else if (!itemImg) {
-      itemImg = resolveStorefrontImageUrl(prod ? (prod.ImageUrl || prod.image) : 'image/hero-banner.jpg');
+    } else if (pack === 'box' && boxImg) {
+      itemImg = resolveStorefrontImageUrl(boxImg);
+    } else if (it.imageUrl) {
+      itemImg = resolveStorefrontImageUrl(it.imageUrl);
     } else {
-      itemImg = resolveStorefrontImageUrl(itemImg);
+      itemImg = resolveStorefrontImageUrl(boxImg || 'image/hero-banner.jpg');
     }
     if (itemImg.includes('amr24.webp')) itemImg = 'image/aston-amr24-alonso.png';
     else if (itemImg.includes('f1.webp')) itemImg = 'image/aston-amr24-stroll.png';
     else if (itemImg.includes('huracan.webp')) itemImg = 'image/lambo-sterrato-set.png';
     else if (itemImg.includes('lambo.webp')) itemImg = 'image/Minigt_Lambo_GT3.jpg';
 
+    const isShowingCardImg = pack === 'card' && Boolean(cardImg);
+    const lineTotal = unitPrice * it.quantity;
+
     return `
-      <div class="cart-item ${!isSelected ? 'is-unselected' : ''}" data-id="${it.productId}" data-pack="${pack}" style="${!isSelected ? 'opacity:0.62; background:#f8fafc; border-style:dashed;' : ''}">
+      <div class="cart-item ${!isSelected ? 'is-unselected' : ''}" data-id="${it.productId}" data-pack="${pack}">
         <div class="cart-item-select-wrap">
-          <input type="checkbox" class="cart-select-checkbox" ${isSelected ? 'checked' : ''} onchange="toggleCartItemSelection(${it.productId}, '${pack}', this.checked)" title="Chọn/Bỏ chọn mẫu này để đặt cọc" style="width:18px; height:18px; accent-color:#e10600; cursor:pointer;">
+          <input type="checkbox" class="cart-select-checkbox" ${isSelected ? 'checked' : ''} onchange="toggleCartItemSelection(${it.productId}, '${pack}', this.checked)" title="Chọn/Bỏ chọn mẫu này để thanh toán">
         </div>
-        <div class="cart-item-thumb-box">
+        <div class="cart-item-thumb-box ${isShowingCardImg ? 'is-card-img' : ''}" onclick="closeCartDrawer(); openQuickView(${it.productId})" title="Xem nhanh chi tiết mẫu xe">
           <img class="cart-item-thumb" src="${escapeHtml(itemImg)}" alt="${escapeHtml(it.name)}" loading="lazy" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
         </div>
         <div class="cart-item-details">
@@ -5649,10 +5688,10 @@ function renderCartDrawer() {
             <span class="cart-item-sku">#${escapeHtml(it.sku || (prod && prod.Sku) || 'MGT')}</span>
             <span class="pack-badge ${pack === 'card' ? 'pack-card' : 'pack-box'}">${pack === 'card' ? '<i class="fa-solid fa-shield-halved"></i> VỈ CARD' : '<i class="fa-solid fa-cube"></i> HỘP BOX'}</span>
             <span class="cart-item-tag ${isPreOrder ? 'is-preorder' : 'is-instock'}">
-              ${isPreOrder ? (isEn ? 'Pre-Order' : 'Cọc Trước') : (isEn ? 'In Stock' : 'Sẵn Kho')}
+              ${isPreOrder ? (isEn ? 'Pre-Order' : 'Cọc Trước') : (isEn ? `Stock: ${packStock}` : `Còn ${packStock}`)}
             </span>
           </div>
-          <h4 class="cart-item-title" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</h4>
+          <h4 class="cart-item-title is-clickable" title="${escapeHtml(it.name)}" onclick="closeCartDrawer(); openQuickView(${it.productId})">${escapeHtml(it.name)}</h4>
           <div class="cart-pack-switch" role="group" aria-label="Đổi Box / Card">
             <button type="button" class="cart-pack-btn is-box ${pack === 'box' ? 'active' : ''}" ${boxDisabled ? `disabled title="${pricing.packagingType === 'card_only' ? 'Chỉ có bản Card' : 'Hết hàng Bản Box'}"` : ''} onclick="switchCartItemPackaging(${it.productId}, '${pack}', 'box')">
               <i class="fa-solid fa-cube"></i> Box (${formatVND(pricing.finalPriceBox)}) ${pack === 'box' ? '<i class="fa-solid fa-check" style="font-size:10px; margin-left:2px;"></i>' : ''}
@@ -5664,19 +5703,20 @@ function renderCartDrawer() {
           <div class="cart-item-price-row">
             <div class="cart-item-price">
               ${formatVND(unitPrice)}
-              ${pricing.discountPercent > 0 && origPrice > unitPrice ? `<span class="old-p">${formatVND(origPrice)}</span> <span style="font-size:10px; color:#e11d48; font-weight:800;">(-${pricing.discountPercent}%)</span>` : ''}
+              ${pricing.discountPercent > 0 && origPrice > unitPrice ? `<span class="old-p">${formatVND(origPrice)}</span> <span class="cart-discount-pill">-${pricing.discountPercent}%</span>` : ''}
             </div>
-            ${isPreOrder 
+            ${isPreOrder
               ? `<span class="cart-deposit-hint">${isEn ? 'Deposit 30%:' : 'Cọc 30%:'} ${formatVND(it.depositAmount * it.quantity)}</span>`
-              : `<span class="cart-deposit-hint" style="color:#059669; font-weight:700;"><i class="fa-solid fa-circle-check"></i> ${isEn ? 'In Stock (100%)' : 'Sẵn kho 100%'}</span>`
+              : `<span class="cart-deposit-hint is-stock-ok"><i class="fa-solid fa-circle-check"></i> ${isEn ? 'Ready to ship' : 'Sẵn kho giao ngay'}</span>`
             }
           </div>
           <div class="cart-item-actions">
             <div class="cart-stepper">
               <button type="button" aria-label="Giảm" onclick="changeCartQty(${it.productId}, -1, '${pack}')">-</button>
               <span>${it.quantity}</span>
-              <button type="button" aria-label="Tăng" onclick="changeCartQty(${it.productId}, 1, '${pack}')">+</button>
+              <button type="button" aria-label="Tăng" ${atStockLimit ? `disabled title="${isPreOrder ? 'Tối đa 5 suất Pre-Order / đơn' : `Tối đa ${maxAllowedQty} xe có sẵn`}"` : ''} onclick="changeCartQty(${it.productId}, 1, '${pack}')">+</button>
             </div>
+            ${it.quantity > 1 ? `<span class="cart-item-line-total">${isEn ? 'Subtotal:' : 'Thành tiền:'} <strong>${formatVND(lineTotal)}</strong></span>` : ''}
             <button type="button" class="cart-item-remove-btn" title="Xóa mẫu này" onclick="removeCartItem(${it.productId}, '${pack}')">
               <i class="fa-regular fa-trash-can"></i> ${isEn ? 'Remove' : 'Xóa'}
             </button>
@@ -5700,7 +5740,7 @@ function renderCartDrawer() {
   // Cập nhật tiêu đề drawer theo loại hàng (Pre-Order vs Sẵn kho)
   const drawerTitleEl = document.querySelector('.cart-drawer-title-row h3');
   if (drawerTitleEl) {
-    drawerTitleEl.textContent = hasAnyPreOrder 
+    drawerTitleEl.textContent = hasAnyPreOrder
       ? (isEn ? 'Pre-Order Cart (Deposit)' : 'Giỏ Đặt Cọc Mô Hình (Pre-Order)')
       : (isEn ? 'Shopping Cart (In Stock)' : 'Giỏ Hàng Mua Sắm (Hàng Có Sẵn)');
   }
@@ -5710,15 +5750,25 @@ function renderCartDrawer() {
   if (depositAmountEl) depositAmountEl.textContent = formatVND(totalDeposit);
   if (remainingAmountEl) remainingAmountEl.textContent = formatVND(totalRemaining);
 
+  if (savingsRowEl && savingsAmountEl) {
+    if (totalSaved > 0) {
+      savingsRowEl.style.display = 'flex';
+      savingsAmountEl.textContent = '-' + formatVND(totalSaved);
+    } else {
+      savingsRowEl.style.display = 'none';
+    }
+  }
+
   const depositRow = document.querySelector('.cart-summary-row.highlight-deposit');
   const remainingRow = document.querySelector('.cart-summary-row.remaining-row');
-  
+
   if (!hasAnyPreOrder) {
     if (depositRow) {
       depositRow.style.display = 'flex';
+      depositRow.classList.add('is-instock-mode');
       depositRow.innerHTML = `
-        <span class="summary-label" style="color:#047857;"><i class="fa-solid fa-money-bill-wave"></i> ${isEn ? 'Payment Mode:' : 'Hình thức:'}</span>
-        <span class="summary-val deposit-val" style="color:#047857; font-size:12px; font-weight:800;">${isVip4Plus ? 'Thanh toán tiền mặt (COD 100%)' : 'Thanh toán đủ 100%'}</span>
+        <span class="summary-label"><i class="fa-solid fa-qrcode"></i> ${isEn ? 'Payment:' : 'Thanh toán:'}</span>
+        <span class="summary-val deposit-val" style="font-size:12px; font-weight:800;">${isVip4Plus ? 'PayOS VietQR 24/7 • Hỗ trợ COD 100% (VIP)' : 'PayOS VietQR 24/7 (Full 100% / Cọc 30%)'}</span>
       `;
     }
     if (remainingRow) {
@@ -5727,6 +5777,7 @@ function renderCartDrawer() {
   } else {
     if (depositRow) {
       depositRow.style.display = 'flex';
+      depositRow.classList.remove('is-instock-mode');
       depositRow.innerHTML = `
         <span class="summary-label"><i class="fa-solid fa-shield-halved"></i> ${isEn ? 'Deposit (30%):' : 'Tiền cọc giữ mẫu (30%):'}</span>
         <span class="summary-val deposit-val" id="cartDepositAmount">${formatVND(totalDeposit)}</span>
@@ -7500,19 +7551,23 @@ function renderCheckoutStep1() {
     const boxDisabled = pricing.packagingType === 'card_only' || (!isPreOrder && (pricing.stockBox ?? 0) <= 0);
     const cardDisabled = pricing.packagingType === 'box_only' || (!isPreOrder && (pricing.stockCard ?? 0) <= 0);
 
-    let itemImg = it.imageUrl;
     const cardImg = prod ? (prod.cardImageUrl || prod.CardImageUrl) : null;
+    const boxGallery = prod ? getProductGalleryImages(prod) : [];
+    const boxImg = boxGallery[0] || (prod ? (prod.ImageUrl || prod.image) : null);
+    let itemImg = '';
     if (pack === 'card' && cardImg) {
       itemImg = resolveStorefrontImageUrl(cardImg);
-    } else if (!itemImg) {
-      itemImg = resolveStorefrontImageUrl(prod ? (prod.ImageUrl || prod.image) : 'image/hero-banner.jpg');
+    } else if (pack === 'box' && boxImg) {
+      itemImg = resolveStorefrontImageUrl(boxImg);
+    } else if (it.imageUrl) {
+      itemImg = resolveStorefrontImageUrl(it.imageUrl);
     } else {
-      itemImg = resolveStorefrontImageUrl(itemImg);
+      itemImg = resolveStorefrontImageUrl(boxImg || 'image/hero-banner.jpg');
     }
 
     return `
       <div style="display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid #f1f5f9;">
-        <img src="${escapeHtml(itemImg)}" alt="${escapeHtml(it.name)}" style="width:58px; height:58px; object-fit:contain; border-radius:8px; background:#f8fafc; border:1.5px solid #e2e8f0; padding:2px; flex-shrink:0;" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
+        <img src="${escapeHtml(itemImg)}" alt="${escapeHtml(it.name)}" style="width:58px; height:${pack === 'card' && cardImg ? '68px' : '58px'}; object-fit:contain; border-radius:8px; background:#f8fafc; border:1.5px solid #e2e8f0; padding:2px; flex-shrink:0;" onerror="this.onerror=null; this.src='image/hero-banner.jpg';">
         <div style="flex:1; min-width:0;">
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
             <span class="pack-badge ${pack === 'card' ? 'pack-card' : 'pack-box'}">${pack === 'card' ? '<i class="fa-solid fa-shield-halved"></i> VỈ CARD BLISTER' : '<i class="fa-solid fa-cube"></i> HỘP GIẤY BOX'}</span>
@@ -17781,11 +17836,18 @@ function mergeServerProductCardsIntoCatalog(cards) {
       (cSku && String(p.Sku || p.sku || '').toUpperCase() === cSku)
     );
     if (existIdx >= 0) {
-      const prevImgs = allProducts[existIdx].images || allProducts[existIdx].Images;
-      allProducts[existIdx] = Object.assign({}, allProducts[existIdx], normCard);
+      const prevProd = allProducts[existIdx];
+      const prevImgs = prevProd.images || prevProd.Images;
+      const prevCardImg = prevProd.cardImageUrl || prevProd.CardImageUrl || null;
+      allProducts[existIdx] = Object.assign({}, prevProd, normCard);
       if (Array.isArray(prevImgs) && prevImgs.length > 1) {
         allProducts[existIdx].images = prevImgs;
         allProducts[existIdx].Images = prevImgs;
+      }
+      // Không để thẻ sản phẩm rút gọn từ AI Chat ghi đè mất ảnh Vỉ Card của sản phẩm
+      if (!allProducts[existIdx].cardImageUrl && prevCardImg) {
+        allProducts[existIdx].cardImageUrl = prevCardImg;
+        allProducts[existIdx].CardImageUrl = prevCardImg;
       }
     } else {
       allProducts.unshift(normCard);
