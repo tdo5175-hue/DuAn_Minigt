@@ -567,6 +567,12 @@ function tryFastPathFaq(userMessage, storeData) {
   const t = normVi(userMessage);
   if (!t || t.length > 95) return null;
 
+  // Không bao giờ chặn nếu khách đang gửi thông tin đặt hàng (SĐT, địa chỉ nhận hàng cá nhân, tên người nhận...)
+  const looksLikeCustomerShippingInfo = /\b0[35789]\d{7,9}\b/.test(t)
+    || /(?:sdt|so dt|dia chi|ten)\s*:/.test(t)
+    || /\b(sdt|dia chi cua minh|dia chi minh|dia chi em|dia chi anh|dia chi chi|dia chi nhan|giao ve|ship ve|gui ve|nha minh|hem \d|duong |phuong |quan \d|huyen |tinh )\b/.test(t);
+  if (looksLikeCustomerShippingInfo) return null;
+
   // Never intercept if customer mentions any car model/brand/SKU, order, voucher, cart, or human support
   const hasDynamicEntity = /(mgt\d|#\d|\bs15\b|silvia|porsche|rexy|roxy|skeleton|\bf1\b|red\s?bull|verstappen|lbwk|liberty|supra|skyline|\bgtr\b|gt-r|lambo|ferrari|bmw|mercedes|honda|nissan|toyota|bugatti|mclaren|aston|kaido|pop\s?race|don hang|ma don|kiem tra don|tra cuu don|voucher|ma giam|giam gia|khuyen mai|tinh tien|gio hang|admin|nhan vien|khieu nai|huy don|hoan tien|mua si|thu xe|so sanh|tu van|goi y|bao nhieu xe|xe nao|xac nhan|len don|dat hang|chot don|dat coc|coc 30|da chuyen|chuyen khoan xong)/.test(t);
   if (hasDynamicEntity) return null;
@@ -577,8 +583,8 @@ function tryFastPathFaq(userMessage, storeData) {
   const hotline = shop.hotline || '0981.903.400';
   const shipFee = formatVnd(Number.isFinite(Number(shop.shippingFee)) ? Number(shop.shippingFee) : 11000);
 
-  const asksAddress = /\b(dia chi|showroom o dau|shop o dau|cua hang o dau|o dau|may gio mo cua|gio mo cua|gio lam viec|hotline|so dien thoai|zalo shop)\b/.test(t);
-  const asksShipping = /\b(phi ship|tien ship|ship bao nhieu|ship the nao|ship het|freeship|mien phi ship|van chuyen|giao hang)\b/.test(t);
+  const asksAddress = /\b(dia chi (?:shop|cua hang|showroom|o dau|ben minh)|showroom o dau|shop o dau|cua hang o dau|shop nam o dau|may gio mo cua|gio mo cua|gio lam viec|hotline(?: shop)?|so dien thoai (?:shop|cua hang|showroom)|zalo shop)\b/.test(t);
+  const asksShipping = /\b(phi ship|tien ship|ship bao nhieu|ship the nao|ship het|freeship|mien phi ship|chinh sach van chuyen|chinh sach giao hang|van chuyen the nao|giao hang mat bao lau|bao lau giao)\b/.test(t);
   const asksBoxCard = (/\bbox\b/.test(t) && /\b(card|vi|blister)\b/.test(t))
     || /\b(phan biet box|box khac card|ban hop va ban vi|hop giay va vi)\b/.test(t);
   const asksCreators = /\b(ai tao web|ai la nguoi tao web|ai lam web|nhom tac gia|tac gia web|do an nay)\b/.test(t);

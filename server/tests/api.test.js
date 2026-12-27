@@ -16,6 +16,7 @@ const { signToken } = require('../middleware/auth');
 const { createRateLimiter, isAllowedCorsOrigin } = require('../middleware/security');
 const {
   validateVietnameseAddress,
+  tryFastPathFaq,
   matchExactProductByCode,
   findSimilarInStockProducts,
   buildCompactCatalogIndex,
@@ -259,5 +260,10 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     assert.ok(repaired.includes(`[${m1.Sku}]`), 'Should repair [MGT01215] -> [MGT1215]: ' + repaired);
     assert.ok(!repaired.includes('`['), 'Should unwrap backticks around [SKU]: ' + repaired);
     assert.ok(!repaired.includes('[FAKE999]'), 'Should strip brackets from non-existent SKU: ' + repaired);
+
+    // Fast-path FAQ MUST NOT hijack customer shipping address/phone messages, while still answering shop address FAQ
+    assert.equal(tryFastPathFaq('Tân, sdt: 0972935953, địa chỉ: 123A Hẻm 174, Đường Hàn Thuyên, Trấn Biên, Đồng Nai', storeData), null);
+    assert.equal(tryFastPathFaq('ý là địa chỉ của mình á', storeData), null);
+    assert.ok(tryFastPathFaq('Showroom ở đâu vậy shop?', storeData)?.message?.includes('Biên Hòa'));
   });
 });
