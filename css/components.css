@@ -9662,12 +9662,19 @@ body.dark-mode .qv-extra-wrap {
 
 @media (max-width: 620px) {
   .product-detail-modal-body {
-    padding: 46px 12px 20px !important;
+    padding: 48px 12px 20px !important;
     overflow-x: hidden !important;
   }
   .qv-gallery-main {
     height: 235px;
     padding: 12px;
+  }
+  /* Đẩy badge số ảnh (1/4) xuống góc dưới trái trên mobile để không bao giờ bị nút X góc trên phải đè lên */
+  .qv-main-counter-right {
+    top: auto;
+    right: auto;
+    bottom: 10px;
+    left: 10px;
   }
   .qv-gallery-subrow {
     gap: 7px;
