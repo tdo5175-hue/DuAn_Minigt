@@ -12121,7 +12121,12 @@ window.setupMegaDropdownPositioning = setupMegaDropdownPositioning;
 
 function openTrackingModal() {
   const modal = document.getElementById('trackingModal');
-  if (modal) modal.classList.add('active');
+  if (modal) {
+    modal.classList.add('active');
+    setTimeout(() => {
+      document.getElementById('trackingInput')?.focus();
+    }, 120);
+  }
 }
 
 function computeOrdersRenderSnapshot(orders) {
@@ -17355,8 +17360,14 @@ function applyStoreMenuAndLayout(menuCfg = {}) {
         } else if (item.visible !== false && item.label) {
           const li = document.createElement('li');
           li.setAttribute('data-cms-custom', '1');
-          const ext = /^https?:\/\//i.test(item.href || '');
-          li.innerHTML = `<a href="${escapeHtml(item.href || '#catalog')}" class="header-nav-link" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''}><span>${escapeHtml(item.label)}</span>${item.badge ? ` <span class="badge-hot-tag">${escapeHtml(item.badge)}</span>` : ''}</a>`;
+          const isTrackOrder = item.id === 'spx' || item.href === '#track-order' || item.type === 'modal';
+          if (isTrackOrder) {
+            const labelTxt = item.id === 'spx' && /tra cứu spx/i.test(item.label) ? 'Tra cứu đơn cọc' : item.label;
+            li.innerHTML = `<a href="javascript:void(0)" class="header-nav-link" onclick="openTrackingModal()"><span>${escapeHtml(labelTxt)}</span>${item.badge ? ` <span class="badge-hot-tag">${escapeHtml(item.badge)}</span>` : ''}</a>`;
+          } else {
+            const ext = /^https?:\/\//i.test(item.href || '');
+            li.innerHTML = `<a href="${escapeHtml(item.href || '#catalog')}" class="header-nav-link" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''}><span>${escapeHtml(item.label)}</span>${item.badge ? ` <span class="badge-hot-tag">${escapeHtml(item.badge)}</span>` : ''}</a>`;
+          }
           navUl.appendChild(li);
         }
       });

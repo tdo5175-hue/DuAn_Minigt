@@ -124,7 +124,7 @@ const DEFAULT_MENU_CONFIG = {
     { id: 'f1', label: 'IMSA GT3 & F1', href: '#catalog', filterTag: 'f1', visible: true, order: 4 },
     { id: 'chase', label: 'Secret Chase', href: '#catalog', filterTag: 'chase', visible: true, order: 5 },
     { id: 'utility', label: 'Tiện ích 1:64', href: '#collector-tools', type: 'scroll', visible: true, order: 6 },
-    { id: 'spx', label: 'Tra cứu SPX', href: 'https://spx.vn/vi', external: true, visible: true, order: 7 }
+    { id: 'spx', label: 'Tra cứu đơn cọc', href: '#track-order', type: 'modal', external: false, visible: true, order: 7 }
   ],
   hero_banner: {
     title: 'MINI GT STORE BIÊN HÒA',
