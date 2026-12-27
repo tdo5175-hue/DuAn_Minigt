@@ -17997,6 +17997,28 @@ function hasWarnedPayosOrder(orderCode) {
   }
 }
 
+const PAYOS_TOASTED_STORAGE_KEY = 'minigt_chat_payos_toasted_v1';
+
+function hasToastedPayosOrder(orderCode) {
+  const code = String(orderCode || '').toUpperCase();
+  if (!code) return false;
+  try {
+    const arr = JSON.parse(localStorage.getItem(PAYOS_TOASTED_STORAGE_KEY) || '[]');
+    return Array.isArray(arr) && arr.includes(code);
+  } catch (_) { return false; }
+}
+
+function markToastedPayosOrder(orderCode) {
+  const code = String(orderCode || '').toUpperCase();
+  if (!code) return;
+  try {
+    const arr = JSON.parse(localStorage.getItem(PAYOS_TOASTED_STORAGE_KEY) || '[]');
+    const next = Array.isArray(arr) ? arr.filter(x => x !== code) : [];
+    next.push(code);
+    localStorage.setItem(PAYOS_TOASTED_STORAGE_KEY, JSON.stringify(next.slice(-40)));
+  } catch (_) {}
+}
+
 function markWarnedPayosOrder(orderCode) {
   const code = String(orderCode || '').toUpperCase();
   if (!code) return;
@@ -18165,12 +18187,13 @@ function syncLatestChatPayosCardsOnce() {
   if (typeof document === 'undefined') return;
   const box = document.getElementById('aiChatMessages');
   if (!box) return;
-  const cards = Array.from(box.querySelectorAll('.ai-chat-payos-card[data-payos-order]')).slice(-2);
+  // Silently hydrate recent PayOS cards from history (locks already-paid/expired QRs without firing stale toasts or overwriting latest suggestions)
+  const cards = Array.from(box.querySelectorAll('.ai-chat-payos-card[data-payos-order]')).slice(-5);
   cards.forEach((card) => {
     const code = card.dataset.payosOrder;
     if (code && !card.classList.contains('is-paid-locked') && !card.classList.contains('is-expired-locked')) {
       _chatPayosLastPollAt[code] = Date.now();
-      checkChatPayosOrderStatus(code, null, { silent: true });
+      checkChatPayosOrderStatus(code, null, { silent: true, isHydration: true });
     }
   });
 }
@@ -18273,7 +18296,12 @@ async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
       const ordSt = String(o.status || '').toUpperCase();
       if (paySt === 'PAID' || paySt === 'PARTIALLY_PAID' || ['CONFIRMED', 'PREPARING', 'SHIPPING', 'DELIVERED'].includes(ordSt)) {
         statusEl.className = 'payos-card-status is-paid';
-        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <strong>Đã xác nhận thanh toán &amp; tự duyệt (${escapeHtml(ordSt)})!</strong> Admin đang chuẩn bị đóng gói &amp; lên mã vận đơn SPX${o.trackingCode ? ` (Mã SPX: <strong>${escapeHtml(o.trackingCode)}</strong>)` : ''}.`;
+        const spxPart = o.trackingCode ? ` (Mã SPX: <strong>${escapeHtml(o.trackingCode)}</strong>)` : '';
+        let liveDetail = `Admin đang chuẩn bị đóng gói &amp; lên mã vận đơn SPX${spxPart}.`;
+        if (ordSt === 'DELIVERED') liveDetail = `Đơn hàng đã giao thành công${spxPart}!`;
+        else if (ordSt === 'SHIPPING') liveDetail = `Đơn hàng đang trên đường giao SPX${spxPart}.`;
+        else if (ordSt === 'PREPARING') liveDetail = `Admin đang đóng gói chống sốc 3 lớp${spxPart}.`;
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <strong>Đã xác nhận thanh toán (${escapeHtml(ordSt)})!</strong> ${liveDetail}`;
         if (timerEl) {
           timerEl.dataset.payosDone = '1';
           timerEl.classList.remove('is-urgent', 'is-expired');
@@ -18281,12 +18309,25 @@ async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
           timerEl.innerHTML = '<i class="fa-solid fa-check"></i> Đã thanh toán';
         }
         lockChatPayosCardVisualState(cardEl, cleanCode, 'PAID');
-        if (!wasAlreadyPaid) {
+        if (opts.isHydration) {
+          // Historical card already paid before chat opened: lock silently, never pop stale toast or overwrite latest chat suggestions
+          markToastedPayosOrder(cleanCode);
+        } else if (!wasAlreadyPaid) {
           updateChatSuggestionsForOrderState(cleanCode, 'PAID');
           if (typeof pollChatMessages === 'function') {
             setTimeout(() => pollChatMessages(), 350);
           }
-          showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
+          if (!opts.silent || !hasToastedPayosOrder(cleanCode)) {
+            markToastedPayosOrder(cleanCode);
+            showToast(`Đơn #${cleanCode} đã thanh toán & tự động duyệt thành công!`, 'success');
+          }
+        } else if (!opts.silent) {
+          showToast(
+            o.trackingCode
+              ? `Đơn #${cleanCode} đang ở trạng thái ${ordSt} (Mã SPX: ${o.trackingCode})`
+              : `Đơn #${cleanCode} hiện đang ở trạng thái ${ordSt}.`,
+            'info'
+          );
         }
       } else if (ordSt === 'CANCELLED') {
         statusEl.className = 'payos-card-status is-cancelled';
@@ -18298,7 +18339,7 @@ async function checkChatPayosOrderStatus(orderCode, btnEl, opts = {}) {
           timerEl.innerHTML = '<i class="fa-solid fa-ban"></i> Đã hủy';
         }
         lockChatPayosCardVisualState(cardEl, cleanCode, 'CANCELLED');
-        if (!wasAlreadyCancelled) {
+        if (!opts.isHydration && !wasAlreadyCancelled) {
           updateChatSuggestionsForOrderState(cleanCode, 'CANCELLED');
           if (typeof pollChatMessages === 'function') {
             setTimeout(() => pollChatMessages(), 350);
