@@ -40,6 +40,57 @@ export interface Product {
   isFeatured?: boolean;
   isNew?: boolean;
   isActive?: boolean;
+  ribbonLabel?: string | null;
+  ribbonColor?: string | null;
+}
+
+export interface HeroHotspot {
+  id: string;
+  x: number;
+  y: number;
+  product_id?: number;
+  sku?: string;
+}
+
+export interface HeroSlide {
+  id: string;
+  name?: string;
+  type: 'hotspot' | 'spotlight' | 'collection' | string;
+  enabled?: boolean;
+  image_url?: string;
+  bg_image?: string;
+  product_image?: string;
+  poster_image?: string;
+  art_image?: string;
+  badge?: string;
+  title?: string;
+  desc?: string;
+  product_id?: number;
+  sku?: string;
+  btn1_label?: string;
+  btn1_action?: string;
+  btn1_value?: string;
+  btn2_label?: string;
+  btn2_action?: string;
+  btn2_value?: string;
+  hotspots?: HeroHotspot[];
+  accent_color?: string;
+}
+
+export interface HeroBannersConfig {
+  autoplay_seconds?: number;
+  slides?: HeroSlide[];
+}
+
+export interface StoreSettings {
+  store_name?: string;
+  store_hotline?: string;
+  store_email?: string;
+  store_address?: string;
+  announcement?: string;
+  shipping_fee?: number;
+  free_shipping_threshold?: number;
+  hero_banners_config?: HeroBannersConfig;
 }
 
 export interface CartItem {
@@ -157,9 +208,13 @@ export interface ChatProductCard {
   priceBox?: number;
   priceCard?: number;
   price?: number;
+  oldPrice?: number;
   discountPercent?: number;
   status?: string;
   stock?: number;
+  stockBox?: number;
+  stockCard?: number;
+  packagingType?: string;
 }
 
 export interface ChatMessage {
@@ -179,9 +234,9 @@ export function formatVND(value: number | string | null | undefined): string {
 }
 
 export function resolveImageUrl(raw?: string | null): string {
-  if (!raw) return '/image/logo-minigt.png';
+  if (!raw) return '/image/logo-minigt.webp';
   const trimmed = String(raw).trim();
-  if (!trimmed) return '/image/logo-minigt.png';
+  if (!trimmed) return '/image/logo-minigt.webp';
   if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) return trimmed;
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }

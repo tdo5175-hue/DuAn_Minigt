@@ -21,6 +21,26 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const codeParam = params?.get('code')?.trim().toUpperCase();
+    if (codeParam) {
+      setQuery(codeParam);
+      let active = true;
+      (async () => {
+        try {
+          setLoading(true);
+          const list = await ordersApi.lookup({ code: codeParam });
+          if (active) setOrders(list);
+        } catch {
+          // Ignore lookup error
+        } finally {
+          if (active) setLoading(false);
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }
     if (!user) return;
     let active = true;
     (async () => {

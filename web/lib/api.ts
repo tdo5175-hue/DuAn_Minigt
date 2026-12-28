@@ -7,6 +7,7 @@ import type {
   Order,
   PayosLinkData,
   Product,
+  StoreSettings,
 } from './types';
 
 export const CUSTOMER_TOKEN_KEY = 'minigt_next_token';
@@ -78,6 +79,23 @@ export async function serverFetchJson<T>(path: string, timeoutMs = 3500): Promis
     clearTimeout(timer);
   }
 }
+
+export const settingsApi = {
+  async getPublic() {
+    const { data } = await apiClient.get('/api/settings');
+    return (data?.data ?? data ?? {}) as StoreSettings;
+  },
+};
+
+export const newsletterApi = {
+  async subscribe(email: string, topics: string[]) {
+    const { data } = await apiClient.post('/api/newsletter', { email, topics });
+    return {
+      message: String(data?.message || 'Đăng ký nhận bản tin mở cọc thành công!'),
+      data: data?.data ?? null,
+    };
+  },
+};
 
 export const productsApi = {
   async list(params?: Record<string, string | number | undefined>) {
@@ -174,6 +192,7 @@ export const chatApi = {
     });
     return (data?.data ?? data) as {
       unchanged?: boolean;
+      incremental?: boolean;
       messages?: ChatMessage[];
       status?: string;
     };
