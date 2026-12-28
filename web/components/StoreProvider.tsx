@@ -22,6 +22,12 @@ interface StoreContextValue {
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
+  cartDrawerOpen: boolean;
+  openCartDrawer: () => void;
+  closeCartDrawer: () => void;
+  quickViewProduct: Product | null;
+  openQuickView: (product: Product) => void;
+  closeQuickView: () => void;
   addToCart: (product: Product, packType?: 'box' | 'card', qty?: number) => void;
   updateCartQty: (productId: number, packType: 'box' | 'card', qty: number) => void;
   removeFromCart: (productId: number, packType: 'box' | 'card') => void;
@@ -44,6 +50,8 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [adminUser, setAdminUser] = useState<AuthUser | null>(null);
@@ -239,6 +247,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         cart,
         cartCount,
         cartSubtotal,
+        cartDrawerOpen,
+        openCartDrawer: () => setCartDrawerOpen(true),
+        closeCartDrawer: () => setCartDrawerOpen(false),
+        quickViewProduct,
+        openQuickView: (p) => setQuickViewProduct(p),
+        closeQuickView: () => setQuickViewProduct(null),
         addToCart,
         updateCartQty,
         removeFromCart,

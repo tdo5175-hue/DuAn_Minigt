@@ -7,7 +7,7 @@ import { formatVND, getEffectivePrices, resolveImageUrl, type Product } from '@/
 import { useStore } from './StoreProvider';
 
 export default function ProductCard({ product }: { product: Product }) {
-  const { addToCart } = useStore();
+  const { addToCart, openQuickView, openCartDrawer } = useStore();
   const pid = Number(product.id || product.productId || 0);
   const pricing = getEffectivePrices(product);
   const status = String(product.status || 'in_stock').toLowerCase();
@@ -107,14 +107,24 @@ export default function ProductCard({ product }: { product: Product }) {
         </div>
 
         <div className="product-actions">
-          <Link href={`/products/${pid}`} className="btn btn-outline btn-sm" onClick={handleOpenDetail}>
-            Chi tiết
-          </Link>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              handleOpenDetail();
+              openQuickView(product);
+            }}
+          >
+            👁️ Nhanh
+          </button>
           <button
             type="button"
             className="btn btn-primary btn-sm"
             disabled={isPackSoldOut}
-            onClick={() => addToCart(product, selectedPack)}
+            onClick={() => {
+              addToCart(product, selectedPack);
+              openCartDrawer();
+            }}
           >
             {isPackSoldOut ? 'Hết bản này' : '+ Giỏ hàng'}
           </button>

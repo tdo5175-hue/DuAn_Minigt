@@ -10,7 +10,7 @@ import { useStore } from '@/components/StoreProvider';
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { addToCart } = useStore();
+  const { addToCart, user, pushToast } = useStore();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,6 +18,9 @@ export default function ProductDetailPage() {
   const [packType, setPackType] = useState<'box' | 'card'>('box');
   const [qty, setQty] = useState(1);
   const [activeImg, setActiveImg] = useState('');
+  const [rating, setRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -242,6 +245,58 @@ export default function ProductDetailPage() {
           )}
         </div>
       </div>
+
+      <section className="panel" style={{ marginTop: 20 }}>
+        <h3 style={{ marginTop: 0 }}>⭐ Đánh giá từ người chơi 1:64</h3>
+        {user ? (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSubmittingReview(true);
+              try {
+                await productsApi.addReview(Number(product.id || product.productId), rating, reviewComment.trim());
+                setReviewComment('');
+                pushToast('Cảm ơn bạn đã gửi đánh giá sản phẩm!', 'success');
+              } catch (err) {
+                pushToast(extractErrorMessage(err, 'Không gửi được đánh giá'), 'error');
+              } finally {
+                setSubmittingReview(false);
+              }
+            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}
+          >
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  className={`chip-btn ${rating >= star ? 'active' : ''}`}
+                  onClick={() => setRating(star)}
+                >
+                  ★ {star}
+                </button>
+              ))}
+            </div>
+            <textarea
+              className="textarea"
+              rows={2}
+              placeholder="Chia sẻ cảm nhận về độ hoàn thiện sơn, tem, hộp xe..."
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }} disabled={submittingReview}>
+              {submittingReview ? 'Đang gửi...' : 'Gửi đánh giá'}
+            </button>
+          </form>
+        ) : (
+          <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+            <Link href="/login" style={{ color: 'var(--accent)', fontWeight: 700 }}>
+              Đăng nhập hội viên
+            </Link>{' '}
+            để gửi đánh giá sao cho mẫu xe này.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

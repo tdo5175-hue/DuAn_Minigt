@@ -5,7 +5,7 @@ import { adminApi, extractErrorMessage } from '@/lib/api';
 import { formatVND, resolveImageUrl, type Order, type Product } from '@/lib/types';
 import { useStore } from '@/components/StoreProvider';
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'insights';
+type AdminTab = 'overview' | 'products' | 'orders' | 'users' | 'coupons' | 'audit' | 'insights';
 
 interface StatsPayload {
   totalRevenue?: number;
@@ -13,13 +13,49 @@ interface StatsPayload {
   totalOrders?: number;
   pendingOrders?: number;
   totalProducts?: number;
-  totalUsers?: number;
   summary?: {
     totalRevenue?: number;
     totalOrders?: number;
     pendingOrders?: number;
     totalProducts?: number;
   };
+}
+
+interface AdminUserRow {
+  userId: number;
+  fullName: string;
+  email: string;
+  phone?: string;
+  role: string;
+  isSuperAdmin?: boolean;
+  isActive?: boolean;
+  totalOrders?: number;
+  totalSpent?: number;
+  loyaltyPoints?: number;
+}
+
+interface CouponRow {
+  couponId?: number;
+  id?: number;
+  code: string;
+  description?: string;
+  discountType: string;
+  discountValue: number;
+  minOrderValue?: number;
+  usedCount?: number;
+  usageLimit?: number;
+  isActive: boolean;
+}
+
+interface AuditLogRow {
+  id: number;
+  admin_email?: string;
+  admin_name?: string;
+  action: string;
+  target_type?: string;
+  target_id?: string;
+  summary: string;
+  created_at?: string;
 }
 
 interface InsightsPayload {
@@ -36,16 +72,6 @@ interface InsightsPayload {
     totalClicks: number;
     soldQty?: number;
     conversionRate?: number;
-    stock?: number;
-  }>;
-  customers?: Array<{
-    userId: number;
-    fullName: string;
-    email: string;
-    totalClicks: number;
-    orderCount?: number;
-    segment?: string;
-    top_clicked_models?: Array<{ sku: string; name: string; clicks: number }>;
   }>;
 }
 
@@ -66,6 +92,12 @@ export default function AdminPortalPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderStatusFilter, setOrderStatusFilter] = useState('');
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
+
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [selectedUserOrders, setSelectedUserOrders] = useState<{ user: AdminUserRow; orders: Order[] } | null>(null);
+  const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  const [vipCounts, setVipCounts] = useState<Record<string, number>>({});
+  const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
   const [insights, setInsights] = useState<InsightsPayload | null>(null);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
@@ -111,23 +143,26 @@ export default function AdminPortalPage() {
       setLoadingTab(true);
       try {
         if (targetTab === 'overview') {
-          const s = await adminApi.getStats();
-          setStats(s || {});
+          setStats((await adminApi.getStats()) || {});
         } else if (targetTab === 'products') {
           const r = await adminApi.getProducts({ search: productSearch.trim() || undefined, limit: 40 });
           setProducts(r.items || []);
         } else if (targetTab === 'orders') {
-          const r = await adminApi.getOrders({
-            status: orderStatusFilter || undefined,
-            limit: 40,
-          });
+          const r = await adminApi.getOrders({ status: orderStatusFilter || undefined, limit: 40 });
           setOrders(r.items || []);
+        } else if (targetTab === 'users') {
+          setUsers(await adminApi.getUsers());
+        } else if (targetTab === 'coupons') {
+          const r = await adminApi.getCoupons();
+          setCoupons(r.items || []);
+          setVipCounts(r.vipTierCounts || {});
+        } else if (targetTab === 'audit') {
+          setAuditLogs(await adminApi.getAuditLogs({ limit: 35 }));
         } else if (targetTab === 'insights') {
-          const r = await adminApi.getUserInsights();
-          setInsights(r || {});
+          setInsights((await adminApi.getUserInsights()) || {});
         }
       } catch (err) {
-        pushToast(extractErrorMessage(err, 'Không tải được dữ liệu quản trị'), 'error');
+        pushToast(extractErrorMessage(err, 'Không tải được dữ liệu (hoặc cần quyền Super Admin)'), 'error');
       } finally {
         setLoadingTab(false);
       }
@@ -139,7 +174,7 @@ export default function AdminPortalPage() {
     loadTabData(tab);
   }, [tab, loadTabData]);
 
-  const handleQuickStock = async (p: Product, patch: { deltaBox?: number; deltaCard?: number; isActive?: boolean }) => {
+  const handleQuickStock = async (p: Product, patch: { deltaBox?: number; deltaCard?: number }) => {
     const pid = Number(p.id || p.productId);
     try {
       const updated = await adminApi.quickStock(pid, patch);
@@ -152,7 +187,6 @@ export default function AdminPortalPage() {
                 stockCard: updated.stockCard,
                 stock: updated.stock,
                 status: updated.status ?? item.status,
-                isActive: updated.isActive ?? item.isActive,
               }
             : item
         )
@@ -176,7 +210,37 @@ export default function AdminPortalPage() {
     }
   };
 
-  // GATE 1: Admin Login
+  const handleInspectUser = async (u: AdminUserRow) => {
+    try {
+      const uOrders = await adminApi.getUserOrders(u.userId);
+      setSelectedUserOrders({ user: u, orders: uOrders });
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Không tải được lịch sử đơn khách hàng'), 'error');
+    }
+  };
+
+  const handleToggleCoupon = async (c: CouponRow) => {
+    const cid = Number(c.couponId || c.id || 0);
+    if (!cid) return;
+    try {
+      await adminApi.updateCouponActive(cid, {
+        code: c.code,
+        description: c.description,
+        discountType: c.discountType,
+        discountValue: c.discountValue,
+        minOrderValue: c.minOrderValue,
+        usageLimit: c.usageLimit,
+        isActive: !c.isActive,
+      });
+      setCoupons((prev) =>
+        prev.map((it) => (Number(it.couponId || it.id) === cid ? { ...it, isActive: !c.isActive } : it))
+      );
+      pushToast(`Đã ${!c.isActive ? 'bật' : 'tạm tắt'} mã ${c.code}`, 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Không đổi được trạng thái mã'), 'error');
+    }
+  };
+
   if (!adminToken || !adminUser) {
     return (
       <div className="container">
@@ -204,7 +268,6 @@ export default function AdminPortalPage() {
     );
   }
 
-  // GATE 2: 6-Digit PIN Verification
   if (!adminPinVerified) {
     return (
       <div className="container">
@@ -255,7 +318,7 @@ export default function AdminPortalPage() {
         <div>
           <h2 style={{ margin: 0 }}>🛡️ Next.js Admin Portal — MINI GT Biên Hòa</h2>
           <small style={{ color: 'var(--muted)' }}>
-            {adminUser.fullName} ({adminUser.email}) • PIN Verified ✓
+            {adminUser.fullName} ({adminUser.email}) • PIN Verified ✓ {adminUser.isSuperAdmin ? '• Super Admin' : ''}
           </small>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -274,7 +337,10 @@ export default function AdminPortalPage() {
             ['overview', '📊 Tổng quan'],
             ['products', '🚗 Kho & Quick-Stock'],
             ['orders', '📦 Đơn hàng & SPX'],
-            ['insights', '📈 Phân tích quan tâm'],
+            ['users', '👥 Khách 360°'],
+            ['coupons', '🎟️ Voucher VIP'],
+            ['audit', '🛡️ Audit Log'],
+            ['insights', '📈 Quan tâm'],
           ] as Array<[AdminTab, string]>
         ).map(([key, label]) => (
           <button
@@ -314,7 +380,6 @@ export default function AdminPortalPage() {
               <div className="kpi-value">{totalProdValue}</div>
             </div>
           </div>
-
           <div className="panel">
             <h3 style={{ marginTop: 0 }}>Liên kết nhanh cho Demo / Chấm thi Backend</h3>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -440,7 +505,7 @@ export default function AdminPortalPage() {
                   <th>Khách hàng</th>
                   <th>Tổng tiền</th>
                   <th>Trạng thái</th>
-                  <th>Mã SPX & Cập nhật</th>
+                  <th>Mã SPX &amp; Cập nhật</th>
                 </tr>
               </thead>
               <tbody>
@@ -499,6 +564,153 @@ export default function AdminPortalPage() {
         </div>
       )}
 
+      {tab === 'users' && (
+        <div className="panel">
+          <h3 style={{ marginTop: 0 }}>👥 Khách hàng &amp; Phân quyền (Super Admin • Cách ly UserId)</h3>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Hội viên</th>
+                  <th>Vai trò</th>
+                  <th>Đơn hàng</th>
+                  <th>Tổng chi tiêu</th>
+                  <th>Hồ sơ 360°</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.userId}>
+                    <td>
+                      <strong>{u.fullName}</strong>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                        {u.email} {u.phone ? `• ${u.phone}` : ''}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`badge ${u.isSuperAdmin ? 'badge-danger' : u.role === 'admin' ? 'badge-warn' : 'badge-info'}`}>
+                        {u.isSuperAdmin ? 'Super Admin' : u.role}
+                      </span>
+                    </td>
+                    <td>{u.totalOrders ?? 0} đơn</td>
+                    <td><strong>{formatVND(u.totalSpent ?? 0)}</strong></td>
+                    <td>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => handleInspectUser(u)}>
+                        Xem đơn
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {selectedUserOrders && (
+            <div style={{ marginTop: 18, padding: 14, borderRadius: 12, background: 'var(--surface-alt)', border: '1px solid var(--border)' }}>
+              <div className="section-head" style={{ marginBottom: 8 }}>
+                <strong>Lịch sử đơn của {selectedUserOrders.user.fullName} ({selectedUserOrders.orders.length} đơn)</strong>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedUserOrders(null)}>
+                  Đóng ✕
+                </button>
+              </div>
+              {selectedUserOrders.orders.length === 0 ? (
+                <div style={{ color: 'var(--muted)', fontSize: '0.86rem' }}>Tài khoản này chưa có đơn hàng nào.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {selectedUserOrders.orders.map((o) => (
+                    <div key={o.orderCode || o.code || o.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                      <span><strong>#{o.orderCode || o.code}</strong> • {o.status} ({o.paymentStatus})</span>
+                      <strong>{formatVND(o.total)}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'coupons' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="kpi-grid">
+            {[1, 2, 3, 4, 5].map((tier) => (
+              <div key={tier} className="kpi-card">
+                <div className="kpi-label">Hội viên VIP {tier}</div>
+                <div className="kpi-value">{vipCounts[String(tier)] ?? 0}</div>
+              </div>
+            ))}
+          </div>
+          <div className="panel">
+            <h3 style={{ marginTop: 0 }}>🎟️ Danh sách Mã giảm giá &amp; Voucher</h3>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Mã</th>
+                    <th>Nội dung</th>
+                    <th>Mức giảm</th>
+                    <th>Lượt dùng</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coupons.map((c) => (
+                    <tr key={c.couponId || c.id || c.code}>
+                      <td><strong style={{ color: 'var(--accent)' }}>{c.code}</strong></td>
+                      <td>{c.description || '—'}</td>
+                      <td>{c.discountType === 'percent' ? `-${c.discountValue}%` : `-${formatVND(c.discountValue)}`}</td>
+                      <td>{c.usedCount ?? 0} / {c.usageLimit || '∞'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${c.isActive ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => handleToggleCoupon(c)}
+                        >
+                          {c.isActive ? 'Đang bật' : 'Đang tắt'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'audit' && (
+        <div className="panel">
+          <h3 style={{ marginTop: 0 }}>🛡️ Hộp Đen Nhật Ký Hoạt Động Quản Trị (Bất biến • Chỉ Super Admin)</h3>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Quản trị viên</th>
+                  <th>Hành động</th>
+                  <th>Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--muted)' }}>
+                      {log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : '—'}
+                    </td>
+                    <td>
+                      <strong>{log.admin_name || 'Admin'}</strong>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{log.admin_email}</div>
+                    </td>
+                    <td><span className="badge badge-info">{log.action}</span></td>
+                    <td>{log.summary}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {tab === 'insights' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="kpi-grid">
@@ -521,7 +733,6 @@ export default function AdminPortalPage() {
               </div>
             </div>
           </div>
-
           <div className="panel">
             <h3 style={{ marginTop: 0 }}>Top mẫu xe được click nhiều nhất</h3>
             <div className="table-wrap">

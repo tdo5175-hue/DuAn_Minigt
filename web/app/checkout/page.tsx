@@ -27,6 +27,9 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<'VIETQR_PAYOS' | 'DEPOSIT'>('VIETQR_PAYOS');
 
   const [voucherCode, setVoucherCode] = useState('');
+  const [publicCoupons, setPublicCoupons] = useState<
+    Array<{ code: string; description?: string; discountType: string; discountValue: number }>
+  >([]);
   const [appliedCoupon, setAppliedCoupon] = useState<CouponValidation | null>(null);
   const [checkingVoucher, setCheckingVoucher] = useState(false);
 
@@ -36,6 +39,13 @@ export default function CheckoutPage() {
   const [paidStatus, setPaidStatus] = useState<'PENDING' | 'PAID' | 'CANCELLED'>('PENDING');
 
   const idemKeyRef = useRef<string>(createIdempotencyKey('next-ord'));
+
+  useEffect(() => {
+    couponsApi
+      .listPublic()
+      .then((list) => setPublicCoupons(Array.isArray(list) ? list.slice(0, 6) : []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -228,8 +238,15 @@ export default function CheckoutPage() {
 
   return (
     <div className="container">
+      <div className="checkout-stepper" aria-label="Tiến trình đặt hàng">
+        <div className="step-item done"><span>1</span> Kiểm tra đơn</div>
+        <div className="step-item done"><span>2</span> Giao nhận</div>
+        <div className="step-item active"><span>3</span> Thanh toán</div>
+        <div className="step-item"><span>4</span> Hoàn tất</div>
+      </div>
+
       <div className="section-head">
-        <h2>🛒 Giỏ hàng & Thanh toán PayOS / Showroom</h2>
+        <h2>🛒 Giỏ hàng &amp; Thanh toán PayOS / Showroom</h2>
         <Link href="/" className="btn btn-outline btn-sm">
           + Thêm mô hình khác
         </Link>
@@ -370,7 +387,7 @@ export default function CheckoutPage() {
           <div className="panel" style={{ position: 'sticky', top: 84 }}>
             <h3 style={{ marginTop: 0 }}>3. Voucher & Thanh toán</h3>
 
-            <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
               <input
                 className="input"
                 placeholder="Nhập mã Voucher / VIP..."
@@ -386,6 +403,23 @@ export default function CheckoutPage() {
                 Áp dụng
               </button>
             </div>
+
+            {publicCoupons.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+                {publicCoupons.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    className={`chip-btn ${appliedCoupon?.code === c.code ? 'active' : ''}`}
+                    style={{ fontSize: '0.74rem', padding: '4px 10px' }}
+                    onClick={() => setVoucherCode(c.code)}
+                    title={c.description || c.code}
+                  >
+                    🎟️ {c.code} ({c.discountType === 'percent' ? `-${c.discountValue}%` : `-${formatVND(c.discountValue)}`})
+                  </button>
+                ))}
+              </div>
+            )}
 
             <label className={`option-card ${paymentMethod === 'VIETQR_PAYOS' ? 'selected' : ''}`}>
               <input

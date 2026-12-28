@@ -113,6 +113,42 @@ export const productsApi = {
     const { data } = await apiClient.get('/api/categories');
     return (data?.data ?? []) as Category[];
   },
+  async addReview(productId: number, rating: number, comment: string) {
+    const { data } = await apiClient.post(`/api/products/${productId}/reviews`, { rating, comment });
+    return data;
+  },
+};
+
+export const adsApi = {
+  async listActive() {
+    const { data } = await apiClient.get('/api/ads/active');
+    return (data?.data ?? []) as Array<{
+      id?: number;
+      adId?: number;
+      title?: string;
+      subtitle?: string;
+      imageUrl?: string;
+      image_url?: string;
+      linkUrl?: string;
+      link_url?: string;
+      ctaText?: string;
+      cta_text?: string;
+    }>;
+  },
+};
+
+export const notificationsApi = {
+  async listCustomer(limit = 20) {
+    const { data } = await apiClient.get('/api/notifications/customer', { params: { limit } });
+    return (data?.data ?? data) as {
+      items?: Array<{ id: number; title: string; message: string; is_read?: boolean; isRead?: boolean; created_at?: string }>;
+      unreadCount?: number;
+    };
+  },
+  async markCustomerAllRead() {
+    const { data } = await apiClient.post('/api/notifications/customer/read', { all: true });
+    return data?.data ?? data;
+  },
 };
 
 export const authApi = {
@@ -186,24 +222,35 @@ export const ordersApi = {
 };
 
 export const chatApi = {
-  async getMessages(sessionId: string, sinceId = 0) {
+  async getMessages(sessionId: string, sinceId = 0, guestSessionId?: string) {
     const { data } = await apiClient.get('/api/chat/messages', {
-      params: { sessionId, sinceId: sinceId > 0 ? sinceId : undefined },
+      params: {
+        sessionId,
+        sinceId: sinceId > 0 ? sinceId : undefined,
+        guestSessionId: guestSessionId || undefined,
+      },
     });
     return (data?.data ?? data) as {
       unchanged?: boolean;
       incremental?: boolean;
       messages?: ChatMessage[];
       status?: string;
+      pendingGuestMerge?: { guestSessionId: string; messageCount: number; preview?: string } | null;
+      clearGuestSession?: boolean;
     };
   },
   async sendMessage(payload: {
     sessionId: string;
+    guestSessionId?: string;
     message: string;
     customerName?: string;
     cartItems?: Array<{ productId: number; sku: string; name: string; packType: string; quantity: number; price: number }>;
   }) {
     const { data } = await apiClient.post('/api/chat/message', payload, { timeout: 35000 });
+    return data?.data ?? data;
+  },
+  async mergeGuest(guestSessionId: string, action: 'merge' | 'discard') {
+    const { data } = await apiClient.post('/api/chat/merge-guest', { guestSessionId, action });
     return data?.data ?? data;
   },
 };
@@ -262,6 +309,74 @@ export const adminApi = {
     const { data } = await adminApiClient.get('/api/admin/user-insights', {
       params: { limit: 20, topLimit: 10 },
     });
+    return data?.data ?? data;
+  },
+  async getUsers(params?: { search?: string; role?: string }) {
+    const { data } = await adminApiClient.get('/api/admin/users', { params });
+    return (data?.data ?? []) as Array<{
+      userId: number;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role: string;
+      isSuperAdmin?: boolean;
+      isActive?: boolean;
+      totalOrders?: number;
+      totalSpent?: number;
+      loyaltyPoints?: number;
+    }>;
+  },
+  async getUserOrders(userId: number) {
+    const { data } = await adminApiClient.get(`/api/admin/users/${userId}/orders`);
+    return (data?.data ?? []) as Order[];
+  },
+  async getAuditLogs(params?: { limit?: number; search?: string }) {
+    const { data } = await adminApiClient.get('/api/admin/audit-logs', {
+      params: { limit: 30, ...params },
+    });
+    return (data?.data ?? data?.logs ?? []) as Array<{
+      id: number;
+      admin_email?: string;
+      admin_name?: string;
+      action: string;
+      target_type?: string;
+      target_id?: string;
+      summary: string;
+      created_at?: string;
+    }>;
+  },
+  async getCoupons() {
+    const { data } = await adminApiClient.get('/api/admin/coupons');
+    return {
+      items: (data?.data ?? []) as Array<{
+        couponId?: number;
+        id?: number;
+        code: string;
+        description?: string;
+        discountType: string;
+        discountValue: number;
+        minOrderValue?: number;
+        usedCount?: number;
+        usageLimit?: number;
+        isActive: boolean;
+      }>,
+      vipTierCounts: (data?.vipTierCounts || {}) as Record<string, number>,
+    };
+  },
+  async updateCouponActive(couponId: number, payload: Record<string, unknown>) {
+    const { data } = await adminApiClient.put(`/api/admin/coupons/${couponId}`, payload);
+    return data?.data ?? data;
+  },
+  async createCoupon(payload: {
+    code: string;
+    description?: string;
+    discountType: 'fixed' | 'percent';
+    discountValue: number;
+    minOrderValue?: number;
+    usageLimit?: number;
+    isActive?: boolean;
+  }) {
+    const { data } = await adminApiClient.post('/api/admin/coupons', payload);
     return data?.data ?? data;
   },
 };

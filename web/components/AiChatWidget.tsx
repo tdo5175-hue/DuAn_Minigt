@@ -331,6 +331,8 @@ export default function AiChatWidget() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
+  const [pendingMerge, setPendingMerge] = useState<{ guestSessionId: string; messageCount: number; preview?: string } | null>(null);
+  const [merging, setMerging] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastIdRef = useRef<number>(0);
 
@@ -343,14 +345,20 @@ export default function AiChatWidget() {
   useEffect(() => {
     if (!open) return;
     let active = true;
+    const savedGuestSid =
+      typeof window !== 'undefined' && user ? window.localStorage.getItem(GUEST_SID_KEY) || undefined : undefined;
     const loadHistory = async () => {
       try {
-        const res = await chatApi.getMessages(sessionId);
+        const res = await chatApi.getMessages(sessionId, 0, savedGuestSid);
         if (!active) return;
         if (Array.isArray(res?.messages)) {
           setMessages(res.messages);
           const maxId = res.messages.reduce((m, it) => Math.max(m, Number(it.id || 0)), 0);
           lastIdRef.current = maxId;
+        }
+        setPendingMerge(res?.pendingGuestMerge || null);
+        if (res?.clearGuestSession && typeof window !== 'undefined') {
+          window.localStorage.removeItem(GUEST_SID_KEY);
         }
         setLoadedOnce(true);
       } catch {
@@ -487,6 +495,58 @@ export default function AiChatWidget() {
               </button>
             ))}
           </div>
+
+          {pendingMerge && (
+            <div className="ai-merge-banner">
+              <div>
+                <strong>💬 Phát hiện {pendingMerge.messageCount} tin nhắn lúc chưa đăng nhập</strong>
+                <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                  Bạn muốn gộp vào lịch sử tài khoản hay giữ riêng?
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={merging}
+                  onClick={async () => {
+                    setMerging(true);
+                    try {
+                      await chatApi.mergeGuest(pendingMerge.guestSessionId, 'merge');
+                      window.localStorage.removeItem(GUEST_SID_KEY);
+                      setPendingMerge(null);
+                      const fresh = await chatApi.getMessages(sessionId);
+                      if (Array.isArray(fresh?.messages)) setMessages(fresh.messages);
+                      pushToast('Đã gộp đoạn chat vãng lai vào tài khoản!', 'success');
+                    } catch (err) {
+                      pushToast(extractErrorMessage(err, 'Không gộp được hội thoại'), 'error');
+                    } finally {
+                      setMerging(false);
+                    }
+                  }}
+                >
+                  Gộp vào tài khoản
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={merging}
+                  onClick={async () => {
+                    setMerging(true);
+                    try {
+                      await chatApi.mergeGuest(pendingMerge.guestSessionId, 'discard');
+                      window.localStorage.removeItem(GUEST_SID_KEY);
+                      setPendingMerge(null);
+                    } finally {
+                      setMerging(false);
+                    }
+                  }}
+                >
+                  Giữ riêng
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="ai-messages" ref={scrollRef}>
             {loadedOnce && messages.length === 0 && (

@@ -4,6 +4,9 @@ import './globals.css';
 import { StoreProvider } from '@/components/StoreProvider';
 import Navbar from '@/components/Navbar';
 import AiChatWidget from '@/components/AiChatWidget';
+import CartDrawer from '@/components/CartDrawer';
+import QuickViewModal from '@/components/QuickViewModal';
+import PopupAdBanner from '@/components/PopupAdBanner';
 
 export const metadata: Metadata = {
   title: 'MINI GT Store Biên Hòa — Mô Hình Xe Die-Cast 1:64 Chính Hãng',
@@ -73,6 +76,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span>VietQR PayOS 24/7 • SPX Express • GDTT Showroom</span>
             </div>
           </footer>
+          <CartDrawer />
+          <QuickViewModal />
+          <PopupAdBanner />
           <AiChatWidget />
         </StoreProvider>
       </body>
