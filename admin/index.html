@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261228_05">
+  <link rel="stylesheet" href="css/admin.css?v=20261228_06">
   <script>
     (function() {
       try {
@@ -433,10 +433,16 @@
 
       <!-- PANE 2: QUẢN LÝ SẢN PHẨM (PRODUCTS CRUD) -->
       <section class="tab-pane" id="pane-products" style="display: none;">
+        <!-- KPI Summary Strip cho Kho sản phẩm -->
+        <div class="users-kpi-grid prod-kpi-grid" id="productsKpiRow" style="margin-bottom:14px;"></div>
+
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:12px;">
             <h2 class="admin-card-title"><i class="fa-solid fa-car-side"></i> <span data-i18n="prod_title">Danh Sách Mô Hình Xe Die-Cast</span></h2>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-admin btn-admin-outline" onclick="exportProductsCsv()" title="Xuất danh sách sản phẩm & tồn kho ra CSV">
+                <i class="fa-solid fa-file-csv"></i> CSV
+              </button>
               <button type="button" id="btnOpenDisplayOrderModal" class="btn-admin btn-admin-outline" onclick="openDisplayOrderModal()">
                 <i class="fa-solid fa-arrow-down-1-9"></i> <span data-i18n="prod_btn_display_order">Sắp xếp Trang chủ</span>
               </button>
@@ -446,6 +452,26 @@
               <button class="btn-admin btn-admin-primary" onclick="openAddProductModal()">
                 <i class="fa-solid fa-plus"></i> <span data-i18n="prod_btn_add">Thêm Mô Hình Mới</span>
               </button>
+            </div>
+          </div>
+
+          <!-- Bulk Actions Bar (hiện khi tích chọn >= 1 sản phẩm) -->
+          <div id="productsBulkBar" class="prod-bulk-bar" style="display:none;">
+            <div class="prod-bulk-left">
+              <strong id="productsBulkCount">Đã chọn 0 mẫu</strong>
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11.5px;" onclick="clearSelectedProducts()">Bỏ chọn</button>
+            </div>
+            <div class="prod-bulk-controls">
+              <div class="prod-bulk-group">
+                <select id="bulkProdCategorySelect" class="form-control" style="width:165px; height:32px; font-size:12px;"></select>
+                <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px;" onclick="applyBulkProductCategories()">Đổi danh mục</button>
+              </div>
+              <div class="prod-bulk-group">
+                <input type="number" id="bulkProdDiscountInput" class="form-control" min="0" max="80" placeholder="% giảm" style="width:82px; height:32px; font-size:12px;">
+                <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px; color:#dc2626; border-color:#fecaca;" onclick="applyBulkProductDiscount()">Áp giảm %</button>
+              </div>
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px;" onclick="applyBulkProductActive(true)"><i class="fa-solid fa-eye"></i> Hiện</button>
+              <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px; color:#64748b;" onclick="applyBulkProductActive(false)"><i class="fa-solid fa-eye-slash"></i> Ẩn</button>
             </div>
           </div>
 
@@ -489,18 +515,21 @@
           </div>
 
           <div class="table-responsive">
-            <table class="admin-table">
+            <table class="admin-table prod-pro-table">
               <thead>
                 <tr>
-                  <th style="width:70px;" data-i18n="col_photo">Ảnh</th>
-                  <th data-i18n="col_sku">Mã SKU</th>
-                  <th data-i18n="col_model_name">Tên mô hình</th>
-                  <th data-i18n="col_category_brand">Danh mục / Hãng</th>
-                  <th data-i18n="col_price">Giá bán</th>
-                  <th data-i18n="col_stock">Tồn kho</th>
-                  <th data-i18n="col_status">Tình trạng</th>
-                  <th data-i18n="col_special">Đặc biệt</th>
-                  <th style="text-align:right;" data-i18n="col_actions">Thao tác</th>
+                  <th style="width:36px; text-align:center;">
+                    <input type="checkbox" id="prodSelectAllCb" onchange="toggleSelectAllProducts(this.checked)" style="width:15px; height:15px; accent-color:#e10600; cursor:pointer;" title="Chọn tất cả trang này">
+                  </th>
+                  <th style="width:62px;" data-i18n="col_photo">Ảnh</th>
+                  <th style="min-width:102px;" data-i18n="col_sku">Mã SKU</th>
+                  <th style="min-width:210px;" data-i18n="col_model_name">Tên mô hình</th>
+                  <th style="min-width:130px;" data-i18n="col_category_brand">Danh mục / Hãng</th>
+                  <th style="min-width:175px;" data-i18n="col_price">Giá bán</th>
+                  <th style="min-width:160px;" data-i18n="col_stock">Tồn kho nhanh</th>
+                  <th style="min-width:96px;" data-i18n="col_status">Tình trạng</th>
+                  <th style="min-width:110px;" data-i18n="col_special">Đặc biệt</th>
+                  <th style="text-align:right; min-width:135px;" data-i18n="col_actions">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="productsTbody"></tbody>
@@ -851,61 +880,84 @@
             </span>
           </div>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; padding:16px;">
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
+            <div class="vip-tier-card-clickable" onclick="jumpToUsersByVipTier(1)" title="Bấm xem khách Hạng Đồng" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#f1f5f9; color:#475569; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-shield"></i> <span data-i18n="vip1_tier_lbl">Hạng Đồng</span></span>
                 <span style="font-size:12px; font-weight:800; color:#94a3b8;" data-i18n="vip1_disc">Giảm 0%</span>
               </div>
               <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>0 - 200.000đ</strong></div>
               <div style="font-size:11px; color:#94a3b8; margin-top:2px;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP1</code> • <span data-i18n="vip_cod_locked">Khóa Ship COD</span></div>
+              <div class="vip-tier-live-count" id="vipTierCount_1">Đang tải...</div>
             </div>
 
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
+            <div class="vip-tier-card-clickable" onclick="jumpToUsersByVipTier(2)" title="Bấm xem khách Hạng Bạc" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#e0f2fe; color:#0284c7; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-medal"></i> <span data-i18n="vip2_tier_lbl">Hạng Bạc</span></span>
                 <span style="font-size:12px; font-weight:800; color:#38bdf8;" data-i18n="vip2_disc">Giảm 2%</span>
               </div>
               <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>201K - 500K</strong></div>
               <div style="font-size:11px; color:#94a3b8; margin-top:2px;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP2</code> • <span data-i18n="vip2_cap">Tối đa 50K</span> • <span data-i18n="vip_cod_locked">Khóa COD</span></div>
+              <div class="vip-tier-live-count" id="vipTierCount_2">Đang tải...</div>
             </div>
 
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
+            <div class="vip-tier-card-clickable" onclick="jumpToUsersByVipTier(3)" title="Bấm xem khách Hạng Vàng" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#fef3c7; color:#d97706; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-award"></i> <span data-i18n="vip3_tier_lbl">Hạng Vàng</span></span>
                 <span style="font-size:12px; font-weight:800; color:#fbbf24;" data-i18n="vip3_disc">Giảm 4%</span>
               </div>
               <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>501K - 1.000.000đ</strong></div>
               <div style="font-size:11px; color:#94a3b8; margin-top:2px;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP3</code> • <span data-i18n="vip3_cap">Tối đa 100K</span> • <span data-i18n="vip_cod_locked">Khóa COD</span></div>
+              <div class="vip-tier-live-count" id="vipTierCount_3">Đang tải...</div>
             </div>
 
-            <div style="background:rgba(255,255,255,0.06); border:1.5px solid #a855f7; border-radius:10px; padding:12px;">
+            <div class="vip-tier-card-clickable" onclick="jumpToUsersByVipTier(4)" title="Bấm xem khách VIP Bạch Kim" style="background:rgba(255,255,255,0.06); border:1.5px solid #a855f7; border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#f3e8ff; color:#7c3aed; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-gem"></i> <span data-i18n="vip4_tier_lbl">VIP Bạch Kim</span></span>
                 <span style="font-size:12px; font-weight:800; color:#c084fc;" data-i18n="vip4_disc">Giảm 7%</span>
               </div>
               <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong>1.001.000đ - 5TR</strong></div>
               <div style="font-size:11px; color:#a7f3d0; margin-top:2px; font-weight:700;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP4</code> • <i class="fa-solid fa-unlock"></i> <span data-i18n="vip_cod_unlocked">MỞ KHÓA SHIP COD</span></div>
+              <div class="vip-tier-live-count" id="vipTierCount_4">Đang tải...</div>
             </div>
 
-            <div style="background:rgba(255,255,255,0.06); border:1.5px solid #ef4444; border-radius:10px; padding:12px;">
+            <div class="vip-tier-card-clickable" onclick="jumpToUsersByVipTier(5)" title="Bấm xem khách VIP Kim Cương" style="background:rgba(255,255,255,0.06); border:1.5px solid #ef4444; border-radius:10px; padding:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                 <span class="vip-badge" style="background:#fee2e2; color:#dc2626; font-weight:800; font-size:11px; padding:2px 7px; border-radius:10px;"><i class="fa-solid fa-crown"></i> <span data-i18n="vip5_tier_lbl">VIP Kim Cương</span></span>
                 <span style="font-size:12px; font-weight:800; color:#f87171;" data-i18n="vip5_disc">Giảm 10% (MAX)</span>
               </div>
               <div style="font-size:11.5px; color:#cbd5e1; margin-top:4px;"><span data-i18n="vip_spend_lbl">Chi tiêu:</span> <strong data-i18n="vip5_spend">Từ 5.001.000đ trở lên</strong></div>
               <div style="font-size:11px; color:#a7f3d0; margin-top:2px; font-weight:700;"><span data-i18n="vip_code_lbl">Mã:</span> <code style="color:#38bdf8;">VIP5</code> • <i class="fa-solid fa-unlock"></i> <span data-i18n="vip_cod_unlocked">MỞ KHÓA SHIP COD</span></div>
+              <div class="vip-tier-live-count" id="vipTierCount_5">Đang tải...</div>
             </div>
           </div>
         </div>
+
+        <!-- Coupons KPI Strip -->
+        <div class="users-kpi-grid ins-kpi-grid" id="couponsKpiRow" style="margin-bottom:14px;"></div>
 
         <!-- Main Coupons Table -->
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
               <h2 class="admin-card-title"><i class="fa-solid fa-ticket"></i> <span data-i18n="coupons_title">Danh Sách Mã Giảm Giá Do Admin Tạo</span></h2>
-              <p style="font-size:12px; color:#64748b; margin:2px 0 0;" data-i18n="coupons_subtitle">Chỉ các mã được tạo ở đây hoặc mã đặc quyền VIP mới có hiệu lực khi khách thanh toán.</p>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="coupons_subtitle">Chỉ các mã được tạo ở đây hoặc mã đặc quyền VIP mới có hiệu lực khi khách thanh toán.</p>
             </div>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="couponSearchInput" class="form-control" style="width:185px;" placeholder="Tìm mã hoặc mô tả..." oninput="applyCouponsFiltersAndRender()">
+              <select id="couponStatusFilter" class="form-control" style="width:148px;" onchange="applyCouponsFiltersAndRender()">
+                <option value="all">-- Trạng thái --</option>
+                <option value="active">Đang chạy</option>
+                <option value="near_limit">Sắp hết lượt (≥80%)</option>
+                <option value="expiring_soon">Sắp hết hạn (≤7 ngày)</option>
+                <option value="exhausted">Đã hết lượt</option>
+                <option value="expired">Đã hết hạn</option>
+                <option value="inactive">Đã tắt</option>
+              </select>
+              <select id="couponTypeFilter" class="form-control" style="width:136px;" onchange="applyCouponsFiltersAndRender()">
+                <option value="all">-- Loại giảm --</option>
+                <option value="amount">Giảm tiền mặt</option>
+                <option value="percent">Giảm theo %</option>
+              </select>
               <button class="btn-admin btn-admin-primary" onclick="openCouponModal()">
                 <i class="fa-solid fa-plus"></i> <span data-i18n="coupons_btn_add">Tạo Mã Giảm Giá Mới</span>
               </button>
@@ -1581,11 +1633,14 @@
 
       <!-- PANE 5B: QUẢN LÝ QUẢNG CÁO POPUP (STORE_ADS) -->
       <section class="tab-pane" id="pane-ads" style="display: none;">
+        <!-- Ads KPI Summary Strip -->
+        <div class="users-kpi-grid ins-kpi-grid" id="adsKpiRow" style="margin-bottom:14px;"></div>
+
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
               <h2 class="admin-card-title"><i class="fa-solid fa-rectangle-ad" style="color:var(--admin-primary);"></i> <span data-i18n="ads_title">Quản Lý Quảng Cáo Popup Storefront</span></h2>
-              <p style="font-size:12px; color:#64748b; margin:2px 0 0;" data-i18n="ads_subtitle">Khách hàng xem tuần tự từ Quảng cáo 1 ➔ 2 ➔ 3 và có thể tắt toàn bộ trong 24h.</p>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;" data-i18n="ads_subtitle">Khách hàng xem tuần tự từ Quảng cáo 1 ➔ 2 ➔ 3 và có thể tắt toàn bộ trong 24h.</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn-admin btn-admin-outline" onclick="loadAdminAds()">
@@ -2614,9 +2669,9 @@
     </div>
   </div>
 
-  <!-- AD POPUP MODAL (CREATE / EDIT) -->
+  <!-- AD POPUP MODAL (CREATE / EDIT + LIVE DESKTOP/MOBILE PREVIEW) -->
   <div class="modal-overlay" id="adModal" style="z-index: 1210;">
-    <div class="modal-card" style="max-width: 560px;">
+    <div class="modal-card" style="max-width: 680px; width: 96%;">
       <button type="button" class="modal-close" onclick="closeAdminModal('adModal')">✕</button>
       <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 1rem;" id="adModalTitle" data-i18n="ad_modal_add_title">Thêm Quảng Cáo Popup</h3>
       <form id="adForm" onsubmit="saveAdminAd(event)" novalidate>
@@ -2624,7 +2679,7 @@
         <div class="form-grid">
           <div class="form-group form-full">
             <label class="form-label" for="adTitleInput" data-i18n="ad_modal_title_lbl">Tiêu đề quảng cáo (Tùy chọn — bỏ trống nếu chỉ muốn hiện ảnh)</label>
-            <input type="text" id="adTitleInput" class="form-control" placeholder="VD: Khai xuân mở cọc MINI GT 2027...">
+            <input type="text" id="adTitleInput" class="form-control" placeholder="VD: Khai xuân mở cọc MINI GT 2027..." oninput="updateAdPreviewImg()">
           </div>
           <div class="form-group form-full">
             <label class="form-label" for="adImageUrlInput" data-i18n="ad_modal_img_lbl">Ảnh quảng cáo (URL hoặc tải từ máy) *</label>
@@ -2635,12 +2690,32 @@
                 <i class="fa-solid fa-upload"></i> Tải ảnh
               </button>
             </div>
-            <div id="adModalImgPreviewWrap" class="ad-modal-img-preview-wrap" style="display:none;">
-              <img id="adModalImgPreview" src="../image/hero-banner.jpg" alt="Preview">
+            <!-- Live Preview Frame (Desktop / Mobile) -->
+            <div id="adLivePreviewStage" class="ad-live-stage" style="display:none;">
+              <div class="ad-live-stage-bar">
+                <span style="font-size:11.5px; font-weight:700; color:var(--admin-text-muted);"><i class="fa-solid fa-eye"></i> Xem trước Popup thực tế</span>
+                <div class="ad-preview-device-btns">
+                  <button type="button" class="ad-dev-btn active" data-ad-dev="desktop" onclick="setAdPreviewDevice('desktop')"><i class="fa-solid fa-desktop"></i> PC</button>
+                  <button type="button" class="ad-dev-btn" data-ad-dev="mobile" onclick="setAdPreviewDevice('mobile')"><i class="fa-solid fa-mobile-screen"></i> Mobile</button>
+                </div>
+              </div>
+              <div id="adLivePreviewFrame" class="ad-live-frame is-desktop">
+                <div class="ad-live-mock-popup">
+                  <span class="ad-live-mock-close">✕</span>
+                  <div id="adLiveMockTitle" class="ad-live-mock-title" style="display:none;"></div>
+                  <div id="adModalImgPreviewWrap" class="ad-modal-img-preview-wrap" style="display:flex; margin-top:0;">
+                    <img id="adModalImgPreview" src="../image/hero-banner.jpg" alt="Preview">
+                  </div>
+                  <div class="ad-live-mock-foot">
+                    <span>Quảng cáo 1 / 1</span>
+                    <span>Tắt quảng cáo trong 24h</span>
+                  </div>
+                </div>
+              </div>
             </div>
             <div id="adModalImgStatus" class="ad-modal-img-status" style="display:none;"></div>
           </div>
-          <div class="form-group form-full" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+          <div class="form-group form-full" style="background:var(--admin-bg, #f8fafc); border:1px solid var(--admin-border, #e2e8f0); border-radius:10px; padding:10px 12px;">
             <label class="form-label" style="margin-bottom:6px;">Kích thước &amp; Tỷ lệ khung hiển thị Popup</label>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
               <button type="button" class="mini-preset-chip" onclick="applyAdWidthPreset(440)">Nhỏ (440px)</button>
@@ -2678,7 +2753,15 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="adLinkUrlInput" data-i18n="ad_modal_link_lbl">Link khi bấm ảnh</label>
-            <input type="text" id="adLinkUrlInput" class="form-control" placeholder="#catalog hoặc https://...">
+            <select id="adSmartLinkSelect" class="form-control" style="margin-bottom:6px; font-size:12px;" onchange="applyAdSmartLink(this.value)">
+              <option value="">-- Chọn nhanh link đích thông minh --</option>
+              <option value="#catalog">📦 Toàn bộ Showroom (#catalog)</option>
+              <option value="#preorder-workflow">⚡ Quy trình Pre-Order (#preorder-workflow)</option>
+              <option value="#secret-chase">💎 Khu vực Secret Chase (#secret-chase)</option>
+              <option value="#newsletter">📧 Đăng ký nhận bản tin (#newsletter)</option>
+              <option value="https://zalo.me/0981903400">💬 Nhắn Zalo Admin Showroom</option>
+            </select>
+            <input type="text" id="adLinkUrlInput" class="form-control" placeholder="#catalog hoặc #product-5 hoặc https://...">
           </div>
           <div class="form-group">
             <label class="form-label" for="adSortOrderInput" data-i18n="ad_modal_sort_lbl">Thứ tự hiện</label>
@@ -3484,6 +3567,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261228_01"></script>
-  <script src="js/admin.js?v=20261228_05"></script>
+  <script src="js/admin.js?v=20261228_06"></script>
 </body>
 </html>

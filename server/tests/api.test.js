@@ -933,4 +933,70 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       assert.ok(Number(c.total_clicks) > 0, 'hot_leads segment must only return customers with >0 clicks');
     }
   });
+
+  it('18. Admin Products KPI summary, low_stock filter, quick-stock PATCH & Coupons VIP tier counts work cleanly', async () => {
+    const superAdminRes = await db.query(`
+      SELECT UserId, FullName, Email, Role, IsActive
+      FROM Users
+      WHERE is_super_admin = TRUE OR LOWER(Email) = 'quocthinh.admin@minigt.vn'
+      ORDER BY UserId ASC LIMIT 1
+    `);
+    const sa = superAdminRes.recordset?.[0];
+    assert.ok(sa, 'Super Admin account must exist');
+    const saToken = signToken({
+      UserId: Number(sa.UserId ?? sa.userid),
+      FullName: sa.FullName ?? sa.fullname,
+      Email: sa.Email ?? sa.email,
+      Role: 'admin',
+      IsActive: true
+    }, { pinVerified: true });
+
+    // 18A. Products summary + stock=low_stock filter
+    const prodListRes = await requestJson('GET', '/api/admin/products?stock=low_stock&limit=5', {
+      headers: { Authorization: `Bearer ${saToken}` }
+    });
+    assert.equal(prodListRes.status, 200);
+    assert.equal(prodListRes.body.success, true);
+    assert.ok(prodListRes.body.summary && typeof prodListRes.body.summary.totalActive === 'number', 'Missing products summary');
+    assert.equal(typeof prodListRes.body.summary.lowStock, 'number');
+    for (const item of prodListRes.body.data || []) {
+      const stk = Number(item.stock ?? item.Stock ?? 0);
+      assert.ok(stk > 0 && stk <= 5, `low_stock filter returned item with stock=${stk}`);
+    }
+
+    // 18B. Quick-stock PATCH round-trip (+1 then restore original)
+    const pRowRes = await db.query('SELECT ProductId, StockBox, StockCard, Stock, Status, IsActive FROM Products WHERE COALESCE(IsActive, TRUE) = TRUE ORDER BY ProductId ASC LIMIT 1');
+    const p0 = pRowRes.recordset?.[0];
+    assert.ok(p0, 'Need an active product for quick-stock test');
+    const pid = Number(p0.ProductId ?? p0.productid);
+    const origBox = Number(p0.StockBox ?? p0.stockbox ?? 0);
+    const origCard = Number(p0.StockCard ?? p0.stockcard ?? 0);
+    const origStatus = String(p0.Status ?? p0.status ?? 'in_stock');
+    const origActive = (p0.IsActive ?? p0.isactive) !== false;
+    try {
+      const patchRes = await requestJson('PATCH', `/api/admin/products/${pid}/quick-stock`, {
+        headers: { Authorization: `Bearer ${saToken}` },
+        body: { stockBox: origBox + 1, stockCard: origCard }
+      });
+      assert.equal(patchRes.status, 200);
+      assert.equal(patchRes.body.success, true);
+      assert.equal(Number(patchRes.body.data.stockBox), origBox + 1);
+    } finally {
+      await db.query(
+        'UPDATE Products SET StockBox = @b, StockCard = @c, Stock = @s, Status = @st, IsActive = @act WHERE ProductId = @pid',
+        { pid, b: origBox, c: origCard, s: origBox + origCard, st: origStatus, act: origActive }
+      ).catch(() => {});
+    }
+
+    // 18C. Coupons VIP tier live counts
+    const cpnRes = await requestJson('GET', '/api/admin/coupons', {
+      headers: { Authorization: `Bearer ${saToken}` }
+    });
+    assert.equal(cpnRes.status, 200);
+    assert.equal(cpnRes.body.success, true);
+    assert.ok(cpnRes.body.vipTierCounts, 'Missing vipTierCounts on /api/admin/coupons');
+    for (const lvl of [1, 2, 3, 4, 5]) {
+      assert.equal(typeof cpnRes.body.vipTierCounts[lvl], 'number');
+    }
+  });
 });

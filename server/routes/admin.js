@@ -389,13 +389,13 @@ router.get('/products', async (req, res, next) => {
     const filter = {
       category,
       status,
+      stock,
       q: search,
       sort: sort || 'display_order',
       adminAll: isAdminAll,
       page: parseInt(page, 10) || 1,
       pageSize: isAdminAll ? 'all' : (parseInt(limit, 10) || 20)
     };
-    if (stock === 'out_of_stock') filter.status = 'sold_out';
 
     // Admin mặc định chỉ lấy sản phẩm ACTIVE (IsActive=true).
     // Chỉ khi admin chủ động bật showHidden=1 mới lấy cả sản phẩm đã ẩn.
@@ -404,7 +404,30 @@ router.get('/products', async (req, res, next) => {
       filter.active = 'true';
     }
 
-    const result = await productService.listProducts(filter, { includeInactive });
+    const [result, summaryRes, clicksRes] = await Promise.all([
+      productService.listProducts(filter, { includeInactive }),
+      db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE COALESCE(IsActive, TRUE) = TRUE)::int AS total_active,
+          COUNT(*) FILTER (WHERE COALESCE(IsActive, TRUE) = TRUE AND LOWER(COALESCE(Status, 'in_stock')) = 'in_stock' AND COALESCE(Stock, 0) > 0)::int AS in_stock,
+          COUNT(*) FILTER (WHERE COALESCE(IsActive, TRUE) = TRUE AND LOWER(COALESCE(Status, '')) = 'pre_order')::int AS pre_order,
+          COUNT(*) FILTER (WHERE COALESCE(IsActive, TRUE) = TRUE AND COALESCE(Stock, 0) > 0 AND COALESCE(Stock, 0) <= 5)::int AS low_stock,
+          COUNT(*) FILTER (WHERE COALESCE(IsActive, TRUE) = TRUE AND (COALESCE(Stock, 0) <= 0 OR LOWER(COALESCE(Status, '')) = 'sold_out'))::int AS out_of_stock,
+          COUNT(*) FILTER (WHERE COALESCE(IsActive, TRUE) = FALSE)::int AS hidden_count
+        FROM Products
+      `),
+      db.query(`
+        SELECT product_id, COALESCE(total_clicks, 0)::int AS total_clicks
+        FROM product_click_stats
+        WHERE total_clicks >= 5
+      `).catch(() => ({ recordset: [] }))
+    ]);
+
+    const sRow = summaryRes.recordset?.[0] || {};
+    const hotClicksMap = {};
+    for (const r of clicksRes.recordset || []) {
+      hotClicksMap[Number(r.product_id)] = Number(r.total_clicks || 0);
+    }
 
     return ok(res, result.items, 'Lấy danh sách sản phẩm thành công', {
       pagination: {
@@ -412,7 +435,16 @@ router.get('/products', async (req, res, next) => {
         limit: result.pageSize,
         total: result.total,
         totalPages: result.totalPages
-      }
+      },
+      summary: {
+        totalActive: Number(sRow.total_active || 0),
+        inStock: Number(sRow.in_stock || 0),
+        preOrder: Number(sRow.pre_order || 0),
+        lowStock: Number(sRow.low_stock || 0),
+        outOfStock: Number(sRow.out_of_stock || 0),
+        hidden: Number(sRow.hidden_count || 0)
+      },
+      hotClicksMap
     });
   } catch (error) {
     next(error);
@@ -989,6 +1021,136 @@ router.put('/products/bulk-categories', async (req, res, next) => {
       { updatedCount: productIds.length, productIds, categoryIds: normalizedCatIds, mode },
       `Đã cập nhật danh mục thành công cho ${productIds.length} mẫu xe!`
     );
+  } catch (error) {
+    next(error);
+  }
+});
+
+// THAO TÁC HÀNG LOẠT SẢN PHẨM (ẨN / HIỆN / ĐẶT % GIẢM GIÁ CHUNG)
+router.put('/products/bulk-action', async (req, res, next) => {
+  try {
+    const rawIds = Array.isArray(req.body?.productIds) ? req.body.productIds : [];
+    const productIds = [...new Set(rawIds.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id) && id > 0))];
+    if (!productIds.length) {
+      throw badRequest('Vui lòng tích chọn ít nhất 1 mẫu xe!');
+    }
+    const action = String(req.body?.action || '').trim().toLowerCase();
+
+    if (action === 'set_active') {
+      const nextActive = Boolean(req.body?.isActive);
+      await db.query(
+        'UPDATE Products SET IsActive = @isActive, UpdatedAt = NOW() WHERE ProductId = ANY(@ids::int[])',
+        { isActive: nextActive, ids: productIds }
+      );
+      aiChatService.invalidateStoreCache();
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: nextActive ? 'BULK_SHOW_PRODUCTS' : 'BULK_HIDE_PRODUCTS',
+        targetType: 'product',
+        targetId: productIds.join(',').slice(0, 120),
+        summary: `${nextActive ? 'Hiện lại' : 'Ẩn'} hàng loạt ${productIds.length} mẫu xe`
+      });
+      return ok(res, { updatedCount: productIds.length, isActive: nextActive }, `Đã ${nextActive ? 'hiển thị lại' : 'ẩn'} ${productIds.length} mẫu xe!`);
+    }
+
+    if (action === 'set_discount') {
+      const disc = parseInt(req.body?.discountPercent, 10);
+      if (!Number.isFinite(disc) || disc < 0 || disc > 80) {
+        throw badRequest('Phần trăm giảm giá phải từ 0% đến 80%');
+      }
+      await db.query(`
+        UPDATE Products
+        SET
+          DiscountPercent = @disc,
+          Price = CASE
+            WHEN @disc > 0 THEN ROUND(((COALESCE(NULLIF(PriceBox, 0), Price) * (100 - @disc)) / 100.0) / 1000.0) * 1000
+            ELSE COALESCE(NULLIF(PriceBox, 0), Price)
+          END,
+          UpdatedAt = NOW()
+        WHERE ProductId = ANY(@ids::int[])
+      `, { disc, ids: productIds });
+      aiChatService.invalidateStoreCache();
+      await auditService.logAdminAction({
+        req,
+        adminUser: req.dbUser,
+        action: 'BULK_SET_DISCOUNT',
+        targetType: 'product',
+        targetId: productIds.join(',').slice(0, 120),
+        summary: `Áp mức giảm giá ${disc}% hàng loạt cho ${productIds.length} mẫu xe`
+      });
+      return ok(res, { updatedCount: productIds.length, discountPercent: disc }, `Đã áp mức giảm ${disc}% cho ${productIds.length} mẫu xe!`);
+    }
+
+    throw badRequest('Hành động hàng loạt không hợp lệ (hỗ trợ: set_active, set_discount)');
+  } catch (error) {
+    next(error);
+  }
+});
+
+// CẬP NHẬT NHANH TỒN KHO BOX / CARD HOẶC ẨN/HIỆN NGAY TRÊN BẢNG SẢN PHẨM
+router.patch('/products/:id/quick-stock', async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) throw badRequest('Mã sản phẩm không hợp lệ');
+
+    const curRes = await db.query(
+      'SELECT ProductId, Sku, Name, PackagingType, StockBox, StockCard, Stock, Status, IsActive FROM Products WHERE ProductId = @id LIMIT 1',
+      { id }
+    );
+    if (!curRes.recordset || curRes.recordset.length === 0) {
+      throw notFound('Không tìm thấy sản phẩm');
+    }
+    const cur = curRes.recordset[0];
+    const packType = String(cur.PackagingType ?? cur.packagingtype ?? 'both').toLowerCase();
+    const curBox = Number(cur.StockBox ?? cur.stockbox ?? 0);
+    const curCard = Number(cur.StockCard ?? cur.stockcard ?? 0);
+    const curStatus = String(cur.Status ?? cur.status ?? 'in_stock').toLowerCase();
+    const curActive = (cur.IsActive ?? cur.isactive) !== false;
+
+    let nextBox = curBox;
+    let nextCard = curCard;
+    if (req.body?.stockBox !== undefined) nextBox = Math.max(0, parseInt(req.body.stockBox, 10) || 0);
+    else if (req.body?.deltaBox !== undefined) nextBox = Math.max(0, curBox + (parseInt(req.body.deltaBox, 10) || 0));
+
+    if (req.body?.stockCard !== undefined) nextCard = Math.max(0, parseInt(req.body.stockCard, 10) || 0);
+    else if (req.body?.deltaCard !== undefined) nextCard = Math.max(0, curCard + (parseInt(req.body.deltaCard, 10) || 0));
+
+    if (packType === 'box_only') nextCard = 0;
+    if (packType === 'card_only') nextBox = 0;
+
+    const nextStock = nextBox + nextCard;
+    const nextActive = req.body?.isActive !== undefined ? Boolean(req.body.isActive) : curActive;
+    let nextStatus = curStatus;
+    if (curStatus !== 'pre_order') {
+      if (nextStock <= 0) nextStatus = 'sold_out';
+      else if (curStatus === 'sold_out') nextStatus = 'in_stock';
+    }
+
+    await db.query(`
+      UPDATE Products
+      SET StockBox = @nextBox, StockCard = @nextCard, Stock = @nextStock, Status = @nextStatus, IsActive = @nextActive, UpdatedAt = NOW()
+      WHERE ProductId = @id
+    `, { id, nextBox, nextCard, nextStock, nextStatus, nextActive });
+
+    aiChatService.invalidateStoreCache();
+    await auditService.logAdminAction({
+      req,
+      adminUser: req.dbUser,
+      action: 'QUICK_UPDATE_PRODUCT_STOCK',
+      targetType: 'product',
+      targetId: String(id),
+      summary: `Cập nhật nhanh #${cur.Sku || cur.sku || id}: Box ${curBox}→${nextBox}, Card ${curCard}→${nextCard}, Active=${nextActive}`
+    });
+
+    return ok(res, {
+      productId: id,
+      stockBox: nextBox,
+      stockCard: nextCard,
+      stock: nextStock,
+      status: nextStatus,
+      isActive: nextActive
+    }, 'Đã cập nhật tồn kho nhanh thành công!');
   } catch (error) {
     next(error);
   }
@@ -3398,11 +3560,38 @@ router.delete('/ads/:id', async (req, res, next) => {
 // =====================================================================
 router.get('/coupons', async (req, res, next) => {
   try {
-    const list = await couponService.listAdminCoupons();
+    const [list, vipCountsRes] = await Promise.all([
+      couponService.listAdminCoupons(),
+      db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE spent <= 200000)::int AS vip1,
+          COUNT(*) FILTER (WHERE spent > 200000 AND spent <= 500000)::int AS vip2,
+          COUNT(*) FILTER (WHERE spent > 500000 AND spent <= 1000000)::int AS vip3,
+          COUNT(*) FILTER (WHERE spent > 1000000 AND spent <= 5000000)::int AS vip4,
+          COUNT(*) FILTER (WHERE spent > 5000000)::int AS vip5
+        FROM (
+          SELECT
+            u.UserId,
+            COALESCE(SUM(CASE WHEN o.Status IN ('DELIVERED', 'COMPLETED') THEN GREATEST(0, COALESCE(o.Total, 0) - COALESCE(o.ShippingFee, 0)) ELSE 0 END), 0)::numeric AS spent
+          FROM Users u
+          LEFT JOIN Orders o ON o.UserId = u.UserId
+          WHERE LOWER(COALESCE(u.Role, 'customer')) = 'customer'
+          GROUP BY u.UserId
+        ) t
+      `).catch(() => ({ recordset: [] }))
+    ]);
+    const vc = vipCountsRes.recordset?.[0] || {};
     return res.status(200).json({
       success: true,
       data: list,
-      vipTiers: couponService.VIP_TIER_COUPONS
+      vipTiers: couponService.VIP_TIER_COUPONS,
+      vipTierCounts: {
+        1: Number(vc.vip1 || 0),
+        2: Number(vc.vip2 || 0),
+        3: Number(vc.vip3 || 0),
+        4: Number(vc.vip4 || 0),
+        5: Number(vc.vip5 || 0)
+      }
     });
   } catch (error) {
     next(error);

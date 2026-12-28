@@ -419,6 +419,16 @@ async function listProducts(filters = {}, { includeInactive = false } = {}) {
     where.push('p.Status = @status');
     params.status = String(filters.status);
   }
+  if (filters.stock && filters.stock !== 'all') {
+    const sk = String(filters.stock).toLowerCase();
+    if (sk === 'in_stock') {
+      where.push('COALESCE(p.Stock, 0) > 5');
+    } else if (sk === 'low_stock') {
+      where.push('COALESCE(p.Stock, 0) > 0 AND COALESCE(p.Stock, 0) <= 5');
+    } else if (sk === 'out_of_stock') {
+      where.push("(COALESCE(p.Stock, 0) <= 0 OR LOWER(COALESCE(p.Status, '')) = 'sold_out')");
+    }
+  }
   if (filters.featured === '1' || filters.featured === 'true') {
     where.push('p.IsFeatured = TRUE');
   }
