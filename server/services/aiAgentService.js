@@ -480,8 +480,8 @@ function validateVietnameseAddress(rawAddress) {
 
 const DEFAULT_GEMINI_MODELS = [
   process.env.GEMINI_MODEL || 'gemini-3-flash-preview',
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite'
+  'gemini-3.1-flash-lite-preview',
+  'gemini-3.5-flash-lite'
 ];
 
 const DEFAULT_GROQ_MODELS = [
@@ -2508,6 +2508,7 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
 }
 
 module.exports = {
+  DEFAULT_GEMINI_MODELS,
   hasConfiguredLlm,
   getGeminiApiKeys,
   runSmartSalesAgent,

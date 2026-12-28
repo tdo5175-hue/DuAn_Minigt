@@ -15,6 +15,7 @@ const app = require('../server');
 const { signToken } = require('../middleware/auth');
 const { createRateLimiter, isAllowedCorsOrigin } = require('../middleware/security');
 const {
+  DEFAULT_GEMINI_MODELS,
   validateVietnameseAddress,
   tryFastPathFaq,
   computeThinkingBudget,
@@ -768,6 +769,92 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       if (guestConvId) {
         await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: guestConvId }).catch(() => {});
         await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: guestConvId }).catch(() => {});
+      }
+    }
+  });
+
+  it('16. Gemini 3.x fallback list omits deprecated 2.5-lite & Admin Users 360° API isolates guest orders by UserId', async () => {
+    // 16A. Gemini fallback chain
+    assert.ok(Array.isArray(DEFAULT_GEMINI_MODELS) && DEFAULT_GEMINI_MODELS.length >= 2, 'DEFAULT_GEMINI_MODELS must be non-empty');
+    assert.equal(DEFAULT_GEMINI_MODELS.includes('gemini-2.5-flash-lite'), false, 'Deprecated gemini-2.5-flash-lite must not be in fallback list');
+    assert.equal(DEFAULT_GEMINI_MODELS.includes('gemini-3.1-flash-lite-preview'), true, 'Expected gemini-3.1-flash-lite-preview in fallback list');
+    assert.equal(DEFAULT_GEMINI_MODELS.includes('gemini-3.5-flash-lite'), true, 'Expected gemini-3.5-flash-lite in fallback list');
+
+    // 16B. Strict UserId isolation + Customer 360° payload
+    const superAdminRes = await db.query(`
+      SELECT UserId, FullName, Email, Role, IsActive, is_super_admin
+      FROM Users
+      WHERE is_super_admin = TRUE OR LOWER(Email) = 'quocthinh.admin@minigt.vn'
+      ORDER BY UserId ASC LIMIT 1
+    `);
+    const sa = superAdminRes.recordset?.[0];
+    assert.ok(sa, 'Super Admin account must exist in DB');
+    const saToken = signToken({
+      UserId: Number(sa.UserId ?? sa.userid),
+      FullName: sa.FullName ?? sa.fullname,
+      Email: sa.Email ?? sa.email,
+      Role: 'admin',
+      IsActive: true
+    }, { pinVerified: true });
+
+    const suffix = `${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const sharedPhone = `0987${String(Date.now()).slice(-6)}`;
+    let tempUserId = null;
+    let tempGuestOrderId = null;
+    try {
+      const uIns = await db.query(`
+        INSERT INTO Users (FullName, Email, PasswordHash, Role, Phone, IsActive, CreatedAt)
+        VALUES (@name, @email, 'test_hash_only', 'customer', @phone, TRUE, NOW())
+        RETURNING UserId
+      `, {
+        name: `Test 360 User ${suffix}`,
+        email: `test360_${suffix}@minigt.local`,
+        phone: sharedPhone
+      });
+      tempUserId = Number(uIns.recordset[0].UserId ?? uIns.recordset[0].userid);
+
+      // Tạo đơn khách vãng lai (UserId = NULL) trùng đúng SĐT với tài khoản vừa tạo
+      const oIns = await db.query(`
+        INSERT INTO Orders (OrderCode, UserId, FullName, Phone, Address, SubTotal, Total, ShippingFee, Status, PaymentStatus, PaymentMethod, CreatedAt)
+        VALUES (@code, NULL, 'Guest Same Phone', @phone, 'TP. Biên Hòa, Đồng Nai', 979000, 990000, 11000, 'DELIVERED', 'PAID', 'COD', NOW())
+        RETURNING OrderId
+      `, {
+        code: `TEST360-${String(Date.now()).slice(-6)}`,
+        phone: sharedPhone
+      });
+      tempGuestOrderId = Number(oIns.recordset[0].OrderId ?? oIns.recordset[0].orderid);
+
+      // Check GET /api/admin/users: không được cộng nhầm đơn khách vãng lai vào user
+      const listRes = await requestJson('GET', `/api/admin/users?search=${encodeURIComponent(sharedPhone)}`, {
+        headers: { Authorization: `Bearer ${saToken}` }
+      });
+      assert.equal(listRes.status, 200);
+      assert.equal(listRes.body.success, true);
+      const found = (listRes.body.data || []).find(u => Number(u.userId) === tempUserId);
+      assert.ok(found, 'Newly created test user must appear in /api/admin/users');
+      assert.equal(Number(found.totalOrders), 0, 'Guest order with matching phone must NOT leak into user totalOrders');
+      assert.equal(Number(found.totalSpent), 0, 'Guest order with matching phone must NOT leak into user totalSpent');
+
+      // Check GET /api/admin/users/:id/orders: trả về đầy đủ dữ liệu Customer 360° và orders rỗng
+      const detailRes = await requestJson('GET', `/api/admin/users/${tempUserId}/orders`, {
+        headers: { Authorization: `Bearer ${saToken}` }
+      });
+      assert.equal(detailRes.status, 200);
+      assert.equal(detailRes.body.success, true);
+      const d = detailRes.body.data;
+      assert.equal(Number(d.user.id), tempUserId);
+      assert.equal(Array.isArray(d.orders) ? d.orders.length : -1, 0, 'Guest order must NOT appear in user 360 orders');
+      assert.equal(Number(d.stats.totalOrders), 0);
+      assert.equal(typeof d.stats.avgOrderValue, 'number');
+      assert.ok(d.loyalty && typeof d.loyalty.balance === 'number' && Array.isArray(d.loyalty.transactions), 'Missing loyalty 360° block');
+      assert.ok(d.interests && Array.isArray(d.interests.topViewed), 'Missing interests.topViewed 360° block');
+      assert.ok('chat' in d, 'Missing chat 360° field');
+    } finally {
+      if (tempGuestOrderId) {
+        await db.query('DELETE FROM Orders WHERE OrderId = @oid', { oid: tempGuestOrderId }).catch(() => {});
+      }
+      if (tempUserId) {
+        await db.query('DELETE FROM Users WHERE UserId = @uid', { uid: tempUserId }).catch(() => {});
       }
     }
   });

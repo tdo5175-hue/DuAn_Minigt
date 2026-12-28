@@ -2023,13 +2023,6 @@ router.get('/users', requireSuperAdmin, async (req, res, next) => {
                ), 0) AS total_spent
         FROM Orders o
         WHERE o.UserId = u.UserId
-           OR (
-             (o.UserId IS NULL OR o.UserId = 0)
-             AND (
-               (u.Email IS NOT NULL AND TRIM(u.Email) <> '' AND o.Email IS NOT NULL AND LOWER(TRIM(o.Email)) = LOWER(TRIM(u.Email)))
-               OR (u.Phone IS NOT NULL AND REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g') <> '' AND o.Phone IS NOT NULL AND REGEXP_REPLACE(o.Phone, '[\\s.\\-()]', '', 'g') = REGEXP_REPLACE(u.Phone, '[\\s.\\-()]', '', 'g'))
-             )
-           )
       ) ord ON TRUE
       ${where}
       ORDER BY u.CreatedAt DESC
@@ -2510,40 +2503,117 @@ router.delete('/users/:id', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
-// Lấy toàn bộ lịch sử đơn hàng của một khách hàng cụ thể (chỉ Super Admin)
+// Lấy Hồ sơ 360° đầy đủ: thông tin, đơn hàng (tách riêng theo UserId), lịch sử điểm VIP, hội thoại Chat AI & hành vi quan tâm
 router.get('/users/:id/orders', requireSuperAdmin, async (req, res, next) => {
   try {
     const userId = parseInt(req.params.id, 10);
-    if (isNaN(userId)) throw badRequest('ID tài khoản không hợp lệ');
+    if (isNaN(userId) || userId <= 0) throw badRequest('ID tài khoản không hợp lệ');
 
-    // Lấy thông tin tóm tắt của user
-    const uCheck = await db.query('SELECT UserId, FullName, Email, Phone, Address, Role, IsActive, CreatedAt FROM Users WHERE UserId = @userId', { userId });
+    const uCheck = await db.query(`
+      SELECT UserId, FullName, Email, Phone, Address, Role, AvatarUrl, admin_notes, is_super_admin,
+             address_type, province_name, district_name, ward_name, street_detail,
+             COALESCE(loyalty_points, 0)::int AS loyalty_points,
+             IsActive, CreatedAt, LastLoginAt, last_active_at
+      FROM Users
+      WHERE UserId = @userId
+      LIMIT 1
+    `, { userId });
     if (!uCheck.recordset || !uCheck.recordset.length) {
       throw notFound('Không tìm thấy tài khoản người dùng');
     }
     const user = uCheck.recordset[0];
 
-    const result = await orderService.listOrders({
-      userId,
-      userEmail: user.Email || user.email,
-      userPhone: user.Phone || user.phone,
-      pageSize: 100
-    });
+    const [ordersRes, loyaltyRes, chatConvRes, interestsRes] = await Promise.all([
+      orderService.listOrders({ userId, pageSize: 100 }),
+      loyaltyService.getUserTransactions(userId, 30).catch(() => ({ balance: Number(user.loyalty_points || 0), transactions: [] })),
+      db.query(`
+        SELECT id, session_id, status, COALESCE(pending_admin_count, 0)::int AS pending_admin_count,
+               COALESCE(unread_admin, 0)::int AS unread_admin, updated_at
+        FROM chat_conversations
+        WHERE user_id = @userId
+        ORDER BY updated_at DESC NULLS LAST, id DESC
+        LIMIT 1
+      `, { userId }).catch(() => ({ recordset: [] })),
+      db.query(`
+        SELECT upc.product_id, upc.click_count, upc.last_clicked_at,
+               p.SKU AS sku, p.Name AS name, p.ImageUrl AS image_url, p.Price AS price, p.Status AS status
+        FROM user_product_clicks upc
+        INNER JOIN Products p ON p.ProductId = upc.product_id
+        WHERE upc.user_id = @userId
+        ORDER BY upc.click_count DESC, upc.last_clicked_at DESC
+        LIMIT 6
+      `, { userId }).catch(() => ({ recordset: [] }))
+    ]);
 
-    const orders = result.items || [];
-    const totalSpent = orders.reduce((sum, o) => {
-      if (String(o.status || '').toUpperCase() === 'CANCELLED') return sum;
-      return sum + Math.max(0, Number(o.total || 0) - Number(o.shippingFee || 0));
-    }, 0);
-    const deliveredSpent = orders.reduce((sum, o) => {
-      if (String(o.status || '').toUpperCase() !== 'DELIVERED') return sum;
-      return sum + Math.max(0, Number(o.total || 0) - Number(o.shippingFee || 0));
-    }, 0);
-    const deliveredShippingTotal = orders.reduce((sum, o) => {
-      if (String(o.status || '').toUpperCase() !== 'DELIVERED') return sum;
-      return sum + Math.max(0, Number(o.shippingFee || 0));
-    }, 0);
+    const orders = ordersRes.items || [];
+    let deliveredOrders = 0;
+    let processingOrders = 0;
+    let cancelledOrders = 0;
+    let totalSpent = 0;
+    let deliveredSpent = 0;
+    let deliveredShippingTotal = 0;
+
+    for (const o of orders) {
+      const st = String(o.status || '').toUpperCase();
+      const goods = Math.max(0, Number(o.total || 0) - Number(o.shippingFee || 0));
+      if (st === 'CANCELLED') {
+        cancelledOrders += 1;
+      } else {
+        totalSpent += goods;
+        if (st === 'DELIVERED') {
+          deliveredOrders += 1;
+          deliveredSpent += goods;
+          deliveredShippingTotal += Math.max(0, Number(o.shippingFee || 0));
+        } else {
+          processingOrders += 1;
+        }
+      }
+    }
+
+    const activeOrderCount = deliveredOrders + processingOrders;
+    const avgOrderValue = activeOrderCount > 0 ? Math.round(totalSpent / activeOrderCount) : 0;
     const vip = orderService.getCustomerVipInfo(deliveredSpent);
+
+    let chatData = { conversationId: null, status: null, pendingAdminCount: 0, recentMessages: [] };
+    const convRow = chatConvRes.recordset?.[0];
+    if (convRow && convRow.id) {
+      const msgRes = await db.query(`
+        SELECT id, sender_type, sender_name, message, is_escalation, created_at
+        FROM chat_messages
+        WHERE conversation_id = @cid
+        ORDER BY id DESC
+        LIMIT 15
+      `, { cid: convRow.id }).catch(() => ({ recordset: [] }));
+      chatData = {
+        conversationId: Number(convRow.id),
+        sessionId: convRow.session_id || null,
+        status: convRow.status || 'bot_active',
+        pendingAdminCount: Number(convRow.pending_admin_count || 0),
+        updatedAt: convRow.updated_at || null,
+        recentMessages: (msgRes.recordset || []).reverse().map(m => ({
+          id: Number(m.id),
+          senderType: m.sender_type,
+          senderName: m.sender_name,
+          message: m.message,
+          isEscalation: Boolean(m.is_escalation),
+          createdAt: m.created_at
+        }))
+      };
+    }
+
+    const topViewed = (interestsRes.recordset || []).map(r => ({
+      productId: Number(r.product_id),
+      sku: r.sku || '',
+      name: r.name || '',
+      imageUrl: r.image_url || '',
+      price: Number(r.price || 0),
+      status: r.status || 'in_stock',
+      clickCount: Number(r.click_count || 0),
+      lastClickedAt: r.last_clicked_at || null
+    }));
+
+    const loyaltyBalance = Number(loyaltyRes?.balance ?? user.loyalty_points ?? 0);
+    const loyaltyTransactions = Array.isArray(loyaltyRes?.transactions) ? loyaltyRes.transactions : [];
 
     return ok(res, {
       user: {
@@ -2553,8 +2623,16 @@ router.get('/users/:id/orders', requireSuperAdmin, async (req, res, next) => {
         email: user.Email ?? user.email,
         phone: user.Phone ?? user.phone,
         address: user.Address ?? user.address,
+        addressType: user.address_type || 'new',
+        role: user.Role ?? user.role ?? 'customer',
+        avatarUrl: user.AvatarUrl ?? user.avatarurl ?? null,
+        adminNotes: user.admin_notes || '',
+        isSuperAdmin: Boolean(user.is_super_admin),
+        loyaltyPoints: loyaltyBalance,
         isActive: Boolean(user.IsActive ?? user.isactive ?? true),
         createdAt: user.CreatedAt ?? user.createdat,
+        lastLoginAt: user.LastLoginAt ?? user.lastloginat ?? null,
+        lastActiveAt: user.last_active_at || null,
         totalOrders: orders.length,
         totalSpent: deliveredSpent,
         deliveredSpent,
@@ -2563,16 +2641,28 @@ router.get('/users/:id/orders', requireSuperAdmin, async (req, res, next) => {
       },
       stats: {
         totalOrders: orders.length,
+        deliveredOrders,
+        processingOrders,
+        cancelledOrders,
         totalSpent: deliveredSpent,
         deliveredSpent,
         goodsTotal: deliveredSpent,
         shippingFee: deliveredShippingTotal,
         allSpent: totalSpent,
+        avgOrderValue,
         vipLevel: vip.level,
         vipLabel: vip.label
       },
-      orders
-    }, 'Lấy lịch sử đơn hàng của khách thành công');
+      orders,
+      loyalty: {
+        balance: loyaltyBalance,
+        transactions: loyaltyTransactions
+      },
+      chat: chatData,
+      interests: {
+        topViewed
+      }
+    }, 'Lấy hồ sơ 360° khách hàng thành công');
   } catch (error) {
     next(error);
   }

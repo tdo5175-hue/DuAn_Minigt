@@ -9479,8 +9479,10 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
   function quickFilterUsers(roleVal, statusVal) {
     const rEl = document.getElementById('userRoleFilter');
+    const vEl = document.getElementById('userVipFilter');
     const sEl = document.getElementById('userStatusFilter');
     if (rEl) rEl.value = roleVal || 'all';
+    if (vEl) vEl.value = 'all';
     if (sEl) sEl.value = statusVal || 'all';
     renderUsersKpiSummary(cachedUsers);
     applyUsersFiltersAndRender();
@@ -9490,6 +9492,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   function getFilteredSortedUsers() {
     const q = (document.getElementById('userSearchInput')?.value || '').trim().toLowerCase();
     const roleFilter = document.getElementById('userRoleFilter')?.value || 'all';
+    const vipFilter = document.getElementById('userVipFilter')?.value || 'all';
     const statusFilter = document.getElementById('userStatusFilter')?.value || 'all';
     const sortBy = document.getElementById('userSortSelect')?.value || 'newest';
     let list = Array.isArray(cachedUsers) ? [...cachedUsers] : [];
@@ -9513,9 +9516,19 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         return r === 'customer' && !isSuper;
       });
     }
+    if (vipFilter !== 'all') {
+      const targetLvl = Number(vipFilter);
+      list = list.filter(u => {
+        const isSuper = isFixedSuperAdminEmail(u.email) || Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || u.is_super_admin);
+        if (isSuper || String(u.role || '').toLowerCase() === 'admin') return false;
+        return getCustomerVipInfo(Number(u.totalSpent || 0)).level === targetLvl;
+      });
+    }
     if (statusFilter === 'active') list = list.filter(u => u.isActive !== false);
     else if (statusFilter === 'locked') list = list.filter(u => u.isActive === false);
     else if (statusFilter === 'vip') list = list.filter(u => String(u.role || '').toLowerCase() !== 'admin' && getCustomerVipInfo(Number(u.totalSpent || 0)).level >= 2);
+    else if (statusFilter === 'has_orders') list = list.filter(u => Number(u.totalOrders || 0) > 0);
+    else if (statusFilter === 'no_orders') list = list.filter(u => Number(u.totalOrders || 0) === 0);
 
     list.sort((a, b) => {
       if (sortBy === 'spent_desc') return Number(b.totalSpent || 0) - Number(a.totalSpent || 0);
@@ -9712,10 +9725,10 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       return `
         <tr>
           <td>
-            <div class="user-cell-identity">
+            <div class="user-cell-identity is-clickable" onclick="viewUserOrders('${escapeHtml(String(uId))}', 'overview')" title="Bấm để mở Hồ sơ khách hàng 360°">
               <img class="user-cell-avatar" src="${escapeHtml(uAvatar)}" alt="${escapeHtml(uFullName)}" onerror="this.src='../image/anh-clone.jpg'">
               <div style="min-width:0;">
-                <div style="font-weight:800; color:var(--admin-text-main); font-size:13px;">${escapeHtml(uFullName)} <span style="font-weight:600; color:#64748b; font-size:11px;">#${escapeHtml(String(uId))}</span></div>
+                <div class="user-cell-name-link" style="font-weight:800; color:var(--admin-text-main); font-size:13px;">${escapeHtml(uFullName)} <span style="font-weight:600; color:#64748b; font-size:11px;">#${escapeHtml(String(uId))}</span></div>
                 <div style="font-size:11.5px; color:#334155; word-break:break-all;">${escapeHtml(uEmail)}</div>
                 <div style="font-size:11px; color:#64748b; margin-top:1px;">
                   <i class="fa-solid fa-phone" style="font-size:10px;"></i> ${escapeHtml(uPhone)} • ${createdDate}
@@ -9732,7 +9745,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
             ${adminNotesHtml}
           </td>
           <td>
-            <button type="button" class="btn-admin btn-admin-outline" style="padding:2px 8px; font-size:11.5px; font-weight:700; border-color:#cbd5e1; margin-bottom:4px;" onclick="viewUserOrders('${escapeHtml(String(uId))}')">
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:2px 8px; font-size:11.5px; font-weight:700; border-color:#cbd5e1; margin-bottom:4px;" onclick="viewUserOrders('${escapeHtml(String(uId))}', 'orders')">
               ${uOrders} đơn ➔
             </button>
             <div style="font-weight:800; color:#e10600; font-size:12.5px;">${formatVND(uSpent)}</div>
@@ -9749,8 +9762,8 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
           </td>
           <td style="text-align:right;">
             <div class="user-cell-actions">
-              <button type="button" class="btn-admin btn-admin-outline" style="color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${escapeHtml(String(uId))}')" title="Xem lịch sử mua hàng">
-                <i class="fa-solid fa-clock-rotate-left"></i> Đơn
+              <button type="button" class="btn-admin btn-admin-outline" style="color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${escapeHtml(String(uId))}', 'orders')" title="Mở Hồ sơ 360° & lịch sử đơn hàng">
+                <i class="fa-solid fa-id-card-clip"></i> Hồ sơ
               </button>
               <button type="button" class="btn-admin btn-admin-outline" onclick="openEditUserModal('${escapeHtml(String(uId))}')" title="Sửa hồ sơ, điểm & ghi chú">
                 <i class="fa-solid fa-pen-to-square"></i> Sửa
@@ -9767,8 +9780,411 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     }).join('');
   }
 
-  // Tra cứu chi tiết hồ sơ & lịch sử đơn hàng của khách
-  async function viewUserOrders(userId) {
+  // Tra cứu chi tiết Hồ sơ khách hàng 360° (Tổng quan & Ghi chú • Đơn hàng • Điểm VIP • Chat AI & Quan tâm)
+  let currentUser360State = null;
+
+  function getVipNextTierProgress(spent) {
+    const val = Math.max(0, Number(spent) || 0);
+    const tiers = [
+      { min: 0, next: 200001, nextLabel: 'Hạng Bạc' },
+      { min: 200001, next: 500001, nextLabel: 'Hạng Vàng' },
+      { min: 500001, next: 1000001, nextLabel: 'VIP Bạch Kim' },
+      { min: 1000001, next: 5000001, nextLabel: 'VIP Kim Cương' },
+      { min: 5000001, next: null, nextLabel: 'VIP Kim Cương' }
+    ];
+    let cur = tiers[0];
+    for (const item of tiers) {
+      if (val >= item.min) cur = item;
+    }
+    if (!cur.next) {
+      return { pct: 100, remaining: 0, nextLabel: cur.nextLabel, isMax: true };
+    }
+    const span = Math.max(1, cur.next - cur.min);
+    const pct = Math.min(100, Math.max(0, Math.round(((val - cur.min) / span) * 100)));
+    return { pct, remaining: Math.max(0, cur.next - val), nextLabel: cur.nextLabel, isMax: false };
+  }
+
+  function formatUser360DateTime(iso, locale) {
+    if (!iso) return '—';
+    try {
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleString(locale);
+    } catch (_) {
+      return '—';
+    }
+  }
+
+  function buildUser360OrderRowsHtml(orders, filterKey, locale) {
+    const list = (orders || []).filter(o => {
+      const st = String(o.status || '').toUpperCase();
+      if (filterKey === 'pending') return st === 'PENDING';
+      if (filterKey === 'shipping') return st === 'CONFIRMED' || st === 'SHIPPING' || st === 'SHIPPED';
+      if (filterKey === 'delivered') return st === 'DELIVERED' || st === 'COMPLETED';
+      if (filterKey === 'cancelled') return st === 'CANCELLED';
+      return true;
+    });
+    if (!list.length) {
+      return `<tr><td colspan="7" style="text-align:center; padding:1.75rem; color:var(--admin-text-muted);">${t('no_orders_yet', 'Không có đơn hàng nào khớp bộ lọc này')}</td></tr>`;
+    }
+    return list.map(o => {
+      const spxCode = String(o.trackingCode || '').trim();
+      const spxPill = spxCode
+        ? `<button type="button" class="u360-copy-pill" onclick="copyUser360Text('${escapeHtml(spxCode)}', 'mã SPX')" title="Sao chép mã vận đơn SPX"><i class="fa-solid fa-truck-fast"></i> ${escapeHtml(spxCode)}</button>`
+        : `<span style="font-size:11px; color:var(--admin-text-muted);">—</span>`;
+      return `
+        <tr>
+          <td>
+            <strong style="color:#e10600; font-family:monospace;">#${escapeHtml(o.code)}</strong>
+            <div style="font-size:11px; color:var(--admin-text-muted);">${o.itemsCount || (o.items ? o.items.length : 1)} ${t('items_unit', 'mẫu')}</div>
+          </td>
+          <td style="font-size:12px; color:var(--admin-text-muted); white-space:nowrap;">${formatUser360DateTime(o.createdAt, locale)}</td>
+          <td><strong style="color:var(--admin-text-main);">${formatVND(o.total)}</strong></td>
+          <td>${renderPaymentBadge(o.paymentStatus, o.paymentMethod)}</td>
+          <td>${spxPill}</td>
+          <td>${renderOrderBadge(o.status)}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 9px; font-size:11px;" onclick="closeAdminModal('userOrdersModal'); viewOrderDetail(${o.id});">
+              ${t('btn_detail', 'Chi tiết')} ➔
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderUser360Modal() {
+    const container = document.getElementById('userOrdersModalBody');
+    if (!container || !currentUser360State) return;
+
+    const { data, activeTab: curTab, orderFilter } = currentUser360State;
+    const { user, orders = [], stats = {}, loyalty = {}, chat = null, interests = {} } = data;
+    const locale = (localStorage.getItem('minigt_lang') === 'en') ? 'en-US' : 'vi-VN';
+
+    const vipGoodsSpent = Number(stats.goodsTotal ?? stats.deliveredSpent ?? stats.totalSpent ?? 0);
+    const vip = getCustomerVipInfo(vipGoodsSpent);
+    const vipProg = getVipNextTierProgress(vipGoodsSpent);
+    const avatarUrl = resolveAdminImageUrl(user.avatarUrl || 'image/anh-clone.jpg');
+    const uRole = String(user.role || 'customer').toLowerCase();
+    const isSuper = isFixedSuperAdminEmail(user.email) || Boolean(user.isSuperAdmin);
+    const rolePillHtml = isSuper
+      ? `<span class="badge-super-admin-fixed"><i class="fa-solid fa-crown"></i> Super Admin</span>`
+      : (uRole === 'admin'
+          ? `<span class="badge-role-admin"><i class="fa-solid fa-user-shield"></i> Admin vận hành</span>`
+          : `<span class="vip-badge vip-${vip.level}" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; padding:3px 9px; border-radius:12px; font-weight:800; font-size:11px; display:inline-flex; align-items:center; gap:4px;"><i class="fa-solid ${vip.icon}"></i> ${vip.label}</span>`);
+
+    const phoneDigits = String(user.phone || '').replace(/\D/g, '');
+    const zaloBtnHtml = phoneDigits.length >= 9
+      ? `<a class="btn-admin btn-admin-outline u360-btn-zalo" href="https://zalo.me/${escapeHtml(phoneDigits)}" target="_blank" rel="noopener"><i class="fa-solid fa-comment-dots"></i> Zalo</a>`
+      : '';
+    const openChatBtnHtml = chat && chat.conversationId
+      ? `<button type="button" class="btn-admin btn-admin-outline u360-btn-chat" onclick="openCustomerChatFrom360(${Number(chat.conversationId)})"><i class="fa-solid fa-robot"></i> Mở Chat AI</button>`
+      : '';
+
+    const addrIsOld = String(user.addressType || '').toLowerCase() === 'old';
+    const addrBadgeHtml = addrIsOld
+      ? `<span class="badge" style="font-size:10.5px; background:#fffbeb; color:#b45309; border:1px solid #fde68a; border-radius:4px; padding:1px 6px; font-weight:700;"><i class="fa-solid fa-clock-rotate-left"></i> Địa chỉ CŨ (63 tỉnh)</span>`
+      : `<span class="badge" style="font-size:10.5px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:4px; padding:1px 6px; font-weight:700;"><i class="fa-solid fa-circle-check"></i> Địa chỉ MỚI (34 tỉnh)</span>`;
+
+    const loyaltyBalance = Math.max(0, Number(loyalty.balance ?? user.loyaltyPoints ?? 0));
+    const loyaltyTxs = Array.isArray(loyalty.transactions) ? loyalty.transactions : [];
+    const topViewed = Array.isArray(interests.topViewed) ? interests.topViewed : [];
+    const chatMessages = Array.isArray(chat?.recentMessages) ? chat.recentMessages : [];
+
+    let tabBodyHtml = '';
+
+    if (curTab === 'overview') {
+      tabBodyHtml = `
+        <div class="u360-overview-grid">
+          <div class="u360-panel">
+            <div class="u360-panel-title"><i class="fa-solid fa-address-card"></i> Thông tin liên hệ &amp; Địa chỉ</div>
+            <div class="u360-info-rows">
+              <div class="u360-info-row">
+                <span>Email</span>
+                <div class="u360-info-val">
+                  <strong>${escapeHtml(user.email || '—')}</strong>
+                  ${user.email ? `<button type="button" class="u360-icon-copy" onclick="copyUser360Text('${escapeHtml(user.email)}', 'Email')" title="Sao chép Email"><i class="fa-regular fa-copy"></i></button>` : ''}
+                </div>
+              </div>
+              <div class="u360-info-row">
+                <span>Số điện thoại</span>
+                <div class="u360-info-val">
+                  <strong>${escapeHtml(user.phone || 'Chưa cập nhật')}</strong>
+                  ${user.phone ? `<button type="button" class="u360-icon-copy" onclick="copyUser360Text('${escapeHtml(user.phone)}', 'SĐT')" title="Sao chép SĐT"><i class="fa-regular fa-copy"></i></button>` : ''}
+                </div>
+              </div>
+              <div class="u360-info-row">
+                <span>Địa chỉ giao hàng</span>
+                <div class="u360-info-val" style="flex-direction:column; align-items:flex-end; gap:4px;">
+                  <div>${addrBadgeHtml}</div>
+                  <strong style="text-align:right; line-height:1.4;">${escapeHtml(user.address || 'Chưa cập nhật')}</strong>
+                </div>
+              </div>
+              <div class="u360-info-row">
+                <span>Ngày tham gia</span>
+                <strong>${formatUser360DateTime(user.createdAt, locale)}</strong>
+              </div>
+              <div class="u360-info-row">
+                <span>Đăng nhập gần nhất</span>
+                <strong>${formatUser360DateTime(user.lastLoginAt, locale)}</strong>
+              </div>
+              <div class="u360-info-row">
+                <span>Hoạt động gần nhất</span>
+                <strong>${formatUser360DateTime(user.lastActiveAt, locale)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="u360-overview-right">
+            <div class="u360-panel">
+              <div class="u360-panel-title"><i class="fa-solid fa-gem"></i> Tiến độ hạng VIP Collector</div>
+              <div class="u360-vip-bar-head">
+                <span>Hiện tại: <strong style="color:${vip.color};">${vip.label}</strong> (${vip.tierName})</span>
+                <span><strong>${vipProg.pct}%</strong></span>
+              </div>
+              <div class="u360-vip-track">
+                <div class="u360-vip-fill" style="width:${vipProg.pct}%;"></div>
+              </div>
+              <div class="u360-vip-sub">
+                ${vipProg.isMax
+                  ? '<i class="fa-solid fa-crown" style="color:#d97706;"></i> Khách hàng đã đạt hạng <strong>VIP Kim Cương</strong> cao nhất hệ thống!'
+                  : `Cần thêm <strong>${formatVND(vipProg.remaining)}</strong> (đơn giao thành công, không tính phí ship) để lên <strong>${vipProg.nextLabel}</strong>.`}
+              </div>
+            </div>
+
+            <div class="u360-panel">
+              <div class="u360-panel-title"><i class="fa-solid fa-note-sticky"></i> Ghi chú nội bộ Admin</div>
+              <textarea id="u360AdminNotesInput" class="form-control u360-notes-textarea" rows="3" maxlength="1000" placeholder="Ví dụ: Khách VIP thích săn LBWK bản Card, hay nhận hàng giờ hành chính...">${escapeHtml(user.adminNotes || '')}</textarea>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px;">
+                <span style="font-size:11px; color:var(--admin-text-muted);">Chỉ Admin nội bộ nhìn thấy ghi chú này.</span>
+                <button type="button" class="btn-admin btn-admin-primary" id="btnSaveUser360Notes" onclick="saveUser360AdminNotes(${Number(user.id)})">
+                  <i class="fa-solid fa-floppy-disk"></i> Lưu ghi chú
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (curTab === 'orders') {
+      const filterChips = [
+        { key: 'all', label: `Tất cả (${orders.length})` },
+        { key: 'pending', label: `Chờ duyệt (${orders.filter(o => String(o.status || '').toUpperCase() === 'PENDING').length})` },
+        { key: 'shipping', label: `Đang giao (${orders.filter(o => ['CONFIRMED', 'SHIPPING', 'SHIPPED'].includes(String(o.status || '').toUpperCase())).length})` },
+        { key: 'delivered', label: `Hoàn tất (${orders.filter(o => ['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase())).length})` },
+        { key: 'cancelled', label: `Đã hủy (${orders.filter(o => String(o.status || '').toUpperCase() === 'CANCELLED').length})` }
+      ];
+      tabBodyHtml = `
+        <div class="u360-filter-pills">
+          ${filterChips.map(c => `
+            <button type="button" class="u360-filter-pill ${orderFilter === c.key ? 'active' : ''}" onclick="filterUser360Orders('${c.key}')">${c.label}</button>
+          `).join('')}
+        </div>
+        <div class="admin-table-wrapper u360-table-scroll">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>${t('th_order_code', 'Mã Đơn')}</th>
+                <th>${t('th_created_at', 'Ngày Đặt')}</th>
+                <th>${t('th_total', 'Tổng Tiền')}</th>
+                <th>${t('th_payment', 'Thanh Toán')}</th>
+                <th>Mã SPX</th>
+                <th>${t('th_order_status', 'Trạng Thái')}</th>
+                <th style="text-align:right;">${t('th_actions', 'Thao Tác')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${buildUser360OrderRowsHtml(orders, orderFilter, locale)}
+            </tbody>
+          </table>
+        </div>
+      `;
+    } else if (curTab === 'loyalty') {
+      const txRowsHtml = loyaltyTxs.length ? loyaltyTxs.map(tx => {
+        const pts = Number(tx.points ?? tx.deltaPoints ?? tx.delta_points ?? 0);
+        const isPlus = pts >= 0;
+        const reason = tx.description || tx.reason || tx.type || 'Giao dịch điểm thưởng';
+        const created = tx.createdAt || tx.created_at;
+        const balAfter = tx.balanceAfter ?? tx.balance_after;
+        return `
+          <tr>
+            <td style="font-size:12px; color:var(--admin-text-muted); white-space:nowrap;">${formatUser360DateTime(created, locale)}</td>
+            <td style="font-size:12.5px; color:var(--admin-text-main);">${escapeHtml(reason)}</td>
+            <td>
+              <span class="u360-pts-delta ${isPlus ? 'is-plus' : 'is-minus'}">${isPlus ? '+' : ''}${pts.toLocaleString('vi-VN')} điểm</span>
+            </td>
+            <td style="text-align:right; font-weight:700; font-size:12px; color:var(--admin-text-muted);">
+              ${balAfter != null ? `${Number(balAfter).toLocaleString('vi-VN')} điểm` : '—'}
+            </td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="4" style="text-align:center; padding:1.5rem; color:var(--admin-text-muted);">Chưa có lịch sử giao dịch điểm thưởng nào.</td></tr>`;
+
+      tabBodyHtml = `
+        <div class="u360-panel" style="margin-bottom:12px;">
+          <div class="u360-panel-title"><i class="fa-solid fa-wand-magic-sparkles"></i> Điều chỉnh điểm thưởng nhanh (Super Admin)</div>
+          <form class="u360-points-form" onsubmit="submitUser360PointsAdjust(event, ${Number(user.id)})">
+            <select id="u360PtsMode" class="form-control">
+              <option value="add">+ Cộng điểm thưởng</option>
+              <option value="sub">- Trừ điểm thưởng</option>
+            </select>
+            <input type="number" id="u360PtsAmount" class="form-control" min="1" max="1000000" step="1" placeholder="Số điểm (VD: 50)" required>
+            <input type="text" id="u360PtsReason" class="form-control" maxlength="200" placeholder="Lý do điều chỉnh (VD: Tặng tri ân khách VIP)" required>
+            <button type="submit" class="btn-admin btn-admin-primary" id="btnSubmitUser360Pts">
+              <i class="fa-solid fa-check"></i> Áp dụng
+            </button>
+          </form>
+        </div>
+
+        <div class="admin-table-wrapper u360-table-scroll">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Lý do / Ghi chú giao dịch</th>
+                <th>Biến động</th>
+                <th style="text-align:right;">Số dư sau GD</th>
+              </tr>
+            </thead>
+            <tbody>${txRowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    } else if (curTab === 'chat') {
+      const chatStatusText = !chat
+        ? 'Chưa có cuộc trò chuyện nào'
+        : (chat.status === 'human_active' ? 'Admin đang trực tiếp hỗ trợ' : (chat.status === 'waiting_admin' ? 'Đang chờ Admin phản hồi' : 'Bé Bot AI đang hỗ trợ'));
+      const chatThreadHtml = chatMessages.length ? chatMessages.map(m => {
+        const sender = String(m.senderType || 'customer').toLowerCase();
+        const roleCls = sender === 'customer' ? 'is-cust' : (sender === 'admin' ? 'is-admin' : 'is-ai');
+        const senderLbl = sender === 'customer' ? (user.fullName || 'Khách hàng') : (sender === 'admin' ? 'Admin Showroom' : 'Bé Bot AI');
+        return `
+          <div class="u360-chat-bubble ${roleCls}">
+            <div class="u360-chat-meta"><strong>${escapeHtml(senderLbl)}</strong> • ${formatUser360DateTime(m.createdAt, locale)}</div>
+            <div class="u360-chat-text">${escapeHtml(String(m.content || '').slice(0, 420))}</div>
+          </div>
+        `;
+      }).join('') : `<div style="text-align:center; padding:1.5rem; color:var(--admin-text-muted); font-size:12.5px;">Khách hàng chưa nhắn tin với Bé Bot AI hoặc Admin.</div>`;
+
+      const topViewedHtml = topViewed.length ? topViewed.map(p => `
+        <div class="u360-interest-item">
+          <img src="${escapeHtml(resolveAdminImageUrl(p.imageUrl || 'image/logo-minigt.webp'))}" alt="${escapeHtml(p.name || '')}" onerror="this.src='../image/logo-minigt.webp'">
+          <div style="min-width:0; flex:1;">
+            <div class="u360-interest-name" title="${escapeHtml(p.name || '')}">${escapeHtml(p.name || 'Mẫu xe')}</div>
+            <div class="u360-interest-meta">
+              <span>${escapeHtml(p.sku || '')}</span> • <strong style="color:#e10600;">${formatVND(p.price || 0)}</strong>
+            </div>
+          </div>
+          <span class="u360-interest-count"><i class="fa-solid fa-eye"></i> ${Number(p.clicks || 0)}</span>
+        </div>
+      `).join('') : `<div style="text-align:center; padding:1.5rem; color:var(--admin-text-muted); font-size:12.5px;">Chưa ghi nhận lượt xem sản phẩm nào từ tài khoản này.</div>`;
+
+      tabBodyHtml = `
+        <div class="u360-chat-interest-grid">
+          <div class="u360-panel">
+            <div class="u360-panel-head-row">
+              <div>
+                <div class="u360-panel-title" style="margin-bottom:2px;"><i class="fa-solid fa-comments"></i> Hội thoại AI Chat gần nhất</div>
+                <div style="font-size:11.5px; color:var(--admin-text-muted);">${escapeHtml(chatStatusText)}${chat && chat.pendingAdminCount > 0 ? ` • <strong style="color:#dc2626;">${chat.pendingAdminCount} câu chờ</strong>` : ''}</div>
+              </div>
+              ${openChatBtnHtml}
+            </div>
+            <div class="u360-chat-preview-list">${chatThreadHtml}</div>
+          </div>
+
+          <div class="u360-panel">
+            <div class="u360-panel-title"><i class="fa-solid fa-fire" style="color:#e10600;"></i> Top mẫu xe khách xem nhiều nhất</div>
+            <div class="u360-interest-list">${topViewedHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    container.innerHTML = `
+      <div class="u360-header">
+        <div class="u360-header-left">
+          <img class="u360-avatar" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(user.fullName || '')}" onerror="this.src='../image/anh-clone.jpg'">
+          <div style="min-width:0;">
+            <div class="u360-title-row">
+              <h3 class="u360-name">${escapeHtml(user.fullName || user.name || t('cust_fallback_name', 'Khách hàng'))}</h3>
+              <span class="u360-id-pill">#${escapeHtml(String(user.id))}</span>
+              ${rolePillHtml}
+              <span class="u360-status-pill ${user.isActive !== false ? 'is-active' : 'is-locked'}">
+                ${user.isActive !== false ? '● Hoạt động' : '● Bị khóa'}
+              </span>
+            </div>
+            <div class="u360-subline">
+              <span><i class="fa-regular fa-envelope"></i> ${escapeHtml(user.email || '—')}</span>
+              <span>•</span>
+              <span><i class="fa-solid fa-phone"></i> ${escapeHtml(user.phone || 'Chưa có SĐT')}</span>
+            </div>
+          </div>
+        </div>
+        <div class="u360-header-actions">
+          ${openChatBtnHtml}
+          ${zaloBtnHtml}
+          <button type="button" class="btn-admin btn-admin-outline" onclick="closeAdminModal('userOrdersModal'); openEditUserModal('${escapeHtml(String(user.id))}')">
+            <i class="fa-solid fa-pen-to-square"></i> Sửa hồ sơ
+          </button>
+        </div>
+      </div>
+
+      <div class="u360-kpi-grid">
+        <div class="u360-kpi-card">
+          <div class="u360-kpi-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-bag-shopping"></i></div>
+          <div>
+            <div class="u360-kpi-lbl">Tổng đơn hàng</div>
+            <div class="u360-kpi-val">${Number(stats.totalOrders || 0)} đơn</div>
+            <div class="u360-kpi-sub">Giao: ${Number(stats.deliveredOrders || 0)} • Xử lý: ${Number(stats.processingOrders || 0)} • Hủy: ${Number(stats.cancelledOrders || 0)}</div>
+          </div>
+        </div>
+        <div class="u360-kpi-card">
+          <div class="u360-kpi-icon" style="background:#f0fdf4; color:#16a34a;"><i class="fa-solid fa-coins"></i></div>
+          <div>
+            <div class="u360-kpi-lbl">Chi tiêu tính VIP</div>
+            <div class="u360-kpi-val" style="color:#059669;">${formatVND(vipGoodsSpent)}</div>
+            <div class="u360-kpi-sub">Đơn hoàn tất (không tính ship)</div>
+          </div>
+        </div>
+        <div class="u360-kpi-card">
+          <div class="u360-kpi-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-star"></i></div>
+          <div>
+            <div class="u360-kpi-lbl">Điểm thưởng</div>
+            <div class="u360-kpi-val" style="color:#d97706;">${loyaltyBalance.toLocaleString('vi-VN')} điểm</div>
+            <div class="u360-kpi-sub">${loyaltyTxs.length} giao dịch điểm gần đây</div>
+          </div>
+        </div>
+        <div class="u360-kpi-card">
+          <div class="u360-kpi-icon" style="background:#fdf2f8; color:#db2777;"><i class="fa-solid fa-receipt"></i></div>
+          <div>
+            <div class="u360-kpi-lbl">Giá trị TB / đơn</div>
+            <div class="u360-kpi-val">${formatVND(stats.avgOrderValue || 0)}</div>
+            <div class="u360-kpi-sub">Trên ${Number(stats.deliveredOrders || 0)} đơn đã giao</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="u360-tabs" role="tablist">
+        <button type="button" class="u360-tab ${curTab === 'overview' ? 'active' : ''}" onclick="switchUser360Tab('overview')">
+          <i class="fa-solid fa-id-badge"></i> Tổng quan &amp; Ghi chú
+        </button>
+        <button type="button" class="u360-tab ${curTab === 'orders' ? 'active' : ''}" onclick="switchUser360Tab('orders')">
+          <i class="fa-solid fa-box-open"></i> Đơn hàng <span class="u360-tab-count">${orders.length}</span>
+        </button>
+        <button type="button" class="u360-tab ${curTab === 'loyalty' ? 'active' : ''}" onclick="switchUser360Tab('loyalty')">
+          <i class="fa-solid fa-star"></i> Điểm thưởng &amp; VIP
+        </button>
+        <button type="button" class="u360-tab ${curTab === 'chat' ? 'active' : ''}" onclick="switchUser360Tab('chat')">
+          <i class="fa-solid fa-robot"></i> Chat AI &amp; Quan tâm ${topViewed.length ? `<span class="u360-tab-count">${topViewed.length}</span>` : ''}
+        </button>
+      </div>
+
+      <div class="u360-tab-body">
+        ${tabBodyHtml}
+      </div>
+    `;
+  }
+
+  async function viewUserOrders(userId, initialTab = 'orders') {
     if (!userId || !isCurrentSuperAdmin()) return;
     openAdminModal('userOrdersModal');
     const container = document.getElementById('userOrdersModalBody');
@@ -9777,107 +10193,132 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
     container.innerHTML = `
       <div style="text-align:center; padding:3rem 0; color:#64748b;">
         <i class="fa-solid fa-spinner fa-spin" style="font-size:28px; color:#e10600;"></i>
-        <p style="margin-top:10px; font-weight:600;">${t('user_orders_loading', 'Đang tải hồ sơ & lịch sử mua hàng của khách...')}</p>
+        <p style="margin-top:10px; font-weight:600;">${t('user_orders_loading', 'Đang tải hồ sơ 360° & lịch sử mua hàng của khách...')}</p>
       </div>
     `;
 
     try {
-      const res = await api.get(`/api/admin/users/${userId}/orders`);
-      if (!res.success || !res.data) {
-        container.innerHTML = `<div style="text-align:center; padding:2rem; color:#dc2626;">${escapeHtml(res.message || 'Không thể tải lịch sử đơn hàng')}</div>`;
+      const res = await api.get(`/api/admin/users/${encodeURIComponent(userId)}/orders`);
+      if (!res || !res.success || !res.data) {
+        container.innerHTML = `<div style="text-align:center; padding:2rem; color:#dc2626;">${escapeHtml(res?.message || 'Không thể tải hồ sơ khách hàng')}</div>`;
         return;
       }
 
-      const { user, orders, stats } = res.data;
-      const vipGoodsSpent = Number(stats.goodsTotal ?? stats.deliveredSpent ?? stats.totalSpent ?? 0);
-      const vip = getCustomerVipInfo(vipGoodsSpent);
-      const locale = (localStorage.getItem('minigt_lang') === 'en') ? 'en-US' : 'vi-VN';
-
-      const ordersListHtml = orders && orders.length ? orders.map(o => `
-        <tr>
-          <td><strong style="color:#e10600; font-family:monospace;">#${escapeHtml(o.code)}</strong></td>
-          <td style="font-size:12px; color:#64748b;">${new Date(o.createdAt).toLocaleString(locale)}</td>
-          <td><strong style="color:#0f172a;">${formatVND(o.total)}</strong></td>
-          <td>${renderPaymentBadge(o.paymentStatus, o.paymentMethod)}</td>
-          <td>${renderOrderBadge(o.status)}</td>
-          <td style="font-size:12px;">${o.itemsCount || (o.items ? o.items.length : 1)} ${t('items_unit', 'mẫu')}</td>
-          <td style="text-align:right;">
-            <button type="button" class="btn-admin btn-admin-outline" style="padding:3px 8px; font-size:11px;" onclick="closeAdminModal('userOrdersModal'); viewOrderDetail(${o.id});">
-              ${t('btn_detail', 'Chi tiết')} ➔
-            </button>
-          </td>
-        </tr>
-      `).join('') : `<tr><td colspan="7" style="text-align:center; padding:1.5rem; color:#64748b;">${t('no_orders_yet', 'Khách hàng chưa có đơn hàng nào')}</td></tr>`;
-
-      container.innerHTML = `
-        <div style="border-bottom:1px solid #e2e8f0; padding-bottom:12px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div>
-            <span style="font-size:11px; font-weight:800; background:#fef2f2; color:#dc2626; padding:2px 8px; border-radius:4px;">${t('user_orders_title', 'Hồ Sơ & Lịch Sử Mua Hàng Của Khách')}</span>
-            <h3 style="font-size:18px; font-weight:800; color:#0f172a; margin:4px 0 0 0;">
-              ${escapeHtml(user.fullName || user.name || t('cust_fallback_name', 'Khách hàng'))} <span style="font-size:13px; color:#64748b; font-weight:600;">(#${escapeHtml(String(user.id))})</span>
-            </h3>
-          </div>
-          <span class="vip-badge vip-${vip.level}" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; padding:4px 10px; border-radius:12px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;">
-            <i class="fa-solid ${vip.icon}"></i> ${vip.label} (${vip.tierName})
-          </span>
-        </div>
-
-        <div class="user-orders-summary-grid">
-          <div class="user-stat-card">
-            <div class="user-stat-icon" style="background:#eff6ff; color:#2563eb;"><i class="fa-solid fa-bag-shopping"></i></div>
-            <div class="user-stat-meta">
-              <div class="stat-label">${t('th_total_orders', 'Tổng Đơn Hàng')}</div>
-              <div class="stat-number">${stats.totalOrders} ${t('orders_unit', 'đơn')}</div>
-            </div>
-          </div>
-          <div class="user-stat-card">
-            <div class="user-stat-icon" style="background:#f0fdf4; color:#16a34a;"><i class="fa-solid fa-coins"></i></div>
-            <div class="user-stat-meta">
-              <div class="stat-label">${t('od_fin_goods_only', 'Tổng chi tiêu tính VIP (Không gồm ship)')}</div>
-              <div class="stat-number" style="color:#059669;">${formatVND(vipGoodsSpent)}</div>
-            </div>
-          </div>
-          <div class="user-stat-card">
-            <div class="user-stat-icon" style="background:#fef3c7; color:#d97706;"><i class="fa-solid fa-calendar-check"></i></div>
-            <div class="user-stat-meta">
-              <div class="stat-label">${t('user_joined_date', 'Ngày Tham Gia')}</div>
-              <div class="stat-number" style="font-size:13.5px;">${new Date(user.createdAt || Date.now()).toLocaleDateString(locale)}</div>
-            </div>
-          </div>
-        </div>
-
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:12px; display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div>
-            <div><span style="color:#64748b;">Email:</span> <strong>${escapeHtml(user.email || '-')}</strong></div>
-            <div style="margin-top:2px;"><span style="color:#64748b;">${t('phone_lbl', 'Điện thoại')}:</span> <strong>${escapeHtml(user.phone || '-')}</strong></div>
-          </div>
-          <div>
-            <div><span style="color:#64748b;">${t('address_lbl', 'Địa chỉ')}:</span> <strong>${escapeHtml(user.address || '-')}</strong></div>
-            <div style="margin-top:2px;"><span style="color:#64748b;">${t('account_status_lbl', 'Trạng thái')}:</span> <strong style="color:${user.isActive !== false ? '#059669' : '#dc2626'};">${user.isActive !== false ? t('user_active', 'Hoạt động') : t('user_locked', 'Bị khóa')}</strong></div>
-          </div>
-        </div>
-
-        <div class="admin-table-wrapper" style="max-height:360px; overflow-y:auto;">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>${t('th_order_code', 'Mã Đơn')}</th>
-                <th>${t('th_created_at', 'Ngày Đặt')}</th>
-                <th>${t('th_total', 'Tổng Tiền')}</th>
-                <th>${t('th_payment', 'Thanh Toán')}</th>
-                <th>${t('th_order_status', 'Trạng Thái')}</th>
-                <th>${t('th_items_count', 'Số Lượng')}</th>
-                <th style="text-align:right;">${t('th_actions', 'Thao Tác')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${ordersListHtml}
-            </tbody>
-          </table>
-        </div>
-      `;
+      currentUser360State = {
+        userId: Number(userId),
+        data: res.data,
+        activeTab: ['overview', 'orders', 'loyalty', 'chat'].includes(initialTab) ? initialTab : 'orders',
+        orderFilter: 'all'
+      };
+      renderUser360Modal();
     } catch (err) {
-      container.innerHTML = `<div style="text-align:center; padding:2rem; color:#dc2626;">Lỗi khi tải lịch sử khách hàng: ${escapeHtml(err.message)}</div>`;
+      container.innerHTML = `<div style="text-align:center; padding:2rem; color:#dc2626;">Lỗi khi tải hồ sơ khách hàng: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function switchUser360Tab(tabKey) {
+    if (!currentUser360State) return;
+    currentUser360State.activeTab = tabKey;
+    renderUser360Modal();
+  }
+
+  function filterUser360Orders(filterKey) {
+    if (!currentUser360State) return;
+    currentUser360State.orderFilter = filterKey || 'all';
+    renderUser360Modal();
+  }
+
+  async function saveUser360AdminNotes(userId) {
+    const inputEl = document.getElementById('u360AdminNotesInput');
+    const btn = document.getElementById('btnSaveUser360Notes');
+    if (!inputEl || !isCurrentSuperAdmin()) return;
+    const notes = inputEl.value.trim();
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...'; }
+    try {
+      const res = await api.put(`/api/admin/users/${encodeURIComponent(userId)}`, { notes });
+      if (!res || res.success === false) throw new Error(res?.message || 'Không thể lưu ghi chú');
+      if (currentUser360State?.data?.user) {
+        currentUser360State.data.user.adminNotes = notes;
+      }
+      const cached = (cachedUsers || []).find(u => Number(u.userId || u.id) === Number(userId));
+      if (cached) {
+        cached.notes = notes;
+        cached.adminNotes = notes;
+        cached.admin_notes = notes;
+        applyUsersFiltersAndRender();
+      }
+      adminToast('Đã lưu ghi chú nội bộ cho khách hàng!', 'success');
+    } catch (err) {
+      adminToast('Lỗi lưu ghi chú: ' + err.message, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu ghi chú'; }
+    }
+  }
+
+  async function submitUser360PointsAdjust(e, userId) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!isCurrentSuperAdmin()) return;
+    const mode = document.getElementById('u360PtsMode')?.value || 'add';
+    const rawAmt = parseInt(document.getElementById('u360PtsAmount')?.value || '0', 10);
+    const reason = (document.getElementById('u360PtsReason')?.value || '').trim();
+    const btn = document.getElementById('btnSubmitUser360Pts');
+    if (!Number.isFinite(rawAmt) || rawAmt <= 0) {
+      adminToast('Vui lòng nhập số điểm hợp lệ lớn hơn 0.', 'warning');
+      return;
+    }
+    if (!reason) {
+      adminToast('Vui lòng nhập lý do điều chỉnh điểm thưởng.', 'warning');
+      return;
+    }
+    const deltaPoints = mode === 'sub' ? -Math.abs(rawAmt) : Math.abs(rawAmt);
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang xử lý...'; }
+    try {
+      const res = await api.post('/api/admin/loyalty/adjust-points', {
+        user_id: Number(userId),
+        delta_points: deltaPoints,
+        reason
+      });
+      if (!res || res.success === false) throw new Error(res?.message || 'Không thể điều chỉnh điểm thưởng');
+      adminToast(res.message || `Đã ${deltaPoints > 0 ? 'cộng' : 'trừ'} ${Math.abs(deltaPoints).toLocaleString('vi-VN')} điểm thưởng!`, 'success');
+      await viewUserOrders(userId, 'loyalty');
+      const newBal = currentUser360State?.data?.loyalty?.balance;
+      const cached = (cachedUsers || []).find(u => Number(u.userId || u.id) === Number(userId));
+      if (cached && newBal != null) {
+        cached.loyalty_points = Number(newBal);
+        cached.points = Number(newBal);
+        applyUsersFiltersAndRender();
+      }
+    } catch (err) {
+      adminToast('Lỗi điều chỉnh điểm: ' + err.message, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Áp dụng'; }
+    }
+  }
+
+  function openCustomerChatFrom360(conversationId) {
+    if (!conversationId) return;
+    closeAdminModal('userOrdersModal');
+    if (typeof switchTab === 'function') {
+      switchTab('chat');
+    }
+    setTimeout(() => {
+      if (typeof selectAdminConversation === 'function') {
+        selectAdminConversation(Number(conversationId));
+      }
+    }, 150);
+  }
+
+  function copyUser360Text(text, label = 'thông tin') {
+    const val = String(text || '').trim();
+    if (!val) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(() => {
+        adminToast(`Đã sao chép ${label}: ${val}`, 'success');
+      }).catch(() => {
+        adminToast(`Sao chép ${label}: ${val}`, 'info');
+      });
+    } else {
+      adminToast(`${label}: ${val}`, 'info');
     }
   }
 
@@ -13757,6 +14198,13 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   // Customers, Roles, PIN & Audit Log ("Hộp đen")
   window.loadUsers = loadUsers;
   window.handleUserSearchDebounced = handleUserSearchDebounced;
+  window.viewUserOrders = viewUserOrders;
+  window.switchUser360Tab = switchUser360Tab;
+  window.filterUser360Orders = filterUser360Orders;
+  window.saveUser360AdminNotes = saveUser360AdminNotes;
+  window.submitUser360PointsAdjust = submitUser360PointsAdjust;
+  window.openCustomerChatFrom360 = openCustomerChatFrom360;
+  window.copyUser360Text = copyUser360Text;
   window.openCreateUserModal = openCreateUserModal;
   window.openEditUserModal = openEditUserModal;
   window.handleAdminUserRoleSelectChange = handleAdminUserRoleSelectChange;
@@ -13995,8 +14443,9 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       }
     }
 
-    // Gemini Card
-    setTxt('aiGeminiModelBadge', gem.today?.lastModel || gem.defaultModel || 'gemini-3-flash-preview');
+    // Gemini Card — luôn hiển thị model chính (tránh ghi đè bằng tên model dự phòng khi gặp 429/404)
+    const primaryGemModel = gem.defaultModel || 'gemini-3-flash-preview';
+    setTxt('aiGeminiModelBadge', primaryGemModel);
     const gemState = document.getElementById('aiGeminiStateBadge');
     if (gemState) {
       if (!gem.configured) {
@@ -14025,9 +14474,12 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
       gemRemEl.className = gemPct >= 90 ? 'is-danger' : (gemPct >= 75 ? 'is-warn' : 'is-good');
     }
     const gt = gem.today || {};
+    const gemFallbackNote = (gt.lastModel && gt.lastModel !== primaryGemModel)
+      ? ` • Dự phòng gần nhất: ${gt.lastModel}`
+      : '';
     setTxt(
       'aiGeminiSubMeta',
-      `${fmtNum(gt.chatReplies)} câu trả lời • ${fmtNum(gt.toolCalls)} lượt Tool DB • ${fmtNum(gt.rateLimit429)} lần 429 • TB ${fmtNum(gt.avgLatencyMs)}ms`
+      `${fmtNum(gt.chatReplies)} câu trả lời • ${fmtNum(gt.toolCalls)} lượt Tool DB • ${fmtNum(gt.rateLimit429)} lần 429 • TB ${fmtNum(gt.avgLatencyMs)}ms${gemFallbackNote}`
     );
 
     // Groq Card

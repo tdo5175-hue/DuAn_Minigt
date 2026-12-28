@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261227_16">
+  <link rel="stylesheet" href="css/admin.css?v=20261228_02">
   <script>
     (function() {
       try {
@@ -777,11 +777,21 @@
                 <option value="admin" data-i18n="users_filter_role_admin">Tất cả Admin</option>
                 <option value="customer" data-i18n="users_filter_role_customer">Khách hàng</option>
               </select>
-              <select id="userStatusFilter" class="form-control" style="width:132px;" onchange="applyUsersFiltersAndRender()">
+              <select id="userVipFilter" class="form-control" style="width:136px;" onchange="applyUsersFiltersAndRender()">
+                <option value="all">-- Hạng VIP --</option>
+                <option value="5">VIP Kim Cương</option>
+                <option value="4">VIP Bạch Kim</option>
+                <option value="3">Hạng Vàng</option>
+                <option value="2">Hạng Bạc</option>
+                <option value="1">Hạng Đồng</option>
+              </select>
+              <select id="userStatusFilter" class="form-control" style="width:136px;" onchange="applyUsersFiltersAndRender()">
                 <option value="all">-- Trạng thái --</option>
                 <option value="active">Đang hoạt động</option>
                 <option value="locked">Đang bị khóa</option>
                 <option value="vip">Khách VIP (Bạc+)</option>
+                <option value="has_orders">Đã mua hàng</option>
+                <option value="no_orders">Chưa có đơn</option>
               </select>
               <select id="userSortSelect" class="form-control" style="width:145px;" onchange="applyUsersFiltersAndRender()">
                 <option value="newest">Mới nhất</option>
@@ -2870,9 +2880,9 @@
     </div>
   </div>
 
-  <!-- USER ORDERS HISTORY MODAL (LỊCH SỬ MUA SẮM KHÁCH HÀNG) -->
+  <!-- USER ORDERS HISTORY MODAL (HỒ SƠ KHÁCH HÀNG 360°) -->
   <div class="modal-overlay" id="userOrdersModal">
-    <div class="modal-card modal-order-card" style="max-width: 900px; width: 95%;">
+    <div class="modal-card modal-order-card u360-modal-card" style="max-width: 960px; width: 96%;">
       <button class="modal-close" onclick="closeAdminModal('userOrdersModal')">✕</button>
       <div id="userOrdersModalBody">
         <div style="text-align:center; padding:3rem 0; color:#64748b;">
@@ -3444,6 +3454,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261228_01"></script>
-  <script src="js/admin.js?v=20261228_01"></script>
+  <script src="js/admin.js?v=20261228_02"></script>
 </body>
 </html>

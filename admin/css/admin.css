@@ -13480,3 +13480,481 @@ body {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* =====================================================================
+   CUSTOMER 360° PROFILE MODAL (Hồ sơ khách hàng toàn diện)
+   ===================================================================== */
+.user-cell-identity.is-clickable {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  transition: background 0.16s ease;
+}
+.user-cell-identity.is-clickable:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+.user-cell-identity.is-clickable:hover .user-cell-name-link {
+  color: #2563eb !important;
+}
+
+.u360-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--admin-border, #e2e8f0);
+}
+.u360-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.u360-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 2px solid var(--admin-border, #e2e8f0);
+  flex-shrink: 0;
+}
+.u360-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.u360-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--admin-text-main, #0f172a);
+  margin: 0;
+}
+.u360-id-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--admin-text-muted, #64748b);
+  background: var(--admin-bg, #f1f5f9);
+  border: 1px solid var(--admin-border, #e2e8f0);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.u360-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.u360-status-pill.is-active {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+.u360-status-pill.is-locked {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+.u360-subline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--admin-text-muted, #64748b);
+}
+.u360-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.u360-btn-chat {
+  color: #2563eb !important;
+  border-color: #93c5fd !important;
+}
+.u360-btn-zalo {
+  color: #0284c7 !important;
+  border-color: #bae6fd !important;
+  text-decoration: none;
+}
+
+.u360-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.u360-kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--admin-bg, #f8fafc);
+  border: 1px solid var(--admin-border, #e2e8f0);
+}
+.u360-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.u360-kpi-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--admin-text-muted, #64748b);
+}
+.u360-kpi-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--admin-text-main, #0f172a);
+  line-height: 1.25;
+}
+.u360-kpi-sub {
+  font-size: 10.5px;
+  color: var(--admin-text-muted, #64748b);
+  margin-top: 2px;
+}
+
+.u360-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--admin-border, #e2e8f0);
+}
+.u360-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  background: var(--admin-card-bg, #ffffff);
+  color: var(--admin-text-muted, #475569);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.u360-tab:hover {
+  border-color: #cbd5e1;
+  color: var(--admin-text-main, #0f172a);
+}
+.u360-tab.active {
+  background: #e10600;
+  border-color: #e10600;
+  color: #ffffff;
+}
+.u360-tab-count {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+}
+.u360-tab.active .u360-tab-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.u360-overview-grid,
+.u360-chat-interest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.u360-overview-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.u360-panel {
+  background: var(--admin-bg, #f8fafc);
+  border: 1px solid var(--admin-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 13px 14px;
+}
+.u360-panel-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.u360-panel-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--admin-text-main, #0f172a);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.u360-info-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.u360-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--admin-border, #e2e8f0);
+}
+.u360-info-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.u360-info-row > span:first-child {
+  color: var(--admin-text-muted, #64748b);
+  white-space: nowrap;
+}
+.u360-info-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-text-main, #0f172a);
+}
+.u360-icon-copy {
+  border: 1px solid var(--admin-border, #cbd5e1);
+  background: var(--admin-card-bg, #ffffff);
+  color: var(--admin-text-muted, #475569);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.u360-icon-copy:hover {
+  color: #2563eb;
+  border-color: #93c5fd;
+}
+
+.u360-vip-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+  color: var(--admin-text-main, #0f172a);
+}
+.u360-vip-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--admin-border, #e2e8f0);
+  overflow: hidden;
+}
+.u360-vip-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e10600, #f59e0b);
+  transition: width 0.3s ease;
+}
+.u360-vip-sub {
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: var(--admin-text-muted, #475569);
+  line-height: 1.4;
+}
+.u360-notes-textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 12.5px;
+}
+
+.u360-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.u360-filter-pill {
+  border: 1px solid var(--admin-border, #e2e8f0);
+  background: var(--admin-card-bg, #ffffff);
+  color: var(--admin-text-muted, #475569);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.u360-filter-pill.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+.u360-table-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.u360-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+  cursor: pointer;
+}
+.u360-copy-pill:hover {
+  background: #ffedd5;
+}
+
+.u360-points-form {
+  display: grid;
+  grid-template-columns: 165px 135px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.u360-pts-delta {
+  font-weight: 800;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.u360-pts-delta.is-plus {
+  background: #ecfdf5;
+  color: #059669;
+}
+.u360-pts-delta.is-minus {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.u360-chat-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.u360-chat-bubble {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  background: var(--admin-card-bg, #ffffff);
+  font-size: 12px;
+}
+.u360-chat-bubble.is-cust {
+  border-left: 3px solid #2563eb;
+}
+.u360-chat-bubble.is-ai {
+  border-left: 3px solid #7c3aed;
+}
+.u360-chat-bubble.is-admin {
+  border-left: 3px solid #059669;
+}
+.u360-chat-meta {
+  font-size: 10.5px;
+  color: var(--admin-text-muted, #64748b);
+  margin-bottom: 3px;
+}
+.u360-chat-text {
+  color: var(--admin-text-main, #0f172a);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.u360-interest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 330px;
+  overflow-y: auto;
+}
+.u360-interest-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  background: var(--admin-card-bg, #ffffff);
+}
+.u360-interest-item img {
+  width: 44px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.u360-interest-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--admin-text-main, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.u360-interest-meta {
+  font-size: 11px;
+  color: var(--admin-text-muted, #64748b);
+}
+.u360-interest-count {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .u360-filter-pill.active {
+  background: #e10600;
+  border-color: #e10600;
+}
+[data-theme="dark"] .u360-copy-pill {
+  background: rgba(194, 65, 12, 0.16);
+  border-color: rgba(251, 146, 60, 0.35);
+  color: #fdba74;
+}
+[data-theme="dark"] .u360-interest-count {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(147, 197, 253, 0.35);
+  color: #93c5fd;
+}
+
+@media (max-width: 768px) {
+  .u360-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .u360-overview-grid,
+  .u360-chat-interest-grid,
+  .u360-points-form {
+    grid-template-columns: 1fr !important;
+  }
+  .u360-header-actions {
+    width: 100%;
+  }
+}
