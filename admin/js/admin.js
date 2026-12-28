@@ -619,30 +619,49 @@
     "chat_admin_name": "Admin Showroom",
     "about_badge": "ĐỒ ÁN MÔN HỌC THIẾT KẾ WEB • TRƯỜNG ĐẠI HỌC LẠC HỒNG (LHU)",
     "about_hero_title": "XÂY DỰNG HỆ THỐNG THƯƠNG MẠI ĐIỆN TỬ & QUẢN LÝ ĐẶT CỌC XE MÔ HÌNH TỈ LỆ 1:64 — MINI GT STORE BIÊN HÒA",
-    "about_hero_subtitle": "Giải pháp thương mại điện tử Full-stack chuyên biệt cho cộng đồng sưu tầm xe mô hình tĩnh tỉ lệ 1:64 (Mini GT, Pop Race, Kaido House, Tarmac Works), kết hợp quy trình đặt cọc Pre-order theo đợt phát hành toàn cầu, tự động tạo mã VietQR MB Bank và đồng bộ lộ trình giao vận SPX Express thời gian thực.",
-    "about_member1_ribbon": "THÀNH VIÊN 01 • PROJECT LEADER",
-    "about_member1_role": "Trưởng Nhóm • Full-Stack & Database Architect",
-    "about_member2_ribbon": "THÀNH VIÊN 02 • CO-FOUNDER & UI/UX LEAD",
-    "about_member2_role": "Đồng Sáng Lập • UI/UX & Frontend Architect",
+    "about_hero_subtitle": "Nền tảng thương mại điện tử Full-stack chuyên biệt cho cộng đồng sưu tầm xe die-cast 1:64 (Mini GT, Pop Race, Kaido House, LBWK), tích hợp Bé Bot AI 4 tầng, cổng thanh toán VietQR PayOS tự động 24/7 (tự hủy quá 5 phút), chuẩn hóa địa chỉ 63/34 tỉnh thành sáp nhập và quản trị vận hành SPX Express thời gian thực.",
+    "about_stat_tests": "Test tự động Pass",
+    "about_stat_ai": "Bé Bot AI dự phòng",
+    "about_stat_addr": "Tỉnh thành cũ & mới",
+    "about_stat_vip": "VIP & Điểm thưởng",
+    "about_stat_qr": "Giữ kho PayOS tự động",
+    "about_stat_pay": "Duyệt VietQR tức thì",
+    "about_member1_ribbon": "THÀNH VIÊN 01 • TRƯỞNG NHÓM & FULL-STACK LEAD",
+    "about_member1_role": "Trưởng Nhóm • Full-Stack Developer & System Architect",
+    "about_member2_ribbon": "THÀNH VIÊN 02 • CỐ VẤN NGHIỆP VỤ & KIỂM THỬ (BA / QA)",
+    "about_member2_role": "Thành Viên • Cố Vấn Nghiệp Vụ Bán Hàng, Quy Trình Đơn & UAT",
     "about_org": "Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng",
     "about_tasks_heading": "Hạng mục phụ trách chính trong dự án:",
-    "about_m1_t1": "Kiến trúc CSDL & Backend API: Thiết kế lược đồ cơ sở dữ liệu quan hệ trên PostgreSQL và xây dựng hệ thống RESTful API Node.js + Express.",
-    "about_m1_t2": "Nghiệp vụ Đặt cọc & Thanh toán VietQR: Xây dựng thuật toán tính cọc giữ slot 30%–35%, áp dụng mã giảm giá/voucher, phí bảo vệ hộp PVC và tự động sinh mã QR PayOS chính xác từng đơn.",
-    "about_m1_t3": "Đồng bộ Thời gian thực (Real-time Sync): Phát triển cơ chế đồng bộ đa thiết bị giữa Cổng Quản Trị Admin và Storefront giúp cập nhật đơn hàng & mã vận đơn SPX Express ngay lập tức.",
-    "about_m1_t4": "Bảo mật & Phân quyền: Xây dựng cơ chế xác thực JWT, phân tách phiên đăng nhập Admin và Khách hàng an toàn.",
-    "about_m2_t1": "Thiết kế Giao diện Chuẩn Collector 1:64: Xây dựng bố cục chuyên sâu gồm Liberty Walk (LB★WORKS) Widebody Zone, IMSA GT3 & Formula 1 Motorsport Paddock và Collector Hub.",
-    "about_m2_t2": "Tối ưu Box Card Xe & Hiệu ứng Tương tác: Thiết kế thẻ sản phẩm hiển thị đầy đủ SKU, Hãng, Quy cách đóng gói (Hộp giấy / Vỉ Blister), Giá niêm yết vs Khuyến mãi cùng hiệu ứng Radar Hotspot.",
-    "about_m2_t3": "Hệ thống Đa ngôn ngữ & Giao diện Sáng/Tối: Triển khai bộ chuyển đổi Dark Mode / Light Mode và chuyển ngữ trực tiếp Tiếng Việt (VN) / Tiếng Anh (EN) đồng bộ trên Storefront & Admin.",
-    "about_m2_t4": "Trải nghiệm Di động (Mobile UX): Tối ưu bố cục đa thiết bị, thanh điều hướng đáy (Sticky Mobile Bottom Bar) và quy trình thanh toán mượt mà.",
+    "about_m1_t1": "Kiến trúc Backend & CSDL: Thiết kế lược đồ Supabase PostgreSQL, RESTful API Node.js/Express, khóa giao dịch tồn kho (FOR UPDATE), Idempotency-Key & 18 bài test tự động.",
+    "about_m1_t2": "Bé Bot AI 4 Tầng & Thanh toán PayOS: Xây dựng trợ lý AI gọi tool DB (Gemini 3.x ➔ Groq ➔ Cloudflare ➔ Local Mini-Agent), kiểm tra địa chỉ 63/34 tỉnh thành và cổng VietQR tự động hủy quá 5 phút.",
+    "about_m1_t3": "Cổng Quản Trị 360° & Storefront: Triển khai toàn bộ giao diện Light/Dark song ngữ, đồng bộ đa thiết bị, Hồ sơ Khách Hàng 360°, Phân tích quan tâm, Voucher VIP & vận đơn SPX Express.",
+    "about_m1_t4": "Bảo mật, Phân quyền & Triển khai: Xây dựng xác thực JWT, mã PIN 6 số bảo vệ Super Admin, Nhật ký hoạt động (Audit Log), tài liệu Swagger API và deploy lên Vercel Cloud.",
+    "about_m2_t1": "Phân tích Nghiệp vụ Đơn hàng & Thanh toán: Tư vấn luồng bán thực tế cho shop mô hình 1:64 — đặt cọc Pre-Order 30%, thanh toán Full 100% VietQR, quy tắc giữ đơn 5 phút và quy trình giao vận SPX Express.",
+    "about_m2_t2": "Chính sách Bán hàng & Kịch bản CSKH: Đề xuất cơ cấu 5 hạng VIP Collector, ngưỡng áp Voucher, chính sách bảo hành/không thu xe ký gửi và kịch bản tư vấn khách hàng làm nền tri thức cho Bé Bot AI.",
+    "about_m2_t3": "Chuẩn hóa Dữ liệu Sản phẩm 1:64: Phối hợp rà soát mã SKU (MGT/PR/KH), phân loại bản Hộp giấy (Box) vs Vỉ nhựa (Card), mức giá niêm yết/khuyến mãi và bộ sưu tập Showroom.",
+    "about_m2_t4": "Kiểm thử Trải nghiệm Thực tế (UAT): Đóng vai khách mua & vận hành shop để test xuyên suốt đặt hàng, quét QR, tích điểm VIP, tra cứu đơn trên điện thoại và góp ý tối ưu trải nghiệm.",
+    "about_arch_heading": "Kiến Trúc Hệ Thống & Luồng Vận Hành Khép Kín",
+    "about_flow1_t": "Storefront & Bé Bot AI",
+    "about_flow1_d": "Khách xem xe Box/Card, hỏi Bé Bot 4 tầng, kiểm địa chỉ 63/34 tỉnh và chốt đơn nhanh.",
+    "about_flow2_t": "Express API & Bảo Mật",
+    "about_flow2_d": "Kiểm tra JWT, Rate Limit, Idempotency-Key chống đặt trùng và xác thực Voucher/VIP.",
+    "about_flow3_t": "Supabase & PayOS 24/7",
+    "about_flow3_d": "Khóa kho FOR UPDATE, sinh VietQR giữ xe 5 phút, Webhook duyệt đơn & báo Chat tự động.",
+    "about_flow4_t": "Admin 360° & SPX Express",
+    "about_flow4_d": "Admin quản lý Hồ sơ 360°, gắn mã vận đơn SPX, khách nhận thông báo & tích điểm VIP ngay.",
     "about_features_heading": "Tổng Quan Đề Tài & Các Chức Năng Trọng Tâm Của Hệ Thống",
-    "about_f1_title": "1. Chuẩn Hóa Thông Tin Mô Hình 1:64",
-    "about_f1_desc": "Mỗi mẫu xe đều quản lý chi tiết Mã SKU quốc tế (MGT/PR/KH), số thứ tự phát hành, quy cách hộp (Box / Blister / Acrylic), tay lái (LHD/RHD) và thanh tiến độ suất cọc Quota %.",
-    "about_f2_title": "2. Linh Hoạt Chế Độ Giá Niêm Yết & Giảm Giá",
-    "about_f2_desc": "Admin dễ dàng chọn chế độ Không giảm giá (Giá niêm yết chính hãng) hoặc bật khuyến mãi theo % (-5%, -10%, -15%, -20%) và tự động tính tiền cọc 30% chỉ với 1 cú nhấp chuột.",
-    "about_f3_title": "3. Tiện Ích Gom Đơn Box Saver & Protector",
-    "about_f3_desc": "Đáp ứng đúng thói quen của người chơi Mini GT: hỗ trợ gom nhiều đợt xe lưu kho chờ ship chung 1 kiện, tùy chọn mua kèm hộp nhựa PVC chống cấn góc và áp mã Voucher trực tiếp.",
-    "about_f4_title": "4. Vận Hành Đơn Hàng & SPX Real-time",
-    "about_f4_desc": "Quy trình khép kín 4 bước: Đặt đơn ➔ Quét mã VietQR MB Bank / PayOS ➔ Admin duyệt & cấp mã vận đơn SPX Express ➔ Khách hàng nhận thông báo tức thì.",
+    "about_f1_title": "1. Chuẩn Hóa Kho Mô Hình 1:64 (Box & Card)",
+    "about_f1_desc": "Quản lý chi tiết mã SKU quốc tế (MGT/PR/KH), tồn kho tách riêng bản Hộp giấy (Box) & Vỉ nhựa (Card), chỉnh tồn kho nhanh inline và thao tác hàng loạt.",
+    "about_f2_title": "2. PayOS VietQR 24/7 & Giữ Kho 5 Phút",
+    "about_f2_desc": "Hỗ trợ thanh toán Full 100% hoặc Đặt cọc 30% + COD tự động qua PayOS Webhook; tự cảnh báo phút cuối và tự động hủy hoàn kho nếu quá 5 phút chưa thanh toán.",
+    "about_f3_title": "3. Bé Bot AI 4 Tầng & Địa Chỉ 63/34 Tỉnh",
+    "about_f3_desc": "Tự động luân chuyển Gemini 3.x ➔ Groq ➔ Cloudflare ➔ PostgreSQL Mini-Agent không gián đoạn; tự đối chiếu chuẩn địa chỉ 63 tỉnh cũ & 34 tỉnh mới sáp nhập khi lên đơn.",
+    "about_f4_title": "4. Hồ Sơ Khách Hàng 360° & Phân Tích Quan Tâm",
+    "about_f4_desc": "Xem trọn lịch sử đơn, điểm thưởng, ghi chú nội bộ và lịch sử Chat AI của từng khách; đo tỷ lệ chốt (CVR%) và lọc Lead nóng xem nhiều chưa mua.",
+    "about_f5_title": "5. Hạng VIP 5 Cấp, Voucher & Bản Tin Mở Cọc",
+    "about_f5_desc": "Tự động xét 5 hạng VIP theo chi tiêu thực (không gồm ship), tích điểm đổi quà, quản lý mã giảm giá thông minh và gửi email mở cọc theo từng chủ đề quan tâm.",
+    "about_f6_title": "6. Bảo Mật Đa Lớp & 18 Kịch Bản Kiểm Thử",
+    "about_f6_desc": "Phân quyền Super Admin cố định kèm mã PIN 6 số, Nhật ký hoạt động (Audit Log), chống race-condition bằng advisory lock và 18 bài test tự động đạt 100%.",
     "auth_denied_title": "TỪ CHỐI TRUY CẬP: Không có quyền Quản trị!",
     "auth_denied_default": "Tài khoản này không có quyền Quản trị viên.",
     "auth_denied_back_btn": "Quay Về Trang Mua Sắm",
@@ -1500,30 +1519,49 @@
     "chat_admin_name": "Store Admin",
     "about_badge": "WEB DESIGN CAPSTONE PROJECT • LAC HONG UNIVERSITY (LHU)",
     "about_hero_title": "1:64 DIECAST E-COMMERCE & PRE-ORDER MANAGEMENT PLATFORM — MINI GT STORE BIEN HOA",
-    "about_hero_subtitle": "A specialized Full-stack e-commerce solution for 1:64 diecast collectors (Mini GT, Pop Race, Kaido House, Tarmac Works), featuring global Pre-Order deposit workflows, automated VietQR PayOS generation, and real-time SPX Express shipment tracking.",
-    "about_member1_ribbon": "MEMBER 01 • PROJECT LEADER",
-    "about_member1_role": "Team Lead • Full-Stack & Database Architect",
-    "about_member2_ribbon": "MEMBER 02 • CO-FOUNDER & UI/UX LEAD",
-    "about_member2_role": "Co-Founder • UI/UX & Frontend Architect",
+    "about_hero_subtitle": "A specialized Full-stack e-commerce platform for 1:64 diecast collectors (Mini GT, Pop Race, Kaido House, LBWK), featuring a 4-Tier AI Assistant, automated 24/7 PayOS VietQR payments (with 5-minute auto-cancel), 63/34 Vietnam province address validation, and real-time SPX Express fulfillment.",
+    "about_stat_tests": "Automated Tests Pass",
+    "about_stat_ai": "4-Tier AI Cascade",
+    "about_stat_addr": "VN Provinces (Old/New)",
+    "about_stat_vip": "VIP Tiers & Loyalty",
+    "about_stat_qr": "PayOS Stock Hold",
+    "about_stat_pay": "Instant VietQR Approval",
+    "about_member1_ribbon": "MEMBER 01 • PROJECT LEADER & FULL-STACK LEAD",
+    "about_member1_role": "Team Lead • Full-Stack Developer & System Architect",
+    "about_member2_ribbon": "MEMBER 02 • BUSINESS ANALYST & QA (BA / QA)",
+    "about_member2_role": "Member • E-Commerce Business Advisor, Order Workflow & UAT",
     "about_org": "Faculty of Information Technology — Lac Hong University",
     "about_tasks_heading": "Key Project Responsibilities:",
-    "about_m1_t1": "Database & Backend API Architecture: Designed relational PostgreSQL schema and built RESTful APIs with Node.js & Express.",
-    "about_m1_t2": "Pre-Order Deposit & VietQR Checkout: Built 30%–35% deposit calculation, coupon/VIP voucher validation, PVC protector fee, and automated PayOS VietQR links.",
-    "about_m1_t3": "Multi-Device Real-Time Synchronization: Built bidirectional synchronization between Admin Portal and Storefront for instant order & SPX tracking updates.",
-    "about_m1_t4": "Security & Role Isolation: Implemented JWT authentication with strict separation between Admin and Customer sessions.",
-    "about_m2_t1": "1:64 Collector UI Design: Crafted Liberty Walk (LB★WORKS) Widebody Zone, IMSA GT3 & F1 Motorsport Paddock, and Collector Hub sections.",
-    "about_m2_t2": "Diecast Card & Interactive UX: Engineered detailed model cards showing SKU, Brand, Packaging (Box / Blister Card), discount pricing, and banner hotspots.",
-    "about_m2_t3": "Bilingual i18n & Dark/Light Theme: Built live Dark/Light mode and Vietnamese/English switching synchronized across Storefront and Admin.",
-    "about_m2_t4": "Mobile-First UX: Optimized responsive layouts, sticky mobile bottom navigation bar, and streamlined checkout flows.",
+    "about_m1_t1": "Backend & Database Architecture: Designed Supabase PostgreSQL schema, Node.js/Express RESTful APIs, FOR UPDATE inventory locking, Idempotency-Key & 18 automated tests.",
+    "about_m1_t2": "4-Tier AI Assistant & PayOS Checkout: Built DB tool-calling AI (Gemini 3.x ➔ Groq ➔ Cloudflare ➔ Local Mini-Agent), 63/34 Vietnamese address validator, and 5-minute PayOS VietQR lifecycle.",
+    "about_m1_t3": "Admin 360° Portal & Storefront: Built responsive Light/Dark bilingual UI, multi-device sync, Customer 360° profiles, Interest Analytics, VIP Vouchers & SPX fulfillment.",
+    "about_m1_t4": "Security, RBAC & Deployment: Implemented JWT auth, 6-digit Super Admin PIN, Audit Logs, Swagger OpenAPI docs, and Vercel Cloud production deployment.",
+    "about_m2_t1": "Order & Payment Business Analysis: Advised real-world 1:64 retail workflows — 30% Pre-Order deposits, 100% VietQR full payments, 5-minute hold rules, and SPX Express shipping operations.",
+    "about_m2_t2": "Retail Policies & Support Playbook: Proposed the 5-tier Collector VIP structure, voucher thresholds, warranty/no-trade-in policies, and customer Q&A scenarios powering the AI Assistant.",
+    "about_m2_t3": "1:64 Product Data Standardization: Reviewed SKU conventions (MGT/PR/KH), Box vs Blister Card packaging variants, MSRP/discount tiers, and showroom collections.",
+    "about_m2_t4": "User Acceptance Testing (UAT): Tested end-to-end ordering, QR payments, VIP rewards, and mobile tracking from both customer and store-owner perspectives.",
+    "about_arch_heading": "System Architecture & Closed-Loop Fulfillment Flow",
+    "about_flow1_t": "Storefront & AI Bot",
+    "about_flow1_d": "Collectors browse Box/Card models, chat with 4-tier AI, validate 63/34 addresses & order.",
+    "about_flow2_t": "Express API & Security",
+    "about_flow2_d": "Enforces JWT, Rate Limiting, Idempotency-Key deduplication, and VIP/Voucher validation.",
+    "about_flow3_t": "Supabase & PayOS 24/7",
+    "about_flow3_d": "Locks stock via FOR UPDATE, holds QR for 5 mins, confirms via Webhook & notifies Chat.",
+    "about_flow4_t": "Admin 360° & SPX Express",
+    "about_flow4_d": "Admins inspect 360° profiles, assign SPX tracking codes, and award VIP loyalty points.",
     "about_features_heading": "Project Overview & Core System Capabilities",
-    "about_f1_title": "1. Standardized 1:64 Diecast Catalog",
-    "about_f1_desc": "Manages international SKUs (MGT/PR/KH), release numbers, packaging (Box / Blister / Acrylic), steering side (LHD/RHD), and Pre-Order quota progress.",
-    "about_f2_title": "2. Flexible Retail & Percentage Discount Pricing",
-    "about_f2_desc": "Admins can toggle between official MSRP or direct percentage discounts (-5% to -25%) with automatic 30% deposit calculation.",
-    "about_f3_title": "3. Box Saver Consolidation & PVC Protectors",
-    "about_f3_desc": "Tailored for Mini GT collectors: supports combining multiple pre-order releases, optional PVC box protectors, and VIP voucher stacking.",
-    "about_f4_title": "4. Real-Time Order & SPX Fulfillment",
-    "about_f4_desc": "Closed-loop 4-step workflow: Place Order ➔ Scan VietQR PayOS ➔ Admin Approves & Assigns SPX Waybill ➔ Instant Customer Notification.",
+    "about_f1_title": "1. Standardized 1:64 Inventory (Box & Card)",
+    "about_f1_desc": "Tracks international SKUs (MGT/PR/KH), separate Box & Blister Card stock levels, inline quick stock adjustment, and bulk actions.",
+    "about_f2_title": "2. 24/7 PayOS VietQR & 5-Min Stock Hold",
+    "about_f2_desc": "Supports 100% full transfer or 30% deposit + COD via PayOS Webhook; warns in the final minute and auto-cancels to restore stock after 5 minutes.",
+    "about_f3_title": "3. 4-Tier AI Assistant & 63/34 VN Addresses",
+    "about_f3_desc": "Cascades seamlessly across Gemini 3.x ➔ Groq ➔ Cloudflare ➔ PostgreSQL Mini-Agent with smart validation of old 63 and merged 34 Vietnamese provinces.",
+    "about_f4_title": "4. Customer 360° & Interest Analytics",
+    "about_f4_desc": "Unified modal showing orders, VIP progress, loyalty transactions, internal notes, AI chat, and product conversion/hot-lead analytics.",
+    "about_f5_title": "5. 5-Tier VIP, Vouchers & Release Newsletters",
+    "about_f5_desc": "Auto-calculates 5 VIP tiers from delivered goods spend, manages smart coupons, loyalty rewards, and topic-targeted pre-order email waves.",
+    "about_f6_title": "6. Multi-Layer Security & 18 Automated Tests",
+    "about_f6_desc": "Protected Super Admin RBAC with 6-digit PIN, Audit Logs, PostgreSQL advisory locks, and 18/18 passing automated tests.",
     "auth_denied_title": "ACCESS DENIED: Admin privileges required!",
     "auth_denied_default": "This account does not have Administrator privileges.",
     "auth_denied_back_btn": "Return to Storefront",
@@ -3826,6 +3864,35 @@
     }
     else if (tabId === 'audit-logs') loadAuditLogs();
     else if (tabId === 'user-insights') loadUserInsights(1);
+    else if (tabId === 'about') animateAboutProjectPane();
+  }
+
+  function animateAboutProjectPane() {
+    const pane = document.getElementById('pane-about');
+    if (!pane) return;
+    pane.classList.remove('is-animated');
+    void pane.offsetWidth;
+    pane.classList.add('is-animated');
+
+    pane.querySelectorAll('.about-countup[data-target]').forEach((el) => {
+      const target = Math.max(0, parseInt(el.dataset.target || '0', 10));
+      const startTime = performance.now();
+      const duration = 650;
+      const step = (now) => {
+        const p = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = String(Math.round(target * eased));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+
+    pane.querySelectorAll('.about-prog-fill[data-width]').forEach((bar) => {
+      bar.style.width = '0%';
+      requestAnimationFrame(() => {
+        bar.style.width = `${Math.min(100, Number(bar.dataset.width || 100))}%`;
+      });
+    });
   }
 
   function toggleSidebar() {

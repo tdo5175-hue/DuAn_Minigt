@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261228_06">
+  <link rel="stylesheet" href="css/admin.css?v=20261228_07">
   <script>
     (function() {
       try {
@@ -2007,123 +2007,258 @@
         </div>
       </section>
 
-      <!-- PANE 7: GIỚI THIỆU ĐỀ TÀI & NHÓM THỰC HIỆN DỰ ÁN (ĐỖ QUỐC THỊNH & NGUYỄN ĐÌNH NAM) -->
-      <section class="tab-pane" id="pane-about" style="display: none;">
-        <!-- Hero Overview -->
-        <div class="about-project-hero">
-          <div class="about-project-badge">
-            <i class="fa-solid fa-award"></i> <span data-i18n="about_badge">ĐỒ ÁN MÔN HỌC THIẾT KẾ WEB • TRƯỜNG ĐẠI HỌC LẠC HỒNG (LHU)</span>
+      <!-- PANE 7: GIỚI THIỆU ĐỀ TÀI & NHÓM THỰC HIỆN DỰ ÁN (ĐỖ QUỐC THỊNH & NGÔ HOÀNG MẠNH CHIẾN) -->
+      <section class="tab-pane about-pane-v2" id="pane-about" style="display: none;">
+        <!-- Hero Overview (Motorsport Carbon + Animated Shimmer + Live Count-Up Metrics) -->
+        <div class="about-project-hero about-hero-v2">
+          <div class="about-hero-shimmer" aria-hidden="true"></div>
+          <div class="about-hero-top-row">
+            <div class="about-project-badge">
+              <i class="fa-solid fa-award"></i> <span data-i18n="about_badge">ĐỒ ÁN MÔN HỌC THIẾT KẾ WEB • TRƯỜNG ĐẠI HỌC LẠC HỒNG (LHU)</span>
+            </div>
+            <span class="about-live-pill"><span class="about-live-dot"></span> Production Live • Vercel &amp; Supabase</span>
           </div>
           <h2 class="about-project-title" data-i18n="about_hero_title">
             XÂY DỰNG HỆ THỐNG THƯƠNG MẠI ĐIỆN TỬ &amp; QUẢN LÝ ĐẶT CỌC XE MÔ HÌNH TỈ LỆ 1:64 — MINI GT STORE BIÊN HÒA
           </h2>
           <p class="about-project-subtitle" data-i18n="about_hero_subtitle">
-            Giải pháp thương mại điện tử Full-stack chuyên biệt cho cộng đồng sưu tầm xe mô hình tĩnh tỉ lệ 1:64 (Mini GT, Pop Race, Kaido House, Tarmac Works), kết hợp quy trình đặt cọc Pre-order theo đợt phát hành toàn cầu, tự động tạo mã VietQR MB Bank và đồng bộ lộ trình giao vận SPX Express thời gian thực.
+            Nền tảng thương mại điện tử Full-stack chuyên biệt cho cộng đồng sưu tầm xe die-cast 1:64 (Mini GT, Pop Race, Kaido House, LBWK), tích hợp Bé Bot AI 4 tầng, cổng thanh toán VietQR PayOS tự động 24/7 (tự hủy quá 5 phút), chuẩn hóa địa chỉ 63/34 tỉnh thành sáp nhập và quản trị vận hành SPX Express thời gian thực.
           </p>
           <div class="about-tech-pills">
             <span><i class="fa-brands fa-html5"></i> HTML5 / CSS3 Modern UI</span>
-            <span><i class="fa-brands fa-js"></i> JavaScript ES6+ &amp; BroadcastChannel</span>
+            <span><i class="fa-brands fa-js"></i> JavaScript ES6+ &amp; Realtime Sync</span>
             <span><i class="fa-brands fa-node-js"></i> Node.js &amp; Express API</span>
             <span><i class="fa-solid fa-database"></i> Supabase PostgreSQL</span>
-            <span><i class="fa-solid fa-qrcode"></i> VietQR MB Bank / PayOS API</span>
-            <span><i class="fa-solid fa-truck-fast"></i> SPX Express Tracking</span>
+            <span><i class="fa-solid fa-robot"></i> 4-Tier AI (Gemini / Groq / CF)</span>
+            <span><i class="fa-solid fa-qrcode"></i> PayOS VietQR 24/7</span>
+            <span><i class="fa-solid fa-shield-halved"></i> JWT + PIN 6 Số + Swagger</span>
+          </div>
+
+          <!-- 6 Animated Metrics -->
+          <div class="about-metrics-strip">
+            <div class="about-metric-box">
+              <div class="about-metric-num"><span class="about-countup" data-target="18">18</span><small>/18</small></div>
+              <div class="about-metric-lbl" data-i18n="about_stat_tests">Test tự động Pass</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-num"><span class="about-countup" data-target="4">4</span><small> Tầng</small></div>
+              <div class="about-metric-lbl" data-i18n="about_stat_ai">Bé Bot AI dự phòng</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-num"><span class="about-countup" data-target="63">63</span><small>/34</small></div>
+              <div class="about-metric-lbl" data-i18n="about_stat_addr">Tỉnh thành cũ &amp; mới</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-num"><span class="about-countup" data-target="5">5</span><small> Hạng</small></div>
+              <div class="about-metric-lbl" data-i18n="about_stat_vip">VIP &amp; Điểm thưởng</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-num"><span class="about-countup" data-target="5">5</span><small> Phút</small></div>
+              <div class="about-metric-lbl" data-i18n="about_stat_qr">Giữ kho PayOS tự động</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-num"><span class="about-countup" data-target="24">24</span><small>/7</small></div>
+              <div class="about-metric-lbl" data-i18n="about_stat_pay">Duyệt VietQR tức thì</div>
+            </div>
           </div>
         </div>
 
         <!-- 2 FOUNDING AUTHORS SHOWCASE -->
-        <div class="authors-showcase-grid">
+        <div class="authors-showcase-grid about-stagger-group">
           <!-- Thành viên 1: Đỗ Quốc Thịnh -->
-          <div class="author-profile-card">
-            <div class="author-card-header-ribbon" data-i18n="about_member1_ribbon">THÀNH VIÊN 01 • PROJECT LEADER</div>
+          <div class="author-profile-card about-author-card-v2 is-leader">
+            <div class="author-card-header-ribbon">
+              <span data-i18n="about_member1_ribbon">THÀNH VIÊN 01 • TRƯỞNG NHÓM &amp; FULL-STACK LEAD</span>
+              <button type="button" class="author-mssv-btn" onclick="copyTextToClipboard('526000409', 'Đã sao chép MSSV 526000409')" title="Bấm sao chép MSSV">
+                <i class="fa-solid fa-id-card"></i> MSSV: 526000409
+              </button>
+            </div>
             <div class="author-card-top">
-              <div class="author-photo-frame">
+              <div class="author-photo-frame about-avatar-glow is-red">
                 <img src="../image/DoQuocThinh_anhthe.jpg" alt="Đỗ Quốc Thịnh" class="author-photo" onerror="this.src='../image/logo-minigt.webp'">
                 <span class="author-verified-badge" title="Xác thực Tác giả Đề tài"><i class="fa-solid fa-check"></i></span>
               </div>
               <div class="author-identity">
-                <span class="author-role-tag"><i class="fa-solid fa-crown"></i> <span data-i18n="about_member1_role">Trưởng Nhóm • Full-Stack &amp; Database Architect</span></span>
+                <span class="author-role-tag"><i class="fa-solid fa-crown"></i> <span data-i18n="about_member1_role">Trưởng Nhóm • Full-Stack Developer &amp; System Architect</span></span>
                 <h3 class="author-full-name">Đỗ Quốc Thịnh</h3>
                 <div class="author-org"><i class="fa-solid fa-building-columns"></i> <span data-i18n="about_org">Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng</span></div>
                 <div class="author-contact-pills">
-                  <span><i class="fa-solid fa-server"></i> Supabase PostgreSQL Cloud</span>
-                  <span><i class="fa-solid fa-credit-card"></i> VietQR / PayOS Integration</span>
+                  <span><i class="fa-solid fa-server"></i> Node.js / PostgreSQL</span>
+                  <span><i class="fa-solid fa-robot"></i> Bé Bot AI 4 Tầng</span>
+                  <span><i class="fa-solid fa-qrcode"></i> PayOS &amp; Security</span>
                 </div>
               </div>
             </div>
             <div class="author-card-body">
               <h4><i class="fa-solid fa-list-check"></i> <span data-i18n="about_tasks_heading">Hạng mục phụ trách chính trong dự án:</span></h4>
               <ul class="author-task-list">
-                <li data-i18n="about_m1_t1">Kiến trúc CSDL &amp; Backend API: Thiết kế lược đồ cơ sở dữ liệu quan hệ trên PostgreSQL và xây dựng hệ thống RESTful API Node.js + Express.</li>
-                <li data-i18n="about_m1_t2">Nghiệp vụ Đặt cọc &amp; Thanh toán VietQR: Xây dựng thuật toán tính cọc giữ slot 30%–35%, áp dụng mã giảm giá/voucher, phí bảo vệ hộp PVC và tự động sinh mã QR PayOS chính xác từng đơn.</li>
-                <li data-i18n="about_m1_t3">Đồng bộ Thời gian thực (Real-time Sync): Phát triển cơ chế đồng bộ đa thiết bị giữa Cổng Quản Trị Admin và Storefront giúp cập nhật đơn hàng &amp; mã vận đơn SPX Express ngay lập tức.</li>
-                <li data-i18n="about_m1_t4">Bảo mật &amp; Phân quyền: Xây dựng cơ chế xác thực JWT, phân tách phiên đăng nhập Admin và Khách hàng an toàn.</li>
+                <li data-i18n="about_m1_t1">Kiến trúc Backend &amp; CSDL: Thiết kế lược đồ Supabase PostgreSQL, RESTful API Node.js/Express, khóa giao dịch tồn kho (FOR UPDATE), Idempotency-Key &amp; 18 bài test tự động.</li>
+                <li data-i18n="about_m1_t2">Bé Bot AI 4 Tầng &amp; Thanh toán PayOS: Xây dựng trợ lý AI gọi tool DB (Gemini 3.x ➔ Groq ➔ Cloudflare ➔ Local Mini-Agent), kiểm tra địa chỉ 63/34 tỉnh thành và cổng VietQR tự động hủy quá 5 phút.</li>
+                <li data-i18n="about_m1_t3">Cổng Quản Trị 360° &amp; Storefront: Triển khai toàn bộ giao diện Light/Dark song ngữ, đồng bộ đa thiết bị, Hồ sơ Khách Hàng 360°, Phân tích quan tâm, Voucher VIP &amp; vận đơn SPX Express.</li>
+                <li data-i18n="about_m1_t4">Bảo mật, Phân quyền &amp; Triển khai: Xây dựng xác thực JWT, mã PIN 6 số bảo vệ Super Admin, Nhật ký hoạt động (Audit Log), tài liệu Swagger API và deploy lên Vercel Cloud.</li>
               </ul>
             </div>
           </div>
 
-          <!-- Thành viên 2: Nguyễn Đình Nam -->
-          <div class="author-profile-card">
-            <div class="author-card-header-ribbon ribbon-blue" data-i18n="about_member2_ribbon">THÀNH VIÊN 02 • CO-FOUNDER &amp; UI/UX LEAD</div>
+          <!-- Thành viên 2: Ngô Hoàng Mạnh Chiến -->
+          <div class="author-profile-card about-author-card-v2 is-partner">
+            <div class="author-card-header-ribbon ribbon-blue">
+              <span data-i18n="about_member2_ribbon">THÀNH VIÊN 02 • CỐ VẤN NGHIỆP VỤ &amp; KIỂM THỬ (BA / QA)</span>
+              <button type="button" class="author-mssv-btn" onclick="copyTextToClipboard('526000364', 'Đã sao chép MSSV 526000364')" title="Bấm sao chép MSSV">
+                <i class="fa-solid fa-id-card"></i> MSSV: 526000364
+              </button>
+            </div>
             <div class="author-card-top">
-              <div class="author-photo-frame">
-                <img src="../image/Anh_The_Dinh_Nam.jpg" alt="Nguyễn Đình Nam" class="author-photo" onerror="this.src='../image/logo-minigt.webp'">
+              <div class="author-photo-frame about-avatar-glow is-blue">
+                <img src="../image/anh_the_manh_chien.jpg" alt="Ngô Hoàng Mạnh Chiến" class="author-photo" onerror="this.src='../image/logo-minigt.webp'">
                 <span class="author-verified-badge badge-blue" title="Xác thực Tác giả Đề tài"><i class="fa-solid fa-check"></i></span>
               </div>
               <div class="author-identity">
-                <span class="author-role-tag tag-blue"><i class="fa-solid fa-wand-magic-sparkles"></i> <span data-i18n="about_member2_role">Đồng Sáng Lập • UI/UX &amp; Frontend Architect</span></span>
-                <h3 class="author-full-name">Nguyễn Đình Nam</h3>
+                <span class="author-role-tag tag-blue"><i class="fa-solid fa-briefcase"></i> <span data-i18n="about_member2_role">Thành Viên • Cố Vấn Nghiệp Vụ Bán Hàng, Quy Trình Đơn &amp; UAT</span></span>
+                <h3 class="author-full-name">Ngô Hoàng Mạnh Chiến</h3>
                 <div class="author-org"><i class="fa-solid fa-building-columns"></i> <span data-i18n="about_org">Khoa Công Nghệ Thông Tin — Đại học Lạc Hồng</span></div>
                 <div class="author-contact-pills">
-                  <span><i class="fa-solid fa-palette"></i> Design System &amp; Dark/Light Mode</span>
-                  <span><i class="fa-solid fa-mobile-screen-button"></i> Mobile-First Responsive</span>
+                  <span><i class="fa-solid fa-clipboard-check"></i> Nghiệp Vụ Đơn &amp; Pre-Order</span>
+                  <span><i class="fa-solid fa-gem"></i> Chính Sách VIP &amp; CSKH</span>
+                  <span><i class="fa-solid fa-vial-circle-check"></i> Kiểm Thử UAT</span>
                 </div>
               </div>
             </div>
             <div class="author-card-body">
               <h4><i class="fa-solid fa-list-check"></i> <span data-i18n="about_tasks_heading">Hạng mục phụ trách chính trong dự án:</span></h4>
               <ul class="author-task-list">
-                <li data-i18n="about_m2_t1">Thiết kế Giao diện Chuẩn Collector 1:64: Xây dựng bố cục chuyên sâu gồm Liberty Walk (LB★WORKS) Widebody Zone, IMSA GT3 &amp; Formula 1 Motorsport Paddock và Collector Hub.</li>
-                <li data-i18n="about_m2_t2">Tối ưu Box Card Xe &amp; Hiệu ứng Tương tác: Thiết kế thẻ sản phẩm hiển thị đầy đủ SKU, Hãng, Quy cách đóng gói (Hộp giấy / Vỉ Blister), Giá niêm yết vs Khuyến mãi cùng hiệu ứng Radar Hotspot.</li>
-                <li data-i18n="about_m2_t3">Hệ thống Đa ngôn ngữ &amp; Giao diện Sáng/Tối: Triển khai bộ chuyển đổi Dark Mode / Light Mode và chuyển ngữ trực tiếp Tiếng Việt (VN) / Tiếng Anh (EN) đồng bộ trên Storefront &amp; Admin.</li>
-                <li data-i18n="about_m2_t4">Trải nghiệm Di động (Mobile UX): Tối ưu bố cục đa thiết bị, thanh điều hướng đáy (Sticky Mobile Bottom Bar) và quy trình thanh toán mượt mà.</li>
+                <li data-i18n="about_m2_t1">Phân tích Nghiệp vụ Đơn hàng &amp; Thanh toán: Tư vấn luồng bán thực tế cho shop mô hình 1:64 — đặt cọc Pre-Order 30%, thanh toán Full 100% VietQR, quy tắc giữ đơn 5 phút và quy trình giao vận SPX Express.</li>
+                <li data-i18n="about_m2_t2">Chính sách Bán hàng &amp; Kịch bản CSKH: Đề xuất cơ cấu 5 hạng VIP Collector, ngưỡng áp Voucher, chính sách bảo hành/không thu xe ký gửi và kịch bản tư vấn khách hàng làm nền tri thức cho Bé Bot AI.</li>
+                <li data-i18n="about_m2_t3">Chuẩn hóa Dữ liệu Sản phẩm 1:64: Phối hợp rà soát mã SKU (MGT/PR/KH), phân loại bản Hộp giấy (Box) vs Vỉ nhựa (Card), mức giá niêm yết/khuyến mãi và bộ sưu tập Showroom.</li>
+                <li data-i18n="about_m2_t4">Kiểm thử Trải nghiệm Thực tế (UAT): Đóng vai khách mua &amp; vận hành shop để test xuyên suốt đặt hàng, quét QR, tích điểm VIP, tra cứu đơn trên điện thoại và góp ý tối ưu trải nghiệm.</li>
               </ul>
             </div>
           </div>
         </div>
 
-        <!-- CHI TIẾT ĐỀ TÀI & ĐIỂM NỔI BẬT -->
+        <!-- SƠ ĐỒ KIẾN TRÚC & LUỒNG VẬN HÀNH KHÉP KÍN -->
+        <div class="admin-card about-arch-card" style="margin-top: 1.5rem;">
+          <div class="admin-card-header">
+            <h3 class="admin-card-title"><i class="fa-solid fa-diagram-project" style="color:#2563eb;"></i> <span data-i18n="about_arch_heading">Kiến Trúc Hệ Thống &amp; Luồng Vận Hành Khép Kín</span></h3>
+            <span class="about-arch-pill"><i class="fa-solid fa-bolt"></i> Zero-Oversell • Real-time</span>
+          </div>
+          <div class="about-flow-grid">
+            <div class="about-flow-step">
+              <div class="about-flow-num">01</div>
+              <div class="about-flow-ico is-blue"><i class="fa-solid fa-robot"></i></div>
+              <h4 data-i18n="about_flow1_t">Storefront &amp; Bé Bot AI</h4>
+              <p data-i18n="about_flow1_d">Khách xem xe Box/Card, hỏi Bé Bot 4 tầng, kiểm địa chỉ 63/34 tỉnh và chốt đơn nhanh.</p>
+            </div>
+            <div class="about-flow-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></div>
+            <div class="about-flow-step">
+              <div class="about-flow-num">02</div>
+              <div class="about-flow-ico is-purple"><i class="fa-solid fa-shield-halved"></i></div>
+              <h4 data-i18n="about_flow2_t">Express API &amp; Bảo Mật</h4>
+              <p data-i18n="about_flow2_d">Kiểm tra JWT, Rate Limit, Idempotency-Key chống đặt trùng và xác thực Voucher/VIP.</p>
+            </div>
+            <div class="about-flow-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></div>
+            <div class="about-flow-step">
+              <div class="about-flow-num">03</div>
+              <div class="about-flow-ico is-green"><i class="fa-solid fa-qrcode"></i></div>
+              <h4 data-i18n="about_flow3_t">Supabase &amp; PayOS 24/7</h4>
+              <p data-i18n="about_flow3_d">Khóa kho FOR UPDATE, sinh VietQR giữ xe 5 phút, Webhook duyệt đơn &amp; báo Chat tự động.</p>
+            </div>
+            <div class="about-flow-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></div>
+            <div class="about-flow-step">
+              <div class="about-flow-num">04</div>
+              <div class="about-flow-ico is-red"><i class="fa-solid fa-truck-fast"></i></div>
+              <h4 data-i18n="about_flow4_t">Admin 360° &amp; SPX Express</h4>
+              <p data-i18n="about_flow4_d">Admin quản lý Hồ sơ 360°, gắn mã vận đơn SPX, khách nhận thông báo &amp; tích điểm VIP ngay.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- CHI TIẾT ĐỀ TÀI & 6 CHỨC NĂNG TRỌNG TÂM -->
         <div class="admin-card" style="margin-top: 1.5rem;">
           <div class="admin-card-header">
             <h3 class="admin-card-title"><i class="fa-solid fa-layer-group" style="color:var(--admin-primary);"></i> <span data-i18n="about_features_heading">Tổng Quan Đề Tài &amp; Các Chức Năng Trọng Tâm Của Hệ Thống</span></h3>
           </div>
-          <div class="project-features-grid">
+          <div class="project-features-grid about-features-v2">
             <div class="project-feature-item">
               <div class="pf-icon"><i class="fa-solid fa-car-tunnel"></i></div>
               <div>
-                <h4 data-i18n="about_f1_title">1. Chuẩn Hóa Thông Tin Mô Hình 1:64</h4>
-                <p data-i18n="about_f1_desc">Mỗi mẫu xe đều quản lý chi tiết Mã SKU quốc tế (MGT/PR/KH), số thứ tự phát hành, quy cách hộp (Box / Blister / Acrylic), tay lái (LHD/RHD) và thanh tiến độ suất cọc Quota %.</p>
+                <h4 data-i18n="about_f1_title">1. Chuẩn Hóa Kho Mô Hình 1:64 (Box &amp; Card)</h4>
+                <p data-i18n="about_f1_desc">Quản lý chi tiết mã SKU quốc tế (MGT/PR/KH), tồn kho tách riêng bản Hộp giấy (Box) &amp; Vỉ nhựa (Card), chỉnh tồn kho nhanh inline và thao tác hàng loạt.</p>
               </div>
             </div>
             <div class="project-feature-item">
-              <div class="pf-icon"><i class="fa-solid fa-tags"></i></div>
+              <div class="pf-icon"><i class="fa-solid fa-qrcode"></i></div>
               <div>
-                <h4 data-i18n="about_f2_title">2. Linh Hoạt Chế Độ Giá Niêm Yết &amp; Giảm Giá</h4>
-                <p data-i18n="about_f2_desc">Admin dễ dàng chọn chế độ "Không giảm giá (Giá niêm yết chính hãng)" hoặc bật khuyến mãi theo % (-5%, -10%, -15%, -20%) và tự động tính tiền cọc 30% chỉ với 1 cú nhấp chuột.</p>
+                <h4 data-i18n="about_f2_title">2. PayOS VietQR 24/7 &amp; Giữ Kho 5 Phút</h4>
+                <p data-i18n="about_f2_desc">Hỗ trợ thanh toán Full 100% hoặc Đặt cọc 30% + COD tự động qua PayOS Webhook; tự cảnh báo phút cuối và tự động hủy hoàn kho nếu quá 5 phút chưa thanh toán.</p>
               </div>
             </div>
             <div class="project-feature-item">
-              <div class="pf-icon"><i class="fa-solid fa-box-open"></i></div>
+              <div class="pf-icon"><i class="fa-solid fa-robot"></i></div>
               <div>
-                <h4 data-i18n="about_f3_title">3. Tiện Ích Gom Đơn Box Saver &amp; Protector</h4>
-                <p data-i18n="about_f3_desc">Đáp ứng đúng thói quen của người chơi Mini GT: hỗ trợ gom nhiều đợt xe lưu kho chờ ship chung 1 kiện, tùy chọn mua kèm hộp nhựa PVC chống cấn góc và áp mã Voucher trực tiếp.</p>
+                <h4 data-i18n="about_f3_title">3. Bé Bot AI 4 Tầng &amp; Địa Chỉ 63/34 Tỉnh</h4>
+                <p data-i18n="about_f3_desc">Tự động luân chuyển Gemini 3.x ➔ Groq ➔ Cloudflare ➔ PostgreSQL Mini-Agent không gián đoạn; tự đối chiếu chuẩn địa chỉ 63 tỉnh cũ &amp; 34 tỉnh mới sáp nhập khi lên đơn.</p>
               </div>
             </div>
             <div class="project-feature-item">
-              <div class="pf-icon"><i class="fa-solid fa-bolt"></i></div>
+              <div class="pf-icon"><i class="fa-solid fa-id-card-clip"></i></div>
               <div>
-                <h4 data-i18n="about_f4_title">4. Vận Hành Đơn Hàng &amp; SPX Real-time</h4>
-                <p data-i18n="about_f4_desc">Quy trình khép kín 4 bước: Đặt đơn ➔ Quét mã VietQR MB Bank / PayOS ➔ Admin duyệt &amp; cấp mã vận đơn SPX Express ➔ Khách hàng nhận thông báo tức thì.</p>
+                <h4 data-i18n="about_f4_title">4. Hồ Sơ Khách Hàng 360° &amp; Phân Tích Quan Tâm</h4>
+                <p data-i18n="about_f4_desc">Xem trọn lịch sử đơn, điểm thưởng, ghi chú nội bộ và lịch sử Chat AI của từng khách; đo tỷ lệ chốt (CVR%) và lọc Lead nóng xem nhiều chưa mua.</p>
               </div>
+            </div>
+            <div class="project-feature-item">
+              <div class="pf-icon"><i class="fa-solid fa-crown"></i></div>
+              <div>
+                <h4 data-i18n="about_f5_title">5. Hạng VIP 5 Cấp, Voucher &amp; Bản Tin Mở Cọc</h4>
+                <p data-i18n="about_f5_desc">Tự động xét 5 hạng VIP theo chi tiêu thực (không gồm ship), tích điểm đổi quà, quản lý mã giảm giá thông minh và gửi email mở cọc theo từng chủ đề quan tâm.</p>
+              </div>
+            </div>
+            <div class="project-feature-item">
+              <div class="pf-icon"><i class="fa-solid fa-shield-halved"></i></div>
+              <div>
+                <h4 data-i18n="about_f6_title">6. Bảo Mật Đa Lớp &amp; 18 Kịch Bản Kiểm Thử</h4>
+                <p data-i18n="about_f6_desc">Phân quyền Super Admin cố định kèm mã PIN 6 số, Nhật ký hoạt động (Audit Log), chống race-condition bằng advisory lock và 18 bài test tự động đạt 100%.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MỨC ĐỘ HOÀN THIỆN & LIÊN KẾT NHANH DEMO -->
+        <div class="admin-card about-footer-showcase" style="margin-top: 1.5rem;">
+          <div class="about-progress-grid">
+            <div class="about-prog-item">
+              <div class="about-prog-head"><span>Storefront &amp; Mobile UX (Light/Dark • VN/EN)</span><strong>100%</strong></div>
+              <div class="about-prog-track"><div class="about-prog-fill" data-width="100" style="width:100%;"></div></div>
+            </div>
+            <div class="about-prog-item">
+              <div class="about-prog-head"><span>Backend REST API, Supabase Pooler &amp; Security</span><strong>100%</strong></div>
+              <div class="about-prog-track"><div class="about-prog-fill is-blue" data-width="100" style="width:100%;"></div></div>
+            </div>
+            <div class="about-prog-item">
+              <div class="about-prog-head"><span>Bé Bot AI 4 Tầng, Địa Chỉ 63/34 &amp; PayOS 24/7</span><strong>100%</strong></div>
+              <div class="about-prog-track"><div class="about-prog-fill is-purple" data-width="100" style="width:100%;"></div></div>
+            </div>
+            <div class="about-prog-item">
+              <div class="about-prog-head"><span>Automated Test Suite (node:test • 18/18 Pass)</span><strong>100%</strong></div>
+              <div class="about-prog-track"><div class="about-prog-fill is-green" data-width="100" style="width:100%;"></div></div>
+            </div>
+          </div>
+          <div class="about-quick-links-bar">
+            <div style="font-size:12px; color:var(--admin-text-muted);">
+              <i class="fa-solid fa-graduation-cap" style="color:#e10600;"></i>
+              <strong>MINI GT Store Biên Hòa</strong> — Đồ án Khoa CNTT, Trường Đại học Lạc Hồng (LHU)
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a href="../index.html" target="_blank" rel="noopener" class="btn-admin btn-admin-outline" style="text-decoration:none;">
+                <i class="fa-solid fa-store"></i> Mở Storefront
+              </a>
+              <a href="/api-docs" target="_blank" rel="noopener" class="btn-admin btn-admin-outline" style="text-decoration:none; color:#2563eb; border-color:#93c5fd;">
+                <i class="fa-solid fa-book-open"></i> Swagger API Docs
+              </a>
+              <a href="/api/health" target="_blank" rel="noopener" class="btn-admin btn-admin-outline" style="text-decoration:none; color:#059669; border-color:#a7f3d0;">
+                <i class="fa-solid fa-heart-pulse"></i> Health Check
+              </a>
             </div>
           </div>
         </div>
@@ -3567,6 +3702,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261228_01"></script>
-  <script src="js/admin.js?v=20261228_06"></script>
+  <script src="js/admin.js?v=20261228_07"></script>
 </body>
 </html>
