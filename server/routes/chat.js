@@ -244,27 +244,74 @@ async function mergeGuestConversationIntoTarget({ targetConv, guestConv, uid, na
     }
 
     if (insertDivider) {
+      const tsRes = await q(`
+        SELECT COALESCE(
+          (SELECT MIN(created_at) FROM chat_messages WHERE conversation_id = @gid) <=
+          (SELECT MAX(created_at) FROM chat_messages WHERE conversation_id = @tid),
+          FALSE
+        ) AS append_tail
+      `, { gid: guestConv.id, tid: targetConv.id });
+      const needsAppendAtTail = Boolean(tsRes.recordset?.[0]?.append_tail);
       const dividerText = `Đã gộp phiên trò chuyện khách vãng lai (${movedCount} tin nhắn) lúc ${formatVnShortStamp(new Date())}`;
-      await q(`
-        INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation, created_at)
-        VALUES (
-          @tid,
-          'system',
-          'Hệ thống',
-          @msg,
-          FALSE,
-          COALESCE(
-            (SELECT MIN(created_at) - INTERVAL '1 millisecond' FROM chat_messages WHERE conversation_id = @gid),
-            NOW()
-          )
-        )
-      `, { tid: targetConv.id, gid: guestConv.id, msg: dividerText });
-    }
 
-    await q(`UPDATE chat_messages SET conversation_id = @tid WHERE conversation_id = @gid`, {
-      tid: targetConv.id,
-      gid: guestConv.id
-    });
+      if (needsAppendAtTail) {
+        await q(`
+          INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation, created_at)
+          VALUES (
+            @tid,
+            'system',
+            'Hệ thống',
+            @msg,
+            FALSE,
+            (SELECT MAX(created_at) + INTERVAL '1 millisecond' FROM chat_messages WHERE conversation_id = @tid)
+          )
+        `, { tid: targetConv.id, msg: dividerText });
+
+        await q(`
+          WITH base AS (
+            SELECT MAX(created_at) AS div_ts FROM chat_messages WHERE conversation_id = @tid
+          ),
+          ordered_guest AS (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY created_at ASC, id ASC) AS rn
+            FROM chat_messages
+            WHERE conversation_id = @gid
+          )
+          UPDATE chat_messages m
+          SET conversation_id = @tid,
+              created_at = base.div_ts + (ordered_guest.rn * INTERVAL '1 millisecond')
+          FROM ordered_guest, base
+          WHERE m.id = ordered_guest.id
+        `, {
+          tid: targetConv.id,
+          gid: guestConv.id
+        });
+      } else {
+        await q(`
+          INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, is_escalation, created_at)
+          VALUES (
+            @tid,
+            'system',
+            'Hệ thống',
+            @msg,
+            FALSE,
+            COALESCE(
+              (SELECT MIN(created_at) - INTERVAL '1 millisecond' FROM chat_messages WHERE conversation_id = @gid),
+              NOW()
+            )
+          )
+        `, { tid: targetConv.id, gid: guestConv.id, msg: dividerText });
+
+        await q(`UPDATE chat_messages SET conversation_id = @tid WHERE conversation_id = @gid`, {
+          tid: targetConv.id,
+          gid: guestConv.id
+        });
+      }
+    } else {
+      await q(`UPDATE chat_messages SET conversation_id = @tid WHERE conversation_id = @gid`, {
+        tid: targetConv.id,
+        gid: guestConv.id
+      });
+    }
 
     const pcntRes = await q(`
       SELECT COUNT(*)::int AS cnt
@@ -1005,7 +1052,9 @@ router.post(['/', '/message'], optionalAuth, async (req, res, next) => {
       isEscalated: Boolean(botResult && botResult.isEscalated),
       escalationReason: (botResult && botResult.reason) || null,
       pendingAdminCount: pendingCount,
-      adminHolding: Boolean(isAdminHoldingMode)
+      adminHolding: Boolean(isAdminHoldingMode),
+      pendingGuestMerge: resolvedCtx.pendingGuestMerge || null,
+      clearGuestSession: Boolean(resolvedCtx.clearGuestSession)
     };
     if (resolveLock) resolveLock(responsePayload);
 

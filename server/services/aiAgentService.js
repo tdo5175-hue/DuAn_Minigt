@@ -22,9 +22,24 @@ const loyaltyService = require('./loyaltyService');
 
 // Lazy-loaded Vietnamese administrative address datasets (34 new 2-level & 63 old 3-level)
 let _vnAddrCache = null;
+
+function expandAddressShorthands(str) {
+  return String(str || '')
+    .replace(/\b(?:q|quan)\.?\s*0*(\d{1,2})\b/gi, 'quan $1')
+    .replace(/\b(?:p|phuong)\.?\s*0*(\d{1,2})\b/gi, 'phuong $1')
+    .replace(/\b(tphcm|tp\s*hcm|tp\.hcm|hcm|sai\s*gon|saigon|\bsg\b)\b/gi, 'ho chi minh')
+    .replace(/\b(tp\s*hn|tphn|\bhn\b)\b/gi, 'ha noi')
+    .replace(/\b(brvt|ba\s*ria\s*vung\s*tau|vung\s*tau)\b/gi, 'ba ria - vung tau')
+    .replace(/\b(tt\s*hue|t\.t\.hue|thua\s*thien\s*hue)\b/gi, 'hue')
+    .replace(/\b(hoa\s*binh)\b/gi, 'hoa binh')
+    .replace(/\b(dak\s*lak|dac\s*lac)\b/gi, 'dak lak')
+    .replace(/\b(dak\s*nong|dac\s*nong)\b/gi, 'dak nong');
+}
+
 function stripAdminUnitPrefix(str) {
-  return normVi(str)
+  return expandAddressShorthands(normVi(str))
     .replace(/^(thanh pho|tinh|tp\.?|quan|q\.?|huyen|h\.?|thi xa|tx\.?|phuong|p\.?|xa|x\.?|thi tran|tt\.?|dac khu)\s+/g, '')
+    .replace(/^0+(\d+)$/, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -53,22 +68,95 @@ function loadVnAddressDatasets() {
           code: String(d.code),
           name: d.name,
           norm: stripAdminUnitPrefix(d.name),
+          fullNorm: expandAddressShorthands(normVi(d.name)).replace(/\s+/g, ' ').trim(),
           wards: Array.isArray(d.wards)
             ? d.wards.map(w => ({ code: String(w.code), name: w.name, norm: stripAdminUnitPrefix(w.name) }))
             : []
         }))
       : []
   }));
-  _vnAddrCache = { newList: prep(newRaw, false), oldList: prep(oldRaw, true) };
+
+  const newList = prep(newRaw, false);
+  const oldList = prep(oldRaw, true);
+  const newByNorm = new Map(newList.map(p => [p.norm, p]));
+
+  // 1. Tự động suy ra bảng ánh xạ 29 tỉnh cũ đã sáp nhập -> 34 tỉnh mới trực tiếp từ dữ liệu Phường/Xã chung
+  const mergedOldToNewMap = new Map();
+  for (const op of oldList) {
+    if (newByNorm.has(op.norm)) continue;
+    const oldTokens = new Set([op.norm]);
+    for (const d of op.districts) {
+      if (d.norm && d.norm.length >= 4) oldTokens.add(d.norm);
+      for (const w of d.wards) {
+        if (w.norm && w.norm.length >= 5) oldTokens.add(w.norm);
+      }
+    }
+    let bestNewProv = null;
+    let bestShared = 0;
+    for (const np of newList) {
+      let shared = 0;
+      for (const nw of np.wards) {
+        if (oldTokens.has(nw.norm)) shared += 1;
+      }
+      if (shared > bestShared) {
+        bestShared = shared;
+        bestNewProv = np;
+      }
+    }
+    if (bestNewProv && bestShared >= 5) {
+      mergedOldToNewMap.set(op.norm, bestNewProv);
+    }
+  }
+
+  // 2. Chỉ mục suy luận Tỉnh/TP khi khách quên ghi tên Tỉnh (VD: "TP. Biên Hòa" -> Đồng Nai, "Quận 1" -> TP.HCM)
+  const distBareBuckets = new Map();
+  const distFullBuckets = new Map();
+  for (const op of oldList) {
+    for (const d of op.districts) {
+      if (d.norm && d.norm.length >= 4 && !/^\d+$/.test(d.norm)) {
+        if (!distBareBuckets.has(d.norm)) distBareBuckets.set(d.norm, []);
+        distBareBuckets.get(d.norm).push({ prov: op, dist: d });
+      }
+      if (d.fullNorm) {
+        if (!distFullBuckets.has(d.fullNorm)) distFullBuckets.set(d.fullNorm, []);
+        distFullBuckets.get(d.fullNorm).push({ prov: op, dist: d });
+      }
+    }
+  }
+  const uniqueBareDistrictMap = new Map();
+  for (const [k, arr] of distBareBuckets.entries()) {
+    if (arr.length === 1) uniqueBareDistrictMap.set(k, arr[0]);
+  }
+  const uniqueFullDistrictMap = new Map();
+  for (const [k, arr] of distFullBuckets.entries()) {
+    if (arr.length === 1) uniqueFullDistrictMap.set(k, arr[0]);
+  }
+
+  _vnAddrCache = { newList, oldList, newByNorm, mergedOldToNewMap, uniqueBareDistrictMap, uniqueFullDistrictMap };
   return _vnAddrCache;
 }
 
 function normalizeProvinceAlias(normText) {
-  return String(normText || '')
-    .replace(/\b(tphcm|tp hcm|tp\.hcm|hcm|sai gon|saigon)\b/g, 'ho chi minh')
-    .replace(/\b(tp hn|tphn|ha noi)\b/g, 'ha noi')
-    .replace(/\b(brvt|vung tau)\b/g, 'ba ria - vung tau')
-    .replace(/\b(thua thien hue)\b/g, 'hue');
+  return expandAddressShorthands(normText);
+}
+
+function suggestClosestWards(wardList, candidateNormSegs = [], limit = 3) {
+  if (!Array.isArray(wardList) || !wardList.length) return [];
+  const queryTokens = new Set(
+    candidateNormSegs.join(' ').split(/\s+/).filter(w => w.length >= 2 && !/^\d+[a-z]?$/.test(w))
+  );
+  const scored = wardList.map(w => {
+    const wTokens = (w.norm || '').split(/\s+/).filter(Boolean);
+    let sc = 0;
+    for (const wt of wTokens) {
+      if (queryTokens.has(wt)) sc += 10;
+    }
+    for (const seg of candidateNormSegs) {
+      if (seg && w.norm && (w.norm.includes(seg) || seg.includes(w.norm))) sc += 14;
+    }
+    return { name: w.name, sc };
+  }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
+  return (scored.length ? scored : wardList.slice(0, limit)).slice(0, limit).map(x => x.name);
 }
 
 function validateVietnameseAddress(rawAddress) {
@@ -77,35 +165,53 @@ function validateVietnameseAddress(rawAddress) {
     return {
       valid: false,
       missing_fields: ['Số nhà/Tên đường', 'Phường/Xã', 'Tỉnh/Thành phố'],
-      hint: 'Địa chỉ quá ngắn. Vui lòng nhập đầy đủ: Số nhà/Đường, Phường/Xã, (Quận/Huyện nếu địa chỉ cũ), Tỉnh/Thành phố.'
+      hint: 'Địa chỉ quá ngắn. Vui lòng nhập đầy đủ: Số nhà/Đường, Phường/Xã, (Quận/Huyện nếu địa chỉ cũ 63 tỉnh), Tỉnh/Thành phố.'
     };
   }
 
-  const { newList, oldList } = loadVnAddressDatasets();
+  const {
+    newList,
+    oldList,
+    newByNorm,
+    mergedOldToNewMap,
+    uniqueBareDistrictMap,
+    uniqueFullDistrictMap
+  } = loadVnAddressDatasets();
+
   const fullNorm = normalizeProvinceAlias(normVi(original).replace(/[.,;/\-]+/g, ' ').replace(/\s+/g, ' ').trim());
   const parts = original.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
-  const rawNormParts = parts.map(p => normVi(p));
+  const rawNormParts = parts.map(p => expandAddressShorthands(normVi(p)).replace(/\s+/g, ' ').trim());
   const normParts = parts.map(p => normalizeProvinceAlias(stripAdminUnitPrefix(p)));
 
   const DIST_ONLY_PREFIX_RE = /^(thanh pho|tp\.?|tinh|quan|q\.?|huyen|h\.?|thi xa|tx\.?)\s+/;
   const WARD_ONLY_PREFIX_RE = /^(phuong|p\.?|xa|x\.?|thi tran|tt\.?)\s+/;
 
-  const matchInList = (items, queryFull, queryParts, kind = '') => {
+  const matchInList = (items, queryFull, queryParts, kind = '', excludeSegIdx = -1) => {
     let best = null;
     for (const it of items) {
       if (!it.norm) continue;
       // Exact segment match beats substring match (respecting explicit unit prefixes)
       const segIdx = queryParts.findIndex((seg, idx) => {
+        if (idx === excludeSegIdx) return false;
         const rawSeg = rawNormParts[idx] || '';
         if (kind === 'ward' && DIST_ONLY_PREFIX_RE.test(rawSeg)) return false;
         if (kind === 'district' && WARD_ONLY_PREFIX_RE.test(rawSeg)) return false;
+        if (kind === 'ward' && /^\d+$/.test(it.norm) && !WARD_ONLY_PREFIX_RE.test(rawSeg)) return false;
+        if (kind === 'district' && /^\d+$/.test(it.norm) && !DIST_ONLY_PREFIX_RE.test(rawSeg)) return false;
         return seg === it.norm || seg.endsWith(` ${it.norm}`);
       });
       if (segIdx >= 0) {
-        if (!best || it.norm.length > best.item.norm.length) best = { item: it, score: 100 + it.norm.length, segIdx };
+        const rawSeg = rawNormParts[segIdx] || '';
+        const prefixBonus = (kind === 'ward' && WARD_ONLY_PREFIX_RE.test(rawSeg))
+          || (kind === 'district' && DIST_ONLY_PREFIX_RE.test(rawSeg))
+          ? 40
+          : 0;
+        const sc = 100 + prefixBonus + it.norm.length;
+        if (!best || sc > best.score) best = { item: it, score: sc, segIdx };
         continue;
       }
-      // Fallback full-text match (for comma-less addresses), guarded against district/ward prefix confusion
+      // Fallback full-text match (for comma-less addresses), guarded against numeric/prefix confusion
+      if (/^\d+$/.test(it.norm)) continue;
       const escaped = it.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const fullQuery = kind === 'ward'
         ? queryFull.replace(new RegExp(`\\b(?:thanh pho|tp|tinh|quan|q|huyen|h|thi xa|tx)\\s+${escaped}\\b`, 'g'), '')
@@ -120,26 +226,53 @@ function validateVietnameseAddress(rawAddress) {
   };
 
   // Try 34-province NEW (2-level) and 63-province OLD (3-level)
-  const newProvMatch = matchInList(newList, fullNorm, normParts, 'province');
-  const oldProvMatch = matchInList(oldList, fullNorm, normParts, 'province');
+  let newProvMatch = matchInList(newList, fullNorm, normParts, 'province');
+  let oldProvMatch = matchInList(oldList, fullNorm, normParts, 'province');
+  let inferredProvince = false;
+  let inferredDistEntry = null;
+
+  // Tự động suy luận Tỉnh/TP nếu khách quên ghi Tỉnh nhưng có ghi rõ Quận/TP trực thuộc duy nhất (VD: "TP. Biên Hòa", "Quận 1", "Q. Bình Thạnh")
+  if (!newProvMatch && !oldProvMatch) {
+    for (let i = rawNormParts.length - 1; i >= 0; i--) {
+      const fullSeg = rawNormParts[i];
+      const bareSeg = normParts[i];
+      const hit = uniqueFullDistrictMap.get(fullSeg) || uniqueBareDistrictMap.get(bareSeg);
+      if (hit) {
+        oldProvMatch = { item: hit.prov, score: 95, segIdx: i };
+        inferredDistEntry = hit.dist;
+        inferredProvince = true;
+        const mappedNew = newByNorm.get(hit.prov.norm) || mergedOldToNewMap.get(hit.prov.norm);
+        if (mappedNew) newProvMatch = { item: mappedNew, score: 90, segIdx: -1 };
+        break;
+      }
+    }
+  }
 
   let bestOld = null;
+  let hasExplicitOldDistrict = false;
   if (oldProvMatch) {
     const prov = oldProvMatch.item;
-    const distMatch = matchInList(prov.districts, fullNorm, normParts, 'district');
+    const distMatch = inferredDistEntry
+      ? { item: inferredDistEntry, score: 110 }
+      : matchInList(prov.districts, fullNorm, normParts, 'district');
     if (distMatch) {
+      hasExplicitOldDistrict = true;
       const wardMatch = matchInList(distMatch.item.wards, fullNorm, normParts, 'ward');
-      bestOld = { prov, dist: distMatch.item, ward: wardMatch?.item || null, matchedCount: wardMatch ? 3 : 2 };
+      bestOld = { prov, dist: distMatch.item, ward: wardMatch?.item || null, matchedCount: wardMatch ? 3 : 2, explicitDist: true };
     } else {
-      // Search ward across all districts of that old province if user omitted district
+      // Chỉ dò phường cũ 2 cấp khi khách KHÔNG ghi Quận/Huyện (ưu tiên hệ 34 tỉnh mới trước nếu khớp)
+      const matchingOldDists = [];
       for (const d of prov.districts) {
         const wm = matchInList(d.wards, fullNorm, normParts, 'ward');
         if (wm && wm.score >= 100) {
-          bestOld = { prov, dist: d, ward: wm.item, matchedCount: 2.5 };
-          break;
+          matchingOldDists.push({ dist: d, ward: wm.item });
         }
       }
-      if (!bestOld) bestOld = { prov, dist: null, ward: null, matchedCount: 1 };
+      if (matchingOldDists.length === 1) {
+        bestOld = { prov, dist: matchingOldDists[0].dist, ward: matchingOldDists[0].ward, matchedCount: 2.5, explicitDist: false };
+      } else {
+        bestOld = { prov, dist: null, ward: null, matchedCount: 1, explicitDist: false };
+      }
     }
   }
 
@@ -150,35 +283,41 @@ function validateVietnameseAddress(rawAddress) {
     bestNew = { prov, ward: wardMatch?.item || null, matchedCount: wardMatch ? 2 : 1 };
   }
 
-  // Extract street detail (leading segment(s) before matched administrative parts)
   const buildStreetDetail = (matchedNorms) => {
     const kept = [];
-    for (const rawSeg of parts) {
+    for (let i = 0; i < parts.length; i++) {
+      const rawSeg = parts[i];
       const cleaned = normalizeProvinceAlias(stripAdminUnitPrefix(rawSeg));
-      if (matchedNorms.some(mn => mn && (cleaned === mn || cleaned.endsWith(` ${mn}`)))) continue;
+      const fullSeg = rawNormParts[i] || '';
+      if (matchedNorms.some(mn => mn && (cleaned === mn || fullSeg === mn || cleaned.endsWith(` ${mn}`)))) continue;
       kept.push(rawSeg);
     }
     return kept.join(', ').trim();
   };
 
-  // Prefer 3-level OLD match if user explicitly provided a valid District + Ward (3/3)
-  if (bestOld && bestOld.dist && bestOld.ward && (!bestNew || !bestNew.ward || bestOld.matchedCount >= 3)) {
-    const street = buildStreetDetail([bestOld.prov.norm, bestOld.dist.norm, bestOld.ward.norm]);
+  // CASE 1: Địa chỉ CŨ 63 tỉnh đầy đủ 3 cấp (Tỉnh/TP + Quận/Huyện + Phường/Xã hợp lệ trong đúng Quận/Huyện đó)
+  if (bestOld && bestOld.dist && bestOld.ward && bestOld.explicitDist) {
+    const street = buildStreetDetail([bestOld.prov.norm, bestOld.dist.norm, bestOld.dist.fullNorm, bestOld.ward.norm]);
     if (!street || street.length < 2) {
       return {
         valid: false,
         address_type: 'old',
+        address_system: 'old_63',
+        address_system_label: 'Địa chỉ CŨ trước sáp nhập (63 Tỉnh/TP — 3 cấp)',
         province_name: bestOld.prov.name,
         district_name: bestOld.dist.name,
         ward_name: bestOld.ward.name,
         missing_fields: ['Số nhà / Tên đường cụ thể'],
-        hint: `Đã nhận diện địa chỉ cũ (${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
+        hint: `Đã nhận diện Địa chỉ CŨ 63 tỉnh (${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
       };
     }
     const composed = `${street}, ${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}`;
     return {
       valid: true,
       address_type: 'old',
+      address_system: 'old_63',
+      address_system_label: 'Địa chỉ CŨ trước sáp nhập (63 Tỉnh/TP — 3 cấp)',
+      inferred_province: inferredProvince,
       province_code: bestOld.prov.code,
       province_name: bestOld.prov.name,
       district_code: bestOld.dist.code,
@@ -190,23 +329,47 @@ function validateVietnameseAddress(rawAddress) {
     };
   }
 
-  // Prefer 2-level NEW match if Province + Ward matched in 34-province system
-  if (bestNew && bestNew.ward) {
+  // CASE 2: Phát hiện khách TRỘN LẪN Quận/TP CŨ (63 tỉnh) với Phường/Xã MỚI sau sáp nhập (34 tỉnh)
+  // VD: "123A Hàn Thuyên, P. Trấn Biên, TP. Biên Hòa, Đồng Nai" -> báo rõ lý do & đề xuất địa chỉ 2 cấp mới chuẩn!
+  if (hasExplicitOldDistrict && bestOld && bestOld.dist && !bestOld.ward && bestNew && bestNew.ward) {
+    const street = buildStreetDetail([bestOld.prov.norm, bestOld.dist.norm, bestOld.dist.fullNorm, bestNew.prov.norm, bestNew.ward.norm]);
+    const suggestedNew = `${street || '<Số nhà/Đường>'}, ${bestNew.ward.name}, ${bestNew.prov.name}`;
+    const oldSuggestions = suggestClosestWards(bestOld.dist.wards, normParts, 3);
+    return {
+      valid: false,
+      mixed_old_new: true,
+      address_system: 'mixed',
+      province_name: bestNew.prov.name,
+      district_name: bestOld.dist.name,
+      ward_name: bestNew.ward.name,
+      suggested_new_address: suggestedNew,
+      suggested_wards: oldSuggestions,
+      missing_fields: ['Xác nhận chuẩn 2 cấp MỚI hoặc Phường/Xã CŨ hợp lệ'],
+      hint: `Địa chỉ đang trộn lẫn "${bestNew.ward.name}" (Phường/Xã MỚI sau sáp nhập — 34 tỉnh, 2 cấp) với "${bestOld.dist.name}" (cấp Quận/Huyện/TP CŨ — 63 tỉnh, 3 cấp). Nếu dùng địa chỉ MỚI 34 tỉnh (bỏ cấp Quận/TP), địa chỉ chuẩn là: "${suggestedNew}". Nếu dùng địa chỉ CŨ 63 tỉnh thuộc ${bestOld.dist.name}, gợi ý phường hợp lệ: ${oldSuggestions.join(', ')}.`
+    };
+  }
+
+  // CASE 3: Địa chỉ MỚI 34 tỉnh chuẩn 2 cấp (Tỉnh/TP + Phường/Xã sau sáp nhập, không ghi kèm Quận/Huyện cũ)
+  if (!hasExplicitOldDistrict && bestNew && bestNew.ward) {
     const street = buildStreetDetail([bestNew.prov.norm, bestNew.ward.norm]);
     if (!street || street.length < 2) {
       return {
         valid: false,
         address_type: 'new',
+        address_system: 'new_34',
+        address_system_label: 'Địa chỉ MỚI sau sáp nhập (34 Tỉnh/TP — 2 cấp)',
         province_name: bestNew.prov.name,
         ward_name: bestNew.ward.name,
         missing_fields: ['Số nhà / Tên đường cụ thể'],
-        hint: `Đã nhận diện địa chỉ mới 2 cấp (${bestNew.ward.name}, ${bestNew.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
+        hint: `Đã nhận diện Địa chỉ MỚI 34 tỉnh 2 cấp (${bestNew.ward.name}, ${bestNew.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
       };
     }
     const composed = `${street}, ${bestNew.ward.name}, ${bestNew.prov.name}`;
     return {
       valid: true,
       address_type: 'new',
+      address_system: 'new_34',
+      address_system_label: 'Địa chỉ MỚI sau sáp nhập (34 Tỉnh/TP — 2 cấp)',
       province_code: bestNew.prov.code,
       province_name: bestNew.prov.name,
       district_code: '',
@@ -218,13 +381,93 @@ function validateVietnameseAddress(rawAddress) {
     };
   }
 
+  // CASE 4: Khách ghi TỈNH CŨ ĐÃ SÁP NHẬP (1 trong 29 tỉnh cũ, VD Bình Dương / Bình Phước) kèm PHƯỜNG MỚI sau sáp nhập (VD P. Đồng Xoài / P. Thủ Dầu Một)
+  if (oldProvMatch && !newProvMatch) {
+    const mergedTargetNewProv = mergedOldToNewMap.get(oldProvMatch.item.norm);
+    if (mergedTargetNewProv) {
+      const qWithoutOldProv = fullNorm.replace(new RegExp(`(?:^|\\s)${oldProvMatch.item.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`), ' ');
+      const newWardInMerged = matchInList(mergedTargetNewProv.wards, qWithoutOldProv, normParts, 'ward', oldProvMatch.segIdx);
+      if (newWardInMerged && (!bestOld || !bestOld.ward)) {
+        const street = buildStreetDetail([
+          oldProvMatch.item.norm,
+          bestOld?.dist?.norm,
+          bestOld?.dist?.fullNorm,
+          mergedTargetNewProv.norm,
+          newWardInMerged.item.norm
+        ]);
+        const suggestedNew = `${street || '<Số nhà/Đường>'}, ${newWardInMerged.item.name}, ${mergedTargetNewProv.name}`;
+        return {
+          valid: false,
+          merged_province_redirect: true,
+          address_system: 'merged_redirect',
+          old_province_name: oldProvMatch.item.name,
+          province_name: mergedTargetNewProv.name,
+          ward_name: newWardInMerged.item.name,
+          suggested_new_address: suggestedNew,
+          missing_fields: ['Xác nhận tên Tỉnh/TP mới sau sáp nhập'],
+          hint: `"${newWardInMerged.item.name}" là đơn vị hành chính MỚI sau sáp nhập, trong đó ${oldProvMatch.item.name} cũ nay đã sáp nhập vào ${mergedTargetNewProv.name} (34 tỉnh mới). Địa chỉ 2 cấp chuẩn mới là: "${suggestedNew}" — vui lòng hỏi khách xác nhận dùng địa chỉ mới này (hoặc ghi rõ Quận/Huyện + Phường/Xã cũ của ${oldProvMatch.item.name}).`
+        };
+      }
+    }
+  }
+
+  // CASE 5: Khách ghi Địa chỉ CŨ 63 tỉnh nhưng lược bỏ Quận/Huyện (tên Phường cũ chỉ tồn tại duy nhất ở 1 Quận/Huyện của tỉnh đó)
+  if (!hasExplicitOldDistrict && bestOld && bestOld.dist && bestOld.ward) {
+    const street = buildStreetDetail([bestOld.prov.norm, bestOld.dist.norm, bestOld.ward.norm]);
+    if (!street || street.length < 2) {
+      return {
+        valid: false,
+        address_type: 'old',
+        address_system: 'old_63',
+        address_system_label: 'Địa chỉ CŨ trước sáp nhập (63 Tỉnh/TP — 3 cấp)',
+        province_name: bestOld.prov.name,
+        district_name: bestOld.dist.name,
+        ward_name: bestOld.ward.name,
+        missing_fields: ['Số nhà / Tên đường cụ thể'],
+        hint: `Đã nhận diện Địa chỉ CŨ 63 tỉnh (${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}) nhưng thiếu số nhà/tên đường cụ thể.`
+      };
+    }
+    const composed = `${street}, ${bestOld.ward.name}, ${bestOld.dist.name}, ${bestOld.prov.name}`;
+    return {
+      valid: true,
+      address_type: 'old',
+      address_system: 'old_63',
+      address_system_label: 'Địa chỉ CŨ trước sáp nhập (63 Tỉnh/TP — 3 cấp)',
+      inferred_district: true,
+      province_code: bestOld.prov.code,
+      province_name: bestOld.prov.name,
+      district_code: bestOld.dist.code,
+      district_name: bestOld.dist.name,
+      ward_code: bestOld.ward.code,
+      ward_name: bestOld.ward.name,
+      street_detail: street,
+      full_address: composed
+    };
+  }
+
+  // CASE 6: Đã nhận diện Tỉnh/TP (và/hoặc Quận/Huyện cũ) nhưng Phường/Xã không khớp -> Gợi ý 3 Phường/Xã gần nhất!
+  if (bestOld?.dist) {
+    const suggestions = suggestClosestWards(bestOld.dist.wards, normParts, 3);
+    return {
+      valid: false,
+      province_name: bestOld.prov.name,
+      district_name: bestOld.dist.name,
+      suggested_wards: suggestions,
+      missing_fields: ['Phường/Xã hợp lệ'],
+      hint: `Không tìm thấy Phường/Xã khớp trong ${bestOld.dist.name}, ${bestOld.prov.name} (hệ 63 tỉnh cũ). Một số Phường/Xã hợp lệ thuộc ${bestOld.dist.name}: ${suggestions.join(', ')}. (Hoặc nếu khách dùng hệ 34 tỉnh mới 2 cấp, vui lòng bỏ "${bestOld.dist.name}" và ghi Phường/Xã mới + ${bestNew ? bestNew.prov.name : bestOld.prov.name}).`
+    };
+  }
+
   if (bestNew || bestOld) {
     const pName = bestNew ? bestNew.prov.name : bestOld.prov.name;
+    const pool = bestNew ? bestNew.prov.wards : (bestOld.prov.districts || []).flatMap(d => d.wards || []);
+    const suggestions = suggestClosestWards(pool, normParts, 3);
     return {
       valid: false,
       province_name: pName,
+      suggested_wards: suggestions,
       missing_fields: ['Phường/Xã (hoặc Quận/Huyện + Phường/Xã theo địa chỉ cũ)'],
-      hint: `Đã nhận diện ${pName} nhưng chưa thấy tên Phường/Xã hợp lệ trong danh sách 34 tỉnh mới hoặc 63 tỉnh cũ. Vui lòng hỏi khách ghi rõ Phường/Xã (và Quận/Huyện nếu dùng địa chỉ cũ).`
+      hint: `Đã nhận diện ${pName} nhưng chưa thấy Phường/Xã hợp lệ trong hệ 34 tỉnh mới hoặc 63 tỉnh cũ.${suggestions.length ? ` Gợi ý Phường/Xã gần giống: ${suggestions.join(', ')}.` : ''} Vui lòng hỏi khách ghi rõ Phường/Xã (kèm Quận/Huyện nếu dùng địa chỉ cũ 63 tỉnh).`
     };
   }
 
@@ -567,14 +810,14 @@ function formatVnd(n) {
   return `${Math.round(Number(n) || 0).toLocaleString('vi-VN')}đ`;
 }
 
-// Tối ưu tốc độ phản hồi: mặc định thinkingBudget = 0 (~1.5-3s), chỉ bật 256 token cho câu so sánh/chọn combo/quà tặng thật sự
+// Tối ưu tốc độ phản hồi: mặc định thinkingBudget = 0 (~1.5-3s), bật 256 token cho câu so sánh/tư vấn sâu/chính sách ngoại lệ
 function computeThinkingBudget(userMessage) {
   const t = normVi(userMessage);
-  if (!t || t.length < 18) return 0;
+  if (!t || t.length < 10) return 0;
   // Không bật suy luận chậm khi khách đang gửi SĐT/địa chỉ hoặc chốt đặt hàng
   if (/\b0[35789]\d{7,9}\b/.test(t) || /(xac nhan|len don|chot don|coc 30|full 100|da chuyen)/.test(t)) return 0;
-  const needsDeepReasoning = /(so sanh|khac nhau|nen mua|nen chon|combo|ngan sach|qua tang|tang ban|nguoi moi|giu gia|\bvs\b|hay la)/.test(t)
-    || (t.match(/\?/g) || []).length >= 2;
+  const needsDeepReasoning = /(so sanh|khac nhau|nen mua|nen chon|combo|ngan sach|qua tang|tang ban|nguoi moi|giu gia|\bvs\b|hay la|co nhan|co ho tro|co thu|ky gui|trao doi|truong hop|neu .* thi|tai sao|vi sao|ngoai le)/.test(t)
+    || (t.length >= 18 && (t.match(/\?/g) || []).length >= 2);
   return needsDeepReasoning ? 256 : 0;
 }
 
@@ -609,15 +852,34 @@ function tryFastPathFaq(userMessage, storeData) {
     || /\b(sdt|dia chi cua minh|dia chi minh|dia chi em|dia chi anh|dia chi chi|dia chi nhan|giao ve|ship ve|gui ve|nha minh|hem \d|duong |phuong |quan \d|huyen |tinh )\b/.test(t);
   if (looksLikeCustomerShippingInfo) return null;
 
-  // Never intercept if customer mentions any car model/brand/SKU, order, voucher, cart, or human support
-  const hasDynamicEntity = /(mgt\d|#\d|\bs15\b|silvia|porsche|rexy|roxy|skeleton|\bf1\b|red\s?bull|verstappen|lbwk|liberty|supra|skyline|\bgtr\b|gt-r|lambo|ferrari|bmw|mercedes|honda|nissan|toyota|bugatti|mclaren|aston|kaido|pop\s?race|don hang|ma don|kiem tra don|tra cuu don|voucher|ma giam|giam gia|khuyen mai|tinh tien|gio hang|admin|nhan vien|khieu nai|huy don|hoan tien|mua si|thu xe|so sanh|tu van|goi y|bao nhieu xe|xe nao|xac nhan|len don|dat hang|chot don|dat coc|coc 30|da chuyen|chuyen khoan xong)/.test(t);
-  if (hasDynamicEntity) return null;
-
   const shop = storeData?.shop || {};
   const address = shop.address || '38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai';
   const hours = shop.hours || '8:00 – 21:00 hằng ngày';
   const hotline = shop.hotline || '0981.903.400';
   const shipFee = formatVnd(Number.isFinite(Number(shop.shippingFee)) ? Number(shop.shippingFee) : 11000);
+
+  // Ranh giới dịch vụ shop CHƯA kinh doanh (chặn triệt để lỗi LLM suy diễn "thu xe" = giao SPX!)
+  const isDefectOrOrderContext = /\b(mgt-[a-z0-9\-]+|don hang|ma don|bi loi|bi hong|gay|mop|bao hanh|doi tra|hoan tien)\b/.test(t);
+  if (!isDefectOrOrderContext) {
+    const asksBuybackOrTradeIn = /\b(thu xe|thu mua|mua lai xe|ban lai xe|thu cu|doi xe cu|trao doi xe|ky gui|ki gui|trade[\s-]?in|thanh ly xe|nhap lai xe)\b/.test(t);
+    if (asksBuybackOrTradeIn) {
+      return {
+        message: `Dạ hiện tại **MINI GT STORE BIÊN HÒA** chỉ chuyên phân phối mô hình xe **1:64 nguyên seal chính hãng** từ hãng (TSM-Model, Pop Race, Kaido House), **chưa có chính sách thu mua lại xe cũ (thu xe), ký gửi hay trao đổi (trade-in)** ạ.\nNếu anh/chị muốn trao đổi riêng với chủ shop (Thịnh & Nam) cứ nhắn **Zalo ${hotline}** hoặc gõ _"gặp Admin"_ để em kết nối ngay nhé!`,
+        suggestions: ['Xe nào đang có sẵn?', 'Xe nào đang giảm giá?', 'Gặp Admin hỗ trợ']
+      };
+    }
+    const asksCustomOrRepair = /\b(do xe|do mam|do den|son lai|son custom|custom mau|custom xe|in 3d|nhan sua xe|sua mo hinh|thay truc banh|dat lam rieng)\b/.test(t);
+    if (asksCustomOrRepair) {
+      return {
+        message: `Dạ hiện tại **MINI GT STORE BIÊN HÒA** chỉ phân phối xe **1:64 nguyên bản nguyên seal nhà máy**, **chưa nhận độ mâm/đèn, sơn custom, in 3D hay sửa chữa mô hình** ạ.\nNếu cần tư vấn thêm anh/chị nhắn **Zalo ${hotline}** hoặc gõ _"gặp Admin"_ nhé!`,
+        suggestions: ['Xe nào đang có sẵn?', 'Phân biệt Box và Card', 'Gặp Admin hỗ trợ']
+      };
+    }
+  }
+
+  // Never intercept if customer mentions any car model/brand/SKU, order, voucher, cart, or human support
+  const hasDynamicEntity = /(mgt\d|#\d|\bs15\b|silvia|porsche|rexy|roxy|skeleton|\bf1\b|red\s?bull|verstappen|lbwk|liberty|supra|skyline|\bgtr\b|gt-r|lambo|ferrari|bmw|mercedes|honda|nissan|toyota|bugatti|mclaren|aston|kaido|pop\s?race|don hang|ma don|kiem tra don|tra cuu don|voucher|ma giam|giam gia|khuyen mai|tinh tien|gio hang|admin|nhan vien|khieu nai|huy don|hoan tien|mua si|so sanh|tu van|goi y|bao nhieu xe|xe nao|xac nhan|len don|dat hang|chot don|dat coc|coc 30|da chuyen|chuyen khoan xong)/.test(t);
+  if (hasDynamicEntity) return null;
 
   const asksAddress = /\b(dia chi (?:shop|cua hang|showroom|o dau|ben minh)|showroom o dau|shop o dau|cua hang o dau|shop nam o dau|may gio mo cua|gio mo cua|gio lam viec|hotline(?: shop)?|so dien thoai (?:shop|cua hang|showroom)|zalo shop)\b/.test(t);
   const asksShipping = /\b(phi ship|tien ship|ship bao nhieu|ship the nao|ship het|freeship|mien phi ship|chinh sach van chuyen|chinh sach giao hang|van chuyen the nao|giao hang mat bao lau|bao lau giao)\b/.test(t);
@@ -968,10 +1230,10 @@ function buildCompactCatalogIndex(storeData) {
     if (canCard) priceParts.push(`C:${Math.round((p.PriceCard || 0) / 1000)}k(${p.StockCard || 0})`);
     const carTag = p.CarNumber ? `#${p.CarNumber}` : '';
     const discTag = p.DiscountPercent > 0 ? ` -${p.DiscountPercent}%` : '';
-    const shortName = String(p.Name || '').slice(0, 48);
+    const shortName = String(p.Name || '').slice(0, 40);
     return `[${p.Sku}]${carTag ? `(${carTag})` : ''} ${shortName}|${priceParts.join(' ')}${discTag}|${statusTxt}`;
   });
-  return `KHO (${products.length} mẫu; B=Box, C=Card, ngoặc=tồn):\n${lines.join('\n')}`;
+  return `KHO (${products.length} mẫu; B=Box, C=Card, ()=tồn):\n${lines.join('\n')}`;
 }
 
 function verifyAndRepairSkuMentions(text, products) {
@@ -1508,6 +1770,7 @@ async function executeAgentTool(name, args = {}, context = {}) {
       payment_and_cod: 'Thanh toán tự động 24/7 qua cổng PayOS VietQR: chọn Chuyển khoản Full 100% tiền hàng hoặc Đặt cọc trước 30% + COD phần còn lại. PayOS tự động duyệt đơn sang CONFIRMED ngay khi tiền về, sau đó Admin đóng gói và lên mã vận đơn SPX. Ship COD 100% chỉ dành cho thành viên VIP Bạch Kim trở lên (đã tích lũy > 1.000.000đ) và đơn không có xe Pre-Order.',
       box_vs_card: '100% chính hãng TSM-Model / Pop Race / Kaido House tỷ lệ 1:64. Bản Hộp giấy (Box) nhỏ gọn, dễ mở trưng bày sa bàn. Bản Vỉ nhựa (Blister Card) ép seal nhựa trong suốt kèm bìa artwork đẹp để treo tường sưu tầm giữ giá.',
       loyalty_points: 'Khách đăng ký hội viên được tích điểm khi mua hàng & làm nhiệm vụ để đổi voucher hoặc mô hình quà tặng trong mục Hồ sơ hội viên.',
+      unsupported_services: 'Shop CHỈ bán mô hình xe 1:64 mới nguyên seal chính hãng; hiện CHƯA có chính sách thu mua lại xe cũ (thu xe), ký gửi, trao đổi (trade-in), độ xe/custom/sơn lại/in 3D hay sửa chữa mô hình. Tuyệt đối KHÔNG trả lời là shop có thu xe; nếu khách muốn hỏi riêng chủ shop thì hướng dẫn nhắn Zalo 0981.903.400 hoặc gọi escalate_to_human_admin.',
       creators_and_project: 'Website thuộc Đồ án Thiết kế Web Thương mại Điện tử tại Trường Đại Học Lạc Hồng (LHU) — TP. Biên Hòa, phát triển bởi 2 đồng sáng lập: Đỗ Quốc Thịnh (Full-Stack Lead, Backend, DB & AI) và Nguyễn Đình Nam (Frontend & UI/UX Architect).'
     };
   }
@@ -1665,17 +1928,17 @@ function buildAgentSystemPrompt(opts = {}, storeData = null) {
   const compactCatalog = buildCompactCatalogIndex(storeData);
 
   return [
-    'Bạn là "Bé Bot 1:64" của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, Biên Hòa). Xưng "em", gọi "anh/chị", trả lời thẳng trọng tâm 2–6 dòng, tự nhiên, không sáo rỗng.',
+    'Bạn là "Bé Bot 1:64" của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, Biên Hòa). Xưng "em", gọi "anh/chị", trả lời thẳng trọng tâm 2–6 dòng, không sáo rỗng.',
     authLine,
     ...contextLines,
     compactCatalog ? `\n${compactCatalog}` : '',
     '',
     'LUẬT BẮT BUỘC:',
-    '1. DỮ LIỆU THẬT 100%: Không bịa SKU, giá, tồn kho, STK, mã đơn hay voucher. Nhắc xe trong kho LUÔN viết dạng `[SKU]` (không bọc backtick). Mẫu hết hàng phải báo rõ "hết hàng" và chỉ gợi ý 1–2 mẫu cùng dòng đang còn.',
-    '2. CHUẨN DIECAST & CHÍNH SÁCH: Box = Hộp giấy; Card = Vỉ nhựa Blister. Báo tổng tiền/voucher PHẢI gọi `calculate_order_quote`. Shop KHÔNG có Freeship từ 1tr và KHÔNG bán hộp PVC +15k.',
-    '3. LÊN ĐƠN THẬT: Hỏi đủ (a) `[SKU]` + Box/Card + SL; (b) khách đăng nhập gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers`, khách vãng lai hỏi Tên + SĐT 10 số + Địa chỉ rồi gọi `validate_customer_address` (34 tỉnh mới & 63 tỉnh cũ; nhắc nhẹ 1 câu có thể đăng nhập để lưu đơn & tích VIP); (c) chọn PayOS Full 100% / Cọc 30%+COD (hoặc COD 100% nếu VIP4+ hàng sẵn); (d) báo giá bằng `calculate_order_quote` và CHỈ gọi `create_order_from_chat` (`confirmed_by_customer: true`) khi khách đồng ý chốt.',
-    '4. SAU KHI TẠO ĐƠN & CHECK CHUYỂN KHOẢN: Báo mã đơn thật, nhắc QR PayOS hiệu lực 5 phút (quá hạn tự hủy & hoàn kho), hướng dẫn quét/bấm thẻ PayOS bên dưới (KHÔNG tự dán URL/link PayOS). Khách nhắn "đã chuyển" PHẢI gọi `get_my_account_and_orders(order_code)` kiểm tra DB thật — còn PENDING/UNPAID tuyệt đối không xác nhận đã nhận tiền. Khách nhắn "Đặt lại đơn #MGT-..." -> lấy lại thông tin từ lịch sử, xác nhận thanh toán rồi gọi `create_order_from_chat`.',
-    '5. CHUYỂN ADMIN: Chỉ gọi `escalate_to_human_admin` khi khiếu nại lỗi, hoàn tiền, mua sỉ >=5 xe hoặc khách đòi gặp người thật.'
+    '1. DỮ LIỆU THẬT 100%: Không bịa SKU, giá, tồn, STK, mã đơn, voucher. Nhắc xe LUÔN ghi `[SKU]` (không backtick). Xe hết báo rõ "hết hàng" và gợi ý 1–2 mẫu cùng dòng.',
+    '2. DIECAST & CHÍNH SÁCH: Box=Hộp giấy; Card=Vỉ nhựa Blister. Báo tổng tiền/voucher PHẢI gọi `calculate_order_quote`. KHÔNG có Freeship 1tr, KHÔNG bán hộp PVC +15k.',
+    '3. LÊN ĐƠN & ĐỊA CHỈ 63/34 TỈNH: Đủ (a) `[SKU]`+Box/Card+SL; (b) khách đăng nhập gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers`, khách vãng lai hỏi Tên + SĐT 10 số + Địa chỉ rồi gọi `validate_customer_address` (báo rõ `address_system_label`: 34 tỉnh MỚI 2 cấp hay 63 tỉnh CŨ 3 cấp + `full_address`; nếu lỗi trộn cấp/sáp nhập thì hướng dẫn theo `hint`/`suggested_new_address`; nhắc nhẹ đăng nhập lưu đơn & tích VIP); (c) chọn PayOS Full 100% / Cọc 30%+COD (COD 100% cho VIP4+ xe sẵn); (d) báo giá `calculate_order_quote`, khách đồng ý mới gọi `create_order_from_chat(confirmed_by_customer:true)`.',
+    '4. THANH TOÁN PAYOS: Báo mã đơn thật, QR PayOS hạn 5 phút (quá hạn tự hủy), hướng dẫn bấm thẻ PayOS bên dưới (KHÔNG tự dán link). Nhắn "đã chuyển" PHẢI gọi `get_my_account_and_orders(order_code)` check DB thật — còn PENDING/UNPAID không được báo đã nhận tiền.',
+    '5. KHÔNG ĐOÁN MÒ: Shop CHƯA thu mua/thu xe cũ, ký gửi, trade-in, độ/custom hay sửa xe — hỏi thì báo thẳng chưa hỗ trợ (KHÔNG suy diễn sang giao SPX). Chính sách lạ ngoài `get_store_policies` báo chưa có và gợi ý Zalo 0981.903.400 / `escalate_to_human_admin`.'
   ].filter(Boolean).join('\n');
 }
 

@@ -13473,7 +13473,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
           } else {
             refreshAdminChatBadgeQuietly();
           }
-        } else if (detail.type === 'CHAT_NEW_MESSAGE') {
+        } else if (detail.type === 'CHAT_NEW_MESSAGE' || detail.type === 'CHAT_GUEST_MERGED') {
           if (activeTab === 'chat') {
             loadAdminChats(false);
             if (activeAdminChatId) refreshActiveAdminChatThread();

@@ -648,4 +648,127 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     assert.ok(escRes.message.includes('0981.903.400'), 'Escalation must guide customer to direct Zalo hotline');
     assert.ok(Array.isArray(escRes.suggestions) && escRes.suggestions.length >= 2);
   });
+
+  it('15. Out-of-scope policy boundaries ("thu xe"/custom), smart 63/34 address disambiguation & resilient guest chat merge work accurately', async () => {
+    const aiAgent = require('../services/aiAgentService');
+    const aiChat = require('../services/aiChatService');
+    const storeData = await aiChat.getStoreData();
+
+    // A. Out-of-scope services ("thu xe", ký gửi, độ/custom) must NEVER hallucinate SPX pickup
+    const buybackFaq = aiAgent.tryFastPathFaq('shop có thu xe ko', storeData);
+    assert.ok(buybackFaq, 'Buyback query must be intercepted cleanly');
+    assert.ok(/chưa có chính sách thu mua/i.test(buybackFaq.message), 'Must clearly state no buyback policy');
+    assert.ok(!/giao toàn quốc đồng giá/i.test(buybackFaq.message), 'Must NOT confuse "thu xe" with SPX delivery');
+
+    const customRes = await aiChat.runLocalMiniAgent('shop có nhận độ mâm sơn custom xe không?', [], {}, storeData);
+    assert.ok(/chưa nhận độ/i.test(customRes.message));
+
+    // Thinking budget activates for policy/exception questions even if short, stays 0 for phone/confirm
+    assert.equal(aiAgent.computeThinkingBudget('shop có hỗ trợ gói quà sinh nhật ko?'), 256);
+    assert.equal(aiAgent.computeThinkingBudget('0981903400 chốt đơn cọc 30%'), 0);
+
+    // B. Deep 63-old vs 34-new Vietnamese Address Validator
+    // 1) Shorthand 3-level old ("Q.1, SG")
+    const rShorthandOld = validateVietnameseAddress('12 Lê Lợi, P. Bến Nghé, Q.1, SG');
+    assert.equal(rShorthandOld.valid, true);
+    assert.equal(rShorthandOld.address_type, 'old');
+    assert.equal(rShorthandOld.address_system, 'old_63');
+    assert.match(rShorthandOld.province_name, /Hồ Chí Minh/i);
+    assert.match(rShorthandOld.district_name, /Quận 1/i);
+
+    // 2) Omitted province auto-inferred from unique city/district ("TP. Biên Hòa" -> Tỉnh Đồng Nai)
+    const rInferredProv = validateVietnameseAddress('38/2 Võ Thị Sáu, P. Tân Phong, TP. Biên Hòa');
+    assert.equal(rInferredProv.valid, true);
+    assert.equal(rInferredProv.address_type, 'old');
+    assert.equal(rInferredProv.inferred_province, true);
+    assert.match(rInferredProv.province_name, /Đồng Nai/i);
+
+    // 3) Mixed Old District + New 34-province Ward detected with exact 2-level suggestion
+    const rMixed = validateVietnameseAddress('123A Hàn Thuyên, P. Trấn Biên, TP. Biên Hòa, Đồng Nai');
+    assert.equal(rMixed.valid, false);
+    assert.equal(rMixed.mixed_old_new, true);
+    assert.match(rMixed.suggested_new_address, /Phường Trấn Biên, Tỉnh Đồng Nai/i);
+
+    // 4) Merged Old Province (Bình Phước -> Đồng Nai) + New Post-Merger Ward detected cleanly
+    const rMergedProv = validateVietnameseAddress('10 Quốc lộ 14, P. Đồng Xoài, Bình Phước');
+    assert.equal(rMergedProv.valid, false);
+    assert.equal(rMergedProv.merged_province_redirect, true);
+    assert.match(rMergedProv.province_name, /Đồng Nai/i);
+    assert.match(rMergedProv.suggested_new_address, /Phường Đồng Xoài, Tỉnh Đồng Nai/i);
+
+    // 5) Invalid ward provides closest ward suggestions
+    const rTypo = validateVietnameseAddress('38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai');
+    assert.equal(rTypo.valid, false);
+    assert.ok(Array.isArray(rTypo.suggested_wards) && rTypo.suggested_wards.length > 0);
+
+    // C. Resilient Guest-to-Account Merge: sending a message before clicking banner must NOT lose pendingGuestMerge,
+    //    and merging an older guest block after newer account activity appends cohesively at tail
+    const fakeUid = 999888776;
+    const userSid = `mgt_chat_user_${fakeUid}`;
+    const guestSid = `mgt_guest_resilient_${Date.now()}`;
+    const userTok = signToken({ UserId: fakeUid, Email: 'resilient@example.invalid', Role: 'customer', FullName: 'Resilient User' });
+    let userConvId = null;
+    let guestConvId = null;
+
+    try {
+      // Guest chatted YESTERDAY
+      const gc = await db.query(
+        `INSERT INTO chat_conversations (session_id, user_id, customer_name, status) VALUES (@sid, NULL, 'Khách vãng lai', 'bot_active') RETURNING id`,
+        { sid: guestSid }
+      );
+      guestConvId = gc.recordset[0].id;
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, created_at)
+         VALUES (@cid, 'user', 'Khách vãng lai', 'Yesterday guest msg', NOW() - INTERVAL '1 day')`,
+        { cid: guestConvId }
+      );
+
+      // Existing account chatted 1 hour ago
+      const uc = await db.query(
+        `INSERT INTO chat_conversations (session_id, user_id, customer_name, status) VALUES (@sid, @uid, 'Resilient User', 'bot_active') RETURNING id`,
+        { sid: userSid, uid: fakeUid }
+      );
+      userConvId = uc.recordset[0].id;
+      await db.query(
+        `INSERT INTO chat_messages (conversation_id, sender_type, sender_name, message, created_at)
+         VALUES (@cid, 'user', 'Resilient User', 'Existing account msg', NOW() - INTERVAL '1 hour')`,
+        { cid: userConvId }
+      );
+
+      // Customer sends a new message ("hi" -> 0-token fast path) BEFORE clicking the Merge Banner
+      const sendRes = await requestJson('POST', '/api/chat/message', {
+        headers: { Authorization: `Bearer ${userTok}` },
+        body: { sessionId: userSid, guestSessionId: guestSid, message: 'hi' }
+      });
+      assert.equal(sendRes.status, 200);
+      assert.equal(sendRes.body.data.clearGuestSession, false, 'Must NOT wipe guestSessionId before user decides');
+      assert.ok(sendRes.body.data.pendingGuestMerge, 'POST /message must still return pendingGuestMerge');
+
+      // Now customer clicks Merge -> yesterday's guest message must append at tail after divider, NOT jump into the middle
+      const mergeRes = await requestJson('POST', '/api/chat/merge-guest', {
+        headers: { Authorization: `Bearer ${userTok}` },
+        body: { guestSessionId: guestSid, action: 'merge' }
+      });
+      assert.equal(mergeRes.status, 200);
+      assert.equal(mergeRes.body.data.merged, true);
+      guestConvId = null;
+
+      const histRes = await requestJson('GET', `/api/chat/messages?sessionId=${encodeURIComponent(userSid)}`, {
+        headers: { Authorization: `Bearer ${userTok}` }
+      });
+      const list = histRes.body.data.messages;
+      const divIdx = list.findIndex(m => m.sender_type === 'system');
+      assert.ok(divIdx >= 2, 'System divider must sit after existing + recent account messages');
+      assert.equal(list[list.length - 1].message, 'Yesterday guest msg', 'Older merged guest block must stay cohesive at tail');
+    } finally {
+      if (userConvId) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: userConvId }).catch(() => {});
+        await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: userConvId }).catch(() => {});
+      }
+      if (guestConvId) {
+        await db.query('DELETE FROM chat_messages WHERE conversation_id = @cid', { cid: guestConvId }).catch(() => {});
+        await db.query('DELETE FROM chat_conversations WHERE id = @cid', { cid: guestConvId }).catch(() => {});
+      }
+    }
+  });
 });

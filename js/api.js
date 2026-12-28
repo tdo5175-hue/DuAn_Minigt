@@ -2164,6 +2164,10 @@
       emitRealtimeSync('COUPONS_UPDATED', d || {});
     } else if (method !== 'GET' && endpoint.includes('/admin/settings')) {
       emitRealtimeSync('SETTINGS_UPDATED', d || {});
+    } else if (method === 'POST' && endpoint.includes('/chat/merge-guest')) {
+      emitRealtimeSync('CHAT_GUEST_MERGED', d || {});
+    } else if (endpoint.includes('/chat/message') && d && d.clearGuestSession) {
+      emitRealtimeSync('CHAT_GUEST_MERGED', { autoMerged: true, conversationId: d.conversationId || null });
     }
   };
 

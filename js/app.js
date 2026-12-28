@@ -17935,6 +17935,12 @@ window.addEventListener('minigt:realtime', (ev) => {
       const dot = document.getElementById('aiChatPulseDot');
       if (dot) dot.style.display = 'block';
     }
+  } else if (detail.type === 'CHAT_GUEST_MERGED') {
+    clearPendingGuestChatSessionId();
+    renderChatGuestMergeBanner(null);
+    if (isChatOpen && typeof loadChatHistory === 'function') {
+      loadChatHistory(true);
+    }
   } else if (detail.type === 'PRODUCTS_UPDATED') {
     if (typeof refreshRenderedChatProductCards === 'function') {
       setTimeout(refreshRenderedChatProductCards, 120);
@@ -19184,7 +19190,12 @@ async function handleSendChatMessage(e) {
       customerPhone
     });
     if (guestSessionId && res && res.success !== false) {
-      clearPendingGuestChatSessionId();
+      if (res.data?.pendingGuestMerge) {
+        renderChatGuestMergeBanner(res.data.pendingGuestMerge);
+      } else if (res.data?.clearGuestSession) {
+        clearPendingGuestChatSessionId();
+        renderChatGuestMergeBanner(null);
+      }
     }
 
     const indicator = document.getElementById('aiTypingIndicator');
