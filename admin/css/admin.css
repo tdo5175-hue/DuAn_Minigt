@@ -14083,3 +14083,24 @@ body {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Click-to-view Customer 360° profile inside Admin AI Chat (Facebook-style) */
+#adminChatCustAvatar.is-profile-link,
+.conv-avatar-wrap.is-profile-link {
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+#adminChatCustAvatar.is-profile-link:hover,
+.conv-avatar-wrap.is-profile-link:hover .conv-avatar {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.45);
+}
+#adminChatCustomerTitle.is-profile-link {
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+#adminChatCustomerTitle.is-profile-link:hover {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

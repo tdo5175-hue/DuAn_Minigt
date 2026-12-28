@@ -14776,10 +14776,15 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
         ? `<span class="conv-unread-pill" title="${escapeHtml(statusTitle)}">${alertCount > 9 ? '9+' : alertCount}</span>`
         : `<span class="conv-mini-status ${statusDotClass}">${c.status === 'admin_joined' ? 'Admin' : (c.status === 'resolved' ? 'Xong' : 'AI')}</span>`;
 
+      const custUserId = (c.user_id != null && Number(c.user_id) > 0) ? Number(c.user_id) : 0;
+      const avatarClickAttr = custUserId > 0
+        ? ` onclick="event.stopPropagation(); openAdminChatCustomerProfile(${custUserId})" title="${escapeHtml(isEn ? 'View Customer 360° profile' : 'Bấm để xem Hồ sơ khách hàng 360°')}"`
+        : '';
+
       return `
         <div class="admin-conv-item compact ${needsReply ? 'has-pending' : ''} ${unread > 0 ? 'has-unread' : ''} ${isSelected ? 'selected' : ''} ${isPinned ? 'is-pinned' : ''}" onclick="selectAdminConversation(${cid})">
           <div class="conv-compact-row">
-            <div class="conv-avatar-wrap">
+            <div class="conv-avatar-wrap ${custUserId > 0 ? 'is-profile-link' : ''}"${avatarClickAttr}>
               <div class="conv-avatar">${avatarHtml}</div>
               <span class="conv-status-dot ${statusDotClass}" title="${escapeHtml(statusTitle)}"></span>
             </div>
@@ -14899,6 +14904,22 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
   window.toggleAdminPendingQuestionsPanel = toggleAdminPendingQuestionsPanel;
 
+  function openAdminChatCustomerProfile(userId) {
+    const uid = Number(userId || 0);
+    if (uid <= 0) {
+      adminToast('Khách vãng lai chưa đăng nhập tài khoản — chỉ có thể xem lịch sử chat hoặc tra mã đơn.', 'info');
+      return;
+    }
+    if (!isCurrentSuperAdmin()) {
+      adminToast('Chức năng xem Hồ sơ khách hàng 360° chỉ dành cho Super Admin.', 'warning');
+      return;
+    }
+    if (typeof viewUserOrders === 'function') {
+      viewUserOrders(uid, 'overview');
+    }
+  }
+  window.openAdminChatCustomerProfile = openAdminChatCustomerProfile;
+
   function renderAdminHeaderInfo(conv, pendingQuestions = [], totalMsgs = 0) {
     const titleEl = document.getElementById('adminChatCustomerTitle');
     const subEl = document.getElementById('adminChatCustomerSub');
@@ -14912,13 +14933,27 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
 
     const isEn = (localStorage.getItem('minigt_lang') || 'vi') === 'en';
     const custName = conv.customer_name || t('chat_guest_fallback', 'Khách vãng lai');
-    if (titleEl) titleEl.textContent = custName;
+    const custUserId = (conv.user_id != null && Number(conv.user_id) > 0) ? Number(conv.user_id) : 0;
+
+    if (titleEl) {
+      titleEl.textContent = custName;
+      titleEl.classList.toggle('is-profile-link', custUserId > 0);
+      titleEl.title = custUserId > 0
+        ? (isEn ? 'Click to view Customer 360° profile' : 'Bấm để xem Hồ sơ khách hàng 360°')
+        : (isEn ? 'Guest customer (no account)' : 'Khách vãng lai chưa có tài khoản');
+      titleEl.onclick = () => openAdminChatCustomerProfile(custUserId);
+    }
 
     if (avatarEl) {
       const avSrc = conv.customer_avatar ? resolveAdminImageUrl(conv.customer_avatar) : '';
       avatarEl.innerHTML = avSrc
         ? `<img src="${escapeHtml(avSrc)}" alt="${escapeHtml(custName)}" onerror="this.parentElement.textContent='${escapeHtml(getInitials(custName))}'">`
         : escapeHtml(getInitials(custName));
+      avatarEl.classList.toggle('is-profile-link', custUserId > 0);
+      avatarEl.title = custUserId > 0
+        ? (isEn ? 'Click to view Customer 360° profile' : 'Bấm để xem Hồ sơ khách hàng 360°')
+        : (isEn ? 'Guest customer (no account)' : 'Khách vãng lai chưa có tài khoản');
+      avatarEl.onclick = () => openAdminChatCustomerProfile(custUserId);
     }
 
     if (statusPill) {
