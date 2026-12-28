@@ -15764,71 +15764,232 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.saveDisplayOrder = saveDisplayOrder;
 
   // =====================================================================
-  // SUPER ADMIN USER BEHAVIOR INSIGHTS (LIGHTWEIGHT TEXT TABLES - 011)
+  // SUPER ADMIN USER BEHAVIOR INSIGHTS (E-COMMERCE INTEREST ANALYTICS)
   // =====================================================================
   let insightsUsersPage = 1;
+
+  const handleInsightsSearchDebounced = debounce(() => {
+    loadUserInsights(1);
+  }, 250);
+  window.handleInsightsSearchDebounced = handleInsightsSearchDebounced;
+
+  function quickFilterInsights(prodFilter, custSeg) {
+    const pfEl = document.getElementById('insightsProductFilter');
+    const csEl = document.getElementById('insightsCustomerSegment');
+    if (pfEl && prodFilter !== undefined) pfEl.value = prodFilter;
+    if (csEl && custSeg !== undefined) csEl.value = custSeg;
+    loadUserInsights(1);
+  }
+  window.quickFilterInsights = quickFilterInsights;
+
+  function renderInsightSignalBadge(signal) {
+    if (signal === 'out_of_stock_demand') {
+      return '<span class="ins-signal is-danger"><i class="fa-solid fa-triangle-exclamation"></i> Cơ hội lỡ (Hết hàng)</span>';
+    }
+    if (signal === 'low_stock_hot') {
+      return '<span class="ins-signal is-warn"><i class="fa-solid fa-fire-flame-curved"></i> Hot sắp hết kho</span>';
+    }
+    if (signal === 'high_view_no_sale') {
+      return '<span class="ins-signal is-info"><i class="fa-solid fa-lightbulb"></i> Xem nhiều chưa bán</span>';
+    }
+    if (signal === 'hot_seller') {
+      return '<span class="ins-signal is-good"><i class="fa-solid fa-bolt"></i> Hot bán chạy</span>';
+    }
+    return '<span class="ins-signal is-neutral">Đang theo dõi</span>';
+  }
+
+  function renderInsightsKpiCards(summary, curProdFilter, curCustSeg) {
+    const mount = document.getElementById('insightsKpiRow');
+    if (!mount) return;
+    const s = summary || {};
+    mount.innerHTML = `
+      <button type="button" class="users-kpi-card ${curProdFilter === 'all' && curCustSeg === 'all' ? 'active' : ''}" onclick="quickFilterInsights('all', 'all')">
+        <div class="users-kpi-label"><i class="fa-solid fa-eye" style="color:#2563eb;"></i> Tổng lượt quan tâm</div>
+        <div class="users-kpi-val">${Number(s.total_clicks || 0).toLocaleString('vi-VN')}</div>
+        <div class="ins-kpi-sub">${Number(s.viewed_products || 0)} mẫu xe • CVR TB ${Number(s.avg_conversion_pct || 0)}%</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curCustSeg === 'active_viewers' ? 'active' : ''}" onclick="quickFilterInsights('all', 'active_viewers')">
+        <div class="users-kpi-label"><i class="fa-solid fa-user-check" style="color:#059669;"></i> Tài khoản đã xem xe</div>
+        <div class="users-kpi-val">${Number(s.engaged_accounts || 0).toLocaleString('vi-VN')}</div>
+        <div class="ins-kpi-sub">Đã loại lượt Admin tự test</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curProdFilter === 'low_or_out' ? 'active' : ''}" onclick="quickFilterInsights('low_or_out', 'all')">
+        <div class="users-kpi-label"><i class="fa-solid fa-box-open" style="color:#dc2626;"></i> Xe hot sắp hết / Hết</div>
+        <div class="users-kpi-val" style="color:${Number(s.hot_low_stock_count || 0) > 0 ? '#dc2626' : 'inherit'};">${Number(s.hot_low_stock_count || 0)}</div>
+        <div class="ins-kpi-sub">Cần nhập thêm / mở Pre-Order</div>
+      </button>
+      <button type="button" class="users-kpi-card ${curCustSeg === 'hot_leads' ? 'active' : ''}" onclick="quickFilterInsights('all', 'hot_leads')">
+        <div class="users-kpi-label"><i class="fa-solid fa-fire" style="color:#d97706;"></i> Lead nóng chưa mua</div>
+        <div class="users-kpi-val" style="color:#d97706;">${Number(s.hot_leads_count || 0)}</div>
+        <div class="ins-kpi-sub">Xem ≥3 lượt • 0 đơn (${Number(s.high_interest_no_sale_count || 0)} xe chưa chốt)</div>
+      </button>
+    `;
+  }
+
   async function loadUserInsights(page = 1) {
     if (!isCurrentSuperAdmin()) return;
     insightsUsersPage = Math.max(1, Number(page) || 1);
     const search = document.getElementById('insightsUserSearchInput')?.value.trim() || '';
+    const productSearch = document.getElementById('insightsProductSearchInput')?.value.trim() || '';
+    const productFilter = document.getElementById('insightsProductFilter')?.value || 'all';
+    const productSort = document.getElementById('insightsProductSort')?.value || 'clicks_desc';
+    const customerSegment = document.getElementById('insightsCustomerSegment')?.value || 'all';
     const topBody = document.getElementById('insightsTopProductsTbody');
     const usersBody = document.getElementById('insightsUsersTbody');
-    if (topBody) topBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:1rem; color:#64748b;">Đang tải dữ liệu...</td></tr>';
-    if (usersBody) usersBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:1rem; color:#64748b;">Đang tải dữ liệu...</td></tr>';
+    if (topBody) topBody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:1.25rem; color:var(--admin-text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải thống kê mô hình...</td></tr>';
+    if (usersBody) usersBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:1.25rem; color:var(--admin-text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải hành vi tài khoản...</td></tr>';
 
     try {
-      const qs = new URLSearchParams({ page: String(insightsUsersPage), limit: '20', topLimit: '15' });
+      const qs = new URLSearchParams({
+        page: String(insightsUsersPage),
+        limit: '20',
+        topLimit: '25',
+        productFilter,
+        productSort,
+        customerSegment
+      });
       if (search) qs.set('search', search);
+      if (productSearch) qs.set('productSearch', productSearch);
       const res = await api.get(`/api/admin/user-insights?${qs.toString()}`);
       const d = res?.data || {};
       const topProducts = Array.isArray(d.top_products) ? d.top_products : [];
-      const users = Array.isArray(d.users) ? d.users : [];
+      const customers = Array.isArray(d.customers) ? d.customers : (Array.isArray(d.users) ? d.users : []);
       const pag = d.pagination || { page: 1, totalPages: 1 };
 
+      renderInsightsKpiCards(d.summary, productFilter, customerSegment);
+
       if (topBody) {
-        topBody.innerHTML = topProducts.length ? topProducts.map((p, i) => `
-          <tr>
-            <td><strong>#${i + 1}</strong></td>
-            <td><span style="font-family:monospace; color:#e10600; font-weight:700;">#${escapeHtml(p.sku || String(p.product_id))}</span> ${escapeHtml(p.name || 'Mô hình MINI GT')}</td>
-            <td style="text-align:right; font-weight:800;">${Number(p.total_clicks || 0)}</td>
-            <td style="text-align:right;">${Number(p.unique_user_clicks || 0)}</td>
-            <td style="color:#64748b; font-size:12px;">${p.last_clicked_at ? new Date(p.last_clicked_at).toLocaleString('vi-VN') : '-'}</td>
-          </tr>
-        `).join('') : '<tr><td colspan="5" style="text-align:center; padding:1.5rem; color:#64748b;">Chưa có dữ liệu nhấn xem mô hình.</td></tr>';
+        topBody.innerHTML = topProducts.length ? topProducts.map((p, i) => {
+          const imgUrl = resolveAdminImageUrl(p.image_url || 'image/logo-minigt.webp');
+          const st = String(p.status || 'in_stock').toLowerCase();
+          const stBadge = st === 'pre_order'
+            ? '<span class="ins-mini-pill is-pre">Pre-Order</span>'
+            : (st === 'sold_out' || Number(p.stock || 0) <= 0
+                ? '<span class="ins-mini-pill is-out">Hết hàng</span>'
+                : '<span class="ins-mini-pill is-in">Sẵn kho</span>');
+          const discBadge = Number(p.discount_percent || 0) > 0
+            ? `<span class="ins-mini-pill is-sale">-${Number(p.discount_percent)}%</span>`
+            : '';
+          const stockNum = Number(p.stock || 0);
+          const stockClr = stockNum <= 0 ? '#dc2626' : (stockNum <= 2 ? '#d97706' : '#059669');
+          const cvr = Number(p.conversion_rate || 0);
+          const lastViewed = p.last_clicked_at ? new Date(p.last_clicked_at).toLocaleString('vi-VN') : '—';
+          return `
+            <tr>
+              <td><strong style="font-size:13px; color:${i < 3 ? '#e10600' : 'var(--admin-text-muted)'};">#${i + 1}</strong></td>
+              <td>
+                <div class="ins-prod-cell">
+                  <img class="ins-prod-thumb" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(p.name || '')}" onerror="this.src='../image/logo-minigt.webp'">
+                  <div style="min-width:0;">
+                    <div class="ins-prod-name" title="${escapeHtml(p.name || '')}">
+                      <span style="font-family:monospace; color:#e10600; font-weight:800;">#${escapeHtml(p.sku || String(p.product_id))}</span>
+                      ${escapeHtml(p.name || 'Mô hình MINI GT')}
+                    </div>
+                    <div class="ins-prod-meta">
+                      <strong>${formatVND(p.price_box || p.price || 0)}</strong>
+                      ${stBadge}
+                      ${discBadge}
+                      <span style="color:var(--admin-text-muted); font-size:11px;">• ${lastViewed}</span>
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td style="text-align:right;">
+                <div style="font-weight:800; font-size:14px; color:var(--admin-text-main);">${Number(p.total_clicks || 0).toLocaleString('vi-VN')}</div>
+                <div style="font-size:11px; color:var(--admin-text-muted); white-space:nowrap;">
+                  ${Number(p.unique_user_clicks || 0)} TK • ${Number(p.guest_clicks || 0)} lẻ
+                </div>
+              </td>
+              <td>
+                <div style="font-weight:800; color:${stockClr};">${stockNum} chiếc</div>
+                <div style="font-size:11px; color:var(--admin-text-muted);">Box: ${Number(p.stock_box || 0)} | Card: ${Number(p.stock_card || 0)}</div>
+              </td>
+              <td style="text-align:right;">
+                <div style="font-weight:800; color:var(--admin-text-main);">${Number(p.sold_count || 0)} bán</div>
+                <div style="font-size:11px; font-weight:700; color:${cvr >= 15 ? '#059669' : 'var(--admin-text-muted)'};">CVR ${cvr}%</div>
+              </td>
+              <td>${renderInsightSignalBadge(p.signal)}</td>
+              <td style="text-align:right;">
+                <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 9px; font-size:11.5px;" onclick="openEditProductModal(${Number(p.product_id)})" title="Mở sửa giá, tồn kho hoặc trạng thái xe">
+                  <i class="fa-solid fa-pen-to-square"></i> Sửa SP
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="7" style="text-align:center; padding:1.75rem; color:var(--admin-text-muted);">Không có mô hình nào khớp bộ lọc hiện tại.</td></tr>';
       }
 
       if (usersBody) {
-        usersBody.innerHTML = users.length ? users.map(u => {
-          const topViewed = Array.isArray(u.top_viewed_models) && u.top_viewed_models.length
-            ? u.top_viewed_models.map(m => `${escapeHtml(m.sku || ('#' + m.product_id))} (${Number(m.click_count || 0)}x)`).join(', ')
-            : '<span style="color:#94a3b8;">Chưa xem xe</span>';
+        usersBody.innerHTML = customers.length ? customers.map(u => {
+          const uid = Number(u.user_id || 0);
+          const models = Array.isArray(u.top_clicked_models) ? u.top_clicked_models : (Array.isArray(u.top_viewed_models) ? u.top_viewed_models : []);
+          const vip = getCustomerVipInfo(Number(u.delivered_spent || 0));
+          const avatarUrl = resolveAdminImageUrl(u.avatar_url || 'image/anh-clone.jpg');
+          const phoneDigits = String(u.phone || '').replace(/\D/g, '');
+          const isHotLead = Number(u.total_clicks || 0) >= 3 && Number(u.total_orders || 0) === 0;
+          const topViewedHtml = models.length
+            ? `<div class="ins-model-pills">${models.map(m => {
+                const isLow = Number(m.stock || 0) <= 2 || String(m.status || '').toLowerCase() === 'sold_out';
+                return `<span class="ins-model-pill ${isLow ? 'is-low' : ''}" title="${escapeHtml(m.name || '')} (Tồn: ${Number(m.stock || 0)})">
+                  <strong>#${escapeHtml(m.sku || String(m.product_id))}</strong>
+                  <span>${Number(m.click_count || 0)}x</span>
+                </span>`;
+              }).join('')}</div>`
+            : '<span style="color:var(--admin-text-muted); font-size:12px;">Chưa xem xe nào</span>';
+
           return `
             <tr>
               <td>
-                <strong>${escapeHtml(u.full_name || 'Khách hàng')}</strong>
-                <div style="font-size:11.5px; color:#64748b;">${escapeHtml(u.email || '')}</div>
+                <div class="user-cell-identity is-clickable" onclick="viewUserOrders('${uid}', 'chat')" title="Mở Hồ sơ 360° & quan tâm của khách">
+                  <img class="user-cell-avatar" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(u.full_name || '')}" onerror="this.src='../image/anh-clone.jpg'">
+                  <div style="min-width:0;">
+                    <div class="user-cell-name-link" style="font-weight:800; font-size:13px; color:var(--admin-text-main);">
+                      ${escapeHtml(u.full_name || 'Khách hàng')}
+                      ${isHotLead ? '<span class="ins-mini-pill is-lead">Lead nóng</span>' : ''}
+                    </div>
+                    <div style="font-size:11.5px; color:var(--admin-text-muted); word-break:break-all;">${escapeHtml(u.email || '—')}</div>
+                    ${u.phone ? `<div style="font-size:11px; color:var(--admin-text-muted);"><i class="fa-solid fa-phone" style="font-size:9.5px;"></i> ${escapeHtml(u.phone)}</div>` : ''}
+                  </div>
+                </div>
               </td>
-              <td><strong>${Number(u.loyalty_points || 0)}</strong> điểm</td>
-              <td style="text-align:right; font-weight:700;">${Number(u.total_clicks || 0)}</td>
-              <td style="font-size:12px;">${topViewed}</td>
-              <td style="color:#64748b; font-size:12px;">${u.last_active_at ? new Date(u.last_active_at).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</td>
+              <td>
+                <span class="vip-badge vip-${vip.level}" style="background:${vip.bg}; color:${vip.color}; border:1px solid ${vip.border}; padding:2px 8px; border-radius:12px; font-weight:800; font-size:10.5px; display:inline-flex; align-items:center; gap:4px;">
+                  <i class="fa-solid ${vip.icon}"></i> ${vip.label}
+                </span>
+                <div style="font-size:11.5px; margin-top:3px; color:var(--admin-text-main);">
+                  <strong>${Number(u.total_orders || 0)} đơn</strong> • <span style="color:#d97706; font-weight:700;">${Number(u.loyalty_points || 0).toLocaleString('vi-VN')} điểm</span>
+                </div>
+              </td>
+              <td style="text-align:right; font-weight:800; font-size:13.5px; color:var(--admin-text-main);">${Number(u.total_clicks || 0).toLocaleString('vi-VN')}</td>
+              <td>${topViewedHtml}</td>
+              <td style="color:var(--admin-text-muted); font-size:12px; white-space:nowrap;">${u.last_active_at ? new Date(u.last_active_at).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</td>
+              <td style="text-align:right;">
+                <div style="display:inline-flex; gap:5px; justify-content:flex-end; flex-wrap:wrap;">
+                  <button type="button" class="btn-admin btn-admin-outline" style="padding:4px 8px; font-size:11.5px; color:#2563eb; border-color:#93c5fd;" onclick="viewUserOrders('${uid}', 'chat')" title="Mở Hồ sơ Khách Hàng 360°">
+                    <i class="fa-solid fa-id-card-clip"></i> 360°
+                  </button>
+                  ${phoneDigits.length >= 9 ? `<a class="btn-admin btn-admin-outline u360-btn-zalo" style="padding:4px 8px; font-size:11.5px;" href="https://zalo.me/${escapeHtml(phoneDigits)}" target="_blank" rel="noopener" title="Nhắn Zalo chăm sóc khách"><i class="fa-solid fa-comment-dots"></i> Zalo</a>` : ''}
+                </div>
+              </td>
             </tr>
           `;
-        }).join('') : '<tr><td colspan="5" style="text-align:center; padding:1.5rem; color:#64748b;">Không tìm thấy khách hàng phù hợp.</td></tr>';
+        }).join('') : '<tr><td colspan="6" style="text-align:center; padding:1.75rem; color:var(--admin-text-muted);">Không tìm thấy khách hàng phù hợp với bộ lọc này.</td></tr>';
       }
 
       const pagEl = document.getElementById('insightsUsersPagination');
       if (pagEl) {
         const curPage = Number(pag.page || 1);
         const totalPages = Math.max(1, Number(pag.totalPages || 1));
+        const totalRecs = Number(pag.total || customers.length || 0);
         pagEl.innerHTML = `
           <button type="button" class="btn-admin btn-admin-outline" ${curPage <= 1 ? 'disabled' : ''} onclick="loadUserInsights(${curPage - 1})">Trang trước</button>
-          <span style="font-size:12.5px; font-weight:700; color:#475569;">Trang ${curPage} / ${totalPages}</span>
+          <span style="font-size:12.5px; font-weight:700; color:var(--admin-text-muted);">Trang ${curPage} / ${totalPages} (${totalRecs} khách)</span>
           <button type="button" class="btn-admin btn-admin-outline" ${curPage >= totalPages ? 'disabled' : ''} onclick="loadUserInsights(${curPage + 1})">Trang sau</button>
         `;
       }
     } catch (err) {
-      if (topBody) topBody.innerHTML = `<tr><td colspan="5" style="color:#dc2626; text-align:center; padding:1rem;">${escapeHtml(err.message)}</td></tr>`;
+      if (topBody) topBody.innerHTML = `<tr><td colspan="7" style="color:#dc2626; text-align:center; padding:1rem;">${escapeHtml(err.message)}</td></tr>`;
+      if (usersBody) usersBody.innerHTML = `<tr><td colspan="6" style="color:#dc2626; text-align:center; padding:1rem;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
   window.loadUserInsights = loadUserInsights;

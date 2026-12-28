@@ -858,4 +858,79 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
       }
     }
   });
+
+  it('17. Analytics ignores Admin self-clicks & User Insights API returns KPI summary, CVR/signals, and customer segments', async () => {
+    const superAdminRes = await db.query(`
+      SELECT UserId, FullName, Email, Role, IsActive, is_super_admin
+      FROM Users
+      WHERE is_super_admin = TRUE OR LOWER(Email) = 'quocthinh.admin@minigt.vn'
+      ORDER BY UserId ASC LIMIT 1
+    `);
+    const sa = superAdminRes.recordset?.[0];
+    assert.ok(sa, 'Super Admin account must exist in DB');
+    const saToken = signToken({
+      UserId: Number(sa.UserId ?? sa.userid),
+      FullName: sa.FullName ?? sa.fullname,
+      Email: sa.Email ?? sa.email,
+      Role: 'admin',
+      IsActive: true
+    }, { pinVerified: true });
+
+    const prodRes = await db.query('SELECT ProductId FROM Products WHERE COALESCE(IsActive, TRUE) = TRUE ORDER BY ProductId ASC LIMIT 1');
+    const pid = Number(prodRes.recordset?.[0]?.ProductId ?? prodRes.recordset?.[0]?.productid);
+    assert.ok(pid > 0, 'At least one active product must exist');
+
+    // 17A. Admin self-click must NOT be recorded
+    const beforeClickRes = await db.query('SELECT COALESCE(total_clicks, 0)::int AS total FROM product_click_stats WHERE product_id = @pid', { pid });
+    const beforeClicks = Number(beforeClickRes.recordset?.[0]?.total || 0);
+    const trackRes = await requestJson('POST', '/api/analytics/track-click', {
+      headers: { Authorization: `Bearer ${saToken}` },
+      body: { product_id: pid }
+    });
+    assert.equal(trackRes.status, 200);
+    assert.equal(trackRes.body.data.recorded, false);
+    assert.equal(trackRes.body.data.ignored, 'admin_actor');
+    const afterClickRes = await db.query('SELECT COALESCE(total_clicks, 0)::int AS total FROM product_click_stats WHERE product_id = @pid', { pid });
+    assert.equal(Number(afterClickRes.recordset?.[0]?.total || 0), beforeClicks, 'Admin click must not increment product_click_stats');
+
+    // 17B. Enriched /api/admin/user-insights payload & filters
+    const insRes = await requestJson('GET', '/api/admin/user-insights?page=1&limit=10&topLimit=10', {
+      headers: { Authorization: `Bearer ${saToken}` }
+    });
+    assert.equal(insRes.status, 200);
+    assert.equal(insRes.body.success, true);
+    const d = insRes.body.data;
+    assert.ok(d.summary && typeof d.summary.total_clicks === 'number', 'Missing summary.total_clicks');
+    assert.equal(typeof d.summary.engaged_accounts, 'number');
+    assert.equal(typeof d.summary.hot_low_stock_count, 'number');
+    assert.equal(typeof d.summary.hot_leads_count, 'number');
+    assert.equal(typeof d.summary.avg_conversion_pct, 'number');
+    assert.ok(Array.isArray(d.top_products), 'top_products must be an array');
+    assert.ok(Array.isArray(d.customers), 'customers must be an array');
+    if (d.top_products.length > 0) {
+      const p0 = d.top_products[0];
+      assert.equal(typeof p0.stock, 'number');
+      assert.equal(typeof p0.sold_count, 'number');
+      assert.equal(typeof p0.conversion_rate, 'number');
+      assert.equal(typeof p0.guest_clicks, 'number');
+      assert.ok(typeof p0.signal === 'string' && p0.signal.length > 0, 'Product must include business signal');
+    }
+    if (d.customers.length > 0) {
+      const c0 = d.customers[0];
+      assert.equal(typeof c0.delivered_spent, 'number');
+      assert.equal(typeof c0.total_orders, 'number');
+      assert.ok(Array.isArray(c0.top_clicked_models), 'Customer must include top_clicked_models');
+    }
+
+    // 17C. Filter queries must execute cleanly
+    const filteredRes = await requestJson('GET', '/api/admin/user-insights?productFilter=low_or_out&productSort=stock_asc&customerSegment=hot_leads', {
+      headers: { Authorization: `Bearer ${saToken}` }
+    });
+    assert.equal(filteredRes.status, 200);
+    assert.equal(filteredRes.body.success, true);
+    for (const c of filteredRes.body.data.customers || []) {
+      assert.equal(Number(c.total_orders), 0, 'hot_leads segment must only return customers with 0 orders');
+      assert.ok(Number(c.total_clicks) > 0, 'hot_leads segment must only return customers with >0 clicks');
+    }
+  });
 });

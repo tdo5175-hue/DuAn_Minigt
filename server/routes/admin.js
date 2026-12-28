@@ -3487,7 +3487,11 @@ router.get('/user-insights', requireSuperAdmin, async (req, res, next) => {
       search: req.query.search,
       page: req.query.page,
       limit: req.query.limit,
-      topLimit: req.query.topLimit
+      topLimit: req.query.topLimit,
+      productFilter: req.query.productFilter,
+      productSearch: req.query.productSearch,
+      productSort: req.query.productSort,
+      customerSegment: req.query.customerSegment
     });
     return ok(res, data, 'Lấy thống kê hành vi khách hàng thành công');
   } catch (error) {

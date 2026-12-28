@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261228_02">
+  <link rel="stylesheet" href="css/admin.css?v=20261228_04">
   <script>
     (function() {
       try {
@@ -1868,25 +1868,47 @@
 
       <!-- PANE 6C: PHÂN TÍCH QUAN TÂM KHÁCH HÀNG (CHỈ SUPER ADMIN) -->
       <section class="tab-pane" id="pane-user-insights" style="display: none;">
+        <!-- 4 KPI cards tổng quan hành vi & cơ hội bán hàng -->
+        <div class="users-kpi-grid ins-kpi-grid" id="insightsKpiRow" style="margin-bottom:14px;"></div>
+
         <div class="admin-card" style="margin-bottom:16px;">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
-              <h2 class="admin-card-title"><i class="fa-solid fa-fire"></i> Top Mô Hình Được Quan Tâm Nhất</h2>
-              <p style="font-size:12px; color:#64748b; margin:2px 0 0;">Thống kê cộng dồn lượt bấm xem chi tiết mô hình (tối ưu dung lượng, không lưu log thô).</p>
+              <h2 class="admin-card-title"><i class="fa-solid fa-fire" style="color:#e10600;"></i> Top Mô Hình Được Quan Tâm Nhất</h2>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;">Đối chiếu lượt xem (đã loại click Admin) với tồn kho, đã bán &amp; tỷ lệ chốt để phát hiện xe hot sắp hết hoặc xem nhiều chưa mua.</p>
             </div>
-            <button type="button" class="btn-admin btn-admin-outline" onclick="loadUserInsights(1)">
-              <i class="fa-solid fa-rotate-right"></i> Làm mới
-            </button>
+            <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="insightsProductSearchInput" class="form-control" style="width:190px;" placeholder="Tìm mã #MGT, tên xe..." oninput="handleInsightsSearchDebounced()">
+              <select id="insightsProductFilter" class="form-control" style="width:168px;" onchange="loadUserInsights(1)">
+                <option value="all">-- Tất cả nhóm xe --</option>
+                <option value="low_or_out">🚨 Sắp hết / Hết hàng</option>
+                <option value="no_sale">💡 Xem nhiều chưa bán</option>
+                <option value="in_stock">Sẵn kho giao ngay</option>
+                <option value="pre_order">Đang mở Pre-Order</option>
+              </select>
+              <select id="insightsProductSort" class="form-control" style="width:158px;" onchange="loadUserInsights(1)">
+                <option value="clicks_desc">Lượt xem nhiều nhất</option>
+                <option value="accounts_desc">Nhiều tài khoản xem</option>
+                <option value="sold_desc">Bán chạy nhất</option>
+                <option value="stock_asc">Tồn kho ít nhất</option>
+                <option value="recent">Xem gần đây nhất</option>
+              </select>
+              <button type="button" class="btn-admin btn-admin-outline" onclick="loadUserInsights(1)">
+                <i class="fa-solid fa-rotate-right"></i> Làm mới
+              </button>
+            </div>
           </div>
           <div class="table-responsive">
-            <table class="admin-table">
+            <table class="admin-table ins-products-table">
               <thead>
                 <tr>
-                  <th style="width:70px;">Hạng</th>
-                  <th>Mã xe &amp; Tên mô hình</th>
-                  <th style="text-align:right;">Tổng lượt nhấn</th>
-                  <th style="text-align:right;">Số tài khoản xem</th>
-                  <th>Lần xem gần nhất</th>
+                  <th style="width:58px;">Hạng</th>
+                  <th style="min-width:250px;">Mô hình &amp; Giá</th>
+                  <th style="text-align:right; min-width:132px;">Lượt xem</th>
+                  <th style="min-width:118px;">Tồn kho</th>
+                  <th style="text-align:right; min-width:110px;">Đã bán / CVR</th>
+                  <th style="min-width:150px;">Tín hiệu</th>
+                  <th style="text-align:right; min-width:96px;">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="insightsTopProductsTbody"></tbody>
@@ -1897,22 +1919,30 @@
         <div class="admin-card">
           <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
             <div>
-              <h2 class="admin-card-title"><i class="fa-solid fa-user-check"></i> Phân Tích Quan Tâm Theo Tài Khoản</h2>
+              <h2 class="admin-card-title"><i class="fa-solid fa-user-check" style="color:#2563eb;"></i> Phân Tích Quan Tâm Theo Tài Khoản</h2>
+              <p style="font-size:12px; color:var(--admin-text-muted); margin:2px 0 0;">Nhận diện khách xem nhiều chưa mua (Lead nóng) và kết nối trực tiếp Hồ sơ 360° / Zalo chăm sóc chốt đơn.</p>
             </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <input type="text" id="insightsUserSearchInput" class="form-control" style="width:240px;" placeholder="Tìm tên hoặc email khách hàng..." onkeydown="if(event.key==='Enter'){event.preventDefault();loadUserInsights(1);}">
+            <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+              <select id="insightsCustomerSegment" class="form-control" style="width:185px;" onchange="loadUserInsights(1)">
+                <option value="all">-- Tất cả khách hàng --</option>
+                <option value="hot_leads">🔥 Lead nóng (Xem chưa mua)</option>
+                <option value="active_viewers">👀 Đã từng xem xe</option>
+                <option value="repeat_buyers">🛍️ Khách đã có đơn</option>
+              </select>
+              <input type="text" id="insightsUserSearchInput" class="form-control" style="width:215px;" placeholder="Tìm tên, email, SĐT..." onkeydown="if(event.key==='Enter'){event.preventDefault();loadUserInsights(1);}">
               <button type="button" class="btn-admin btn-admin-primary" onclick="loadUserInsights(1)">Tìm</button>
             </div>
           </div>
           <div class="table-responsive">
-            <table class="admin-table">
+            <table class="admin-table ins-customers-table">
               <thead>
                 <tr>
-                  <th>Khách hàng (Tên / Email)</th>
-                  <th>Hạng &amp; Điểm</th>
-                  <th style="text-align:right;">Tổng lượt nhấn</th>
-                  <th>Top mô hình hay xem nhất</th>
-                  <th>Hoạt động gần nhất</th>
+                  <th style="min-width:210px;">Khách hàng</th>
+                  <th style="min-width:150px;">Hạng VIP &amp; Đơn</th>
+                  <th style="text-align:right; min-width:95px;">Lượt nhấn</th>
+                  <th style="min-width:250px;">Top mô hình hay xem nhất</th>
+                  <th style="min-width:130px;">Hoạt động gần nhất</th>
+                  <th style="text-align:right; min-width:150px;">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="insightsUsersTbody"></tbody>
@@ -3454,6 +3484,6 @@
 
   <!-- Shared API Client & Admin Application Script -->
   <script src="../js/api.js?v=20261228_01"></script>
-  <script src="js/admin.js?v=20261228_03"></script>
+  <script src="js/admin.js?v=20261228_04"></script>
 </body>
 </html>

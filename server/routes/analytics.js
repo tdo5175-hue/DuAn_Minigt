@@ -15,6 +15,7 @@ router.post('/track-click', optionalAuth, async (req, res, next) => {
     const data = await trackingService.trackProductClick({
       productId,
       userId: req.user?.userId || null,
+      userRole: req.user?.role || null,
       sessionKey
     });
     return ok(res, data, 'OK');
