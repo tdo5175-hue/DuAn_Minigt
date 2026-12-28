@@ -3865,6 +3865,26 @@
     pane.classList.remove('is-entered');
     void pane.offsetWidth;
     pane.classList.add('is-entered');
+
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (pane.dataset.tiltBound === '1' || window.innerWidth <= 960) return;
+    pane.dataset.tiltBound = '1';
+
+    pane.querySelectorAll('.about-clean-member').forEach((card) => {
+      card.addEventListener('pointermove', (e) => {
+        const rect = card.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        card.style.setProperty('--mx', `${x}px`);
+        card.style.setProperty('--my', `${y}px`);
+        const rx = (((y / rect.height) - 0.5) * -4.5).toFixed(2);
+        const ry = (((x / rect.width) - 0.5) * 4.5).toFixed(2);
+        card.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-3px)`;
+      });
+      card.addEventListener('pointerleave', () => {
+        card.style.transform = '';
+      });
+    });
   }
 
   function toggleSidebar() {
