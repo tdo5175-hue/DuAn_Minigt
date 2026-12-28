@@ -9140,28 +9140,51 @@ async function triggerInstantPayOSCheck(orderCode) {
 }
 window.triggerInstantPayOSCheck = triggerInstantPayOSCheck;
 
+let _paymentPollInFlight = false;
+
+async function pollStep4PaymentOnce(orderCode) {
+  if (!orderCode || _paymentPollInFlight) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (!document.getElementById('checkoutModal')?.classList.contains('active') || activeStep4OrderCode !== orderCode) {
+    if (paymentPollInterval) {
+      clearInterval(paymentPollInterval);
+      paymentPollInterval = null;
+    }
+    return;
+  }
+  _paymentPollInFlight = true;
+  try {
+    const json = await safeFetch(`/api/orders/check-status/${encodeURIComponent(orderCode)}`);
+    if (json && json.success && json.data) {
+      const ord = api.normalizeOrderObject ? api.normalizeOrderObject(json.data) : json.data;
+      updateLiveStep4OrderStatus(ord);
+      if (ord.trackingCode && ord.status === 'SHIPPING') {
+        clearInterval(paymentPollInterval);
+        paymentPollInterval = null;
+      }
+    }
+  } catch (e) {
+  } finally {
+    _paymentPollInFlight = false;
+  }
+}
+
 function startPaymentPolling(orderCode) {
   if (!orderCode) return;
   if (paymentPollInterval) clearInterval(paymentPollInterval);
 
-  paymentPollInterval = setInterval(async () => {
-    try {
-      if (!document.getElementById('checkoutModal')?.classList.contains('active') || activeStep4OrderCode !== orderCode) {
-        clearInterval(paymentPollInterval);
-        paymentPollInterval = null;
-        return;
+  if (!window.__step4PaymentVisBound && typeof document !== 'undefined') {
+    window.__step4PaymentVisBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && activeStep4OrderCode && document.getElementById('checkoutModal')?.classList.contains('active')) {
+        pollStep4PaymentOnce(activeStep4OrderCode);
       }
-      const json = await safeFetch(`/api/orders/check-status/${encodeURIComponent(orderCode)}`);
-      if (json && json.success && json.data) {
-        const ord = api.normalizeOrderObject ? api.normalizeOrderObject(json.data) : json.data;
-        updateLiveStep4OrderStatus(ord);
-        if (ord.trackingCode && ord.status === 'SHIPPING') {
-          clearInterval(paymentPollInterval);
-          paymentPollInterval = null;
-        }
-      }
-    } catch (e) {}
-  }, 3000);
+    });
+  }
+
+  paymentPollInterval = setInterval(() => {
+    pollStep4PaymentOnce(orderCode);
+  }, 5000);
 }
 
 function handleOrderSuccess(order) {
@@ -13220,35 +13243,53 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
 
 window._openCustomerQrPanels = window._openCustomerQrPanels || new Set();
 window._customerQrPollers = window._customerQrPollers || {};
+window._customerQrInFlight = window._customerQrInFlight || {};
+
+async function pollCustomerOrderQrOnce(orderCode) {
+  if (!orderCode || window._customerQrInFlight[orderCode]) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  const modalOpen = document.getElementById('myOrdersModal')?.classList.contains('active');
+  const el = document.getElementById(`qrPanel_${orderCode}`);
+  if (!el || el.style.display === 'none' || !modalOpen) {
+    stopCustomerOrderQrPolling(orderCode);
+    return;
+  }
+  window._customerQrInFlight[orderCode] = true;
+  try {
+    const res = await safeFetch(`/api/orders/check-status/${encodeURIComponent(orderCode)}`);
+    if (res && res.success && res.data) {
+      const ord = api.normalizeOrderObject ? api.normalizeOrderObject(res.data) : res.data;
+      const isPaid = ord.paymentStatus === 'PAID' || ord.paymentStatus === 'PARTIALLY_PAID';
+      const isApproved = ord.status === 'CONFIRMED' || ord.status === 'PREPARING' || ord.status === 'SHIPPING' || ord.status === 'DELIVERED';
+      if (isPaid || isApproved) {
+        stopCustomerOrderQrPolling(orderCode);
+        el.style.display = 'none';
+        window._openCustomerQrPanels.delete(orderCode);
+        showToast(`🎉 Đã khớp lệnh thanh toán thành công cho đơn #${orderCode}!`, 'success');
+        if (typeof triggerConfetti === 'function') triggerConfetti();
+        if (typeof loadMyOrdersList === 'function') loadMyOrdersList(true);
+      }
+    }
+  } catch (_) {
+  } finally {
+    delete window._customerQrInFlight[orderCode];
+  }
+}
 
 function startCustomerOrderQrPolling(orderCode) {
   if (!orderCode) return;
   stopCustomerOrderQrPolling(orderCode);
-  window._customerQrPollers[orderCode] = setInterval(async () => {
-    if (typeof document !== 'undefined' && document.hidden) return;
-    const modalOpen = document.getElementById('myOrdersModal')?.classList.contains('active');
-    const el = document.getElementById(`qrPanel_${orderCode}`);
-    if (!el || el.style.display === 'none' || !modalOpen) {
-      stopCustomerOrderQrPolling(orderCode);
-      return;
-    }
-    try {
-      const res = await safeFetch(`/api/orders/check-status/${encodeURIComponent(orderCode)}`);
-      if (res && res.success && res.data) {
-        const ord = api.normalizeOrderObject ? api.normalizeOrderObject(res.data) : res.data;
-        const isPaid = ord.paymentStatus === 'PAID' || ord.paymentStatus === 'PARTIALLY_PAID';
-        const isApproved = ord.status === 'CONFIRMED' || ord.status === 'PREPARING' || ord.status === 'SHIPPING' || ord.status === 'DELIVERED';
-        if (isPaid || isApproved) {
-          stopCustomerOrderQrPolling(orderCode);
-          el.style.display = 'none';
-          window._openCustomerQrPanels.delete(orderCode);
-          showToast(`🎉 Đã khớp lệnh thanh toán thành công cho đơn #${orderCode}!`, 'success');
-          if (typeof triggerConfetti === 'function') triggerConfetti();
-          if (typeof loadMyOrdersList === 'function') loadMyOrdersList(true);
-        }
-      }
-    } catch (_) {}
-  }, 3000);
+  if (!window.__custQrVisBound && typeof document !== 'undefined') {
+    window.__custQrVisBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (!document.getElementById('myOrdersModal')?.classList.contains('active')) return;
+      window._openCustomerQrPanels.forEach((code) => pollCustomerOrderQrOnce(code));
+    });
+  }
+  window._customerQrPollers[orderCode] = setInterval(() => {
+    pollCustomerOrderQrOnce(orderCode);
+  }, 5000);
 }
 
 function stopCustomerOrderQrPolling(orderCode) {
@@ -14647,7 +14688,7 @@ function initCustomerRealtimeOrderWatcher() {
     }
   });
 
-  // 2. Adaptive Polling Loop (20s visible, 45s background) + visibilitychange + focus (có cooldown chống spam)
+  // 2. Adaptive Polling Loop (tạm dừng hoàn toàn khi ẩn tab, đồng bộ tức thì khi quay lại tab)
   if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
   let _lastWakeSyncAt = 0;
   function runWakeSyncWithCooldown(reason) {
@@ -14658,11 +14699,14 @@ function initCustomerRealtimeOrderWatcher() {
   }
   function scheduleNextCustomerWatcherTick() {
     if (customerOrderRealtimeTimer) clearTimeout(customerOrderRealtimeTimer);
-    const delay = (typeof document !== 'undefined' && document.hidden) ? 45000 : 30000;
+    customerOrderRealtimeTimer = null;
+    if (typeof document !== 'undefined' && document.hidden) return;
     customerOrderRealtimeTimer = setTimeout(async () => {
-      await runCustomerRealtimeSyncCycle('poll');
+      if (typeof document === 'undefined' || !document.hidden) {
+        await runCustomerRealtimeSyncCycle('poll');
+      }
       scheduleNextCustomerWatcherTick();
-    }, delay);
+    }, 30000);
   }
   scheduleNextCustomerWatcherTick();
 
@@ -17948,10 +17992,47 @@ window.addEventListener('minigt:realtime', (ev) => {
   }
 });
 
+let lastChatActivityAt = 0;
+let currentChatConvStatus = 'bot';
+let isChatPollInFlight = false;
+
+function getAdaptiveChatPollDelay() {
+  if (currentChatConvStatus === 'waiting_admin' || currentChatConvStatus === 'admin_joined') {
+    return 3500;
+  }
+  return (Date.now() - lastChatActivityAt < 20000) ? 3500 : 7000;
+}
+
+function scheduleNextChatPoll() {
+  if (chatPollTimer) {
+    clearTimeout(chatPollTimer);
+    chatPollTimer = null;
+  }
+  if (!isChatOpen) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  chatPollTimer = setTimeout(async () => {
+    await pollChatMessages();
+    scheduleNextChatPoll();
+  }, getAdaptiveChatPollDelay());
+}
+
 // Tạm dừng polling khi tab trình duyệt ẩn và đồng bộ ngay lập tức khi khách quay lại tab
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && isChatOpen && !isSendingChatMsg) {
+  if (document.hidden) {
+    if (chatPollTimer) {
+      clearTimeout(chatPollTimer);
+      chatPollTimer = null;
+    }
+    return;
+  }
+  if (isChatOpen && !isSendingChatMsg) {
     pollChatMessages();
+    scheduleNextChatPoll();
+    if (typeof tickChatPayosTimers === 'function' && document.querySelector('.payos-card-timer[data-payos-expires]:not([data-payos-done="1"])')) {
+      tickChatPayosTimers();
+    }
+  } else if (!isChatOpen && typeof checkChatUnreadCount === 'function') {
+    checkChatUnreadCount();
   }
 });
 
@@ -18033,14 +18114,14 @@ function openAiChat(focusInput = true) {
   syncMobileChatViewport();
 
   const curSid = getChatSessionId();
+  lastChatActivityAt = Date.now();
   if (!hasLoadedChatHistory || activeRenderedSessionId !== curSid) {
     loadChatHistory(false);
   } else {
     pollChatMessages();
   }
 
-  if (chatPollTimer) clearInterval(chatPollTimer);
-  chatPollTimer = setInterval(pollChatMessages, 4000);
+  scheduleNextChatPoll();
 
   scrollChatToBottom();
 
@@ -18065,7 +18146,7 @@ function closeAiChat() {
   if (launcher) launcher.classList.remove('active');
   if (zaloBtn) zaloBtn.classList.remove('active');
   if (chatPollTimer) {
-    clearInterval(chatPollTimer);
+    clearTimeout(chatPollTimer);
     chatPollTimer = null;
   }
   const input = document.getElementById('aiChatInput');
@@ -18147,8 +18228,12 @@ function renderChatUnreadBadge(count, previewText = '') {
 }
 
 let _chatUnreadPollTimer = null;
+let _lastChatUnreadCheckAt = 0;
 async function checkChatUnreadCount() {
   if (isChatOpen || document.hidden) return;
+  const now = Date.now();
+  if (now - _lastChatUnreadCheckAt < 12000) return;
+  _lastChatUnreadCheckAt = now;
   try {
     const sessionId = getChatSessionId();
     if (!sessionId) return;
@@ -18162,7 +18247,7 @@ async function checkChatUnreadCount() {
 function startChatUnreadBackgroundMonitor() {
   if (_chatUnreadPollTimer) return;
   setTimeout(() => checkChatUnreadCount(), 3500);
-  _chatUnreadPollTimer = setInterval(checkChatUnreadCount, 25000);
+  _chatUnreadPollTimer = setInterval(checkChatUnreadCount, 35000);
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', startChatUnreadBackgroundMonitor);
@@ -18995,8 +19080,9 @@ async function loadChatHistory(forceReload = false) {
 }
 
 async function pollChatMessages() {
-  if (!isChatOpen || isSendingChatMsg || document.hidden) return;
+  if (!isChatOpen || isSendingChatMsg || isChatPollInFlight || document.hidden) return;
   const sessionId = getChatSessionId();
+  isChatPollInFlight = true;
   try {
     const res = await api.get('/api/chat/messages', {
       sessionId,
@@ -19052,14 +19138,19 @@ async function pollChatMessages() {
         }
 
         if (lastAppendedRow) {
+          lastChatActivityAt = Date.now();
           scrollChatSmartForRow(lastAppendedRow);
         }
       }
     }
-  } catch (_) {}
+  } catch (_) {
+  } finally {
+    isChatPollInFlight = false;
+  }
 }
 
 function updateChatStatusUI(status, pendingCount = 0) {
+  currentChatConvStatus = status || 'bot';
   const textEl = document.getElementById('aiChatStatusText');
   const bannerEl = document.getElementById('aiChatEscalatedBanner');
   const bannerTextEl = document.getElementById('aiChatBannerText');
@@ -19120,6 +19211,7 @@ async function handleSendChatMessage(e) {
   // Vô hiệu hóa mọi request loadChatHistory cũ đang bay lơ lửng trên mạng để KHÔNG BAO GIỜ xóa nhầm tin nhắn & thẻ xe mới!
   chatHistoryLoadGen++;
   hasLoadedChatHistory = true;
+  lastChatActivityAt = Date.now();
   isSendingChatMsg = true;
   input.value = '';
   if (sendBtn) sendBtn.disabled = true;
