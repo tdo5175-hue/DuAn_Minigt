@@ -315,7 +315,7 @@ router.put('/orders/:id/tracking', async (req, res, next) => {
       }).catch(() => {});
 
       if (prevTracking !== cleanTracking) {
-        const chatOrderNotifyService = require('../services/chatOrderNotifyService');
+        const chatOrderNotifyService = require('../../services/chatOrderNotifyService');
         await chatOrderNotifyService.notifyOrderPaymentEvent(updated, {
           eventType: 'TRACKING_ASSIGNED',
           trackingCode: cleanTracking,

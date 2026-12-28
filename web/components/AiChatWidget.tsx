@@ -199,14 +199,20 @@ function FormattedChatText({ text, onNavigate }: { text: string; onNavigate: () 
 function ChatPayosCard({
   card,
   onToast,
+  onOrderUpdated,
 }: {
   card: ParsedPayosCard;
   onToast: (msg: string, tone?: 'success' | 'error' | 'info') => void;
+  onOrderUpdated?: () => void;
 }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [checking, setChecking] = useState(false);
   const [liveState, setLiveState] = useState<'PENDING' | 'PAID' | 'CANCELLED'>('PENDING');
   const [statusNote, setStatusNote] = useState('');
+  const inFlightRef = useRef(false);
+
+  const remainSec = card.expiresAt > 0 ? Math.max(0, Math.floor((card.expiresAt - nowMs) / 1000)) : 0;
+  const expired = card.expiresAt > 0 && remainSec === 0 && liveState === 'PENDING';
 
   useEffect(() => {
     if (!card.expiresAt || liveState !== 'PENDING') return;
@@ -214,8 +220,52 @@ function ChatPayosCard({
     return () => clearInterval(t);
   }, [card.expiresAt, liveState]);
 
-  const remainSec = card.expiresAt > 0 ? Math.max(0, Math.floor((card.expiresAt - nowMs) / 1000)) : 0;
-  const expired = card.expiresAt > 0 && remainSec === 0 && liveState === 'PENDING';
+  const checkLiveStatus = async (silent = false) => {
+    if (!card.orderCode || inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (!silent) setChecking(true);
+    try {
+      const res = await ordersApi.checkStatus(card.orderCode);
+      const pSt = String(res?.paymentStatus || res?.order?.paymentStatus || '').toUpperCase();
+      const oSt = String(res?.status || res?.order?.status || '').toUpperCase();
+      if (pSt === 'PAID' || pSt === 'PARTIALLY_PAID') {
+        if (liveState !== 'PAID') {
+          setLiveState('PAID');
+          setStatusNote('Hệ thống đã xác nhận thanh toán thành công!');
+          if (!silent) onToast(`Đơn #${card.orderCode} đã thanh toán thành công!`, 'success');
+          else onToast(`🎉 PayOS đã nhận thanh toán đơn #${card.orderCode}!`, 'success');
+          onOrderUpdated?.();
+        }
+      } else if (oSt === 'CANCELLED') {
+        if (liveState !== 'CANCELLED') {
+          setLiveState('CANCELLED');
+          setStatusNote('Đơn đã quá hạn 5 phút và tự động hủy.');
+          onOrderUpdated?.();
+        }
+      } else if (!silent) {
+        setStatusNote('PayOS chưa ghi nhận giao dịch. Chờ 10–15s sau khi chuyển rồi thử lại.');
+      }
+    } catch {
+      if (!silent) setStatusNote('Chưa kiểm tra được trạng thái lúc này.');
+    } finally {
+      inFlightRef.current = false;
+      if (!silent) setChecking(false);
+    }
+  };
+
+  // Hydrate ngay trạng thái thật & tự đối soát PayOS mỗi 5 giây khi còn PENDING (giống bản HTML)
+  useEffect(() => {
+    if (!card.orderCode || liveState !== 'PENDING') return;
+    checkLiveStatus(true);
+    if (expired) return;
+    const pollTimer = setInterval(() => {
+      if (document.hidden) return;
+      checkLiveStatus(true);
+    }, 5000);
+    return () => clearInterval(pollTimer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.orderCode, liveState, expired]);
+
   const mm = String(Math.floor(remainSec / 60)).padStart(2, '0');
   const ss = String(remainSec % 60).padStart(2, '0');
 
@@ -237,29 +287,7 @@ function ChatPayosCard({
     }
   };
 
-  const handleCheck = async () => {
-    if (!card.orderCode || checking) return;
-    setChecking(true);
-    try {
-      const res = await ordersApi.checkStatus(card.orderCode);
-      const pSt = String(res?.paymentStatus || res?.order?.paymentStatus || '').toUpperCase();
-      const oSt = String(res?.status || res?.order?.status || '').toUpperCase();
-      if (pSt === 'PAID' || pSt === 'PARTIALLY_PAID') {
-        setLiveState('PAID');
-        setStatusNote('Hệ thống đã xác nhận thanh toán thành công!');
-        onToast(`Đơn #${card.orderCode} đã thanh toán thành công!`, 'success');
-      } else if (oSt === 'CANCELLED') {
-        setLiveState('CANCELLED');
-        setStatusNote('Đơn đã quá hạn 5 phút và tự động hủy.');
-      } else {
-        setStatusNote('PayOS chưa ghi nhận giao dịch. Chờ 10–15s sau khi chuyển rồi thử lại.');
-      }
-    } catch {
-      setStatusNote('Chưa kiểm tra được trạng thái lúc này.');
-    } finally {
-      setChecking(false);
-    }
-  };
+  const handleCheck = () => checkLiveStatus(false);
 
   return (
     <div className={`ai-payos-card ${liveState === 'PAID' ? 'is-paid' : expired || liveState === 'CANCELLED' ? 'is-expired' : ''}`}>
@@ -367,8 +395,8 @@ export default function AiChatWidget() {
     };
     loadHistory();
 
-    // Adaptive incremental poll every 6s (pauses when tab hidden) for proactive PayOS & SPX updates
-    const timer = setInterval(async () => {
+    // Adaptive incremental poll every 4s (pauses when tab hidden) for proactive PayOS & SPX updates
+    const pullDelta = async () => {
       if (!active || document.hidden || lastIdRef.current <= 0) return;
       try {
         const delta = await chatApi.getMessages(sessionId, lastIdRef.current);
@@ -384,11 +412,14 @@ export default function AiChatWidget() {
       } catch {
         // Ignore transient poll errors
       }
-    }, 6000);
+    };
+    const timer = setInterval(pullDelta, 4000);
+    window.addEventListener('minigt:pull-chat', pullDelta);
 
     return () => {
       active = false;
       clearInterval(timer);
+      window.removeEventListener('minigt:pull-chat', pullDelta);
     };
   }, [open, sessionId]);
 
@@ -584,7 +615,14 @@ export default function AiChatWidget() {
                   )}
 
                   {cards.map((c, ci) => (
-                    <ChatPayosCard key={`${c.orderCode}-${ci}`} card={c} onToast={pushToast} />
+                    <ChatPayosCard
+                      key={`${c.orderCode}-${ci}`}
+                      card={c}
+                      onToast={pushToast}
+                      onOrderUpdated={() => {
+                        setTimeout(() => window.dispatchEvent(new Event('minigt:pull-chat')), 350);
+                      }}
+                    />
                   ))}
 
                   {Array.isArray(m.matchedProductCards) && m.matchedProductCards.length > 0 && (
