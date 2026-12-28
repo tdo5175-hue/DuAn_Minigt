@@ -709,10 +709,97 @@ function buildOpenApiSpec(req) {
       },
       '/api/admin/loyalty/adjust-points': {
         post: {
-          tags: ['Admin Users'],
+          tags: ['Admin Users & Audit'],
           summary: 'Admin cộng/trừ điểm trực tiếp cho user kèm lý do',
           security: authSec,
           responses: { 200: { description: 'Đã điều chỉnh điểm' } }
+        }
+      },
+      '/api/admin/products/{id}/quick-stock': {
+        patch: {
+          tags: ['Products'],
+          summary: 'Cập nhật nhanh tồn kho Box/Card hoặc ẩn/hiện sản phẩm ngay trên bảng Admin',
+          security: authSec,
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    stockBox: { type: 'integer' },
+                    stockCard: { type: 'integer' },
+                    deltaBox: { type: 'integer' },
+                    deltaCard: { type: 'integer' },
+                    isActive: { type: 'boolean' }
+                  }
+                }
+              }
+            }
+          },
+          responses: { 200: { description: 'Đã cập nhật tồn kho nhanh' } }
+        }
+      },
+      '/api/admin/products/bulk-action': {
+        put: {
+          tags: ['Products'],
+          summary: 'Thao tác hàng loạt sản phẩm (ẩn/hiện hoặc đặt % giảm giá chung)',
+          security: authSec,
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['productIds', 'action'],
+                  properties: {
+                    productIds: { type: 'array', items: { type: 'integer' } },
+                    action: { type: 'string', enum: ['set_active', 'set_discount'] },
+                    isActive: { type: 'boolean' },
+                    discountPercent: { type: 'integer', minimum: 0, maximum: 80 }
+                  }
+                }
+              }
+            }
+          },
+          responses: { 200: { description: 'Cập nhật hàng loạt thành công' } }
+        }
+      },
+      '/api/admin/users/{id}/orders': {
+        get: {
+          tags: ['Admin Users & Audit'],
+          summary: 'Hồ sơ Khách hàng 360° (đơn hàng cách ly UserId, thống kê VIP, điểm thưởng, Chat AI & top xem)',
+          security: authSec,
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          responses: { 200: { description: 'Dữ liệu Customer 360°' } }
+        }
+      },
+      '/api/admin/user-insights': {
+        get: {
+          tags: ['Analytics'],
+          summary: 'Phân tích quan tâm chuẩn E-Commerce (KPI, CVR%, Lead nóng, tín hiệu tồn kho & lọc bỏ click Admin)',
+          security: authSec,
+          parameters: [
+            { name: 'productFilter', in: 'query', schema: { type: 'string', enum: ['all', 'in_stock', 'pre_order', 'low_or_out', 'no_sale'] } },
+            { name: 'productSort', in: 'query', schema: { type: 'string', enum: ['clicks_desc', 'accounts_desc', 'sold_desc', 'stock_asc', 'recent'] } },
+            { name: 'customerSegment', in: 'query', schema: { type: 'string', enum: ['all', 'hot_leads', 'active_viewers', 'repeat_buyers'] } }
+          ],
+          responses: { 200: { description: 'Thống kê hành vi khách hàng' } }
+        }
+      },
+      '/api/analytics/track-click': {
+        post: {
+          tags: ['Analytics'],
+          summary: 'Ghi nhận lượt xem mô hình (tự động bỏ qua lượt Admin tự test)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { type: 'object', required: ['product_id'], properties: { product_id: { type: 'integer' } } }
+              }
+            }
+          },
+          responses: { 200: { description: 'Ghi nhận thành công hoặc ignored: admin_actor' } }
         }
       }
     }

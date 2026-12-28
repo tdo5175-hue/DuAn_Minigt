@@ -266,7 +266,7 @@ app.get(['/api/health', '/health'], async (req, res) => {
         latencyMs: dbLatencyMs
       },
       aiTiers: {
-        gemini: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
+        gemini: Boolean(process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS || process.env.GOOGLE_API_KEY),
         groq: Boolean(process.env.GROQ_API_KEY),
         cloudflare: Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),
         localFallback: true
@@ -311,35 +311,60 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await db.getPool();
-    // Kích hoạt kết nối pool ngay lập tức tới Supabase & bảo đảm constraint ck_orders_payment
-    try { 
-      await db.query('SELECT 1'); 
-      await db.query(`
-        DO $$
-        BEGIN
-          ALTER TABLE orders DROP CONSTRAINT IF EXISTS ck_orders_payment;
-          ALTER TABLE orders ADD CONSTRAINT ck_orders_payment 
-            CHECK (paymentmethod = ANY (ARRAY['COD'::text, 'BANK_TRANSFER'::text, 'DEPOSIT'::text, 'VIETQR_PAYOS'::text, 'PAYOS'::text]));
-          ALTER TABLE productimages ALTER COLUMN imageurl TYPE TEXT;
-        EXCEPTION WHEN OTHERS THEN
-          NULL;
-        END $$;
-      `);
-      await notificationService.ensureNotificationSchema().catch((nErr) => {
-        console.warn('Cảnh báo khởi tạo bảng notifications:', nErr.message);
-      });
-      await adService.ensureAdsSchema().catch((aErr) => {
-        console.warn('Cảnh báo khởi tạo bảng store_ads:', aErr.message);
-      });
+    // Kích hoạt kết nối pool ngay lập tức tới Supabase; chỉ chạy DDL khi bật RUN_RUNTIME_DDL=true
+    try {
+      await db.query('SELECT 1');
+      if (db.shouldRunRuntimeDdl()) {
+        await db.query(`
+          DO $$
+          BEGIN
+            ALTER TABLE orders DROP CONSTRAINT IF EXISTS ck_orders_payment;
+            ALTER TABLE orders ADD CONSTRAINT ck_orders_payment
+              CHECK (paymentmethod = ANY (ARRAY['COD'::text, 'BANK_TRANSFER'::text, 'DEPOSIT'::text, 'VIETQR_PAYOS'::text, 'PAYOS'::text]));
+            ALTER TABLE productimages ALTER COLUMN imageurl TYPE TEXT;
+          EXCEPTION WHEN OTHERS THEN
+            NULL;
+          END $$;
+        `);
+        await notificationService.ensureNotificationSchema().catch((nErr) => {
+          console.warn('Cảnh báo khởi tạo bảng notifications:', nErr.message);
+        });
+        await adService.ensureAdsSchema().catch((aErr) => {
+          console.warn('Cảnh báo khởi tạo bảng store_ads:', aErr.message);
+        });
+      }
     } catch (dbErr) { console.warn('Cảnh báo DB khởi động:', dbErr.message); }
-    app.listen(PORT, '0.0.0.0', () => {
+    const httpServer = app.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 MINI GT STORE Server đang chạy tại Port: ${PORT} (0.0.0.0 & 127.0.0.1)`);
       // Quét ngay và thiết lập chu kỳ tự động hủy đơn quá hạn 5 phút chưa thanh toán
       autoCancelExpiredUnpaidOrders().catch(() => {});
-      setInterval(() => {
-        autoCancelExpiredUnpaidOrders().catch(() => {});
-      }, 20000);
     });
+    const autoCancelTimer = setInterval(() => {
+      autoCancelExpiredUnpaidOrders().catch(() => {});
+    }, 20000);
+    if (typeof autoCancelTimer.unref === 'function') autoCancelTimer.unref();
+
+    // Graceful Shutdown (SIGTERM / SIGINT): dừng nhận request mới và đóng pool PostgreSQL an toàn
+    let shuttingDown = false;
+    const shutdown = (signal) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(`⏳ [${signal}] Đang đóng server an toàn...`);
+      clearInterval(autoCancelTimer);
+      httpServer.close(async () => {
+        try {
+          const pool = await db.getPool();
+          if (pool && typeof pool.end === 'function') await pool.end();
+          console.log('✅ Đã đóng HTTP server và kết nối PostgreSQL.');
+        } catch (err) {
+          console.warn('Cảnh báo khi đóng pool PostgreSQL:', err.message);
+        }
+        process.exit(0);
+      });
+      setTimeout(() => process.exit(1), 10000).unref();
+    };
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => shutdown('SIGINT'));
   } catch (error) {
     console.error('Lỗi khi khởi động server:', error);
   }

@@ -1,0 +1,36 @@
+name: Backend CI Check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  syntax-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci --omit=optional
+
+      - name: Check JS syntax (server, storefront, admin)
+        run: |
+          find server -name '*.js' -print0 | xargs -0 -n 1 node --check
+          node --check js/api.js
+          node --check js/app.js
+          node --check admin/js/admin.js
+
+      - name: Run DB-free unit tests (Address 63/34, Rate Limit, CORS, AI Guards, GDTT)
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-test-jwt-secret-key-min-32-characters-long
+        run: |
+          node --test --test-name-pattern="(2\.|5\.|7\.|11\.|19\.)" server/tests/api.test.js

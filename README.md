@@ -264,67 +264,55 @@ Tất cả endpoint được mount dưới `/api`. Các response thông thườn
 
 Các endpoint admin yêu cầu JWT có quyền admin. Tham khảo route trong `server/routes/` để biết method, body, filter và quyền chính xác trước khi tích hợp client khác.
 
-## Mô hình dữ liệu
+## Mô hình dữ liệu (ERD)
 
-Các bảng nghiệp vụ được ứng dụng truy cập gồm:
-
-| Bảng | Nội dung |
-| --- | --- |
-| `Categories` | Danh mục, slug và thứ tự hiển thị |
-| `Products` | SKU, thông tin xe, brand/scale, Box/Card, giá, discount, tồn và pre-order |
-| `ProductImages` | Ảnh phụ của sản phẩm |
-| `Users` | Hồ sơ khách/admin, password hash/Google ID, role, active |
-| `Orders` | Người nhận, tổng tiền, phí ship, thanh toán, tracking và trạng thái |
-| `OrderItems` | Sản phẩm, snapshot tên/giá/packaging/số lượng trong đơn |
-| `OrderStatusHistory` | Lịch sử chuyển trạng thái và ghi chú |
-| `ProductReviews` | Rating/comment theo sản phẩm và user |
-| `Settings` | Cấu hình cửa hàng dạng key/value |
-| `Newsletter` | Email nhận thông báo |
-
-Quan hệ chính: Category có nhiều Product; Order có nhiều OrderItem và OrderStatusHistory; User có thể có nhiều Order/Review; Product có thể có nhiều ảnh/review/OrderItem. Mã nguồn migration và database thực tế phải được đối chiếu trước khi sửa schema.
-
-## Kiểm tra hoạt động
-
-### Smoke test bằng PowerShell
-
-Khi server đang chạy:
-
-```powershell
-Invoke-RestMethod http://localhost:5000/api/health
-Invoke-RestMethod http://localhost:5000/api/products
-Invoke-RestMethod http://localhost:5000/api/products/categories
-Invoke-RestMethod http://localhost:5000/api/settings
+```mermaid
+erDiagram
+    Categories ||--o{ Products : contains
+    Products ||--o{ ProductImages : has
+    Products ||--o{ OrderItems : ordered_in
+    Products ||--o{ ProductReviews : reviewed_by
+    Products ||--o| product_click_stats : aggregates
+    Users ||--o{ Orders : places
+    Users ||--o{ ProductReviews : writes
+    Users ||--o{ chat_conversations : owns
+    Users ||--o{ user_product_clicks : views
+    Users ||--o{ loyalty_transactions : earns
+    Orders ||--|{ OrderItems : includes
+    Orders ||--o{ OrderStatusHistory : tracks
+    chat_conversations ||--o{ chat_messages : contains
 ```
 
-Health cần trả `success: true`; `data.connected: true` cho biết pool đã kết nối DB. Các endpoint public cần trả JSON thành công để xác nhận truy vấn cơ bản. Đây không phải kiểm thử toàn bộ checkout/auth/admin.
+Quan hệ chính: `Orders.UserId` cách ly nghiêm ngặt khỏi đơn khách vãng lai (`UserId IS NULL`) để tránh lộ/cộng nhầm hạng VIP. Mọi giao dịch trừ tồn kho dùng `FOR UPDATE`, thông báo thanh toán dùng `pg_advisory_xact_lock`, chống đặt trùng bằng `Idempotency-Key`.
 
-### Test/build/migration
+## Kiến trúc Backend theo Domain (`server/routes/admin/`)
 
-`package.json` hiện chỉ định nghĩa `start` và `dev`, chưa có npm script chuẩn cho `test`, `build` hoặc `migrate`. Một số file có tên test/migration trong `server/scripts/`, `server/migrations/` và `scratch/`, nhưng có script còn phụ thuộc API SQL Server cũ như `pool.request()`. Đọc và xác minh tương thích trước khi chạy; không giả định toàn bộ chúng là test suite hợp lệ cho PostgreSQL.
+`server/routes/admin.js` (router index 25 dòng) áp lớp `authenticate` + `requireAdmin`, gắn `pin.js` trước cổng `requirePinVerified`, rồi phân tách rõ 5 module nghiệp vụ:
 
-## Database và migration
+- `server/routes/admin/pin.js` — Xác thực mã PIN 6 số cho phiên quản trị.
+- `server/routes/admin/system.js` — Dashboard, Analytics, Revenue, Settings, Appearance, User Insights & AI Quota.
+- `server/routes/admin/products.js` — Danh mục, CRUD sản phẩm, upload ảnh, bulk actions & `PATCH /quick-stock`.
+- `server/routes/admin/orders.js` — Xử lý đơn hàng, PayOS, mã vận đơn SPX, hoàn tiền & hủy đơn.
+- `server/routes/admin/users.js` — Hồ sơ Khách hàng 360°, RBAC Super Admin, đổi PIN & Nhật ký hoạt động (Audit Log).
+- `server/routes/admin/marketing.js` — Newsletter theo đợt, Quảng cáo Popup, Mã giảm giá VIP & Điểm thưởng.
 
-Runtime hiện kết nối PostgreSQL qua package `pg`, sử dụng `DATABASE_URL` và có SQL PostgreSQL như `RETURNING`, `ON CONFLICT`, `ILIKE`, `LIMIT`.
+## Kiểm thử & CI
 
-Tuy nhiên:
+- **Swagger OpenAPI 3.0:** `/api-docs` (JSON spec tại `/api-docs.json`)
+- **Health check & AI Tiers:** `GET /api/health` (đo latency PostgreSQL live, `X-Request-Id`, trạng thái 4 tầng AI)
+- **Mẫu biến môi trường:** xem [`.env.example`](./.env.example)
+- **Chạy toàn bộ 19 bài test tích hợp & bảo mật (`node:test`):**
 
-- `database/minigt_store.sql` ghi rõ là schema Microsoft SQL Server, dùng `GO`, `IDENTITY`, `BIT`, `NVARCHAR` và catalog `sys.*`.
-- Một số migration trong `server/migrations/` có cú pháp SQL Server như `dbo`, `OBJECT_ID`, `COL_LENGTH`, `CREATE OR ALTER VIEW`.
-- Adapter truy vấn trong `server/config/db.js` chỉ chuyển đổi một tập con câu truy vấn runtime; không chuyển migration SQL Server thành PostgreSQL một cách đầy đủ.
+```bash
+npm test
+```
 
-**Không chạy trực tiếp các script SQL Server trên Supabase/PostgreSQL.** Trước khi migrate:
-
-1. Xác định schema PostgreSQL thực tế và backup dữ liệu.
-2. Chuyển DDL sang cú pháp PostgreSQL.
-3. Rà soát constraint, kiểu dữ liệu, default, index, sequence và dữ liệu seed.
-4. Chạy thử trên database staging, xác nhận dữ liệu và luồng CRUD trước khi triển khai.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** tự động kiểm tra cú pháp toàn bộ file JS (`server/`, `js/`, `admin/js/`) và chạy các unit test không cần DB mỗi lần push lên `main`.
 
 ## Lưu ý bảo mật/vận hành
 
-- Không commit `.env`; thay secret demo/credential mặc định, đặt `JWT_SECRET` đủ ngẫu nhiên và quản lý bằng secret store.
-- Một số nhánh compatibility/local và tài khoản mẫu còn xuất hiện trong mã nguồn. Rà soát/loại bỏ hoặc khóa chúng trước khi public; không xem fallback là xác thực production.
-- CORS trong `server/server.js` hiện phản chiếu Origin của request. Khi deploy cần dùng allowlist domain rõ ràng thay vì coi cấu hình hiện tại là chính sách production.
-- VietQR tạo thông tin hướng dẫn thanh toán; xác nhận thanh toán là thao tác quản trị theo luồng hiện tại, không phải đối soát ngân hàng tự động.
-- Fallback `localStorage` chỉ tồn tại trên browser và có thể khác database. Không dùng làm nguồn sự thật cho đơn hàng hoặc tồn kho production.
-- Khi chuyển domain, cấu hình `MINIGT_API_BASE` hoặc cập nhật production API URL trong `js/api.js`; cấu hình CORS phải khớp domain frontend.
-- Health check thành công không có nghĩa mọi nghiệp vụ, schema hoặc kết nối email/Google đều đã được kiểm thử.
+- Không commit `.env`; sao chép từ `.env.example` và cấu hình `DATABASE_URL` qua **Supabase Supavisor Pooler (port `6543`)** khi deploy Vercel Serverless.
+- `RUN_RUNTIME_DDL` mặc định `false` để tránh chạy `ALTER TABLE` ở runtime; chỉ bật tạm khi khởi tạo môi trường mới.
+- **PayOS Webhook (`/api/orders/payos-webhook`):** bắt buộc xác thực chữ ký HMAC qua `payos.verifyPaymentWebhookData()`; trường hợp sai/thiếu chữ ký chỉ đối chiếu ngược server-to-server tới API PayOS.
+- **Graceful Shutdown (`SIGTERM` / `SIGINT`):** `server/server.js` dừng nhận request mới, hủy interval tự hủy đơn 5 phút và đóng pool PostgreSQL an toàn.
+- **Giới hạn & hướng mở rộng:** Rate Limiter, Image LRU Cache và cooldown `429` của AI hiện lưu in-memory (`Map`); nếu chạy đa container ở quy mô lớn cần chuyển sang Upstash Redis + Object Storage (Supabase Storage / Cloudflare R2) và dùng Vercel Cron cho tác vụ hủy đơn nền.
