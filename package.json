@@ -6,6 +6,9 @@
   "scripts": {
     "start": "node server/server.js",
     "dev": "node server/server.js",
+    "dev:web": "npm --prefix web run dev",
+    "build:web": "npm --prefix web run build",
+    "start:web": "npm --prefix web run start",
     "test": "node --test server/tests/api.test.js"
   },
   "dependencies": {

@@ -1,0 +1,34 @@
+/** @type {import('next').NextConfig} */
+const API_ORIGIN = (
+  process.env.API_ORIGIN ||
+  process.env.NEXT_PUBLIC_API_ORIGIN ||
+  'http://127.0.0.1:5000'
+).replace(/\/+$/, '');
+
+const nextConfig = {
+  images: {
+    unoptimized: true
+  },
+  async rewrites() {
+    return [
+      {
+        source: '/api/:path*',
+        destination: `${API_ORIGIN}/api/:path*`
+      },
+      {
+        source: '/api-docs',
+        destination: `${API_ORIGIN}/api-docs`
+      },
+      {
+        source: '/api-docs/:path*',
+        destination: `${API_ORIGIN}/api-docs/:path*`
+      },
+      {
+        source: '/image/:path*',
+        destination: `${API_ORIGIN}/image/:path*`
+      }
+    ];
+  }
+};
+
+export default nextConfig;

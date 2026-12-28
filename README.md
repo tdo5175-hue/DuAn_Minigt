@@ -309,6 +309,33 @@ npm test
 
 - **GitHub Actions CI (`.github/workflows/ci.yml`):** tự động kiểm tra cú pháp toàn bộ file JS (`server/`, `js/`, `admin/js/`) và chạy các unit test không cần DB mỗi lần push lên `main`.
 
+## Frontend Next.js App Router (`web/`)
+
+Bên cạnh bản Storefront/Admin HTML+JS gốc (vẫn giữ nguyên tại `index.html`, `admin/` để dự phòng), dự án có sẵn ứng dụng **Next.js 15 (App Router) + React 19 + TypeScript + Axios** trong thư mục [`web/`](./web):
+
+- **Kết nối API không lỗi CORS:** `web/next.config.mjs` tự động proxy `/api/*`, `/api-docs*` và `/image/*` sang Express API (`API_ORIGIN`, mặc định `http://127.0.0.1:5000`).
+- **Các tuyến trang chính:**
+  - `/` — Storefront SSR (Server Component fetch `/api/products`, `/api/categories`) + tìm kiếm, lọc danh mục/trạng thái & sắp xếp.
+  - `/products/[id]` — Chi tiết mô hình, chọn phiên bản Box/Card theo tồn kho thực tế, thêm vào giỏ hoặc mua ngay.
+  - `/checkout` — Giỏ hàng + Thanh toán PayOS VietQR (Full 100% / Cọc 30%), GDTT Showroom Biên Hòa (0đ, lịch hẹn 7 ngày), Voucher & `Idempotency-Key`, tự động đối soát trạng thái 5 giây.
+  - `/orders` — Tra cứu đơn công khai theo mã/SĐT và lịch sử đơn hội viên.
+  - `/login` — Đăng nhập / Đăng ký hội viên JWT.
+  - `/admin` — Next.js Admin Portal tích hợp cổng **JWT + PIN 6 số**, KPI tổng quan, Quick-Stock (`−`/`+` Box/Card), duyệt đơn & gắn mã SPX, Phân tích quan tâm.
+  - **Bé Bot AI Widget** nổi ở góc phải gọi `POST /api/chat/message` & `GET /api/chat/messages`.
+
+### Chạy song song Backend Express (`:5000`) & Frontend Next.js (`:3000`)
+
+```powershell
+# Terminal 1: Khởi động Express Backend (cổng 5000)
+npm run dev
+
+# Terminal 2: Cài thư viện lần đầu và chạy Next.js Frontend (cổng 3000)
+npm --prefix web install
+npm run dev:web
+```
+
+Mở `http://localhost:3000` (hoặc build production bằng `npm run build:web`). Khi deploy `web/` lên Vercel, đặt Root Directory là `web` và thêm biến môi trường `API_ORIGIN=https://<domain-backend-express>`.
+
 ## Lưu ý bảo mật/vận hành
 
 - Không commit `.env`; sao chép từ `.env.example` và cấu hình `DATABASE_URL` qua **Supabase Supavisor Pooler (port `6543`)** khi deploy Vercel Serverless.

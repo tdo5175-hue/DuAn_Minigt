@@ -1,8 +1,11 @@
 .env
 .env.*
 !.env.example
+!web/.env.example
 
 node_modules/
+.next/
+web/next-env.d.ts
 scratch/
 .vercel/
 
