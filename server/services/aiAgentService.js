@@ -1217,6 +1217,90 @@ function findSimilarInStockProducts(products, refProduct, limit = 3) {
     .map(x => serializeProductBrief(x.p));
 }
 
+const VN_WEEKDAY_LABELS = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+
+function getVnDateParts(ms = Date.now()) {
+  const vn = new Date(ms + 7 * 3600 * 1000);
+  const y = vn.getUTCFullYear();
+  const m = vn.getUTCMonth() + 1;
+  const d = vn.getUTCDate();
+  const dow = vn.getUTCDay();
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const dmy = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+  return { y, m, d, dow, iso, dmy, label: VN_WEEKDAY_LABELS[dow] };
+}
+
+function buildVnUpcomingCalendarLine(nowMs = Date.now()) {
+  const days = [];
+  for (let i = 0; i <= 7; i++) {
+    const p = getVnDateParts(nowMs + i * 86400000);
+    days.push(i === 0 ? `Hôm nay ${p.label} ${p.iso}` : `${p.label} ${p.iso}`);
+  }
+  return `LỊCH VIỆT NAM (UTC+7, giữ Showroom ≤7 ngày): ${days.join('|')}.`;
+}
+
+function resolvePickupDateInput(rawVal, nowMs = Date.now()) {
+  const today = getVnDateParts(nowMs);
+  const maxDay = getVnDateParts(nowMs + 7 * 86400000);
+  const raw = String(rawVal || '').trim();
+  if (!raw) {
+    return { valid: true, iso: today.iso, dmy: today.dmy, defaulted: true };
+  }
+
+  let candidateIso = null;
+  // 1. ISO YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    candidateIso = raw;
+  } else {
+    // 2. DD/MM/YYYY or DD-MM-YYYY or DD/MM
+    const dmyMatch = raw.match(/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/);
+    if (dmyMatch) {
+      const dd = parseInt(dmyMatch[1], 10);
+      const mm = parseInt(dmyMatch[2], 10);
+      let yy = dmyMatch[3] ? parseInt(dmyMatch[3], 10) : today.y;
+      if (yy < 100) yy += 2000;
+      if (!dmyMatch[3] && mm < today.m && today.m === 12 && mm === 1) yy = today.y + 1;
+      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+        candidateIso = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+      }
+    } else {
+      // 3. Natural Vietnamese relative words ("t5 tuần này", "thứ 5", "chủ nhật", "ngày mai", "mốt", "hôm nay")
+      const n = normVi(raw);
+      let targetDow = null;
+      if (/\b(chu nhat|cn)\b/.test(n)) targetDow = 0;
+      else {
+        const thuMatch = n.match(/\b(?:thu|t)\s*([2-7])\b/);
+        if (thuMatch) targetDow = parseInt(thuMatch[1], 10) - 1;
+      }
+      if (targetDow !== null) {
+        const offset = (targetDow - today.dow + 7) % 7;
+        candidateIso = getVnDateParts(nowMs + offset * 86400000).iso;
+      } else if (/\b(ngay mai|mai|tomorrow)\b/.test(n)) {
+        candidateIso = getVnDateParts(nowMs + 86400000).iso;
+      } else if (/\b(ngay mot|mot)\b/.test(n)) {
+        candidateIso = getVnDateParts(nowMs + 2 * 86400000).iso;
+      } else if (/\b(hom nay|today)\b/.test(n) || (!/\b(tuan|thang|nam)\s+nay\b/.test(n) && /\bnay\b/.test(n))) {
+        candidateIso = today.iso;
+      }
+    }
+  }
+
+  if (!candidateIso) {
+    return {
+      valid: false,
+      error: `Chưa nhận diện được ngày hẹn "${raw}". Showroom chỉ giữ xe từ ${today.dmy} đến ${maxDay.dmy} (tối đa 7 ngày).`
+    };
+  }
+  if (candidateIso < today.iso || candidateIso > maxDay.iso) {
+    return {
+      valid: false,
+      error: `Ngày hẹn ${candidateIso} nằm ngoài phạm vi giữ xe tại Showroom. Vui lòng chọn ngày từ ${today.dmy} (${today.iso}) đến ${maxDay.dmy} (${maxDay.iso}).`
+    };
+  }
+  const [yy, mm, dd] = candidateIso.split('-');
+  return { valid: true, iso: candidateIso, dmy: `${dd}/${mm}/${yy}`, defaulted: false };
+}
+
 function buildCompactCatalogIndex(storeData) {
   const products = storeData?.products || [];
   if (!products.length || products.length > 80) return '';
@@ -1229,11 +1313,43 @@ function buildCompactCatalogIndex(storeData) {
     if (canBox) priceParts.push(`B:${Math.round((p.PriceBox || 0) / 1000)}k(${p.StockBox || 0})`);
     if (canCard) priceParts.push(`C:${Math.round((p.PriceCard || 0) / 1000)}k(${p.StockCard || 0})`);
     const carTag = p.CarNumber ? `#${p.CarNumber}` : '';
-    const discTag = p.DiscountPercent > 0 ? ` -${p.DiscountPercent}%` : '';
+    const discTag = p.DiscountPercent > 0 ? ` [đã giảm ${p.DiscountPercent}%]` : '';
     const shortName = String(p.Name || '').slice(0, 40);
     return `[${p.Sku}]${carTag ? `(${carTag})` : ''} ${shortName}|${priceParts.join(' ')}${discTag}|${statusTxt}`;
   });
-  return `KHO (${products.length} mẫu; B=Box, C=Card, ()=tồn):\n${lines.join('\n')}`;
+  return `KHO (${products.length} mẫu; B=Box, C=Card, ()=tồn; giá B/C ĐÃ TRỪ giảm giá % sẵn — KHÔNG trừ thêm %):\n${lines.join('\n')}`;
+}
+
+function verifyAndRepairOrderMentions(text, { products = [], createdOrderCode = null, validToolOrderCodes = [] } = {}) {
+  const raw = String(text || '');
+  if (!raw) return raw;
+  const skuSet = new Set((products || []).map(p => String(p.Sku || '').toUpperCase()).filter(Boolean));
+  const allowedOrderSet = new Set(
+    [createdOrderCode, ...(Array.isArray(validToolOrderCodes) ? validToolOrderCodes : [])]
+      .filter(Boolean)
+      .map(s => String(s).toUpperCase())
+  );
+
+  // Phát hiện mã đơn ảo do LLM tự bịa (VD: #MGT0054 hoặc MGT-20250522-XXXX không nằm trong DB/tool trả về)
+  let hallucinatedOrderCode = null;
+  const orderLikeRegex = /(?:#|mã đơn(?:\s*hàng)?[:\s#]*)\b(MGT(?:-\d{6,8}-[A-Z0-9]{4,8}|\d{3,6}))\b/gi;
+  let m;
+  while ((m = orderLikeRegex.exec(raw)) !== null) {
+    const code = String(m[1] || '').toUpperCase();
+    if (allowedOrderSet.has(code) || skuSet.has(code)) continue;
+    hallucinatedOrderCode = code;
+    break;
+  }
+
+  const claimsCreatedWithoutOrder = !createdOrderCode && (
+    hallucinatedOrderCode ||
+    /(?:đã tạo đơn|đơn hàng đã được tạo|quét(?:\s*mã)?\s*qr\s*payos\s*(?:sau|bên dưới)|hạn thanh toán:\s*5\s*phút)/i.test(raw)
+  );
+
+  if (claimsCreatedWithoutOrder) {
+    return 'Dạ hệ thống chưa tạo được đơn hàng ở bước vừa rồi nên chưa có mã đơn và mã QR PayOS ạ. Anh/chị vui lòng xác nhận lại giúp em **mẫu xe (Box/Card), số lượng, hình thức thanh toán (Full 100% hay Cọc 30%)** và **ngày hẹn ghé Showroom (hoặc địa chỉ giao SPX)** để em tạo đơn thật và gửi mã QR ngay ạ!';
+  }
+  return raw;
 }
 
 function verifyAndRepairSkuMentions(text, products) {
@@ -1536,6 +1652,7 @@ async function executeAgentTool(name, args = {}, context = {}) {
       }
     }
 
+    const isPickupQuote = shipMethod === 'PICKUP';
     return {
       lines,
       subtotal: formatVnd(subtotal),
@@ -1543,15 +1660,23 @@ async function executeAgentTool(name, args = {}, context = {}) {
       voucher_note: voucherNote,
       ...(voucherUpsellHint ? { voucher_upsell_hint: voucherUpsellHint } : {}),
       ...(collectionPairings.length ? { collection_pairings: collectionPairings } : {}),
-      shipping_method: shipMethod === 'PICKUP' ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ)' : `Giao tận nơi SPX Express (${formatVnd(shippingFee)} — trả riêng cho bưu tá SPX)`,
+      shipping_method: isPickupQuote ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ • giữ xe tối đa 7 ngày)' : `Giao tận nơi SPX Express (${formatVnd(shippingFee)} — trả riêng cho bưu tá SPX)`,
       shipping_fee: formatVnd(shippingFee),
       product_payable_for_shop: formatVnd(productPayable),
       grand_total: formatVnd(grandTotal),
       payos_full_100pct: formatVnd(productPayable),
       payos_deposit_30pct: formatVnd(deposit30),
-      remaining_cod_if_deposit: formatVnd((productPayable - deposit30) + shippingFee),
-      remaining_cod_if_full: formatVnd(shippingFee),
-      payment_note: 'Shop thanh toán tự động 24/7 qua PayOS VietQR (Chuyển khoản Full 100% tiền hàng hoặc Đặt cọc 30% + COD phần còn lại). Ship COD 100% chỉ mở cho VIP Bạch Kim trở lên (> 1.000.000đ) và đơn không có Pre-Order.',
+      remaining_if_deposit: formatVnd((productPayable - deposit30) + shippingFee),
+      remaining_if_deposit_note: isPickupQuote
+        ? `Trả ${formatVnd(productPayable - deposit30)} còn lại trực tiếp tại Showroom Biên Hòa khi đến nhận xe (không có phí ship SPX).`
+        : `Trả ${formatVnd((productPayable - deposit30) + shippingFee)} cho bưu tá SPX khi nhận xe (gồm tiền hàng còn lại + ship SPX).`,
+      remaining_if_full: formatVnd(shippingFee),
+      remaining_if_full_note: isPickupQuote
+        ? 'Đến Showroom nhận xe không cần trả thêm (0đ).'
+        : `Chỉ trả ${formatVnd(shippingFee)} phí ship cho bưu tá SPX khi nhận xe.`,
+      payment_note: isPickupQuote
+        ? 'Nhận trực tiếp tại Showroom Biên Hòa (0đ ship, giữ tối đa 7 ngày): Khách chọn Chuyển khoản Full 100% qua PayOS VietQR (đến lấy xe 0đ) HOẶC Đặt cọc 30% qua PayOS VietQR để giữ xe + trả 70% còn lại trực tiếp tại Showroom khi nhận xe (VIP Bạch Kim+ đơn hàng sẵn được chọn trả 100% tại quầy).'
+        : 'Giao SPX Express: Thanh toán tự động 24/7 qua PayOS VietQR (Chuyển khoản Full 100% tiền hàng hoặc Đặt cọc 30% + COD phần còn lại). Ship COD 100% chỉ mở cho VIP Bạch Kim trở lên (> 1.000.000đ) và đơn không có Pre-Order.',
       warnings
     };
   }
@@ -1623,10 +1748,17 @@ async function executeAgentTool(name, args = {}, context = {}) {
       return { created: false, error: 'Chưa có sản phẩm hợp lệ trong đơn hàng.' };
     }
 
-    // Default pickup date to today VN if omitted on PICKUP
-    let pickupDate = args.pickup_date ? String(args.pickup_date).trim() : null;
-    if (shipMethod === 'PICKUP' && !pickupDate) {
-      pickupDate = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    // Chuẩn hóa & kiểm tra ngày hẹn lấy tại Showroom theo giờ Việt Nam UTC+7 (hỗ trợ cả "t5 tuần này", "ngày mai", DD/MM, YYYY-MM-DD)
+    let pickupDate = null;
+    if (shipMethod === 'PICKUP') {
+      const pdResolved = resolvePickupDateInput(args.pickup_date);
+      if (!pdResolved.valid) {
+        return {
+          created: false,
+          error: pdResolved.error
+        };
+      }
+      pickupDate = pdResolved.iso;
     }
 
     try {
@@ -1928,17 +2060,18 @@ function buildAgentSystemPrompt(opts = {}, storeData = null) {
   const compactCatalog = buildCompactCatalogIndex(storeData);
 
   return [
-    'Bạn là "Bé Bot 1:64" của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, Biên Hòa). Xưng "em", gọi "anh/chị", trả lời thẳng trọng tâm 2–6 dòng, không sáo rỗng.',
+    'Bạn là "Bé Bot 1:64" của MINI GT STORE BIÊN HÒA (38/2 Võ Thị Sáu, Biên Hòa). Xưng "em", gọi "anh/chị", trả lời gọn 2–6 dòng.',
+    buildVnUpcomingCalendarLine(),
     authLine,
     ...contextLines,
     compactCatalog ? `\n${compactCatalog}` : '',
     '',
-    'LUẬT BẮT BUỘC:',
-    '1. DỮ LIỆU THẬT 100%: Không bịa SKU, giá, tồn, STK, mã đơn, voucher. Nhắc xe LUÔN ghi `[SKU]` (không backtick). Xe hết báo rõ "hết hàng" và gợi ý 1–2 mẫu cùng dòng.',
-    '2. DIECAST & CHÍNH SÁCH: Box=Hộp giấy; Card=Vỉ nhựa Blister. Báo tổng tiền/voucher PHẢI gọi `calculate_order_quote`. KHÔNG có Freeship 1tr, KHÔNG bán hộp PVC +15k.',
-    '3. LÊN ĐƠN & ĐỊA CHỈ 63/34 TỈNH: Đủ (a) `[SKU]`+Box/Card+SL; (b) khách đăng nhập gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers`, khách vãng lai hỏi Tên + SĐT 10 số + Địa chỉ rồi gọi `validate_customer_address` (báo rõ `address_system_label`: 34 tỉnh MỚI 2 cấp hay 63 tỉnh CŨ 3 cấp + `full_address`; nếu lỗi trộn cấp/sáp nhập thì hướng dẫn theo `hint`/`suggested_new_address`; nhắc nhẹ đăng nhập lưu đơn & tích VIP); (c) chọn PayOS Full 100% / Cọc 30%+COD (COD 100% cho VIP4+ xe sẵn); (d) báo giá `calculate_order_quote`, khách đồng ý mới gọi `create_order_from_chat(confirmed_by_customer:true)`.',
-    '4. THANH TOÁN PAYOS: Báo mã đơn thật, QR PayOS hạn 5 phút (quá hạn tự hủy), hướng dẫn bấm thẻ PayOS bên dưới (KHÔNG tự dán link). Nhắn "đã chuyển" PHẢI gọi `get_my_account_and_orders(order_code)` check DB thật — còn PENDING/UNPAID không được báo đã nhận tiền.',
-    '5. KHÔNG ĐOÁN MÒ: Shop CHƯA thu mua/thu xe cũ, ký gửi, trade-in, độ/custom hay sửa xe — hỏi thì báo thẳng chưa hỗ trợ (KHÔNG suy diễn sang giao SPX). Chính sách lạ ngoài `get_store_policies` báo chưa có và gợi ý Zalo 0981.903.400 / `escalate_to_human_admin`.'
+    'LUẬT:',
+    '1. THẬT 100%: Không bịa SKU, giá, tồn, STK, mã đơn, voucher. Nhắc xe ghi `[SKU]` (không backtick). Giá B/C đã giảm — KHÔNG trừ thêm %. Xe hết gợi ý 1–2 mẫu sẵn.',
+    '2. CHÍNH SÁCH: Box=Hộp giấy; Card=Vỉ Blister. Báo tổng tiền PHẢI gọi `calculate_order_quote`. KHÔNG Freeship 1tr, KHÔNG hộp PVC +15k.',
+    '3. LÊN ĐƠN (SPX & GDTT): Đủ (a) `[SKU]`+Box/Card+SL; (b) "gdtt/ghé shop/qua showroom/nhận trực tiếp" => `PICKUP` (ship 0đ, không hỏi địa chỉ nhà, chỉ cần Tên+SĐT+ngày hẹn ≤7 ngày theo LỊCH, KHÔNG nhắc SPX). Giao SPX => gọi `get_my_account_and_orders` & `get_active_promotions_and_vouchers` (đăng nhập) hoặc `validate_customer_address` (vãng lai, báo 34 tỉnh MỚI/63 tỉnh CŨ); (c) chọn PayOS Full 100% / Cọc 30% (+ trả 70% tại Showroom nếu PICKUP, COD SPX nếu SPX; trả 100% khi nhận cho VIP4+ xe sẵn); (d) báo giá `calculate_order_quote`, khách xác nhận mới gọi `create_order_from_chat(confirmed_by_customer:true)`.',
+    '4. PAYOS: CHỈ báo mã đơn & quét QR khi `create_order_from_chat` trả `created:true` (CẤM bịa mã đơn!). Hạn QR 5p, bấm thẻ PayOS bên dưới (không dán link). "Đã chuyển" PHẢI gọi `get_my_account_and_orders(order_code)` check DB.',
+    '5. NGOÀI PHẠM VI: Shop CHƯA thu xe cũ/ký gửi/trade-in/độ/sửa xe — báo thẳng chưa hỗ trợ. Việc ngoài `get_store_policies` gợi ý Zalo 0981.903.400 / `escalate_to_human_admin`.'
   ].filter(Boolean).join('\n');
 }
 
@@ -2471,10 +2604,18 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
   if (!res) {
     if (requestState.createdOrder?.toolResult?.order_code) {
       const tr = requestState.createdOrder.toolResult;
+      const isPickupCreated = String(tr.shipping_method || '').toUpperCase().includes('PICKUP') || String(tr.shipping_fee || '').startsWith('0');
+      const shipDesc = isPickupCreated
+        ? `Nhận trực tiếp tại Showroom Biên Hòa (0đ)`
+        : `Phí ship SPX: ${tr.shipping_fee}`;
+      const remainLbl = isPickupCreated ? 'Trả trực tiếp tại Showroom khi nhận' : 'Thanh toán cho bưu tá SPX (COD)';
+      const afterNote = isPickupCreated
+        ? 'PayOS sẽ tự duyệt đơn & giữ xe tại Showroom Biên Hòa tối đa 7 ngày ạ!'
+        : 'PayOS sẽ tự duyệt đơn ngay khi nhận tiền, sau đó Admin đóng gói lên mã SPX ạ!';
       res = {
         provider: 'local_fallback',
         model: 'order_confirmed_guard',
-        text: `Dạ em đã tạo đơn hàng **#${tr.order_code}** thành công!\n- **Tổng tiền:** ${tr.grand_total} (Phí ship SPX: ${tr.shipping_fee})\n- **Cần thanh toán qua PayOS:** ${tr.pay_now_via_payos} | **Thanh toán khi nhận (COD):** ${tr.payable_on_delivery}\nAnh/chị quét mã QR hoặc bấm nút PayOS bên dưới để hoàn tất — PayOS sẽ tự duyệt đơn ngay khi nhận tiền, sau đó Admin đóng gói lên mã SPX ạ!`,
+        text: `Dạ em đã tạo đơn hàng **#${tr.order_code}** thành công!\n- **Tổng tiền:** ${tr.grand_total} (${shipDesc})\n- **Cần thanh toán qua PayOS:** ${tr.pay_now_via_payos} | **${remainLbl}:** ${tr.payable_on_delivery}\nAnh/chị quét mã QR hoặc bấm nút PayOS bên dưới để hoàn tất — ${afterNote}`,
         collectedSkus: [],
         escalationState: { triggered: false },
         payosCard: requestState.createdOrder.payosCard || null
@@ -2484,8 +2625,12 @@ async function runSmartSalesAgent({ userMessage, conversationHistory = [], store
     }
   }
 
-  // Self-Verification Guardrail: kiểm chứng & sửa mã [SKU] thừa số 0 / backtick trước khi gửi cho khách
+  // Self-Verification Guardrail: kiểm chứng & sửa mã [SKU] + chặn ảo giác mã đơn giả khi chưa tạo đơn thật
   let finalMessage = verifyAndRepairSkuMentions(res.text, storeData?.products || []);
+  finalMessage = verifyAndRepairOrderMentions(finalMessage, {
+    products: storeData?.products || [],
+    createdOrderCode: requestState.createdOrder?.toolResult?.order_code || res.payosCard?.orderCode || null
+  });
   if (res.payosCard && res.payosCard.orderCode) {
     const c = res.payosCard;
     const expMs = Number(c.expiresAt || (Date.now() + 5 * 60 * 1000));
@@ -2522,5 +2667,8 @@ module.exports = {
   matchExactProductByCode,
   findSimilarInStockProducts,
   buildCompactCatalogIndex,
-  verifyAndRepairSkuMentions
+  verifyAndRepairSkuMentions,
+  buildVnUpcomingCalendarLine,
+  resolvePickupDateInput,
+  verifyAndRepairOrderMentions
 };

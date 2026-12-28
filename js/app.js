@@ -7658,6 +7658,7 @@ function renderCheckoutStep1() {
   }).join('');
 
   const recalcTotals = calculateCheckoutTotals();
+  const isStep1Pickup = checkoutShippingMode === 'SHOWROOM_PICKUP';
   summaryEl.innerHTML = `
     <div style="background:#f8fafc; border-radius:10px; padding:12px 14px; margin-top:12px; border:1px solid #e2e8f0; font-size:12.5px;">
       <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
@@ -7665,11 +7666,11 @@ function renderCheckoutStep1() {
         <strong style="color:var(--color-navy);">${formatVND(recalcTotals.productPayable)}</strong>
       </div>
       <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
-        <span style="color:#64748b;"><i class="fa-solid fa-truck-fast" style="color:#ea580c; margin-right:4px;"></i> ${isEn ? 'SPX Express Shipping (paid to courier):' : 'Phí vận chuyển (của đơn vị SPX Express):'}</span>
+        <span style="color:#64748b;"><i class="fa-solid ${isStep1Pickup ? 'fa-store' : 'fa-truck-fast'}" style="color:#ea580c; margin-right:4px;"></i> ${isStep1Pickup ? (isEn ? 'Showroom Pickup (Bien Hoa):' : 'Nhận trực tiếp tại Showroom Biên Hòa:') : (isEn ? 'SPX Express Shipping (paid to courier):' : 'Phí vận chuyển (của đơn vị SPX Express):')}</span>
         <strong style="color:#059669;">${recalcTotals.shippingFee === 0 ? '0đ (Miễn phí)' : formatVND(recalcTotals.shippingFee)}</strong>
       </div>
       <div style="display:flex; justify-content:space-between; margin-top:8px; border-top:1px dashed #cbd5e1; padding-top:8px; font-size:14px; font-weight:800;">
-        <span style="color:var(--color-navy);">${isEn ? 'Estimated Order Total:' : 'Tổng giá trị đơn (Hàng + Ship SPX):'}</span>
+        <span style="color:var(--color-navy);">${isEn ? 'Estimated Order Total:' : (isStep1Pickup ? 'Tổng giá trị đơn (Nhận tại Showroom):' : 'Tổng giá trị đơn (Hàng + Ship SPX):')}</span>
         <span style="color:var(--color-primary);">${formatVND(recalcTotals.grandTotal)}</span>
       </div>
       ${hasPreOrder ? `
@@ -7878,7 +7879,11 @@ function renderCheckoutStep3() {
         depBadge.innerHTML = '<i class="fa-solid fa-bolt" style="margin-right:3px;"></i> Khuyên Dùng Pre-Order • Tự Động Duyệt';
         depBadge.style.background = '#dc2626';
       }
-      if (depDesc) depDesc.innerHTML = 'Quét mã VietQR chuyển cọc 30% giữ slot xe giới hạn. Hệ thống tự động xác nhận &amp; duyệt đơn ngay tức thì. Số tiền còn lại thanh toán COD khi nhận xe.';
+      if (depDesc) {
+        depDesc.innerHTML = (checkoutShippingMode === 'SHOWROOM_PICKUP')
+          ? 'Quét mã VietQR chuyển cọc 30% giữ slot xe giới hạn. Hệ thống tự động xác nhận &amp; duyệt đơn ngay tức thì. Số tiền còn lại thanh toán trực tiếp tại Showroom Biên Hòa khi xe về.'
+          : 'Quét mã VietQR chuyển cọc 30% giữ slot xe giới hạn. Hệ thống tự động xác nhận &amp; duyệt đơn ngay tức thì. Số tiền còn lại thanh toán COD khi nhận xe.';
+      }
     }
     if (optPayOS) optPayOS.style.display = 'flex';
 
@@ -7896,18 +7901,27 @@ function renderCheckoutStep3() {
     if (optFull) optFull.style.display = 'none';
     if (preNotice) preNotice.style.display = 'none';
 
-    // Tùy chọn Đặt cọc trước 30% cho hàng có sẵn
+    // Tùy chọn Đặt cọc trước 30% cho hàng có sẵn (đồng bộ câu chữ Showroom vs SPX)
+    const isPickupStep3 = checkoutShippingMode === 'SHOWROOM_PICKUP';
     if (optDeposit) {
       optDeposit.style.display = 'flex';
       const depTitle = optDeposit.querySelector('.opt-title');
       const depBadge = optDeposit.querySelector('.opt-header span');
       const depDesc = optDeposit.querySelector('.opt-desc');
-      if (depTitle) depTitle.innerHTML = '<i class="fa-solid fa-money-bill-transfer" style="color:#dc2626; margin-right:4px;"></i> Đặt cọc trước 30% + COD khi nhận xe (PayOS VietQR)';
+      if (depTitle) {
+        depTitle.innerHTML = isPickupStep3
+          ? '<i class="fa-solid fa-money-bill-transfer" style="color:#dc2626; margin-right:4px;"></i> Đặt cọc trước 30% + trả phần còn lại tại Showroom (PayOS VietQR)'
+          : '<i class="fa-solid fa-money-bill-transfer" style="color:#dc2626; margin-right:4px;"></i> Đặt cọc trước 30% + COD khi nhận xe (PayOS VietQR)';
+      }
       if (depBadge) {
         depBadge.innerHTML = '<i class="fa-solid fa-bolt" style="margin-right:3px;"></i> Đặt Cọc Linh Hoạt (30%)';
         depBadge.style.background = '#ea580c';
       }
-      if (depDesc) depDesc.innerHTML = 'Quét mã VietQR chuyển cọc 30% chốt đơn giữ xe. Số tiền còn lại sẽ thanh toán COD cho Shipper SPX khi nhận xe.';
+      if (depDesc) {
+        depDesc.innerHTML = isPickupStep3
+          ? 'Quét mã VietQR chuyển cọc 30% chốt đơn giữ xe tối đa 7 ngày. Phần tiền 70% còn lại thanh toán trực tiếp tại Showroom Biên Hòa khi đến nhận xe.'
+          : 'Quét mã VietQR chuyển cọc 30% chốt đơn giữ xe. Số tiền còn lại sẽ thanh toán COD cho Shipper SPX khi nhận xe.';
+      }
     }
 
     if (optCod) {
@@ -7960,10 +7974,14 @@ function renderCheckoutStep3() {
           codBadge.style.borderColor = '#a7f3d0';
         }
         if (codDesc) {
-          codDesc.innerHTML = `Thanh toán toàn bộ tiền hàng cho shipper SPX Express khi nhận và đồng kiểm kiện xe nguyên seal (Đặc quyền VIP Bạch Kim+).`;
+          codDesc.innerHTML = isPickupStep3
+            ? `Thanh toán toàn bộ tiền hàng trực tiếp tại Showroom Biên Hòa khi đến nhận và kiểm tra kiện xe nguyên seal (Đặc quyền VIP Bạch Kim+).`
+            : `Thanh toán toàn bộ tiền hàng cho shipper SPX Express khi nhận và đồng kiểm kiện xe nguyên seal (Đặc quyền VIP Bạch Kim+).`;
         }
         if (codProgressText) {
-          codProgressText.innerHTML = `Tài khoản đạt chuẩn ${vip.label}. Đã mở khóa quyền lợi nhận hàng COD 100%!`;
+          codProgressText.innerHTML = isPickupStep3
+            ? `Tài khoản đạt chuẩn ${vip.label}. Đã mở khóa quyền lợi giữ xe & thanh toán trực tiếp 100% tại Showroom!`
+            : `Tài khoản đạt chuẩn ${vip.label}. Đã mở khóa quyền lợi nhận hàng COD 100%!`;
         }
       }
     }
@@ -7971,6 +7989,7 @@ function renderCheckoutStep3() {
 
   const totals = calculateCheckoutTotals();
   const { subtotal, shippingFee, shippingLabel, protectorFee, voucherDiscount, productPayable, grandTotal, depositAmount } = totals;
+  const isPickup = checkoutShippingMode === 'SHOWROOM_PICKUP';
 
   let payNowAmount = 0;
   let remainingProductCod = 0;
@@ -7983,27 +8002,33 @@ function renderCheckoutStep3() {
     remainingProductCod = productPayable;
     payableOnDelivery = productPayable + shippingFee;
     labelPayNow = 'Chuyển khoản trước cho Shop:';
-    noteText = `<i class="fa-solid fa-hand-holding-dollar" style="color:#059669;"></i> Khi nhận xe, bạn thanh toán <strong>${formatVND(payableOnDelivery)}</strong> cho bưu tá SPX (gồm <strong>${formatVND(productPayable)}</strong> tiền hàng của Shop + <strong>${formatVND(shippingFee)}</strong> phí ship của SPX Express).`;
+    noteText = isPickup
+      ? `<i class="fa-solid fa-store" style="color:#059669;"></i> Bạn đến nhận xe trực tiếp tại Showroom Biên Hòa và thanh toán <strong>${formatVND(payableOnDelivery)}</strong> tại quầy (phí vận chuyển <strong>0đ</strong>, giữ xe tối đa 7 ngày).`
+      : `<i class="fa-solid fa-hand-holding-dollar" style="color:#059669;"></i> Khi nhận xe, bạn thanh toán <strong>${formatVND(payableOnDelivery)}</strong> cho bưu tá SPX (gồm <strong>${formatVND(productPayable)}</strong> tiền hàng của Shop + <strong>${formatVND(shippingFee)}</strong> phí ship của SPX Express).`;
   } else if (selectedCheckoutPaymentMethod === 'VIETQR_PAYOS') {
     payNowAmount = hasPreOrder ? depositAmount : productPayable;
     remainingProductCod = Math.max(0, productPayable - payNowAmount);
     payableOnDelivery = remainingProductCod + shippingFee;
     labelPayNow = hasPreOrder ? 'Cọc 30% tiền hàng qua PayOS VietQR:' : 'Chuyển khoản 100% tiền hàng cho Shop:';
     noteText = hasPreOrder
-      ? `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Cọc 30% chỉ tính trên tiền hàng của Shop = <strong>${formatVND(payNowAmount)}</strong> (không tính phí ship SPX). Khi nhận xe thanh toán cho bưu tá SPX: <strong>${formatVND(payableOnDelivery)}</strong> (Hàng còn lại ${formatVND(remainingProductCod)} + Ship SPX ${formatVND(shippingFee)}).`
-      : `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Bạn chỉ chuyển <strong>${formatVND(productPayable)}</strong> (100% tiền hàng) cho Shop qua PayOS VietQR. ${shippingFee > 0 ? `Phí vận chuyển <strong>${formatVND(shippingFee)}</strong> là của đơn vị SPX Express — bạn trả riêng cho bưu tá SPX khi nhận xe!` : 'Nhận trực tiếp tại Showroom Biên Hòa nên phí vận chuyển là <strong>0đ</strong>!'}`;
+      ? (isPickup
+          ? `<i class="fa-solid fa-store" style="color:#0284c7;"></i> Cọc 30% tiền hàng qua PayOS = <strong>${formatVND(payNowAmount)}</strong>. Phần còn lại <strong>${formatVND(remainingProductCod)}</strong> thanh toán trực tiếp tại Showroom Biên Hòa khi đến lấy xe (0đ phí ship).`
+          : `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Cọc 30% chỉ tính trên tiền hàng của Shop = <strong>${formatVND(payNowAmount)}</strong> (không tính phí ship SPX). Khi nhận xe thanh toán cho bưu tá SPX: <strong>${formatVND(payableOnDelivery)}</strong> (Hàng còn lại ${formatVND(remainingProductCod)} + Ship SPX ${formatVND(shippingFee)}).`)
+      : `<i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Bạn chỉ chuyển <strong>${formatVND(productPayable)}</strong> (100% tiền hàng) cho Shop qua PayOS VietQR. ${isPickup ? 'Nhận trực tiếp tại Showroom Biên Hòa (phí vận chuyển <strong>0đ</strong> — đến lấy xe không cần trả thêm!).' : (shippingFee > 0 ? `Phí vận chuyển <strong>${formatVND(shippingFee)}</strong> là của đơn vị SPX Express — bạn trả riêng cho bưu tá SPX khi nhận xe!` : 'Nhận trực tiếp tại Showroom Biên Hòa nên phí vận chuyển là <strong>0đ</strong>!')}`;
   } else if (selectedCheckoutPaymentMethod === 'BANK_TRANSFER' || selectedCheckoutPaymentMethod === 'FULL_TRANSFER') {
     payNowAmount = productPayable;
     remainingProductCod = 0;
     payableOnDelivery = shippingFee;
     labelPayNow = 'Chuyển khoản 100% tiền hàng qua MB Bank:';
-    noteText = `<i class="fa-solid fa-credit-card" style="color:#2563eb;"></i> Bạn chuyển đúng <strong>${formatVND(productPayable)}</strong> tiền hàng cho Shop. ${shippingFee > 0 ? `Khi nhận kiện xe bạn chỉ trả <strong>${formatVND(shippingFee)}</strong> phí ship trực tiếp cho bưu tá SPX Express.` : 'Khi nhận kiện xe bạn không phải trả thêm khoản nào (0đ).'}`;
+    noteText = `<i class="fa-solid fa-credit-card" style="color:#2563eb;"></i> Bạn chuyển đúng <strong>${formatVND(productPayable)}</strong> tiền hàng cho Shop. ${!isPickup && shippingFee > 0 ? `Khi nhận kiện xe bạn chỉ trả <strong>${formatVND(shippingFee)}</strong> phí ship trực tiếp cho bưu tá SPX Express.` : 'Khi đến nhận xe bạn không phải trả thêm khoản nào (0đ).'}`;
   } else {
     payNowAmount = depositAmount > 0 ? depositAmount : Math.round(productPayable * 0.3);
     remainingProductCod = Math.max(0, productPayable - payNowAmount);
     payableOnDelivery = remainingProductCod + shippingFee;
     labelPayNow = 'Cọc 30% tiền hàng qua VietQR cho Shop:';
-    noteText = `<i class="fa-solid fa-money-bill-transfer" style="color:#dc2626;"></i> Cọc 30% chỉ tính trên tiền hàng (<strong>30% × ${formatVND(productPayable)} = ${formatVND(payNowAmount)}</strong>, không cộng phí ship SPX). Khi nhận xe bạn trả cho bưu tá SPX: <strong>${formatVND(payableOnDelivery)}</strong> (gồm <strong>${formatVND(remainingProductCod)}</strong> tiền hàng còn lại + <strong>${formatVND(shippingFee)}</strong> phí ship SPX).`;
+    noteText = isPickup
+      ? `<i class="fa-solid fa-store" style="color:#dc2626;"></i> Cọc 30% tiền hàng giữ xe tại Showroom (<strong>30% × ${formatVND(productPayable)} = ${formatVND(payNowAmount)}</strong>, giữ xe tối đa 7 ngày). Khi đến nhận xe tại Showroom Biên Hòa, bạn thanh toán phần còn lại <strong>${formatVND(remainingProductCod)}</strong> (phí ship <strong>0đ</strong>).`
+      : `<i class="fa-solid fa-money-bill-transfer" style="color:#dc2626;"></i> Cọc 30% chỉ tính trên tiền hàng (<strong>30% × ${formatVND(productPayable)} = ${formatVND(payNowAmount)}</strong>, không cộng phí ship SPX). Khi nhận xe bạn trả cho bưu tá SPX: <strong>${formatVND(payableOnDelivery)}</strong> (gồm <strong>${formatVND(remainingProductCod)}</strong> tiền hàng còn lại + <strong>${formatVND(shippingFee)}</strong> phí ship SPX).`;
   }
 
   const itemsPreviewHtml = `
@@ -8063,11 +8088,11 @@ function renderCheckoutStep3() {
         <span>${formatVND(productPayable)}</span>
       </div>
       <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-        <span style="color:#64748b;"><i class="fa-solid fa-truck-fast" style="color:#ea580c; margin-right:4px;"></i> ${escapeHtml(shippingLabel)}:</span>
+        <span style="color:#64748b;"><i class="fa-solid ${isPickup ? 'fa-store' : 'fa-truck-fast'}" style="color:#ea580c; margin-right:4px;"></i> ${escapeHtml(shippingLabel)}:</span>
         <strong style="color:#0369a1;">${shippingFee === 0 ? '0đ (Miễn phí)' : formatVND(shippingFee)}</strong>
       </div>
       <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-weight:800; padding-top:6px; border-top:1px dashed #cbd5e1;">
-        <span style="color:var(--color-navy);">Tổng giá trị đơn (Hàng + Ship SPX):</span>
+        <span style="color:var(--color-navy);">${isPickup ? 'Tổng giá trị đơn (Nhận tại Showroom):' : 'Tổng giá trị đơn (Hàng + Ship SPX):'}</span>
         <span style="color:var(--color-navy); font-size:14px;">${formatVND(grandTotal)}</span>
       </div>
       <div style="border-top:1.5px solid #e2e8f0; margin-top:8px; padding-top:8px; display:flex; flex-direction:column; gap:5px;">
@@ -8081,10 +8106,10 @@ function renderCheckoutStep3() {
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; background:#fff7ed; border:1px solid #fed7aa; padding:6px 10px; border-radius:7px;">
           <span style="font-size:12px; font-weight:800; color:#c2410c;">
-            Thanh toán cho bưu tá SPX khi nhận xe:
+            ${isPickup ? 'Thanh toán trực tiếp tại Showroom khi nhận xe:' : 'Thanh toán cho bưu tá SPX khi nhận xe:'}
           </span>
           <span style="font-size:14px; font-weight:900; color:#c2410c;">
-            ${formatVND(payableOnDelivery)}${shippingFee > 0 ? ` <em style="font-size:11px; font-weight:600; font-style:normal;">(${remainingProductCod > 0 ? `Hàng ${formatVND(remainingProductCod)} + ` : ''}Ship SPX ${formatVND(shippingFee)})</em>` : ''}
+            ${formatVND(payableOnDelivery)}${!isPickup && shippingFee > 0 ? ` <em style="font-size:11px; font-weight:600; font-style:normal;">(${remainingProductCod > 0 ? `Hàng ${formatVND(remainingProductCod)} + ` : ''}Ship SPX ${formatVND(shippingFee)})</em>` : (isPickup && payableOnDelivery === 0 ? ' <em style="font-size:11px; font-weight:600; font-style:normal;">(Đã thanh toán đủ)</em>' : '')}
           </span>
         </div>
       </div>
@@ -8392,6 +8417,7 @@ function renderCheckoutStep4(rawOrder) {
 
   const fin = computeCustomerOrderFinancials(order);
   const paymentMethod = (order.paymentMethod || selectedCheckoutPaymentMethod || 'DEPOSIT').toUpperCase();
+  const isPickupStep4 = String(order.shippingMethod || order.ShippingMethod || '').toUpperCase().includes('PICKUP') || checkoutShippingMode === 'SHOWROOM_PICKUP';
   const isPayOS = paymentMethod.includes('PAYOS') || paymentMethod.includes('VIETQR_PAYOS') || paymentMethod === 'DEPOSIT';
   const isCOD = paymentMethod.includes('COD');
   const isFull = fin.isFullTransfer;
@@ -8481,10 +8507,14 @@ function renderCheckoutStep4(rawOrder) {
           <div class="pulse-spinner"></div>
           <div style="text-align:left;">
             <div style="font-weight:800; color:#d97706; font-size:13px;">
-              ⏳ Đang kết nối trực tiếp với Admin — Chờ Admin duyệt đơn &amp; dán mã vận đơn SPX Express...
+              ${isPickupStep4
+                ? '⏳ Đang chờ xác nhận thanh toán &amp; giữ xe tại Showroom Biên Hòa (tối đa 7 ngày)...'
+                : '⏳ Đang kết nối trực tiếp với Admin — Chờ Admin duyệt đơn &amp; dán mã vận đơn SPX Express...'}
             </div>
             <div style="font-size:11.5px; color:#475569; margin-top:2px;">
-              Ngay khi Admin bấm <strong>Duyệt đơn</strong> hoặc lưu <strong>Mã SPX Express</strong>, thông báo và mã vận đơn sẽ tự động xuất hiện ngay tại đây!
+              ${isPickupStep4
+                ? 'Ngay khi hoàn tất quét QR PayOS hoặc Admin duyệt, trạng thái giữ xe tại <strong>Showroom 38/2 Võ Thị Sáu, Biên Hòa</strong> sẽ cập nhật tự động tại đây!'
+                : 'Ngay khi Admin bấm <strong>Duyệt đơn</strong> hoặc lưu <strong>Mã SPX Express</strong>, thông báo và mã vận đơn sẽ tự động xuất hiện ngay tại đây!'}
             </div>
           </div>
         </div>
@@ -8492,30 +8522,30 @@ function renderCheckoutStep4(rawOrder) {
 
       ${itemsPreviewStep4Html}
 
-      <!-- BẢNG TÁCH BẠCH MINH BẠCH TIỀN HÀNG SHOP & PHÍ VẬN CHUYỂN SPX EXPRESS -->
+      <!-- BẢNG TÁCH BẠCH MINH BẠCH TIỀN HÀNG SHOP & GIAO NHẬN -->
       <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:12px 14px; margin-bottom:14px; text-align:left; font-size:12.5px;">
         <div style="font-size:11.5px; font-weight:800; color:#0f172a; text-transform:uppercase; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
           <span><i class="fa-solid fa-file-invoice-dollar" style="color:#dc2626; margin-right:4px;"></i> Bảng Kê Hóa Đơn &amp; Đối Soát Thanh Toán</span>
-          <span style="font-size:10.5px; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:999px; font-weight:700;">Chuẩn chống nhầm lẫn SPX</span>
+          <span style="font-size:10.5px; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:999px; font-weight:700;">${isPickupStep4 ? 'Nhận tại Showroom (0đ ship)' : 'Chuẩn chống nhầm lẫn SPX'}</span>
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom:4px; color:#334155;">
           <span>Tiền hàng thanh toán cho Shop${fin.protectorFee > 0 ? ` (gồm Protector +${formatVND(fin.protectorFee)})` : ''}${fin.discountAmount > 0 ? ` (đã trừ Voucher -${formatVND(fin.discountAmount)})` : ''}:</span>
           <strong>${formatVND(fin.productPayable)}</strong>
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom:6px; color:#0369a1;">
-          <span>Phí vận chuyển (thuộc đơn vị SPX Express):</span>
-          <strong>${fin.shippingFee > 0 ? formatVND(fin.shippingFee) : '0đ (Miễn phí)'}</strong>
+          <span>${isPickupStep4 ? 'Nhận trực tiếp tại Showroom Biên Hòa (Giữ tối đa 7 ngày):' : 'Phí vận chuyển (thuộc đơn vị SPX Express):'}</span>
+          <strong>${isPickupStep4 || fin.shippingFee === 0 ? '0đ (Miễn phí)' : formatVND(fin.shippingFee)}</strong>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px; margin-top:8px; padding-top:8px; border-top:1px dashed #cbd5e1;">
           <div style="background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:8px 10px;">
             <div style="font-size:11px; color:#1e40af; font-weight:700;">💳 Chuyển khoản VietQR cho Shop:</div>
             <div style="font-size:15px; font-weight:900; color:#dc2626; margin-top:2px;">${formatVND(fin.qrTransferAmount)}</div>
-            <div style="font-size:10.5px; color:#64748b;">${fin.isCOD ? 'Đơn Ship COD (Không cần quét QR)' : (fin.isPartialDeposit ? `Đúng 30% tiền hàng (${formatVND(fin.productPayable)})` : '100% tiền hàng của Shop (không cộng ship)')}</div>
+            <div style="font-size:10.5px; color:#64748b;">${fin.isCOD ? (isPickupStep4 ? 'Trả trực tiếp tại Showroom (0đ QR)' : 'Đơn Ship COD (Không cần quét QR)') : (fin.isPartialDeposit ? `Đúng 30% tiền hàng (${formatVND(fin.productPayable)})` : '100% tiền hàng của Shop (không cộng ship)')}</div>
           </div>
           <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:8px 10px;">
-            <div style="font-size:11px; color:#9a3412; font-weight:700;">🚚 Trả cho bưu tá SPX khi nhận xe:</div>
+            <div style="font-size:11px; color:#9a3412; font-weight:700;">${isPickupStep4 ? '🏪 Trả trực tiếp tại Showroom khi nhận xe:' : '🚚 Trả cho bưu tá SPX khi nhận xe:'}</div>
             <div style="font-size:15px; font-weight:900; color:#c2410c; margin-top:2px;">${formatVND(fin.payableOnDelivery)}</div>
-            <div style="font-size:10.5px; color:#7c2d12;">${fin.remainingProductAmount > 0 ? `Hàng còn lại ${formatVND(fin.remainingProductAmount)} + Ship SPX ${formatVND(fin.shippingFee)}` : (fin.shippingFee > 0 ? `Chỉ trả phí ship ${formatVND(fin.shippingFee)} cho SPX` : 'Không cần trả thêm (0đ)')}</div>
+            <div style="font-size:10.5px; color:#7c2d12;">${isPickupStep4 ? (fin.remainingProductAmount > 0 ? `Phần tiền hàng 70% còn lại (0đ ship)` : 'Không cần trả thêm khi đến lấy xe (0đ)') : (fin.remainingProductAmount > 0 ? `Hàng còn lại ${formatVND(fin.remainingProductAmount)} + Ship SPX ${formatVND(fin.shippingFee)}` : (fin.shippingFee > 0 ? `Chỉ trả phí ship ${formatVND(fin.shippingFee)} cho SPX` : 'Không cần trả thêm (0đ)'))}</div>
           </div>
         </div>
       </div>
@@ -8523,10 +8553,12 @@ function renderCheckoutStep4(rawOrder) {
       ${isCOD ? `
         <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:10px; padding:12px 14px; margin-bottom:14px; text-align:left;">
           <div style="font-weight:700; color:#1e293b; font-size:13px; margin-bottom:4px;">
-            <i class="fa-solid fa-hand-holding-dollar" style="color:#059669; margin-right:4px;"></i> Hình thức: Thanh toán khi nhận hàng (Ship COD SPX)
+            <i class="fa-solid ${isPickupStep4 ? 'fa-store' : 'fa-hand-holding-dollar'}" style="color:#059669; margin-right:4px;"></i> ${isPickupStep4 ? 'Hình thức: Nhận trực tiếp &amp; thanh toán tại Showroom Biên Hòa' : 'Hình thức: Thanh toán khi nhận hàng (Ship COD SPX)'}
           </div>
           <div style="font-size:12px; color:#64748b;">
-            Tổng tiền thanh toán cho bưu tá SPX khi nhận và kiểm tra kiện xe: <strong style="color:#dc2626; font-size:14px;">${formatVND(fin.payableOnDelivery)}</strong> (gồm ${formatVND(fin.productPayable)} tiền hàng + ${formatVND(fin.shippingFee)} phí ship SPX).
+            ${isPickupStep4
+              ? `Tổng tiền thanh toán trực tiếp tại Showroom khi kiểm tra và nhận xe: <strong style="color:#dc2626; font-size:14px;">${formatVND(fin.payableOnDelivery)}</strong> (phí ship 0đ, giữ xe tối đa 7 ngày).`
+              : `Tổng tiền thanh toán cho bưu tá SPX khi nhận và kiểm tra kiện xe: <strong style="color:#dc2626; font-size:14px;">${formatVND(fin.payableOnDelivery)}</strong> (gồm ${formatVND(fin.productPayable)} tiền hàng + ${formatVND(fin.shippingFee)} phí ship SPX).`}
           </div>
         </div>
       ` : (isPayOS ? `
@@ -13171,12 +13203,16 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
                 <span>Tiền hàng${fin.protectorFee > 0 ? ' (+Protector)' : ''}${fin.discountAmount > 0 ? ' (-Voucher)' : ''}:</span>
                 <strong>${formatVND(fin.productPayable)}</strong>
               </div>
+              ${(() => {
+                const isPickupOrd = String(ord.shippingMethod || ord.ShippingMethod || '').toUpperCase().includes('PICKUP');
+                const remainLabel = isPickupOrd ? 'Trả tại Showroom khi nhận:' : 'Trả bưu tá SPX khi nhận:';
+                return `
               <div style="display:flex; justify-content:space-between; color:#0369a1;">
-                <span>Phí ship SPX Express:</span>
-                <strong>${shippingFee > 0 ? formatVND(shippingFee) : '0đ (Miễn phí)'}</strong>
+                <span>${isPickupOrd ? 'Nhận tại Showroom Biên Hòa:' : 'Phí ship SPX Express:'}</span>
+                <strong>${isPickupOrd || shippingFee === 0 ? '0đ (Miễn phí)' : formatVND(shippingFee)}</strong>
               </div>
               <div style="display:flex; justify-content:space-between; color:#0f172a; font-weight:800;">
-                <span>Tổng giá trị đơn (Hàng + Ship):</span>
+                <span>${isPickupOrd ? 'Tổng giá trị đơn (Showroom):' : 'Tổng giá trị đơn (Hàng + Ship):'}</span>
                 <strong>${formatVND(total)}</strong>
               </div>
               ${isDeposit ? `
@@ -13185,7 +13221,7 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
                   <strong>${formatVND(depositAmount)} <em style="font-size:11px; font-weight:normal;">(${isPartiallyPaid || isPaid ? 'Đã nhận' : 'Chờ cọc'})</em></strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; font-weight:800; color:${codToCollect === 0 ? '#15803d' : '#dc2626'}; margin-top:3px; padding-top:5px; border-top:1px solid #f1f5f9;">
-                  <span>Trả bưu tá SPX khi nhận:</span>
+                  <span>${remainLabel}</span>
                   <span>${codToCollect === 0 ? '0đ (Hoàn tất)' : formatVND(codToCollect)}</span>
                 </div>
               ` : (isTransfer ? `
@@ -13194,19 +13230,21 @@ function buildUnifiedCustomerOrderCardHTML(ord) {
                   <strong>${formatVND(fin.productPayable)} <em style="font-size:11px; font-weight:normal;">(${isPaid ? 'Đã nhận đủ' : 'Chờ QR'})</em></strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; font-weight:800; color:${codToCollect === 0 ? '#15803d' : '#c2410c'}; margin-top:3px; padding-top:5px; border-top:1px solid #f1f5f9;">
-                  <span>Trả bưu tá SPX khi nhận:</span>
+                  <span>${remainLabel}</span>
                   <span>${codToCollect === 0 ? '0đ (Hoàn tất)' : formatVND(codToCollect)}</span>
                 </div>
               ` : `
                 <div style="display:flex; justify-content:space-between; color:#1d4ed8; margin-top:2px;">
                   <span>Hình thức:</span>
-                  <strong>Ship COD SPX (VIP Bạch Kim+)</strong>
+                  <strong>${isPickupOrd ? 'Thanh toán tại Showroom (VIP Bạch Kim+)' : 'Ship COD SPX (VIP Bạch Kim+)'}</strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; font-weight:800; color:${isPaid ? '#15803d' : '#dc2626'}; margin-top:3px; padding-top:5px; border-top:1px solid #f1f5f9;">
-                  <span>Trả bưu tá SPX khi nhận:</span>
+                  <span>${remainLabel}</span>
                   <span>${isPaid || codToCollect === 0 ? '0đ (Hoàn tất)' : formatVND(codToCollect)}</span>
                 </div>
               `)}
+                `;
+              })()}
             </div>
           </div>
         </div>
@@ -14072,7 +14110,7 @@ function printCustomerOrderInvoice(orderCode) {
           <strong>${formatVND(fin.productPayable)}</strong>
         </div>
         <div style="color:#0369a1;">
-          <span>Phí vận chuyển SPX Express:</span>
+          <span>${String(ord.ShippingMethod || ord.shippingMethod || '').toUpperCase().includes('PICKUP') ? 'Nhận tại Showroom Biên Hòa:' : 'Phí vận chuyển SPX Express:'}</span>
           <strong>${fin.shippingFee > 0 ? formatVND(fin.shippingFee) : '0đ (Miễn phí)'}</strong>
         </div>
         <div style="border-top:1.5px solid #0f172a; font-size:14.5px; font-weight:800; padding-top:5px; margin-top:4px;">
@@ -14086,7 +14124,7 @@ function printCustomerOrderInvoice(orderCode) {
           </div>
         ` : ''}
         <div style="background:#fff1f2; border:1px solid #fecdd3; border-radius:6px; padding:6px 8px; margin-top:6px; color:#be123c; font-weight:800;">
-          <span>🚚 Bưu tá SPX thu khi phát xe:</span>
+          <span>${String(ord.ShippingMethod || ord.shippingMethod || '').toUpperCase().includes('PICKUP') ? '🏪 Trả tại Showroom khi nhận xe:' : '🚚 Bưu tá SPX thu khi phát xe:'}</span>
           <span>${formatVND(fin.payableOnDelivery)}</span>
         </div>
       </div>

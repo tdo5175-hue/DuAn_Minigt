@@ -22,7 +22,11 @@ const {
   matchExactProductByCode,
   findSimilarInStockProducts,
   buildCompactCatalogIndex,
-  verifyAndRepairSkuMentions
+  verifyAndRepairSkuMentions,
+  buildVnUpcomingCalendarLine,
+  resolvePickupDateInput,
+  verifyAndRepairOrderMentions,
+  buildAgentSystemPrompt
 } = require('../services/aiAgentService');
 const aiChatService = require('../services/aiChatService');
 const orderService = require('../services/orderService');
@@ -998,5 +1002,56 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     for (const lvl of [1, 2, 3, 4, 5]) {
       assert.equal(typeof cpnRes.body.vipTierCounts[lvl], 'number');
     }
+  });
+
+  it('19. AI GDTT/Showroom PICKUP calendar, Vietnamese date parser, anti-double-discount & fake-order hallucination guard work accurately', () => {
+    // Fixed reference time: Monday 2026-12-28 12:00:00+07:00
+    const refMs = Date.parse('2026-12-28T12:00:00+07:00');
+    const calLine = buildVnUpcomingCalendarLine(refMs);
+    assert.ok(calLine.includes('2026-12-28') && calLine.includes('Thứ 5 2026-12-31'), `Unexpected calendar line: ${calLine}`);
+
+    // Natural Vietnamese pickup dates
+    const t5 = resolvePickupDateInput('chốt t5 tuần này mình qua', refMs);
+    assert.equal(t5.valid, true);
+    assert.equal(t5.iso, '2026-12-31');
+
+    const tomorrow = resolvePickupDateInput('ngày mai', refMs);
+    assert.equal(tomorrow.valid, true);
+    assert.equal(tomorrow.iso, '2026-12-29');
+
+    const dmy = resolvePickupDateInput('02/01', refMs);
+    assert.equal(dmy.valid, true);
+    assert.equal(dmy.iso, '2027-01-02');
+
+    const stale2025 = resolvePickupDateInput('2025-05-22', refMs);
+    assert.equal(stale2025.valid, false);
+    assert.ok(stale2025.error.includes('28/12/2026'), 'Error should explain valid Showroom 7-day range');
+
+    // Compact catalog must clarify prices are ALREADY discounted (never "-5%" suffix that causes double discount)
+    const idx = buildCompactCatalogIndex({
+      products: [{ Sku: 'MGT01052', Name: 'Porsche Roxy', PackagingType: 'both', Status: 'in_stock', PriceBox: 342000, PriceCard: 399000, StockBox: 3, StockCard: 2, DiscountPercent: 5 }]
+    });
+    assert.ok(idx.includes('[đã giảm 5%]'), 'Compact catalog must use [đã giảm X%] label');
+    assert.ok(idx.includes('KHÔNG trừ thêm %'), 'Compact catalog header must forbid double discounting');
+
+    // System prompt includes live VN calendar and GDTT -> PICKUP rule
+    const sysPrompt = buildAgentSystemPrompt({}, { products: [] });
+    assert.ok(sysPrompt.includes('LỊCH VIỆT NAM (UTC+7'), 'System prompt must inject live VN calendar');
+    assert.ok(sysPrompt.includes('gdtt') && sysPrompt.includes('PICKUP'), 'System prompt must map GDTT to PICKUP');
+
+    // Fake order code hallucination guardrail
+    const sampleProducts = [{ Sku: 'MGT01052' }];
+    const blocked = verifyAndRepairOrderMentions(
+      'Dạ anh đã xác nhận! Mã đơn hàng: #MGT0054 — Hạn thanh toán: 5 phút.',
+      { products: sampleProducts, createdOrderCode: null }
+    );
+    assert.equal(blocked.includes('#MGT0054'), false, 'Hallucinated fake order #MGT0054 must be blocked');
+    assert.ok(blocked.includes('chưa tạo được đơn hàng'), 'Blocked reply must honestly explain order was not created');
+
+    const realKept = verifyAndRepairOrderMentions(
+      'Đã tạo đơn #MGT-20261228-ABC123 cho mẫu [MGT01052], hạn QR 5 phút!',
+      { products: sampleProducts, createdOrderCode: 'MGT-20261228-ABC123' }
+    );
+    assert.ok(realKept.includes('#MGT-20261228-ABC123'), 'Real created order code must be preserved');
   });
 });
