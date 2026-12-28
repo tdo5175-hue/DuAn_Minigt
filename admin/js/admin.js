@@ -9840,7 +9840,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
           </td>
           <td style="font-size:12px; color:var(--admin-text-muted); white-space:nowrap;">${formatUser360DateTime(o.createdAt, locale)}</td>
           <td><strong style="color:var(--admin-text-main);">${formatVND(o.total)}</strong></td>
-          <td>${renderPaymentBadge(o.paymentStatus, o.paymentMethod)}</td>
+          <td>${renderPaymentBadge(o.paymentStatus, o.paymentMethod, o)}</td>
           <td>${spxPill}</td>
           <td>${renderOrderBadge(o.status)}</td>
           <td style="text-align:right;">
@@ -13543,6 +13543,11 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   }
   window.resetStoreThemeToDefault = resetStoreThemeToDefault;
 
+  function openAdminModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) modal.classList.add('active');
+  }
+
   function closeAdminModal(modalId) {
     if (modalId === 'adminLoginModal' || modalId === 'adminPinGateModal') return;
     const modal = document.getElementById(modalId);
@@ -14040,6 +14045,7 @@ Anh/chị phản hồi giúp shop để kiện xe được đóng gói gửi đi
   window.handleCustomerKpiClick = handleCustomerKpiClick;
   window.adminLogout = adminLogout;
   window.togglePasswordVisibility = togglePasswordVisibility;
+  window.openAdminModal = openAdminModal;
   window.closeAdminModal = closeAdminModal;
   window.copyTextToClipboard = copyTextToClipboard;
   window.toggleAdminTheme = toggleAdminTheme;
