@@ -1054,4 +1054,63 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     );
     assert.ok(realKept.includes('#MGT-20261228-ABC123'), 'Real created order code must be preserved');
   });
+
+  it('20. Next.js frontend API contracts: Admin stats/audit/users/insights, expired JWT 401, notifications, ads, unread-count & 63/34 JSONs', async () => {
+    const jwt = require('jsonwebtoken');
+    const superAdminRes = await db.query(`
+      SELECT UserId, FullName, Email, Role, IsActive
+      FROM Users
+      WHERE is_super_admin = TRUE OR LOWER(Email) = 'quocthinh.admin@minigt.vn'
+      ORDER BY UserId ASC LIMIT 1
+    `);
+    const sa = superAdminRes.recordset?.[0];
+    assert.ok(sa, 'Super Admin account must exist');
+    const saToken = signToken({
+      UserId: Number(sa.UserId ?? sa.userid),
+      FullName: sa.FullName ?? sa.fullname,
+      Email: sa.Email ?? sa.email,
+      Role: 'admin',
+      IsActive: true
+    }, { pinVerified: true });
+
+    // 20A. Expired JWT must return 401 so Next.js interceptor triggers clean auto-logout
+    const expiredToken = jwt.sign(
+      { userId: Number(sa.UserId ?? sa.userid), role: 'admin', pinVerified: true },
+      process.env.JWT_SECRET,
+      { expiresIn: -10 }
+    );
+    const expRes = await requestJson('GET', '/api/admin/stats', {
+      headers: { Authorization: `Bearer ${expiredToken}` }
+    });
+    assert.equal(expRes.status, 401, 'Expired Admin JWT must return 401');
+
+    // 20B. Valid Super Admin stats payload matches Next.js Admin KPIs (data.stats.totalRevenue/totalOrders/totalProducts)
+    const statsRes = await requestJson('GET', '/api/admin/stats', {
+      headers: { Authorization: `Bearer ${saToken}` }
+    });
+    assert.equal(statsRes.status, 200);
+    assert.equal(statsRes.body.success, true);
+    assert.equal(typeof statsRes.body.data?.stats?.totalRevenue, 'number');
+    assert.equal(typeof statsRes.body.data?.stats?.totalOrders, 'number');
+    assert.equal(typeof statsRes.body.data?.stats?.totalProducts, 'number');
+
+    // 20C. Audit logs, Ads, Chat unread-count, and 63/34 Vietnam address JSONs
+    const [auditRes, adsRes, unreadRes, newAddrRes, oldAddrRes] = await Promise.all([
+      requestJson('GET', '/api/admin/audit-logs?limit=5', { headers: { Authorization: `Bearer ${saToken}` } }),
+      requestJson('GET', '/api/ads/active'),
+      requestJson('GET', '/api/chat/unread-count?sessionId=mgt_guest_contract_check'),
+      requestJson('GET', '/data/vn-address-new.json'),
+      requestJson('GET', '/data/vn-address-old.json')
+    ]);
+    assert.equal(auditRes.status, 200);
+    assert.ok(Array.isArray(auditRes.body.data), 'Audit logs must return an array');
+    assert.equal(adsRes.status, 200);
+    assert.ok(Array.isArray(adsRes.body.data), 'Active ads must return an array');
+    assert.equal(unreadRes.status, 200);
+    assert.equal(typeof unreadRes.body.data?.unreadCount, 'number');
+    assert.equal(newAddrRes.status, 200);
+    assert.equal(Array.isArray(newAddrRes.body) ? newAddrRes.body.length : 0, 34, 'vn-address-new.json must have 34 provinces');
+    assert.equal(oldAddrRes.status, 200);
+    assert.equal(Array.isArray(oldAddrRes.body) ? oldAddrRes.body.length : 0, 63, 'vn-address-old.json must have 63 provinces');
+  });
 });

@@ -33,6 +33,22 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+apiClient.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (typeof window !== 'undefined' && axios.isAxiosError(err) && err.response?.status === 401) {
+      const url = String(err.config?.url || '');
+      const isAuthAction = /\/auth\/(login|register)/.test(url);
+      if (!isAuthAction && window.localStorage.getItem(CUSTOMER_TOKEN_KEY)) {
+        window.localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+        window.localStorage.removeItem(CUSTOMER_USER_KEY);
+        window.dispatchEvent(new Event('minigt:customer-expired'));
+      }
+    }
+    return Promise.reject(err);
+  }
+);
+
 export const adminApiClient = axios.create({
   baseURL: PUBLIC_API_BASE,
   timeout: 15000,
@@ -48,6 +64,22 @@ adminApiClient.interceptors.request.use((config) => {
   }
   return config;
 });
+
+adminApiClient.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (typeof window !== 'undefined' && axios.isAxiosError(err) && err.response?.status === 401) {
+      const url = String(err.config?.url || '');
+      const isAuthAction = /\/auth\/login|\/admin\/verify-pin/.test(url);
+      if (!isAuthAction && window.localStorage.getItem(ADMIN_TOKEN_KEY)) {
+        window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+        window.localStorage.removeItem(ADMIN_USER_KEY);
+        window.dispatchEvent(new Event('minigt:admin-expired'));
+      }
+    }
+    return Promise.reject(err);
+  }
+);
 
 export function extractErrorMessage(err: unknown, fallback = 'Có lỗi xảy ra, vui lòng thử lại'): string {
   if (axios.isAxiosError(err)) {
@@ -140,9 +172,15 @@ export const adsApi = {
 export const notificationsApi = {
   async listCustomer(limit = 20) {
     const { data } = await apiClient.get('/api/notifications/customer', { params: { limit } });
-    return (data?.data ?? data) as {
-      items?: Array<{ id: number; title: string; message: string; is_read?: boolean; isRead?: boolean; created_at?: string }>;
-      unreadCount?: number;
+    const payload = data?.data ?? data ?? {};
+    const list = Array.isArray(payload?.notifications)
+      ? payload.notifications
+      : Array.isArray(payload?.items)
+      ? payload.items
+      : [];
+    return {
+      items: list as Array<{ id: number; title: string; message: string; is_read?: boolean; isRead?: boolean; created_at?: string }>,
+      unreadCount: Number(payload?.unreadCount ?? 0),
     };
   },
   async markCustomerAllRead() {
@@ -337,7 +375,10 @@ export const adminApi = {
   },
   async getUserOrders(userId: number) {
     const { data } = await adminApiClient.get(`/api/admin/users/${userId}/orders`);
-    return (data?.data ?? []) as Order[];
+    const payload = data?.data ?? data;
+    if (Array.isArray(payload)) return payload as Order[];
+    if (Array.isArray(payload?.orders)) return payload.orders as Order[];
+    return [] as Order[];
   },
   async getAuditLogs(params?: { limit?: number; search?: string }) {
     const { data } = await adminApiClient.get('/api/admin/audit-logs', {

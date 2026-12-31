@@ -9,15 +9,27 @@ type AdminTab = 'overview' | 'products' | 'orders' | 'users' | 'coupons' | 'audi
 
 interface StatsPayload {
   totalRevenue?: number;
-  grossOrderRevenue?: number;
   totalOrders?: number;
   pendingOrders?: number;
   totalProducts?: number;
-  summary?: {
+  waiting_chats_count?: number;
+  stats?: {
     totalRevenue?: number;
+    grossOrderRevenue?: number;
     totalOrders?: number;
     pendingOrders?: number;
     totalProducts?: number;
+    lowStockProducts?: number;
+    totalCustomers?: number;
+  };
+  kpis?: {
+    revenue?: { total?: number; rangeTotal?: number };
+    orders?: { total?: number; pending?: number; delivered?: number };
+    products?: { total?: number; lowStock?: number };
+  };
+  financial?: {
+    total_collected_revenue?: number;
+    gross_order_revenue?: number;
   };
 }
 
@@ -60,18 +72,20 @@ interface AuditLogRow {
 
 interface InsightsPayload {
   summary?: {
-    totalClicks?: number;
-    trackedProducts?: number;
-    activeCustomers?: number;
-    hotLeadsCount?: number;
+    total_clicks?: number;
+    viewed_products?: number;
+    engaged_accounts?: number;
+    hot_leads_count?: number;
+    avg_conversion_pct?: number;
   };
-  topProducts?: Array<{
-    productId: number;
+  top_products?: Array<{
+    product_id: number;
     sku: string;
     name: string;
-    totalClicks: number;
-    soldQty?: number;
-    conversionRate?: number;
+    total_clicks: number;
+    sold_count?: number;
+    conversion_rate?: number;
+    signal?: string;
   }>;
 }
 
@@ -162,7 +176,10 @@ export default function AdminPortalPage() {
           setInsights((await adminApi.getUserInsights()) || {});
         }
       } catch (err) {
-        pushToast(extractErrorMessage(err, 'Không tải được dữ liệu (hoặc cần quyền Super Admin)'), 'error');
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status !== 401) {
+          pushToast(extractErrorMessage(err, 'Không tải được dữ liệu (hoặc cần quyền Super Admin)'), 'error');
+        }
       } finally {
         setLoadingTab(false);
       }
@@ -307,10 +324,18 @@ export default function AdminPortalPage() {
     );
   }
 
-  const revValue = stats?.totalRevenue ?? stats?.summary?.totalRevenue ?? 0;
-  const totalOrdValue = stats?.totalOrders ?? stats?.summary?.totalOrders ?? 0;
-  const pendingOrdValue = stats?.pendingOrders ?? stats?.summary?.pendingOrders ?? 0;
-  const totalProdValue = stats?.totalProducts ?? stats?.summary?.totalProducts ?? products.length;
+  const revValue =
+    stats?.stats?.totalRevenue ??
+    stats?.kpis?.revenue?.total ??
+    stats?.financial?.total_collected_revenue ??
+    stats?.totalRevenue ??
+    0;
+  const totalOrdValue =
+    stats?.stats?.totalOrders ?? stats?.kpis?.orders?.total ?? stats?.totalOrders ?? 0;
+  const pendingOrdValue =
+    stats?.stats?.pendingOrders ?? stats?.kpis?.orders?.pending ?? stats?.pendingOrders ?? 0;
+  const totalProdValue =
+    stats?.stats?.totalProducts ?? stats?.kpis?.products?.total ?? stats?.totalProducts ?? products.length;
 
   return (
     <div className="container">
@@ -716,20 +741,20 @@ export default function AdminPortalPage() {
           <div className="kpi-grid">
             <div className="kpi-card">
               <div className="kpi-label">Tổng lượt click xe</div>
-              <div className="kpi-value">{insights?.summary?.totalClicks ?? 0}</div>
+              <div className="kpi-value">{insights?.summary?.total_clicks ?? 0}</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">Mẫu được quan tâm</div>
-              <div className="kpi-value">{insights?.summary?.trackedProducts ?? 0}</div>
+              <div className="kpi-value">{insights?.summary?.viewed_products ?? 0}</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">Khách tương tác</div>
-              <div className="kpi-value">{insights?.summary?.activeCustomers ?? 0}</div>
+              <div className="kpi-label">Tài khoản tương tác</div>
+              <div className="kpi-value">{insights?.summary?.engaged_accounts ?? 0}</div>
             </div>
             <div className="kpi-card">
               <div className="kpi-label">Hot Leads tiềm năng</div>
               <div className="kpi-value" style={{ color: 'var(--accent)' }}>
-                {insights?.summary?.hotLeadsCount ?? 0}
+                {insights?.summary?.hot_leads_count ?? 0}
               </div>
             </div>
           </div>
@@ -747,13 +772,13 @@ export default function AdminPortalPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(insights?.topProducts || []).map((item) => (
-                    <tr key={item.productId || item.sku}>
+                  {(insights?.top_products || []).map((item) => (
+                    <tr key={item.product_id || item.sku}>
                       <td><strong>#{item.sku}</strong></td>
                       <td>{item.name}</td>
-                      <td>{item.totalClicks}</td>
-                      <td>{item.soldQty ?? 0}</td>
-                      <td>{Number(item.conversionRate || 0).toFixed(1)}%</td>
+                      <td>{item.total_clicks}</td>
+                      <td>{item.sold_count ?? 0}</td>
+                      <td>{Number(item.conversion_rate || 0).toFixed(1)}%</td>
                     </tr>
                   ))}
                 </tbody>

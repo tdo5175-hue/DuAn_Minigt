@@ -104,11 +104,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const pushToast = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    setToasts((prev) => {
+      if (prev.some((t) => t.message === message)) return prev;
+      return [...prev.slice(-2), { id, message, tone }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3400);
   }, []);
+
+  // Tự động xóa phiên React ngay khi Axios bắt được 401 (JWT hết hạn)
+  useEffect(() => {
+    const onAdminExpired = () => {
+      setAdminToken(null);
+      setAdminUser(null);
+      setAdminPinVerified(false);
+      pushToast('Phiên quản trị đã hết hạn, vui lòng đăng nhập lại.', 'error');
+    };
+    const onCustomerExpired = () => {
+      setToken(null);
+      setUser(null);
+      pushToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'info');
+    };
+    window.addEventListener('minigt:admin-expired', onAdminExpired);
+    window.addEventListener('minigt:customer-expired', onCustomerExpired);
+    return () => {
+      window.removeEventListener('minigt:admin-expired', onAdminExpired);
+      window.removeEventListener('minigt:customer-expired', onCustomerExpired);
+    };
+  }, [pushToast]);
 
   const addToCart = useCallback(
     (product: Product, requestedPack?: 'box' | 'card', qty = 1) => {
