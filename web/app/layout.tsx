@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Inter } from 'next/font/google';
 import './globals.css';
 import { StoreProvider } from '@/components/StoreProvider';
 import Navbar from '@/components/Navbar';
@@ -8,15 +9,31 @@ import CartDrawer from '@/components/CartDrawer';
 import QuickViewModal from '@/components/QuickViewModal';
 import PopupAdBanner from '@/components/PopupAdBanner';
 
+const inter = Inter({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['400', '500', '600', '700', '800', '900'],
+  display: 'swap',
+  variable: '--font-inter',
+});
+
 export const metadata: Metadata = {
-  title: 'MINI GT Store Biên Hòa — Mô Hình Xe Die-Cast 1:64 Chính Hãng',
+  title: 'MINI GT STORE — Siêu Thị Mô Hình Xe 1:64 Die-Cast Chính Hãng',
   description:
-    'Đại lý chuyên phân phối mô hình xe die-cast 1:64 bản quyền chính thức từ TrueScale Miniatures (MINI GT), Liberty Walk LBWK, Pop Race và Kaido House tại Biên Hòa.',
+    'Chuyên giới thiệu và bán mô hình xe MINI GT, Pop Race, Kaido House, Liberty Walk LBWK chính hãng tỉ lệ 1:64 tại Biên Hòa.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html lang="vi" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <link
+          rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+          crossOrigin="anonymous"
+          referrerPolicy="no-referrer"
+        />
+        <link rel="icon" type="image/png" href="/image/logo-minigt.webp" />
+      </head>
       <body>
         <StoreProvider>
           <Navbar />
@@ -33,9 +50,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   Đại lý chuyên phân phối mô hình xe die-cast 1:64 bản quyền chính thức từ TrueScale Miniatures (TSM-Model), Pop Race &amp; Kaido House tại Việt Nam.
                 </p>
                 <div className="footer-contact">
-                  <div>📍 38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai</div>
-                  <div>📞 Hotline / Zalo: <strong>0981.903.400</strong></div>
-                  <div>✉️ Email: contact@minigtstore.vn</div>
+                  <div><i className="fa-solid fa-location-dot" /> 38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai</div>
+                  <div><i className="fa-solid fa-phone" /> Hotline / Zalo: <strong>0981.903.400</strong></div>
+                  <div><i className="fa-solid fa-envelope" /> Email: contact@minigtstore.vn</div>
                 </div>
               </div>
 
@@ -65,9 +82,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   Hỗ trợ quét mã <strong>VietQR PayOS</strong> tự động xác nhận đơn trong 30 giây, đồng bộ tồn kho Supabase PostgreSQL thời gian thực.
                 </p>
                 <div className="footer-sys-links">
-                  <Link href="/admin">Admin Portal</Link>
-                  <a href="/api/health" target="_blank" rel="noreferrer">API Health ↗</a>
-                  <a href="/api-docs" target="_blank" rel="noreferrer">Swagger Docs ↗</a>
+                  <Link href="/admin"><i className="fa-solid fa-shield-halved" /> Admin Portal</Link>
+                  <a href="/api/health" target="_blank" rel="noreferrer"><i className="fa-solid fa-heart-pulse" /> API Health</a>
+                  <a href="/api-docs" target="_blank" rel="noreferrer"><i className="fa-solid fa-book" /> Swagger</a>
                 </div>
               </div>
             </div>

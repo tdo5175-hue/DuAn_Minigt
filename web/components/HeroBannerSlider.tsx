@@ -11,6 +11,9 @@ const FALLBACK_SLIDES: HeroSlide[] = [
     enabled: true,
     bg_image: 'image/s15_lbwk_live.jpg',
     product_image: 'image/Minigt_s15chop_lbwk.jpg',
+    logos: [
+      { url: 'image/logoherobanner/logolbwk2.png', mode: 'free', x: 92, y: 16, height: 58, rot: 5, effect: 'glow', style: 'clean' },
+    ],
     badge: 'LIBERTY WALK OFFICIAL LICENSED',
     title: 'NISSAN SILVIA S15 LB-SUPER SILHOUETTE',
     desc: 'Phiên bản độ thân rộng Widebody chính thức từ LB★WORKS Japan tỷ lệ 1:64. Đầy đủ bản Hộp Giấy (Box) và Vỉ Nhựa (Blister Card) tại MINI GT Store Biên Hòa.',
@@ -27,6 +30,9 @@ const FALLBACK_SLIDES: HeroSlide[] = [
     enabled: true,
     bg_image: 'image/f1-redbull-live.webp',
     product_image: 'image/f1_redbull.jpg',
+    logos: [
+      { url: 'image/logoherobanner/logoformula1.jpg', mode: 'free', x: 90, y: 15, height: 36, rot: 0, effect: 'pulse', style: 'pill' },
+    ],
     badge: 'OFFICIAL FORMULA 1 COLLECTION',
     title: 'ORACLE RED BULL RACING F1 — MAX VERSTAPPEN #1',
     desc: 'Mô hình xe đua Công thức 1 bản quyền chính hãng MINI GT 1:64 — hỗ trợ thanh toán VietQR PayOS 24/7 hoặc GDTT nhận xe trực tiếp tại Showroom Biên Hòa.',
@@ -77,6 +83,8 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
     return '#catalog';
   };
 
+  const overlayAlpha = Math.max(0.35, Math.min(0.9, Number(slide.overlay_opacity ?? 72) / 100));
+
   return (
     <section
       className="hero-slider"
@@ -84,6 +92,27 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
       onMouseLeave={() => setPaused(false)}
       aria-label="Banner nổi bật MINI GT Store Biên Hòa"
     >
+      {/* Floating brand logos from Admin CMS */}
+      {Array.isArray(slide.logos) && slide.logos.length > 0 && (
+        <div className="hero-logo-layer" aria-hidden="true">
+          {slide.logos.map((lg, li) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`${slide.id}-lg-${li}`}
+              src={resolveImageUrl(lg.url)}
+              alt=""
+              className={`hero-float-logo fx-${lg.effect || 'float'} ${lg.style === 'pill' ? 'is-pill' : ''}`}
+              style={{
+                left: `${lg.x ?? 85}%`,
+                top: `${lg.y ?? 16}%`,
+                height: `${Math.min(64, Math.max(26, Number(lg.height || 42)))}px`,
+                transform: `translate(-50%, -50%) rotate(${Number(lg.rot || 0)}deg)`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {slide.type === 'hotspot' && slide.image_url ? (
         <div className="hero-hotspot-stage">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -93,10 +122,12 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
             className="hero-hotspot-img"
           />
           <div className="hero-hotspot-overlay">
-            <span className="hero-kicker">🔥 ĐỢT MỞ CỌC MỚI NHẤT • 1:64 DIE-CAST</span>
+            <span className="hero-kicker">
+              <i className="fa-solid fa-fire" /> ĐỢT MỞ CỌC MỚI NHẤT • 1:64 DIE-CAST
+            </span>
             <h1>{slide.name || 'MINI GT Store Biên Hòa — Hạm Đội Mô Hình 1:64'}</h1>
             <a href="#catalog" className="btn btn-primary btn-sm">
-              Xem danh sách xe bên dưới ↓
+              <i className="fa-solid fa-arrow-down" /> Xem danh sách xe bên dưới
             </a>
           </div>
           {Array.isArray(slide.hotspots) &&
@@ -118,13 +149,19 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
           className="hero-spotlight-stage"
           style={{
             backgroundImage: slide.bg_image ? `url(${resolveImageUrl(slide.bg_image)})` : undefined,
+            backgroundPosition: slide.bg_position || 'center right',
           }}
         >
-          <div className="hero-spotlight-scrim" />
+          <div
+            className="hero-spotlight-scrim"
+            style={{
+              background: `linear-gradient(105deg, rgba(7, 13, 30, ${Math.min(0.95, overlayAlpha + 0.16)}) 0%, rgba(15, 23, 42, ${overlayAlpha}) 54%, rgba(69, 10, 10, 0.45) 100%)`,
+            }}
+          />
           <div className="hero-spotlight-inner">
             <div className="hero-spotlight-copy">
               <span className="hero-kicker">
-                {slide.badge || 'MINI GT BIÊN HÒA • CHÍNH HÃNG 1:64'}
+                <i className="fa-solid fa-flag-checkered" /> {slide.badge || 'MINI GT BIÊN HÒA • CHÍNH HÃNG 1:64'}
               </span>
               <h1>{slide.title || slide.name || 'MINI GT Store Biên Hòa'}</h1>
               <p>
@@ -136,7 +173,7 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
                   href={resolveSlideHref(slide.btn1_action, slide.btn1_value, slide.product_id)}
                   className="btn btn-primary"
                 >
-                  {slide.btn1_label || 'Xem mẫu xe ngay →'}
+                  {slide.btn1_label || 'Xem mẫu xe ngay'} <i className="fa-solid fa-arrow-right" />
                 </Link>
                 <Link
                   href={resolveSlideHref(slide.btn2_action, slide.btn2_value, slide.product_id)}
@@ -146,9 +183,9 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
                 </Link>
               </div>
               <div className="hero-trust-strip">
-                <span>✓ 100% Bản quyền TSM-Model</span>
-                <span>✓ VietQR PayOS duyệt 30s</span>
-                <span>✓ GDTT Showroom 0đ (7 ngày)</span>
+                <span><i className="fa-solid fa-certificate" /> 100% Bản quyền TSM-Model</span>
+                <span><i className="fa-solid fa-bolt" /> VietQR PayOS duyệt 30s</span>
+                <span><i className="fa-solid fa-store" /> GDTT Showroom 0đ (7 ngày)</span>
               </div>
             </div>
 
@@ -172,10 +209,10 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
       {slides.length > 1 && (
         <>
           <button type="button" className="hero-arrow hero-arrow-prev" onClick={prev} aria-label="Banner trước">
-            ‹
+            <i className="fa-solid fa-chevron-left" />
           </button>
           <button type="button" className="hero-arrow hero-arrow-next" onClick={next} aria-label="Banner sau">
-            ›
+            <i className="fa-solid fa-chevron-right" />
           </button>
           <div className="hero-dots" role="tablist" aria-label="Chọn banner">
             {slides.map((s, idx) => (

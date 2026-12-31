@@ -50,11 +50,11 @@ export default function ProductCard({ product }: { product: Product }) {
 
         <div className="product-badges">
           {isPreOrder ? (
-            <span className="badge badge-warn">⏳ Pre-Order</span>
+            <span className="badge badge-warn"><i className="fa-regular fa-clock" /> Pre-Order</span>
           ) : isAllSoldOut ? (
             <span className="badge badge-muted">Hết hàng</span>
           ) : (
-            <span className="badge badge-success">● Sẵn kho ({product.stock})</span>
+            <span className="badge badge-success"><i className="fa-solid fa-circle-check" /> Sẵn ({product.stock})</span>
           )}
           {product.isNew && <span className="badge badge-new">NEW</span>}
         </div>
@@ -70,7 +70,6 @@ export default function ProductCard({ product }: { product: Product }) {
           {product.name}
         </Link>
 
-        {/* Quick Box / Card switcher matching HTML storefront */}
         {pricing.hasBox && pricing.hasCard ? (
           <div className="pack-toggle-row">
             <button
@@ -78,19 +77,20 @@ export default function ProductCard({ product }: { product: Product }) {
               className={`pack-pill ${selectedPack === 'box' ? 'active' : ''}`}
               onClick={() => setSelectedPack('box')}
             >
-              📦 Box {!isPreOrder && stockBox <= 0 ? '(Hết)' : `(${stockBox})`}
+              <i className="fa-solid fa-box" /> Box {!isPreOrder && stockBox <= 0 ? '(Hết)' : `(${stockBox})`}
             </button>
             <button
               type="button"
               className={`pack-pill ${selectedPack === 'card' ? 'active' : ''}`}
               onClick={() => setSelectedPack('card')}
             >
-              🛡️ Card {!isPreOrder && stockCard <= 0 ? '(Hết)' : `(${stockCard})`}
+              <i className="fa-solid fa-shield-halved" /> Card {!isPreOrder && stockCard <= 0 ? '(Hết)' : `(${stockCard})`}
             </button>
           </div>
         ) : (
           <div className="pack-single-tag">
-            {pricing.hasCard && !pricing.hasBox ? '🛡️ Phiên bản Vỉ Card' : '📦 Phiên bản Hộp Giấy Box'}
+            <i className={`fa-solid ${pricing.hasCard && !pricing.hasBox ? 'fa-shield-halved' : 'fa-box'}`} />{' '}
+            {pricing.hasCard && !pricing.hasBox ? 'Phiên bản Vỉ Card' : 'Phiên bản Hộp Giấy Box'}
           </div>
         )}
 
@@ -115,7 +115,7 @@ export default function ProductCard({ product }: { product: Product }) {
               openQuickView(product);
             }}
           >
-            👁️ Nhanh
+            <i className="fa-regular fa-eye" /> Nhanh
           </button>
           <button
             type="button"
@@ -126,7 +126,7 @@ export default function ProductCard({ product }: { product: Product }) {
               openCartDrawer();
             }}
           >
-            {isPackSoldOut ? 'Hết bản này' : '+ Giỏ hàng'}
+            <i className="fa-solid fa-cart-plus" /> {isPackSoldOut ? 'Hết bản này' : 'Thêm giỏ'}
           </button>
         </div>
       </div>

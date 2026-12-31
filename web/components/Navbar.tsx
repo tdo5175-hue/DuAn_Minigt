@@ -7,10 +7,10 @@ import { notificationsApi } from '@/lib/api';
 import { useStore } from './StoreProvider';
 
 const NAV_LINKS = [
-  { href: '/', label: 'Kho Xe 1:64' },
-  { href: '/orders', label: 'Tra Cứu Đơn' },
-  { href: '/about', label: 'Kiến Trúc' },
-  { href: '/admin', label: 'Quản Trị' },
+  { href: '/', label: 'Kho Xe 1:64', icon: 'fa-car-side' },
+  { href: '/orders', label: 'Tra Cứu Đơn', icon: 'fa-truck-fast' },
+  { href: '/about', label: 'Kiến Trúc', icon: 'fa-diagram-project' },
+  { href: '/admin', label: 'Quản Trị', icon: 'fa-shield-halved' },
 ];
 
 export default function Navbar() {
@@ -64,20 +64,30 @@ export default function Navbar() {
 
   return (
     <>
-      <div className="top-promo-bar">
-        <div className="container top-promo-inner">
-          <span>🏎️ MINI GT • LBWK • POP RACE • KAIDO HOUSE CHÍNH HÃNG 1:64</span>
-          <span>🏪 GDTT SHOWROOM BIÊN HÒA 0Đ (GIỮ 7 NGÀY) • ⚡ PAYOS VIETQR 24/7</span>
+      <div className="announcement-bar">
+        <div className="container announcement-inner">
+          <div className="announcement-ticker">
+            <span className="ticker-live-dot" />
+            <span>
+              CHÀO MỪNG ĐẾN VỚI <strong>SĂN XE BIÊN HÒA</strong> — ĐẠI LÝ CHÍNH HÃNG MINI GT 1:64 | GDTT Showroom 0đ (giữ 7 ngày)
+            </span>
+          </div>
+          <div className="announcement-links">
+            <Link href="/orders"><i className="fa-solid fa-truck-fast" /> Tra cứu đơn hàng</Link>
+            <a href="tel:0981903400" className="hotline-link">
+              <i className="fa-solid fa-phone" /> Hotline: <strong>0981.903.400</strong>
+            </a>
+          </div>
         </div>
       </div>
 
-      <header className="navbar">
-        <div className="container navbar-inner">
+      <header className="site-header">
+        <div className="container site-header-inner">
           <Link href="/" className="brand-link">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/image/logo-minigt.webp" alt="MINI GT Store Biên Hòa" className="brand-logo-img" />
             <span className="brand-meta">
-              <strong>MINI GT BIÊN HÒA</strong>
+              <strong>SĂN XE BIÊN HÒA</strong>
               <small>Collector 1:64 Showroom</small>
             </span>
           </Link>
@@ -87,7 +97,8 @@ export default function Navbar() {
               const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
               return (
                 <Link key={item.href} href={item.href} className={`nav-link ${active ? 'active' : ''}`}>
-                  {item.label}
+                  <i className={`fa-solid ${item.icon}`} />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
@@ -103,7 +114,7 @@ export default function Navbar() {
                   title="Thông báo đơn hàng"
                   style={{ position: 'relative' }}
                 >
-                  🔔
+                  <i className="fa-regular fa-bell" />
                   {unread > 0 && <span className="bell-dot">{unread > 9 ? '9+' : unread}</span>}
                 </button>
                 {notifOpen && (
@@ -135,11 +146,13 @@ export default function Navbar() {
 
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-outline btn-sm nav-cart-btn"
               onClick={openCartDrawer}
               aria-label="Mở giỏ hàng"
             >
-              🛒 Giỏ {cartCount > 0 && <span className="cart-pill">{cartCount}</span>}
+              <i className="fa-solid fa-cart-shopping" />
+              <span>Giỏ</span>
+              {cartCount > 0 && <span className="cart-pill">{cartCount}</span>}
             </button>
 
             <button
@@ -148,11 +161,12 @@ export default function Navbar() {
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'}
             >
-              {theme === 'dark' ? '☀️' : '🌙'}
+              <i className={`fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}`} />
             </button>
 
             <Link href="/login" className="btn btn-primary btn-sm">
-              {user ? `👤 ${user.fullName.split(' ').slice(-1)[0]}` : 'Đăng nhập'}
+              <i className="fa-solid fa-user" />
+              <span>{user ? user.fullName.split(' ').slice(-1)[0] : 'Đăng nhập'}</span>
             </Link>
           </div>
         </div>

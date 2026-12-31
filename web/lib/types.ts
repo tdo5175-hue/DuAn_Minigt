@@ -52,6 +52,17 @@ export interface HeroHotspot {
   sku?: string;
 }
 
+export interface HeroLogoItem {
+  url: string;
+  mode?: string;
+  x?: number;
+  y?: number;
+  height?: number;
+  rot?: number;
+  effect?: string;
+  style?: string;
+}
+
 export interface HeroSlide {
   id: string;
   name?: string;
@@ -59,9 +70,13 @@ export interface HeroSlide {
   enabled?: boolean;
   image_url?: string;
   bg_image?: string;
+  bg_fit?: string;
+  bg_position?: string;
+  overlay_opacity?: number;
   product_image?: string;
   poster_image?: string;
   art_image?: string;
+  logos?: HeroLogoItem[];
   badge?: string;
   title?: string;
   desc?: string;
