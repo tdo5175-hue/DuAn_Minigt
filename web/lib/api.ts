@@ -222,6 +222,13 @@ export const ordersApi = {
 };
 
 export const chatApi = {
+  async getUnreadCount(sessionId: string) {
+    const { data } = await apiClient.get('/api/chat/unread-count', { params: { sessionId } });
+    return (data?.data ?? data ?? { unreadCount: 0, latestPreview: '' }) as {
+      unreadCount: number;
+      latestPreview?: string;
+    };
+  },
   async getMessages(sessionId: string, sinceId = 0, guestSessionId?: string) {
     const { data } = await apiClient.get('/api/chat/messages', {
       params: {
@@ -234,6 +241,8 @@ export const chatApi = {
       unchanged?: boolean;
       incremental?: boolean;
       messages?: ChatMessage[];
+      resolvedIds?: number[];
+      catalogSig?: string;
       status?: string;
       pendingGuestMerge?: { guestSessionId: string; messageCount: number; preview?: string } | null;
       clearGuestSession?: boolean;

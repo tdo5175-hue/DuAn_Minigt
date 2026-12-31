@@ -2510,3 +2510,122 @@ img {
     grid-template-columns: 1fr;
   }
 }
+
+/* AI Chat Parity Enhancements (Unread badge, dynamic suggestions, admin quotes, SKU button, expiring warning) */
+.ai-fab {
+  position: relative;
+}
+
+.ai-fab-unread {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 900;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(225, 6, 0, 0.45);
+}
+
+.ai-fab-preview {
+  max-width: 270px;
+  text-align: left;
+  background: var(--surface);
+  color: var(--text);
+  border: 1.5px solid #38bdf8;
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+}
+
+.ai-sku-chip {
+  border: none;
+  cursor: pointer;
+  gap: 4px;
+  vertical-align: baseline;
+}
+
+.ai-sku-chip:hover {
+  background: rgba(2, 132, 199, 0.22);
+}
+
+.ai-reply-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  margin-bottom: 6px;
+  border-left: 3px solid var(--sky);
+  background: rgba(2, 132, 199, 0.08);
+  border-radius: 6px;
+  font-size: 0.75rem;
+}
+
+.ai-reply-quote span {
+  font-weight: 700;
+  color: var(--sky);
+}
+
+.ai-esc-tag {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.ai-esc-tag.resolved {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.ai-payos-warn {
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.ai-suggestions-row {
+  display: flex;
+  gap: 6px;
+  padding: 7px 10px;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ai-suggest-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #bae6fd;
+  background: rgba(2, 132, 199, 0.08);
+  color: var(--sky);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai-suggest-chip:hover {
+  background: var(--sky);
+  color: #fff;
+}

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { chatApi, extractErrorMessage, ordersApi } from '@/lib/api';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { chatApi, extractErrorMessage, ordersApi, productsApi } from '@/lib/api';
 import { formatVND, resolveImageUrl, type ChatMessage, type ChatProductCard, type Product } from '@/lib/types';
 import { useStore } from './StoreProvider';
 
@@ -29,10 +29,6 @@ function getOrCreateGuestSession(): string {
   return created;
 }
 
-/**
- * Parse chuẩn marker backend:
- * [PAYOS_CARD:orderCode|amount|isDeposit|payableOnDelivery|checkoutUrl|bin|accountNumber|accountName|expiresAt]
- */
 function extractPayosCards(rawText: string): { cleanText: string; cards: ParsedPayosCard[] } {
   const cards: ParsedPayosCard[] = [];
   const cleanText = rawText
@@ -64,7 +60,7 @@ function extractPayosCards(rawText: string): { cleanText: string; cards: ParsedP
         try {
           accName = decodeURIComponent(accName);
         } catch {
-          // Keep original string if not URI-encoded
+          // Keep original
         }
         cards.push({
           orderCode: parts[0]?.trim() || '',
@@ -112,9 +108,13 @@ function BeBotAvatarSvg({ size = 34 }: { size?: number }) {
   );
 }
 
-function renderInlineMarkdown(line: string, onNavigate: () => void): React.ReactNode[] {
+function renderInlineMarkdown(
+  line: string,
+  onNavigate: () => void,
+  onInspectSku: (sku: string) => void
+): React.ReactNode[] {
   const tokenRegex =
-    /(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\*\*[^\n*]+?\*\*|#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10})|\[((?:MGT|PR|KH|POP|INNO|TW)[A-Z0-9\-_]{2,20})\])/gi;
+    /(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\*\*[^\n*]+?\*\*|#(MGT[\-_ ]*20\d{6}[\-_ ]*[A-Z0-9]{2,10})|\[((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]{2,20})\]|#((?:MGT|MG|PR|KH|POP|INNO|TW)[A-Z0-9\-_]{2,20})\b)/gi;
 
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -131,14 +131,8 @@ function renderInlineMarkdown(line: string, onNavigate: () => void): React.React
       const mLink = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
       if (mLink) {
         nodes.push(
-          <a
-            key={`lnk-${k++}`}
-            href={mLink[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ai-md-link"
-          >
-            {mLink[1]} ↗
+          <a key={`lnk-${k++}`} href={mLink[2]} target="_blank" rel="noopener noreferrer" className="ai-md-link">
+            {mLink[1]} <i className="fa-solid fa-up-right-from-square" style={{ fontSize: 10 }} />
           </a>
         );
       }
@@ -147,16 +141,27 @@ function renderInlineMarkdown(line: string, onNavigate: () => void): React.React
     } else if (match[2]) {
       const ordCode = match[2].toUpperCase().replace(/\s+/g, '-');
       nodes.push(
-        <Link key={`ord-${k++}`} href={`/orders?code=${encodeURIComponent(ordCode)}`} className="ai-order-chip" onClick={onNavigate}>
-          📦 #{ordCode}
+        <Link
+          key={`ord-${k++}`}
+          href={`/orders?code=${encodeURIComponent(ordCode)}`}
+          className="ai-order-chip"
+          onClick={onNavigate}
+        >
+          <i className="fa-solid fa-box" /> #{ordCode}
         </Link>
       );
-    } else if (match[3]) {
-      const sku = match[3].toUpperCase();
+    } else if (match[3] || match[4]) {
+      const sku = (match[3] || match[4]).toUpperCase();
       nodes.push(
-        <span key={`sku-${k++}`} className="ai-sku-chip">
-          #{sku}
-        </span>
+        <button
+          key={`sku-${k++}`}
+          type="button"
+          className="ai-sku-chip"
+          title={`Bấm xem nhanh mẫu xe #${sku}`}
+          onClick={() => onInspectSku(sku)}
+        >
+          <i className="fa-solid fa-magnifying-glass" style={{ fontSize: 10 }} /> #{sku}
+        </button>
       );
     } else {
       nodes.push(token);
@@ -170,7 +175,15 @@ function renderInlineMarkdown(line: string, onNavigate: () => void): React.React
   return nodes;
 }
 
-function FormattedChatText({ text, onNavigate }: { text: string; onNavigate: () => void }) {
+function FormattedChatText({
+  text,
+  onNavigate,
+  onInspectSku,
+}: {
+  text: string;
+  onNavigate: () => void;
+  onInspectSku: (sku: string) => void;
+}) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   return (
     <div className="ai-md-body">
@@ -182,13 +195,13 @@ function FormattedChatText({ text, onNavigate }: { text: string; onNavigate: () 
           return (
             <div key={i} className="ai-md-li">
               <span className="ai-md-dot" />
-              <span>{renderInlineMarkdown(bullet[1], onNavigate)}</span>
+              <span>{renderInlineMarkdown(bullet[1], onNavigate, onInspectSku)}</span>
             </div>
           );
         }
         return (
           <div key={i} className="ai-md-line">
-            {renderInlineMarkdown(raw, onNavigate)}
+            {renderInlineMarkdown(raw, onNavigate, onInspectSku)}
           </div>
         );
       })}
@@ -209,16 +222,26 @@ function ChatPayosCard({
   const [checking, setChecking] = useState(false);
   const [liveState, setLiveState] = useState<'PENDING' | 'PAID' | 'CANCELLED'>('PENDING');
   const [statusNote, setStatusNote] = useState('');
+  const [warnedExpiring, setWarnedExpiring] = useState(false);
   const inFlightRef = useRef(false);
 
   const remainSec = card.expiresAt > 0 ? Math.max(0, Math.floor((card.expiresAt - nowMs) / 1000)) : 0;
   const expired = card.expiresAt > 0 && remainSec === 0 && liveState === 'PENDING';
+  const isExpiringSoon = liveState === 'PENDING' && card.expiresAt > 0 && remainSec > 0 && remainSec <= 60;
 
   useEffect(() => {
     if (!card.expiresAt || liveState !== 'PENDING') return;
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, [card.expiresAt, liveState]);
+
+  // Nhắc 1 lần duy nhất khi đơn PayOS còn dưới 60 giây (khớp HTML)
+  useEffect(() => {
+    if (isExpiringSoon && !warnedExpiring) {
+      setWarnedExpiring(true);
+      onToast(`⏰ Đơn #${card.orderCode} sắp hết hạn 5 phút — hoàn tất chuyển khoản kẻo tự hủy!`, 'info');
+    }
+  }, [isExpiringSoon, warnedExpiring, card.orderCode, onToast]);
 
   const checkLiveStatus = async (silent = false) => {
     if (!card.orderCode || inFlightRef.current) return;
@@ -232,8 +255,7 @@ function ChatPayosCard({
         if (liveState !== 'PAID') {
           setLiveState('PAID');
           setStatusNote('Hệ thống đã xác nhận thanh toán thành công!');
-          if (!silent) onToast(`Đơn #${card.orderCode} đã thanh toán thành công!`, 'success');
-          else onToast(`🎉 PayOS đã nhận thanh toán đơn #${card.orderCode}!`, 'success');
+          onToast(`🎉 PayOS đã xác nhận thanh toán đơn #${card.orderCode}!`, 'success');
           onOrderUpdated?.();
         }
       } else if (oSt === 'CANCELLED') {
@@ -253,7 +275,6 @@ function ChatPayosCard({
     }
   };
 
-  // Hydrate ngay trạng thái thật & tự đối soát PayOS mỗi 5 giây khi còn PENDING (giống bản HTML)
   useEffect(() => {
     if (!card.orderCode || liveState !== 'PENDING') return;
     checkLiveStatus(true);
@@ -287,8 +308,6 @@ function ChatPayosCard({
     }
   };
 
-  const handleCheck = () => checkLiveStatus(false);
-
   return (
     <div className={`ai-payos-card ${liveState === 'PAID' ? 'is-paid' : expired || liveState === 'CANCELLED' ? 'is-expired' : ''}`}>
       <div className="ai-payos-head">
@@ -297,13 +316,19 @@ function ChatPayosCard({
           <strong className="ai-payos-code">#{card.orderCode}</strong>
         </div>
         {liveState === 'PAID' ? (
-          <span className="badge badge-success">✅ Đã duyệt</span>
+          <span className="badge badge-success"><i className="fa-solid fa-circle-check" /> Đã duyệt</span>
         ) : liveState === 'CANCELLED' || expired ? (
           <span className="badge badge-danger">Hết hạn 5p</span>
         ) : card.expiresAt > 0 ? (
-          <span className="ai-payos-timer">⏱ {mm}:{ss}</span>
+          <span className="ai-payos-timer"><i className="fa-regular fa-clock" /> {mm}:{ss}</span>
         ) : null}
       </div>
+
+      {isExpiringSoon && (
+        <div className="ai-payos-warn">
+          <i className="fa-solid fa-triangle-exclamation" /> Sắp hết hạn thanh toán ({mm}:{ss})! Đơn chưa chuyển sẽ tự động hủy &amp; hoàn kho.
+        </div>
+      )}
 
       <div className="ai-payos-amount-row">
         <span>Cần chuyển:</span>
@@ -342,7 +367,7 @@ function ChatPayosCard({
             Mở PayOS ↗
           </a>
         )}
-        <button type="button" className="btn btn-outline btn-sm" disabled={checking} onClick={handleCheck}>
+        <button type="button" className="btn btn-outline btn-sm" disabled={checking} onClick={() => checkLiveStatus(false)}>
           {checking ? 'Đang kiểm tra...' : 'Kiểm tra đã duyệt'}
         </button>
       </div>
@@ -353,9 +378,12 @@ function ChatPayosCard({
 }
 
 export default function AiChatWidget() {
-  const { user, cart, addToCart, pushToast } = useStore();
+  const { user, cart, addToCart, openQuickView, openCartDrawer, pushToast } = useStore();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [resolvedIds, setResolvedIds] = useState<number[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadPreview, setUnreadPreview] = useState('');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -363,6 +391,7 @@ export default function AiChatWidget() {
   const [merging, setMerging] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastIdRef = useRef<number>(0);
+  const catalogSigRef = useRef<string>('');
 
   const sessionId = useMemo(() => {
     const uid = Number(user?.userId || user?.id || 0);
@@ -370,64 +399,129 @@ export default function AiChatWidget() {
     return getOrCreateGuestSession();
   }, [user]);
 
+  const loadFullHistory = useCallback(async () => {
+    const savedGuestSid =
+      typeof window !== 'undefined' && user ? window.localStorage.getItem(GUEST_SID_KEY) || undefined : undefined;
+    try {
+      const res = await chatApi.getMessages(sessionId, 0, savedGuestSid);
+      if (Array.isArray(res?.messages)) {
+        setMessages(res.messages);
+        lastIdRef.current = res.messages.reduce((m, it) => Math.max(m, Number(it.id || 0)), 0);
+      }
+      if (Array.isArray(res?.resolvedIds)) setResolvedIds(res.resolvedIds);
+      if (res?.catalogSig) catalogSigRef.current = res.catalogSig;
+      setPendingMerge(res?.pendingGuestMerge || null);
+      if (res?.clearGuestSession && typeof window !== 'undefined') {
+        window.localStorage.removeItem(GUEST_SID_KEY);
+      }
+      setUnreadCount(0);
+      setUnreadPreview('');
+      setLoadedOnce(true);
+    } catch {
+      setLoadedOnce(true);
+    }
+  }, [sessionId, user]);
+
+  // 1. Poll nhẹ unread-count khi đóng chat (để hiện chấm đỏ khi PayOS duyệt / Admin trả lời / có mã SPX)
+  useEffect(() => {
+    if (open) return;
+    let active = true;
+    const pollUnread = async () => {
+      if (!active || document.hidden) return;
+      try {
+        const r = await chatApi.getUnreadCount(sessionId);
+        if (!active) return;
+        const cnt = Number(r?.unreadCount || 0);
+        setUnreadCount(cnt);
+        setUnreadPreview(cnt > 0 ? String(r?.latestPreview || '') : '');
+      } catch {
+        // Ignore transient errors
+      }
+    };
+    pollUnread();
+    const timer = setInterval(pollUnread, 12000);
+    const onVis = () => {
+      if (!document.hidden) pollUnread();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [open, sessionId]);
+
+  // 2. Khi mở chat: load lịch sử + poll delta mỗi 4s + tự refresh thẻ xe nếu catalogSig đổi
   useEffect(() => {
     if (!open) return;
     let active = true;
-    const savedGuestSid =
-      typeof window !== 'undefined' && user ? window.localStorage.getItem(GUEST_SID_KEY) || undefined : undefined;
-    const loadHistory = async () => {
-      try {
-        const res = await chatApi.getMessages(sessionId, 0, savedGuestSid);
-        if (!active) return;
-        if (Array.isArray(res?.messages)) {
-          setMessages(res.messages);
-          const maxId = res.messages.reduce((m, it) => Math.max(m, Number(it.id || 0)), 0);
-          lastIdRef.current = maxId;
-        }
-        setPendingMerge(res?.pendingGuestMerge || null);
-        if (res?.clearGuestSession && typeof window !== 'undefined') {
-          window.localStorage.removeItem(GUEST_SID_KEY);
-        }
-        setLoadedOnce(true);
-      } catch {
-        setLoadedOnce(true);
-      }
-    };
-    loadHistory();
+    loadFullHistory();
 
-    // Adaptive incremental poll every 4s (pauses when tab hidden) for proactive PayOS & SPX updates
     const pullDelta = async () => {
       if (!active || document.hidden || lastIdRef.current <= 0) return;
       try {
         const delta = await chatApi.getMessages(sessionId, lastIdRef.current);
-        if (!active || delta?.unchanged || !Array.isArray(delta?.messages) || delta.messages.length === 0) return;
+        if (!active) return;
+        if (Array.isArray(delta?.resolvedIds)) setResolvedIds(delta.resolvedIds);
+        if (delta?.catalogSig && catalogSigRef.current && delta.catalogSig !== catalogSigRef.current) {
+          catalogSigRef.current = delta.catalogSig;
+          await loadFullHistory();
+          return;
+        }
+        if (delta?.unchanged || !Array.isArray(delta?.messages) || delta.messages.length === 0) return;
         setMessages((prev) => {
           const seen = new Set(prev.map((m) => Number(m.id || 0)).filter(Boolean));
           const fresh = delta.messages!.filter((m) => !m.id || !seen.has(Number(m.id)));
           if (fresh.length === 0) return prev;
-          const nextMax = fresh.reduce((mx, it) => Math.max(mx, Number(it.id || 0)), lastIdRef.current);
-          lastIdRef.current = nextMax;
+          lastIdRef.current = fresh.reduce((mx, it) => Math.max(mx, Number(it.id || 0)), lastIdRef.current);
           return [...prev, ...fresh];
         });
       } catch {
         // Ignore transient poll errors
       }
     };
+
     const timer = setInterval(pullDelta, 4000);
+    const onVis = () => {
+      if (!document.hidden) pullDelta();
+    };
     window.addEventListener('minigt:pull-chat', pullDelta);
+    document.addEventListener('visibilitychange', onVis);
 
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener('minigt:pull-chat', pullDelta);
+      document.removeEventListener('visibilitychange', onVis);
     };
-  }, [open, sessionId]);
+  }, [open, sessionId, loadFullHistory]);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, open]);
+
+  // 3. Bấm mã #MGT... trong văn bản chat -> mở QuickViewModal trực tiếp (giống HTML)
+  const handleInspectSku = useCallback(
+    async (sku: string) => {
+      const target = sku.toUpperCase();
+      try {
+        const res = await productsApi.list({ search: target, pageSize: 5 });
+        const exact =
+          res.items.find((p) => String(p.sku || '').toUpperCase() === target) || res.items[0];
+        if (exact) {
+          openQuickView(exact);
+          return;
+        }
+        const single = await productsApi.getOne(target);
+        if (single) openQuickView(single);
+      } catch {
+        pushToast(`Không tìm thấy mẫu #${target} trong kho`, 'info');
+      }
+    },
+    [openQuickView, pushToast]
+  );
 
   const handleAddCardToCart = (card: ChatProductCard) => {
     const prod: Product = {
@@ -447,6 +541,7 @@ export default function AiChatWidget() {
       status: card.status || 'in_stock',
     };
     addToCart(prod);
+    openCartDrawer();
   };
 
   const sendPrompt = async (textOverride?: string) => {
@@ -484,8 +579,7 @@ export default function AiChatWidget() {
         if (res?.userMessage) appended.push(res.userMessage);
         else appended.push(optimistic);
         if (res?.botMessage) appended.push(res.botMessage);
-        const nextMax = appended.reduce((mx, it) => Math.max(mx, Number(it.id || 0)), lastIdRef.current);
-        lastIdRef.current = nextMax;
+        lastIdRef.current = appended.reduce((mx, it) => Math.max(mx, Number(it.id || 0)), lastIdRef.current);
         return [...cleaned, ...appended];
       });
     } catch (err) {
@@ -494,6 +588,21 @@ export default function AiChatWidget() {
       setSending(false);
     }
   };
+
+  // Lấy gợi ý động từ tin nhắn Bot mới nhất
+  const latestSuggestions = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.sender_type === 'bot') {
+        const list = m.suggestions || m.suggested_replies;
+        if (Array.isArray(list) && list.length > 0) return list.slice(0, 3);
+        break;
+      }
+    }
+    return [];
+  }, [messages]);
+
+  const resolvedSet = useMemo(() => new Set(resolvedIds.map(Number)), [resolvedIds]);
 
   return (
     <div className="ai-widget-root">
@@ -515,7 +624,7 @@ export default function AiChatWidget() {
               </div>
             </div>
             <button type="button" className="ai-close-btn" onClick={() => setOpen(false)} aria-label="Đóng chat">
-              ✕
+              <i className="fa-solid fa-xmark" />
             </button>
           </div>
 
@@ -530,7 +639,7 @@ export default function AiChatWidget() {
           {pendingMerge && (
             <div className="ai-merge-banner">
               <div>
-                <strong>💬 Phát hiện {pendingMerge.messageCount} tin nhắn lúc chưa đăng nhập</strong>
+                <strong><i className="fa-solid fa-code-merge" /> Phát hiện {pendingMerge.messageCount} tin nhắn lúc chưa đăng nhập</strong>
                 <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
                   Bạn muốn gộp vào lịch sử tài khoản hay giữ riêng?
                 </div>
@@ -546,8 +655,7 @@ export default function AiChatWidget() {
                       await chatApi.mergeGuest(pendingMerge.guestSessionId, 'merge');
                       window.localStorage.removeItem(GUEST_SID_KEY);
                       setPendingMerge(null);
-                      const fresh = await chatApi.getMessages(sessionId);
-                      if (Array.isArray(fresh?.messages)) setMessages(fresh.messages);
+                      await loadFullHistory();
                       pushToast('Đã gộp đoạn chat vãng lai vào tài khoản!', 'success');
                     } catch (err) {
                       pushToast(extractErrorMessage(err, 'Không gộp được hội thoại'), 'error');
@@ -582,7 +690,7 @@ export default function AiChatWidget() {
           <div className="ai-messages" ref={scrollRef}>
             {loadedOnce && messages.length === 0 && (
               <div className="ai-bubble ai-bubble-bot">
-                <div className="ai-sender">✨ Bé Bot AI Săn Xe</div>
+                <div className="ai-sender"><i className="fa-solid fa-wand-magic-sparkles" /> Bé Bot AI Săn Xe</div>
                 Xin chào! Em là <strong>Bé Bot Săn Xe 1:64</strong>. Anh/chị cần tìm mẫu Mini GT, hỏi giá Box/Card, lên đơn PayOS VietQR hay hẹn GDTT Showroom Biên Hòa cứ nhắn em nhé!
               </div>
             )}
@@ -591,18 +699,31 @@ export default function AiChatWidget() {
               if (m.sender_type === 'system') {
                 return (
                   <div key={m.id ?? idx} className="ai-system-divider">
-                    <span>{m.message}</span>
+                    <span><i className="fa-solid fa-code-merge" /> {m.message}</span>
                   </div>
                 );
               }
               const isUser = m.sender_type === 'user';
+              const isAdmin = m.sender_type === 'admin';
+              const isResolved = Boolean(m.escalation_resolved || (m.id && resolvedSet.has(Number(m.id))));
               const { cleanText, cards } = extractPayosCards(String(m.message || ''));
 
               return (
                 <div key={m.id ?? idx} className={`ai-bubble ${isUser ? 'ai-bubble-user' : 'ai-bubble-bot'}`}>
                   {!isUser && (
                     <div className="ai-sender">
-                      {m.sender_type === 'admin' ? '👑 Admin Showroom' : '✨ Bé Bot AI Săn Xe'}
+                      {isAdmin ? (
+                        <><i className="fa-solid fa-user-shield" /> Admin Showroom</>
+                      ) : (
+                        <><i className="fa-solid fa-wand-magic-sparkles" /> Bé Bot AI Săn Xe</>
+                      )}
+                    </div>
+                  )}
+
+                  {isAdmin && m.reply_to_preview && (
+                    <div className="ai-reply-quote">
+                      <span><i className="fa-solid fa-reply" /> Phản hồi câu hỏi của bạn:</span>
+                      <em>«{m.reply_to_preview}»</em>
                     </div>
                   )}
 
@@ -610,8 +731,19 @@ export default function AiChatWidget() {
                     isUser ? (
                       <div className="ai-text">{cleanText}</div>
                     ) : (
-                      <FormattedChatText text={cleanText} onNavigate={() => setOpen(false)} />
+                      <FormattedChatText
+                        text={cleanText}
+                        onNavigate={() => setOpen(false)}
+                        onInspectSku={handleInspectSku}
+                      />
                     )
+                  )}
+
+                  {isUser && m.needs_admin_reply && (
+                    <div className={`ai-esc-tag ${isResolved ? 'resolved' : ''}`}>
+                      <i className={`fa-solid ${isResolved ? 'fa-circle-check' : 'fa-paper-plane'}`} />{' '}
+                      {isResolved ? 'Admin đã phản hồi câu hỏi này' : 'Đã báo lên Admin chờ giải đáp'}
+                    </div>
                   )}
 
                   {cards.map((c, ci) => (
@@ -641,19 +773,19 @@ export default function AiChatWidget() {
                               )}
                             </div>
                             <div className="ai-mini-actions">
-                              <Link
-                                href={`/products/${card.id || card.productId || card.sku}`}
+                              <button
+                                type="button"
                                 className="ai-mini-btn"
-                                onClick={() => setOpen(false)}
+                                onClick={() => handleInspectSku(card.sku)}
                               >
-                                Xem xe
-                              </Link>
+                                <i className="fa-regular fa-eye" /> Xem nhanh
+                              </button>
                               <button
                                 type="button"
                                 className="ai-mini-btn primary"
                                 onClick={() => handleAddCardToCart(card)}
                               >
-                                + Giỏ
+                                <i className="fa-solid fa-cart-plus" /> + Giỏ
                               </button>
                             </div>
                           </div>
@@ -670,8 +802,18 @@ export default function AiChatWidget() {
             )}
           </div>
 
+          {latestSuggestions.length > 0 && !sending && (
+            <div className="ai-suggestions-row">
+              {latestSuggestions.map((s) => (
+                <button key={s} type="button" className="ai-suggest-chip" onClick={() => sendPrompt(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="ai-disclaimer">
-            ⓘ Thông tin do AI tư vấn chỉ mang tính tham khảo • Hỗ trợ đặt cọc PayOS 24/7
+            <i className="fa-solid fa-circle-info" /> Thông tin do AI tư vấn chỉ mang tính tham khảo • PayOS 24/7
           </div>
 
           <form
@@ -689,10 +831,16 @@ export default function AiChatWidget() {
               disabled={sending}
             />
             <button type="submit" className="ai-send-btn" disabled={sending || !input.trim()} aria-label="Gửi tin nhắn">
-              ➤
+              <i className="fa-solid fa-paper-plane" />
             </button>
           </form>
         </section>
+      )}
+
+      {!open && unreadCount > 0 && unreadPreview && (
+        <button type="button" className="ai-fab-preview" onClick={() => setOpen(true)}>
+          <strong>Bé Bot vừa nhắn:</strong> {unreadPreview}
+        </button>
       )}
 
       <button
@@ -705,6 +853,9 @@ export default function AiChatWidget() {
           <BeBotAvatarSvg size={32} />
         </span>
         <span className="ai-fab-label">Hỏi Bé Bot 1:64!</span>
+        {!open && unreadCount > 0 && (
+          <span className="ai-fab-unread">{unreadCount > 9 ? '9+' : unreadCount}</span>
+        )}
       </button>
     </div>
   );

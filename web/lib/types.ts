@@ -240,6 +240,10 @@ export interface ChatMessage {
   created_at?: string;
   matchedProductCards?: ChatProductCard[];
   suggestions?: string[];
+  suggested_replies?: string[];
+  needs_admin_reply?: boolean;
+  escalation_resolved?: boolean;
+  reply_to_preview?: string | null;
 }
 
 export function formatVND(value: number | string | null | undefined): string {
