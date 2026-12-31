@@ -12,6 +12,7 @@ import {
   type PayosLinkData,
 } from '@/lib/types';
 import { useStore } from '@/components/StoreProvider';
+import VnAddressPicker, { type StructuredAddressValue } from '@/components/VnAddressPicker';
 
 export default function CheckoutPage() {
   const { cart, cartSubtotal, updateCartQty, removeFromCart, clearCart, user, pushToast } = useStore();
@@ -21,6 +22,7 @@ export default function CheckoutPage() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
+  const [structuredAddr, setStructuredAddr] = useState<StructuredAddressValue | null>(null);
   const [note, setNote] = useState('');
   const [shippingMethod, setShippingMethod] = useState<'SPX' | 'PICKUP'>('SPX');
   const [pickupDate, setPickupDate] = useState(pickupDates[0]?.value || '');
@@ -122,8 +124,9 @@ export default function CheckoutPage() {
       pushToast('Vui lòng nhập họ tên và số điện thoại nhận hàng', 'error');
       return;
     }
-    if (shippingMethod === 'SPX' && !address.trim()) {
-      pushToast('Vui lòng nhập địa chỉ giao hàng SPX', 'error');
+    const resolvedAddress = structuredAddr?.fullAddress?.trim() || address.trim();
+    if (shippingMethod === 'SPX' && (!resolvedAddress || !structuredAddr?.provinceCode || !structuredAddr?.wardCode)) {
+      pushToast('Vui lòng chọn đầy đủ Tỉnh/TP, Phường/Xã và nhập số nhà giao hàng SPX', 'error');
       return;
     }
 
@@ -137,7 +140,19 @@ export default function CheckoutPage() {
           address:
             shippingMethod === 'PICKUP'
               ? 'Nhận trực tiếp tại Showroom 38/2 Võ Thị Sáu, P. Quyết Thắng, TP. Biên Hòa, Đồng Nai'
-              : address.trim(),
+              : resolvedAddress,
+          ...(shippingMethod === 'SPX' && structuredAddr
+            ? {
+                addressType: structuredAddr.addressType,
+                provinceCode: structuredAddr.provinceCode,
+                provinceName: structuredAddr.provinceName,
+                districtCode: structuredAddr.districtCode || undefined,
+                districtName: structuredAddr.districtName || undefined,
+                wardCode: structuredAddr.wardCode,
+                wardName: structuredAddr.wardName,
+                streetDetail: structuredAddr.streetDetail,
+              }
+            : {}),
           note: note.trim() || undefined,
           shippingMethod,
           pickupDate: shippingMethod === 'PICKUP' ? pickupDate : undefined,
@@ -366,13 +381,13 @@ export default function CheckoutPage() {
                 </div>
               ) : (
                 <div className="field">
-                  <label>Địa chỉ nhận hàng (hỗ trợ 63 tỉnh cũ & 34 tỉnh mới) *</label>
-                  <input
-                    className="input"
-                    required
-                    placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành..."
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
+                  <label>Địa chỉ nhận hàng SPX (Chuẩn 34 tỉnh mới &amp; 63 tỉnh cũ) *</label>
+                  <VnAddressPicker
+                    initialStreet={address}
+                    onChange={(val) => {
+                      setStructuredAddr(val);
+                      if (val.fullAddress) setAddress(val.fullAddress);
+                    }}
                   />
                 </div>
               )}

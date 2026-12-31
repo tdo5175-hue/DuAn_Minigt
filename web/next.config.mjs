@@ -32,6 +32,10 @@ const nextConfig = {
       {
         source: '/image/:path*',
         destination: `${API_ORIGIN}/image/:path*`
+      },
+      {
+        source: '/data/:path*',
+        destination: `${API_ORIGIN}/data/:path*`
       }
     ];
   }

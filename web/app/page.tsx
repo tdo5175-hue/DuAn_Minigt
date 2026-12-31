@@ -1,5 +1,6 @@
 import CatalogClient from '@/components/CatalogClient';
 import HeroBannerSlider from '@/components/HeroBannerSlider';
+import ShowcaseZones from '@/components/ShowcaseZones';
 import TrustAndNewsletter from '@/components/TrustAndNewsletter';
 import { serverFetchJson } from '@/lib/api';
 import type { Category, Product, StoreSettings } from '@/lib/types';
@@ -41,6 +42,7 @@ export default async function HomePage() {
         />
       </div>
 
+      <ShowcaseZones products={initialProducts} />
       <TrustAndNewsletter />
     </div>
   );

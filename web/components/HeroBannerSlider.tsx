@@ -6,6 +6,22 @@ import { resolveImageUrl, type HeroBannersConfig, type HeroSlide } from '@/lib/t
 
 const FALLBACK_SLIDES: HeroSlide[] = [
   {
+    id: 'slide_hotspot_default',
+    name: 'Hạm đội MINI GT Pre-Order 2026',
+    type: 'hotspot',
+    enabled: true,
+    image_url: 'image/hero-banner.jpg',
+    hotspots: [
+      { id: 'hs_1', x: 25.0, y: 72.0, product_id: 56, sku: 'MGT01391' },
+      { id: 'hs_2', x: 42.0, y: 53.5, product_id: 57, sku: 'MGT01392' },
+      { id: 'hs_3', x: 37.0, y: 78.0, product_id: 59, sku: 'MGT01394' },
+      { id: 'hs_4', x: 47.5, y: 76.0, product_id: 60, sku: 'MGT01395' },
+      { id: 'hs_5', x: 58.5, y: 63.0, product_id: 3, sku: 'MGT01396' },
+      { id: 'hs_6', x: 64.5, y: 72.5, product_id: 2, sku: 'MGT01413' },
+      { id: 'hs_7', x: 71.5, y: 77.5, product_id: 58, sku: 'MGT01393' },
+    ],
+  },
+  {
     id: 'fallback_lbwk',
     type: 'spotlight',
     enabled: true,
@@ -19,10 +35,12 @@ const FALLBACK_SLIDES: HeroSlide[] = [
     desc: 'Phiên bản độ thân rộng Widebody chính thức từ LB★WORKS Japan tỷ lệ 1:64. Đầy đủ bản Hộp Giấy (Box) và Vỉ Nhựa (Blister Card) tại MINI GT Store Biên Hòa.',
     product_id: 10,
     sku: 'MGT00465',
-    btn1_label: 'Khám phá kho xe 1:64 →',
-    btn1_action: 'scroll_catalog',
-    btn2_label: 'Tra cứu đơn hàng',
-    btn2_action: 'orders',
+    btn1_label: 'Xem xe S15 #465',
+    btn1_action: 'open_product',
+    btn1_value: '10',
+    btn2_label: 'Vào LBWK Zone',
+    btn2_action: 'scroll_section',
+    btn2_value: 'lbwk-zone',
   },
   {
     id: 'fallback_f1',
@@ -38,11 +56,32 @@ const FALLBACK_SLIDES: HeroSlide[] = [
     desc: 'Mô hình xe đua Công thức 1 bản quyền chính hãng MINI GT 1:64 — hỗ trợ thanh toán VietQR PayOS 24/7 hoặc GDTT nhận xe trực tiếp tại Showroom Biên Hòa.',
     product_id: 4,
     sku: 'MGT00550',
-    btn1_label: 'Xem xe F1 ngay →',
+    btn1_label: 'Xem xe F1 ngay',
     btn1_action: 'open_product',
     btn1_value: '4',
-    btn2_label: 'Giỏ & Thanh toán',
-    btn2_action: 'checkout',
+    btn2_label: 'Vào F1 Paddock',
+    btn2_action: 'scroll_section',
+    btn2_value: 'f1-paddock',
+  },
+  {
+    id: 'fallback_ao',
+    type: 'collection',
+    enabled: true,
+    bg_image: 'image/roxy_rexy_minigt.webp',
+    poster_image: 'image/roxy-rexy-ske-3.jpg',
+    logos: [
+      { url: 'image/logoherobanner/logorexy.png', mode: 'free', x: 34, y: 14, height: 52, rot: -7, effect: 'float', style: 'clean' },
+      { url: 'image/logoherobanner/logoroxy.png', mode: 'free', x: 93, y: 14, height: 52, rot: 7, effect: 'float', style: 'clean' },
+    ],
+    badge: 'IMSA WEATHERTECH GTD PRO • AO RACING',
+    title: 'PORSCHE 911 GT3 R: REXY • ROXY • SKELETON',
+    desc: 'Trọn bộ 3 mẫu Porsche 911 GT3 R được săn đón nhất của đội đua AO Racing: Khủng long xanh Rexy #80, Khủng long hồng Roxy #77 và Skeleton #77 Petit Le Mans.',
+    btn1_label: 'Xem Bộ 3 AO Racing',
+    btn1_action: 'scroll_section',
+    btn1_value: 'gt3-paddock',
+    btn2_label: 'Khám phá Secret Chase',
+    btn2_action: 'scroll_section',
+    btn2_value: 'secret-chase',
   },
 ];
 
@@ -78,6 +117,7 @@ export default function HeroBannerSlider({ config }: { config?: HeroBannersConfi
       const pid = value || fallbackProductId;
       return pid ? `/products/${pid}` : '#catalog';
     }
+    if (action === 'scroll_section' && value) return `#${value}`;
     if (action === 'orders') return '/orders';
     if (action === 'checkout') return '/checkout';
     return '#catalog';
