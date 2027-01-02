@@ -511,13 +511,14 @@ router.get('/check-status/:code', optionalAuth, async (req, res, next) => {
 });
 
 // POST /api/orders/notify-transfer — Khách hàng xác nhận đã chuyển khoản MB Bank
-router.post('/notify-transfer', async (req, res, next) => {
+router.post('/notify-transfer', optionalAuth, async (req, res, next) => {
   try {
     const { orderCode } = req.body;
     if (!orderCode) throw badRequest('Thiếu mã đơn hàng');
     const q = String(orderCode).trim().toUpperCase();
     const order = await orderService.getOrderByCodeOrId(q, { skipAutoCancel: true });
     if (!order) throw notFound('Không tìm thấy đơn hàng');
+    await assertCanModifyOrder(order, req);
 
     const oid = order.id || order.orderId || order.OrderId;
     // Cập nhật thời gian gia hạn đơn
@@ -529,7 +530,7 @@ router.post('/notify-transfer', async (req, res, next) => {
 
     await notificationService.notifyTransferReported(order).catch(() => {});
 
-    // Kích hoạt PayOS check tức thì
+    // Kích hoạt PayOS check tức thì (bắt buộc kiểm tra đủ số tiền thực nhận >= yêu cầu)
     try {
       const histRes = await db.query(`
         SELECT Note FROM OrderStatusHistory
@@ -542,12 +543,14 @@ router.post('/notify-transfer', async (req, res, next) => {
         if (match && match[1]) {
           const payosCode = Number(match[1]);
           const pInfo = await payosWithTimeout(payos.getPaymentLinkInformation(payosCode), 5000);
-          if (pInfo && pInfo.status === 'PAID') {
-            const fin = orderService.computeOrderFinancials(order);
-            const actualPaid = Number(pInfo.amountPaid || pInfo.amount || 0);
+          const fin = orderService.computeOrderFinancials(order);
+          const expectedQrAmount = Math.max(1, Number(fin.qrTransferAmount || fin.productPayable || 0));
+          const actualPaid = Number(pInfo?.amountPaid || (pInfo?.status === 'PAID' ? pInfo?.amount : 0) || 0);
+          if (pInfo && pInfo.status === 'PAID' && actualPaid >= expectedQrAmount) {
             const isFullPaidNow = actualPaid >= Number(fin.productPayable || 0);
             const targetPaymentStatus = (fin.isPartialDeposit && !isFullPaidNow) ? 'PARTIALLY_PAID' : 'PAID';
             await orderService.updatePaymentStatus(oid, targetPaymentStatus, {
+              paidAmount: actualPaid,
               note: `PayOS API (Khách báo CK): Khớp lệnh PayOS thành công (${targetPaymentStatus}). Số tiền: ${new Intl.NumberFormat('vi-VN').format(actualPaid)}đ`
             });
           }
@@ -575,11 +578,15 @@ router.get('/track/:query', optionalAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// GET /api/orders/:code — Chi tiết đơn hàng theo mã
+// GET /api/orders/:code — Chi tiết đơn hàng theo mã (chặn IDOR khi Khách A xem đơn của Khách B)
 router.get('/:code', optionalAuth, async (req, res, next) => {
   try {
     const o = await orderService.getOrderByCodeOrId(String(req.params.code).trim().toUpperCase());
     if (!o) throw notFound('Không tìm thấy đơn hàng với mã này');
+    const orderUid = Number(o.userId || o.UserId || 0);
+    if (orderUid > 0 && req.user && req.user.role !== 'admin' && Number(req.user.userId) !== orderUid) {
+      throw forbidden('Bạn không có quyền xem chi tiết đơn hàng của tài khoản khác');
+    }
     const safeOrder = await sanitizeOrderForCaller(o, req);
     return ok(res, safeOrder);
   } catch (err) { next(err); }
@@ -1010,26 +1017,23 @@ router.post('/payos-webhook', async (req, res) => {
       webhookData = payos.verifyPaymentWebhookData(req.body);
     } catch (verifyErr) {
       console.log('[PayOS Ping/Verify Event]:', verifyErr.message);
-      // Nếu sai/thiếu chữ ký: CHỈ cho phép đối chiếu trực tiếp lên máy chủ PayOS nếu có mã giao dịch số hợp lệ
-      const rawOrderCode = req.body?.data?.orderCode;
-      if (rawOrderCode && /^\d+$/.test(String(rawOrderCode))) {
-        try {
-          const liveInfo = await payos.getPaymentLinkInformation(Number(rawOrderCode));
-          if (liveInfo && liveInfo.status === 'PAID') {
-            webhookData = {
-              code: '00',
-              status: 'PAID',
-              orderCode: Number(rawOrderCode),
-              amount: Number(liveInfo.amountPaid || liveInfo.amount || 0),
-              description: req.body?.data?.description || ''
-            };
-          }
-        } catch (_) {}
-      }
-      if (!webhookData) {
-        // Phản hồi 200 OK cho ping kiểm tra URL của PayOS Dashboard nhưng TUYỆT ĐỐI KHÔNG tự ý duyệt đơn!
+      const rawData = req.body?.data;
+      const rawOrderCode = rawData?.orderCode;
+      const isPayosDashboardPing =
+        !rawData ||
+        Number(rawOrderCode) === 123 ||
+        String(rawData?.description || '').toUpperCase() === 'VQRIO123';
+
+      if (isPayosDashboardPing) {
         return res.status(200).json({ success: true, message: 'Webhook ping acknowledged' });
       }
+
+      // Từ chối rõ ràng 401 mọi payload giao dịch sai/thiếu chữ ký để chặn giả mạo Webhook PayOS
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_WEBHOOK_SIGNATURE',
+        message: 'Chữ ký Webhook PayOS không hợp lệ — yêu cầu bị từ chối!'
+      });
     }
 
     const payload = webhookData;

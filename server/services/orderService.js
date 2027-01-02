@@ -188,10 +188,34 @@ async function createOrder(payload, authUser = null) {
 
   const merged = new Map();
   for (const raw of reqItems) {
-    const pid = v.posInt(raw.productId || raw.ProductId || raw.id, 0);
-    const qty = v.posInt(raw.quantity || raw.Quantity, 0);
-    const packType = String(raw.packType || raw.packagingOption || 'box').toLowerCase() === 'card' ? 'card' : 'box';
-    if (!pid || !qty) throw badRequest('Sản phẩm hoặc số lượng trong giỏ không hợp lệ');
+    if (!raw || typeof raw !== 'object') {
+      throw badRequest('Dữ liệu sản phẩm trong giỏ không hợp lệ');
+    }
+    const rawPid = raw.productId ?? raw.ProductId ?? raw.id;
+    const pidNum = Number(rawPid);
+    const pid = Number.isInteger(pidNum) && pidNum > 0 ? pidNum : 0;
+
+    // Chặn tuyệt đối số lượng âm, 0, số thập phân (0.5, 1.5), NaN hoặc chuỗi không phải số nguyên dương
+    const rawQty = raw.quantity ?? raw.Quantity;
+    const qtyNum = typeof rawQty === 'string'
+      ? (/^\d+$/.test(rawQty.trim()) ? Number(rawQty.trim()) : NaN)
+      : (typeof rawQty === 'number' ? rawQty : NaN);
+    const qty = Number.isInteger(qtyNum) && qtyNum > 0 ? qtyNum : 0;
+
+    if (!pid || !qty) {
+      throw badRequest('Sản phẩm hoặc số lượng trong giỏ không hợp lệ (chỉ chấp nhận số nguyên dương)');
+    }
+
+    const rawPack = raw.packType ?? raw.packagingOption;
+    let packType = 'box';
+    if (rawPack !== undefined && rawPack !== null && String(rawPack).trim() !== '') {
+      const normalizedPack = String(rawPack).trim().toLowerCase();
+      if (normalizedPack !== 'box' && normalizedPack !== 'card') {
+        throw badRequest(`Biến thể đóng gói "${rawPack}" không hợp lệ (chỉ chấp nhận "box" hoặc "card")`);
+      }
+      packType = normalizedPack;
+    }
+
     const key = `${pid}_${packType}`;
     const prev = merged.get(key);
     merged.set(key, {
@@ -330,18 +354,20 @@ async function createOrder(payload, authUser = null) {
     const voucherCode = String(payload.voucherCode || '').trim().toUpperCase();
     let voucherDiscount = 0;
     if (voucherCode) {
-      try {
-        const couponService = require('./couponService');
-        const userContext = authUser || { email, phone };
-        const vRes = await couponService.validateAndApplyCoupon(voucherCode, subtotal, userContext, { phone, email });
-        if (vRes && vRes.valid) {
-          voucherDiscount = Number(vRes.discount || 0);
-        } else if (vRes && !vRes.valid) {
-          throw badRequest(vRes.message || 'Mã giảm giá không hợp lệ hoặc đã hết lượt sử dụng!');
-        }
-      } catch (e) {
-        if (e.status === 400 || (e.message && e.message.includes('Mã giảm giá'))) throw e;
-        console.warn('[ORDER] Lỗi kiểm tra voucher:', e.message);
+      const couponService = require('./couponService');
+      const userContext = authUser || { email, phone };
+      // Khóa hàng voucher bằng FOR UPDATE trong cùng transaction tạo đơn để chống race condition
+      const vRes = await couponService.validateAndApplyCoupon(
+        voucherCode,
+        subtotal,
+        userContext,
+        { phone, email },
+        { qFn: q, lockForUpdate: true }
+      );
+      if (vRes && vRes.valid) {
+        voucherDiscount = Number(vRes.discount || 0);
+      } else {
+        throw badRequest((vRes && vRes.message) || 'Mã giảm giá không hợp lệ hoặc đã hết lượt sử dụng!');
       }
     }
 
@@ -527,12 +553,9 @@ async function createOrder(payload, authUser = null) {
     });
 
     if (voucherCode && voucherDiscount > 0) {
-      try {
-        const couponService = require('./couponService');
-        await couponService.recordCouponUsage(voucherCode, order.OrderId, order.OrderCode, authUser, phone, email, q);
-      } catch (cErr) {
-        console.warn('[ORDER] recordCouponUsage error:', cErr.message);
-      }
+      const couponService = require('./couponService');
+      // Không nuốt lỗi: nếu cập nhật nguyên tử UsedCount < UsageLimit thất bại -> rollback toàn bộ đơn & hoàn kho
+      await couponService.recordCouponUsage(voucherCode, order.OrderId, order.OrderCode, authUser, phone, email, q);
     }
 
     if (finalUserId && finalUserId > 0) {

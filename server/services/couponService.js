@@ -359,34 +359,20 @@ async function deleteCoupon(couponId) {
  * XÁC THỰC VÀ ÁP DỤNG MÃ GIẢM GIÁ
  * Chỉ nhận mã do Admin tạo HOẶC mã đặc quyền VIP theo cấp bậc hội viên!
  */
-async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, context = {}) {
+async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, context = {}, options = {}) {
+  const qFn = typeof options?.qFn === 'function' ? options.qFn : db.query;
+  const lockForUpdate = Boolean(options?.lockForUpdate);
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) {
     return { valid: false, message: 'Vui lòng nhập mã ưu đãi!' };
   }
 
-  // 1. KIỂM TRA MÃ VIP ĐẶC QUYỀN
+  // 1. KIỂM TRA MÃ VIP ĐẶC QUYỀN (Bắt buộc đã đăng nhập JWT có UserId hợp lệ — chặn khách vãng lai dùng ké SĐT/Email người khác)
   if (VIP_TIER_COUPONS[code]) {
     let vipCfg = VIP_TIER_COUPONS[code];
+    const authenticatedUid = user ? Number(user.userId || user.id || user.UserId || 0) : 0;
 
-    // Tự động đối chiếu tài khoản nếu khách nhập SĐT hoặc Email lúc đặt hàng
-    if (!user && (context.email || context.phone)) {
-      try {
-        const uCleanPhone = context.phone ? String(context.phone).replace(/[\s.\-()]/g, '') : '';
-        const uCleanEmail = context.email ? String(context.email).trim().toLowerCase() : '';
-        const matchRes = await db.query(`
-          SELECT UserId, FullName, Email, Phone FROM Users
-          WHERE (Email IS NOT NULL AND LOWER(Email) = @uEmail AND @uEmail <> '')
-             OR (Phone IS NOT NULL AND REPLACE(REPLACE(REPLACE(Phone, ' ', ''), '-', ''), '.', '') = @uCleanPhone AND @uCleanPhone <> '')
-          LIMIT 1
-        `, { uEmail: uCleanEmail, uCleanPhone });
-        if (matchRes.recordset && matchRes.recordset.length > 0) {
-          user = matchRes.recordset[0];
-        }
-      } catch (_) {}
-    }
-
-    if (!user) {
+    if (!authenticatedUid) {
       return {
         valid: false,
         message: `Mã "${code}" là đặc quyền của ${vipCfg.tierName}. Vui lòng ĐĂNG NHẬP tài khoản để sử dụng!`
@@ -489,8 +475,17 @@ async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, contex
     };
   }
 
-  // 2. KIỂM TRA MÃ DO ADMIN TẠO
-  const coupon = await getCouponByCode(code);
+  // 2. KIỂM TRA MÃ DO ADMIN TẠO (Khóa hàng FOR UPDATE nếu đang nằm trong transaction tạo đơn để chống Race Condition)
+  let coupon = null;
+  if (lockForUpdate && qFn) {
+    await ensureTable();
+    const lockedRes = await qFn('SELECT * FROM Coupons WHERE UPPER(Code) = @code FOR UPDATE', { code });
+    if (lockedRes.recordset && lockedRes.recordset.length > 0) {
+      coupon = normalizeCouponRow(lockedRes.recordset[0]);
+    }
+  } else {
+    coupon = await getCouponByCode(code);
+  }
   if (!coupon || coupon.isVipCoupon) {
     return {
       valid: false,
@@ -531,7 +526,7 @@ async function validateAndApplyCoupon(rawCode, subtotal = 0, user = null, contex
 
   if (uid || phone || email) {
     try {
-      const checkRes = await db.query(`
+      const checkRes = await qFn(`
         SELECT u.usage_id, u.order_code
         FROM coupon_usages u
         LEFT JOIN Orders o ON o.OrderCode = u.order_code
@@ -596,37 +591,42 @@ async function recordCouponUsage(rawCode, orderId, orderCode, authUser = null, p
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code || VIP_TIER_COUPONS[code]) return;
   const runQuery = typeof qFn === 'function' ? qFn : db.query;
-  try {
-    const coupon = await getCouponByCode(code);
-    const cid = coupon ? coupon.couponId : null;
-    const uid = authUser ? (authUser.userId || authUser.id) : null;
 
-    // 1. Tăng usedCount trong Coupons
-    await runQuery(`
-      UPDATE Coupons 
-      SET UsedCount = COALESCE(UsedCount, 0) + 1 
-      WHERE UPPER(Code) = @code
-    `, { code });
+  // 1. Cập nhật nguyên tử có điều kiện UsedCount < UsageLimit (chặn tuyệt đối Race Condition vượt hạn mức)
+  const updRes = await runQuery(`
+    UPDATE Coupons
+    SET UsedCount = COALESCE(UsedCount, 0) + 1
+    WHERE UPPER(Code) = @code
+      AND COALESCE(IsActive, TRUE) = TRUE
+      AND (COALESCE(UsageLimit, 0) <= 0 OR COALESCE(UsedCount, 0) < UsageLimit)
+    RETURNING CouponId
+  `, { code });
 
-    // 2. Ghi nhật ký vào coupon_usages để khóa không cho cùng 1 user/phone/email dùng lại
-    await runQuery(`
-      INSERT INTO coupon_usages (coupon_id, code, order_id, order_code, user_id, phone, email)
-      VALUES (@cid, @code, @oid, @ocode, @uid, @phone, @email)
-    `, {
-      cid,
-      code,
-      oid: orderId || null,
-      ocode: orderCode || null,
-      uid: uid || null,
-      phone: phone ? String(phone).trim() : null,
-      email: email ? String(email).trim().toLowerCase() : null
-    });
-
-    const mem = inMemoryCoupons.find(c => c.code.toUpperCase() === code);
-    if (mem) mem.usedCount = (mem.usedCount || 0) + 1;
-  } catch (err) {
-    console.warn('[Coupon] recordCouponUsage error:', err.message);
+  if (!updRes.recordset || updRes.recordset.length === 0) {
+    const err = new Error(`Mã giảm giá "${code}" đã hết lượt sử dụng hoặc đã bị tạm ngừng!`);
+    err.status = 409;
+    throw err;
   }
+
+  const cid = Number(updRes.recordset[0].CouponId ?? updRes.recordset[0].couponid ?? 0) || null;
+  const uid = authUser ? (authUser.userId || authUser.id) : null;
+
+  // 2. Ghi nhật ký vào coupon_usages để khóa không cho cùng 1 user/phone/email dùng lại
+  await runQuery(`
+    INSERT INTO coupon_usages (coupon_id, code, order_id, order_code, user_id, phone, email)
+    VALUES (@cid, @code, @oid, @ocode, @uid, @phone, @email)
+  `, {
+    cid,
+    code,
+    oid: orderId || null,
+    ocode: orderCode || null,
+    uid: uid || null,
+    phone: phone ? String(phone).trim() : null,
+    email: email ? String(email).trim().toLowerCase() : null
+  });
+
+  const mem = inMemoryCoupons.find(c => c.code.toUpperCase() === code);
+  if (mem) mem.usedCount = (mem.usedCount || 0) + 1;
 }
 
 async function restoreCouponUsage(orderCode, qFn = null) {

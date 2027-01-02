@@ -130,6 +130,31 @@ router.get('/products/:id', async (req, res, next) => {
   }
 });
 
+// Nhận diện định dạng ảnh raster hợp lệ bằng Magic Bytes (chặn tuyệt đối .svg/.html/.js giả mạo đuôi)
+function detectSafeRasterImage(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) {
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  }
+  // GIF: GIF87a / GIF89a
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+    return { mime: 'image/gif', ext: 'gif' };
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    buf.slice(0, 4).toString('ascii') === 'RIFF' &&
+    buf.slice(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  return null;
+}
+
 // =====================================================================
 // UPLOAD HÌNH ẢNH MÔ HÌNH TỪ MÁY TÍNH / THƯ MỤC CỦA ADMIN
 // =====================================================================
@@ -142,14 +167,9 @@ router.post('/upload-product-image', async (req, res, next) => {
     }
 
     let fileBuffer;
-    let ext = 'webp';
-    let mimeType = 'image/webp';
     if (typeof rawData === 'string' && rawData.startsWith('data:')) {
       const matches = rawData.match(/^data:([a-zA-Z0-9\/+.-]+);base64,(.+)$/);
       if (matches) {
-        mimeType = matches[1].toLowerCase();
-        const sub = mimeType.replace('image/', '');
-        ext = sub === 'jpeg' ? 'jpg' : sub;
         fileBuffer = Buffer.from(matches[2], 'base64');
       } else {
         const parts = rawData.split(',');
@@ -161,24 +181,22 @@ router.post('/upload-product-image', async (req, res, next) => {
       throw badRequest('Dữ liệu hình ảnh không hợp lệ!');
     }
 
-    if (filename && filename.includes('.')) {
-      const parts = filename.split('.');
-      const candidateExt = parts[parts.length - 1].toLowerCase();
-      if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(candidateExt)) {
-        ext = candidateExt === 'jpeg' ? 'jpg' : candidateExt;
-        mimeType = candidateExt === 'jpg' ? 'image/jpeg' : `image/${candidateExt}`;
-      }
-    }
-
     if (fileBuffer.length > 8 * 1024 * 1024) {
       throw badRequest('Dung lượng tệp hình ảnh vượt quá 8MB. Vui lòng nén hoặc chọn ảnh nhỏ hơn!');
     }
+
+    const detected = detectSafeRasterImage(fileBuffer);
+    if (!detected) {
+      throw badRequest('Chỉ cho phép tải lên ảnh định dạng JPG, PNG, WEBP hoặc GIF hợp lệ (chặn tệp SVG/HTML/JS giả mạo)!');
+    }
+    const { mime: mimeType, ext } = detected;
 
     const cleanName = (filename ? filename.replace(/\.[^/.]+$/, '') : 'product')
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, '_')
       .slice(0, 40);
     const safeFilename = `${cleanName}_${Date.now()}.${ext}`;
+    const safeDataUri = `data:${mimeType};base64,${fileBuffer.toString('base64')}`;
 
     // Lưu vào bảng UploadedImages trong database Supabase và trả về URL ổn định /api/images/:id
     let imageId = null;
@@ -188,9 +206,9 @@ router.post('/upload-product-image', async (req, res, next) => {
         VALUES (@fn, @mime, @data, @sz, NOW())
         RETURNING ImageId
       `, {
-        fn: filename || safeFilename,
+        fn: safeFilename,
         mime: mimeType,
-        data: rawData,
+        data: safeDataUri,
         sz: fileBuffer.length
       });
       if (dbRes.recordset && dbRes.recordset.length > 0) {
@@ -228,16 +246,19 @@ async function persistImageIfBase64(rawUrl, skuPrefix = 'car') {
   }
   if (!clean.startsWith('data:')) return clean;
 
-  let mimeType = 'image/webp';
   const matches = clean.match(/^data:([a-zA-Z0-9\/+.-]+);base64,(.+)$/);
   if (!matches) {
     throw badRequest('Định dạng dữ liệu ảnh tải lên không hợp lệ.');
   }
-  mimeType = matches[1].toLowerCase();
-  const estimatedSize = Math.round(matches[2].length * 0.75);
-  if (estimatedSize > 8 * 1024 * 1024) {
+  const buf = Buffer.from(matches[2], 'base64');
+  if (buf.length > 8 * 1024 * 1024) {
     throw badRequest('Dung lượng ảnh tải lên vượt quá 8MB. Vui lòng chọn ảnh nhỏ hơn.');
   }
+  const detected = detectSafeRasterImage(buf);
+  if (!detected) {
+    throw badRequest('Ảnh nhúng không hợp lệ — chỉ chấp nhận JPG, PNG, WEBP, GIF.');
+  }
+  const safeDataUri = `data:${detected.mime};base64,${buf.toString('base64')}`;
 
   try {
     const dbRes = await db.query(`
@@ -245,10 +266,10 @@ async function persistImageIfBase64(rawUrl, skuPrefix = 'car') {
       VALUES (@fn, @mime, @data, @sz, NOW())
       RETURNING ImageId
     `, {
-      fn: `${skuPrefix || 'car'}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      mime: mimeType,
-      data: clean,
-      sz: estimatedSize
+      fn: `${skuPrefix || 'car'}_${Date.now()}_${Math.floor(Math.random() * 1000)}.${detected.ext}`,
+      mime: detected.mime,
+      data: safeDataUri,
+      sz: buf.length
     });
     if (dbRes.recordset && dbRes.recordset.length > 0) {
       const imgId = Number(dbRes.recordset[0].ImageId ?? dbRes.recordset[0].imageid);

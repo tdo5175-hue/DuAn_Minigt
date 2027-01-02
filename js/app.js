@@ -9882,29 +9882,18 @@ async function handleGoogleOAuthResponse(tokenResponse) {
   }
 
   try {
-    // Lấy thông tin tài khoản thật từ Google UserInfo API
-    const userinfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-    });
-    const profile = await userinfoRes.json();
-
-    if (!profile || !profile.email) {
-      showToast('Không lấy được địa chỉ Gmail từ Google. Vui lòng kiểm tra lại!', 'error');
+    if (!tokenResponse.access_token) {
+      showToast('Không nhận được mã xác thực từ Google. Vui lòng thử lại!', 'error');
       return;
     }
 
-    // Đồng bộ tài khoản Google thật lên Supabase PostgreSQL thông qua Backend Render / Node.js
+    // Gửi trực tiếp Google accessToken lên Backend để server xác thực chữ ký/aud với Google (chống giả mạo)
     const typedPass = (document.getElementById('loginPassword')?.value || document.getElementById('regPassword')?.value || '').trim();
     const res = await safeFetch('/api/auth/google', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        userInfo: {
-          email: profile.email,
-          name: profile.name || profile.given_name || profile.email.split('@')[0],
-          picture: profile.picture || DEFAULT_USER_AVATAR,
-          googleId: profile.sub
-        },
+        accessToken: tokenResponse.access_token,
         candidatePassword: typedPass || undefined
       })
     });

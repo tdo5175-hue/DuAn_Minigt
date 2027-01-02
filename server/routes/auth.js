@@ -596,33 +596,86 @@ router.get('/google/config', (req, res) => {
   });
 });
 
-// POST /api/auth/google
+// POST /api/auth/google — Bắt buộc xác thực trực tiếp với máy chủ Google (hỗ trợ cả ID Token credential & OAuth2 accessToken, chống Account Takeover)
 router.post('/google', async (req, res, next) => {
   try {
     await ensureUserSyncColumns();
-    let googleData = null;
-    if (req.body.credential) {
-      try {
-        const parts = String(req.body.credential).split('.');
-        if (parts.length === 3) {
-          const payloadBase64 = parts[1];
-          const decoded = Buffer.from(payloadBase64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-          googleData = JSON.parse(decoded);
-        }
-      } catch (jwtErr) {
-        console.warn('[GOOGLE JWT PARSE WARNING]:', jwtErr.message);
-      }
+    const credential = String(req.body?.credential || '').trim();
+    const accessToken = String(req.body?.accessToken || req.body?.access_token || '').trim();
+
+    if (!credential && !accessToken) {
+      throw badRequest('Thiếu mã xác thực Google hợp lệ (credential hoặc accessToken)');
     }
 
-    const userInfo = googleData || req.body.userInfo || req.body;
-    if (!userInfo || !userInfo.email) {
-      throw badRequest('Không nhận được thông tin xác thực từ Google');
+    const expectedClientId = (
+      process.env.GOOGLE_CLIENT_ID ||
+      '670662206600-el2nstl8uokismch5grjt9f2g6m9rfdr.apps.googleusercontent.com'
+    ).trim();
+
+    let userInfo = null;
+    try {
+      if (credential) {
+        if (credential.split('.').length !== 3) {
+          throw unauthorized('Google ID Token không đúng định dạng JWT', 'INVALID_GOOGLE_TOKEN');
+        }
+        const verifyResp = await fetch(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+          { signal: AbortSignal.timeout(7000) }
+        );
+        if (!verifyResp.ok) {
+          throw unauthorized('Google ID Token không hợp lệ hoặc đã hết hạn', 'INVALID_GOOGLE_TOKEN');
+        }
+        const tokenInfo = await verifyResp.json();
+        if (!tokenInfo || !tokenInfo.email) {
+          throw unauthorized('Google ID Token không chứa thông tin email', 'INVALID_GOOGLE_TOKEN');
+        }
+        if (String(tokenInfo.email_verified).toLowerCase() !== 'true') {
+          throw forbidden('Email Google chưa được xác minh', 'GOOGLE_EMAIL_UNVERIFIED');
+        }
+        if (expectedClientId && tokenInfo.aud !== expectedClientId) {
+          throw unauthorized('Google ID Token không thuộc ứng dụng này (sai aud)', 'INVALID_GOOGLE_AUD');
+        }
+        const expSec = Number(tokenInfo.exp || 0);
+        if (expSec > 0 && expSec * 1000 < Date.now()) {
+          throw unauthorized('Google ID Token đã hết hạn', 'EXPIRED_GOOGLE_TOKEN');
+        }
+        userInfo = tokenInfo;
+      } else {
+        // Xác thực OAuth2 accessToken trực tiếp với Google (kiểm tra aud thuộc đúng Client ID + lấy userinfo thật)
+        const [tiResp, uiResp] = await Promise.all([
+          fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, {
+            signal: AbortSignal.timeout(7000)
+          }),
+          fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: AbortSignal.timeout(7000)
+          })
+        ]);
+        if (!tiResp.ok || !uiResp.ok) {
+          throw unauthorized('Google Access Token không hợp lệ hoặc đã hết hạn', 'INVALID_GOOGLE_TOKEN');
+        }
+        const [ti, ui] = await Promise.all([tiResp.json(), uiResp.json()]);
+        const tokenAud = String(ti?.aud || ti?.azp || '').trim();
+        if (expectedClientId && tokenAud && tokenAud !== expectedClientId) {
+          throw unauthorized('Google Access Token không thuộc ứng dụng này (sai aud)', 'INVALID_GOOGLE_AUD');
+        }
+        if (!ui || !ui.email) {
+          throw unauthorized('Không lấy được email xác thực từ Google', 'INVALID_GOOGLE_TOKEN');
+        }
+        if (ui.email_verified !== true && String(ui.email_verified).toLowerCase() !== 'true') {
+          throw forbidden('Email Google chưa được xác minh', 'GOOGLE_EMAIL_UNVERIFIED');
+        }
+        userInfo = ui;
+      }
+    } catch (verifyErr) {
+      if (verifyErr && verifyErr.status) throw verifyErr;
+      throw unauthorized('Không thể xác thực mã đăng nhập Google', 'GOOGLE_VERIFY_FAILED');
     }
 
     const email = v.cleanStr(userInfo.email, 150).toLowerCase();
-    const fullName = v.cleanStr(userInfo.name || userInfo.fullName || email.split('@')[0], 100);
-    const googleId = v.cleanStr(userInfo.sub || userInfo.id || userInfo.googleId, 100);
-    const avatarUrl = v.cleanStr(userInfo.picture || userInfo.avatarUrl, 500) || 'image/anh-clone.jpg';
+    const fullName = v.cleanStr(userInfo.name || email.split('@')[0], 100);
+    const googleId = v.cleanStr(userInfo.sub, 100);
+    const avatarUrl = v.cleanStr(userInfo.picture, 500) || 'image/anh-clone.jpg';
 
     const existing = await db.query('SELECT * FROM Users WHERE LOWER(Email) = @email OR (GoogleId IS NOT NULL AND GoogleId = @googleId)', { email, googleId: googleId || null });
     let user;

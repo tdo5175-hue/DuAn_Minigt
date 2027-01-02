@@ -175,6 +175,25 @@ function setCachedImage(id, data) {
   imageMemoryCache.set(id, data);
 }
 
+const SAFE_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+function sendSafeImageResponse(res, buffer, rawMime, etag) {
+  const cleanMime = String(rawMime || '').toLowerCase().trim();
+  const isSafe = SAFE_IMAGE_MIMES.has(cleanMime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  if (isSafe) {
+    res.setHeader('Content-Type', cleanMime);
+  } else {
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'attachment; filename="image.bin"');
+  }
+  res.setHeader('Content-Length', buffer.length);
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable');
+  return res.end(buffer);
+}
+
 // Phục vụ hình ảnh mô hình xe tải lên từ database Supabase (tương thích 100% Vercel Serverless & Local)
 app.get(['/api/images/:id', '/images/:id'], async (req, res) => {
   try {
@@ -190,11 +209,7 @@ app.get(['/api/images/:id', '/images/:id'], async (req, res) => {
         res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable');
         return res.status(304).end();
       }
-      res.setHeader('Content-Type', cached.mime);
-      res.setHeader('Content-Length', cached.buffer.length);
-      res.setHeader('ETag', cached.etag);
-      res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable');
-      return res.end(cached.buffer);
+      return sendSafeImageResponse(res, cached.buffer, cached.mime, cached.etag);
     }
 
     // 2. Chưa có trong RAM cache -> Đọc từ Supabase PostgreSQL
@@ -229,11 +244,7 @@ app.get(['/api/images/:id', '/images/:id'], async (req, res) => {
       return res.status(304).end();
     }
 
-    res.setHeader('Content-Type', mime);
-    res.setHeader('Content-Length', buffer.length);
-    res.setHeader('ETag', etag);
-    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400, immutable');
-    return res.end(buffer);
+    return sendSafeImageResponse(res, buffer, mime, etag);
   } catch (err) {
     console.warn('[IMAGE SERVE] Error:', err.message);
     return res.status(500).send('Error loading image');
