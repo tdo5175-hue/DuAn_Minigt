@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, extractErrorMessage } from '@/lib/api';
-import { formatVND, resolveImageUrl, type HeroBannersConfig, type Order, type Product, type StoreSettings } from '@/lib/types';
+import { formatVND, resolveImageUrl, type Category, type HeroBannersConfig, type Order, type Product, type StoreSettings } from '@/lib/types';
 import { useStore } from '@/components/StoreProvider';
 import AdminChatPanel from '@/components/AdminChatPanel';
 
@@ -86,10 +86,53 @@ interface AdminUserRow {
   phone?: string;
   role: string;
   isSuperAdmin?: boolean;
+  isFixedSuperAdmin?: boolean;
   isActive?: boolean;
   totalOrders?: number;
   totalSpent?: number;
 }
+
+interface ProductFormState {
+  id: number | null;
+  sku: string;
+  name: string;
+  categoryId: string;
+  brand: string;
+  scale: string;
+  packagingType: 'both' | 'box_only' | 'card_only';
+  status: 'in_stock' | 'pre_order' | 'sold_out';
+  priceBox: string;
+  priceCard: string;
+  discountPercent: string;
+  stockBox: string;
+  stockCard: string;
+  imageUrl: string;
+  cardImageUrl: string;
+  description: string;
+  isNew: boolean;
+  isFeatured: boolean;
+}
+
+const EMPTY_PRODUCT_FORM: ProductFormState = {
+  id: null,
+  sku: '',
+  name: '',
+  categoryId: '',
+  brand: 'MINI GT',
+  scale: '1:64',
+  packagingType: 'both',
+  status: 'in_stock',
+  priceBox: '320000',
+  priceCard: '380000',
+  discountPercent: '0',
+  stockBox: '5',
+  stockCard: '5',
+  imageUrl: '',
+  cardImageUrl: '',
+  description: '',
+  isNew: true,
+  isFeatured: false,
+};
 
 interface CouponRow {
   couponId?: number;
@@ -169,8 +212,18 @@ export default function AdminPortalPage() {
   const [adminUnread, setAdminUnread] = useState(0);
 
   const [stats, setStats] = useState<StatsPayload | null>(null);
+  const [exportRange, setExportRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
+  const [exportingCsv, setExportingCsv] = useState(false);
+
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [productSearch, setProductSearch] = useState('');
+  const [showHiddenProducts, setShowHiddenProducts] = useState(false);
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT_FORM);
+  const [savingProduct, setSavingProduct] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderCounts, setOrderCounts] = useState<Record<string, number>>({});
   const [orderStatusFilter, setOrderStatusFilter] = useState('');
@@ -178,6 +231,8 @@ export default function AdminPortalPage() {
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
   const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'customer'>('all');
   const [selectedUserOrders, setSelectedUserOrders] = useState<{ user: AdminUserRow; orders: Order[] } | null>(null);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
   const [vipCounts, setVipCounts] = useState<Record<string, number>>({});
@@ -263,8 +318,16 @@ export default function AdminPortalPage() {
         if (targetTab === 'overview') {
           setStats((await adminApi.getStats()) || {});
         } else if (targetTab === 'products') {
-          const r = await adminApi.getProducts({ search: productSearch.trim() || undefined, limit: 50 });
+          const [r, cats] = await Promise.all([
+            adminApi.getProducts({
+              search: productSearch.trim() || undefined,
+              limit: 60,
+              showHidden: showHiddenProducts ? 1 : undefined,
+            }),
+            categories.length > 0 ? Promise.resolve(categories) : adminApi.getCategories().catch(() => []),
+          ]);
           setProducts(r.items || []);
+          if (cats.length > 0 && categories.length === 0) setCategories(cats);
         } else if (targetTab === 'orders') {
           const r = await adminApi.getOrders({
             status: orderStatusFilter || undefined,
@@ -274,7 +337,12 @@ export default function AdminPortalPage() {
           setOrders(r.items || []);
           if (r.counts) setOrderCounts(r.counts);
         } else if (targetTab === 'users') {
-          setUsers(await adminApi.getUsers());
+          setUsers(
+            await adminApi.getUsers({
+              search: userSearch.trim() || undefined,
+              role: userRoleFilter === 'all' ? undefined : userRoleFilter,
+            })
+          );
         } else if (targetTab === 'coupons') {
           const r = await adminApi.getCoupons();
           setCoupons(r.items || []);
@@ -304,7 +372,7 @@ export default function AdminPortalPage() {
         setLoadingTab(false);
       }
     },
-    [adminToken, adminPinVerified, productSearch, orderStatusFilter, orderSearch, pushToast]
+    [adminToken, adminPinVerified, productSearch, showHiddenProducts, categories, orderStatusFilter, orderSearch, userSearch, userRoleFilter, pushToast]
   );
 
   useEffect(() => {
@@ -357,6 +425,173 @@ export default function AdminPortalPage() {
       setSelectedUserOrders({ user: u, orders: uOrders });
     } catch (err) {
       pushToast(extractErrorMessage(err, 'Không tải được lịch sử đơn khách hàng'), 'error');
+    }
+  };
+
+  const handleToggleUserLock = async (u: AdminUserRow) => {
+    const nextActive = u.isActive === false;
+    if (!window.confirm(`${nextActive ? 'Mở khóa' : 'Khóa'} tài khoản "${u.fullName}" (${u.email})?`)) return;
+    try {
+      await adminApi.updateUserStatus(u.userId, nextActive);
+      setUsers((prev) => prev.map((it) => (it.userId === u.userId ? { ...it, isActive: nextActive } : it)));
+      pushToast(`Đã ${nextActive ? 'mở khóa' : 'khóa'} tài khoản ${u.email}`, 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Không thay đổi được trạng thái tài khoản'), 'error');
+    }
+  };
+
+  const handleChangeUserRole = async (u: AdminUserRow) => {
+    const targetRole: 'admin' | 'customer' = u.role === 'admin' ? 'customer' : 'admin';
+    let nextPin: string | undefined;
+    if (targetRole === 'admin') {
+      const prompted = window.prompt(`Nhập mã PIN 6 chữ số cấp cho Admin mới "${u.fullName}":`, '');
+      if (prompted === null) return;
+      if (!/^\d{6}$/.test(prompted.trim())) {
+        pushToast('Mã PIN cấp cho Admin phải gồm đúng 6 chữ số!', 'error');
+        return;
+      }
+      nextPin = prompted.trim();
+    } else if (!window.confirm(`Hạ quyền Admin "${u.fullName}" (${u.email}) về Khách hàng?`)) {
+      return;
+    }
+
+    try {
+      await adminApi.updateUserRole(u.userId, targetRole, nextPin);
+      setUsers((prev) => prev.map((it) => (it.userId === u.userId ? { ...it, role: targetRole } : it)));
+      pushToast(`Đã chuyển vai trò ${u.email} → ${targetRole.toUpperCase()}`, 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Đổi vai trò tài khoản thất bại'), 'error');
+    }
+  };
+
+  const openCreateProductModal = () => {
+    setProductForm({
+      ...EMPTY_PRODUCT_FORM,
+      categoryId: String(categories[0]?.id || categories[0]?.categoryId || '1'),
+    });
+    setProductModalOpen(true);
+  };
+
+  const openEditProductModal = (p: Product) => {
+    setProductForm({
+      id: Number(p.id || p.productId || 0),
+      sku: p.sku || '',
+      name: p.name || '',
+      categoryId: String(p.categoryId || categories[0]?.id || '1'),
+      brand: p.brand || 'MINI GT',
+      scale: p.scale || '1:64',
+      packagingType: (['both', 'box_only', 'card_only'].includes(String(p.packagingType))
+        ? p.packagingType
+        : 'both') as 'both' | 'box_only' | 'card_only',
+      status: (['in_stock', 'pre_order', 'sold_out'].includes(String(p.status))
+        ? p.status
+        : 'in_stock') as 'in_stock' | 'pre_order' | 'sold_out',
+      priceBox: String(p.priceBox ?? p.price ?? 320000),
+      priceCard: String(p.priceCard ?? p.priceBox ?? p.price ?? 380000),
+      discountPercent: String(p.discountPercent ?? 0),
+      stockBox: String(p.stockBox ?? p.stock ?? 0),
+      stockCard: String(p.stockCard ?? 0),
+      imageUrl: p.imageUrl || '',
+      cardImageUrl: p.cardImageUrl || '',
+      description: p.description || '',
+      isNew: Boolean(p.isNew),
+      isFeatured: Boolean(p.isFeatured),
+    });
+    setProductModalOpen(true);
+  };
+
+  const handleUploadImageFile = async (file: File | undefined, targetField: 'imageUrl' | 'cardImageUrl') => {
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      pushToast('Ảnh vượt quá 6MB, vui lòng chọn ảnh nhẹ hơn.', 'error');
+      return;
+    }
+    setUploadingImg(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Không đọc được file ảnh'));
+        reader.readAsDataURL(file);
+      });
+      const res = await adminApi.uploadProductImage(file.name, dataUrl);
+      setProductForm((prev) => ({ ...prev, [targetField]: res.url }));
+      pushToast('Đã tải ảnh lên Supabase thành công!', 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Upload ảnh thất bại'), 'error');
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProduct(true);
+    try {
+      const payload = {
+        sku: productForm.sku.trim(),
+        name: productForm.name.trim(),
+        categoryId: Number(productForm.categoryId || 1),
+        brand: productForm.brand.trim() || 'MINI GT',
+        scale: productForm.scale.trim() || '1:64',
+        packagingType: productForm.packagingType,
+        status: productForm.status,
+        priceBox: Number(productForm.priceBox || 0),
+        priceCard: Number(productForm.priceCard || 0),
+        discountPercent: Number(productForm.discountPercent || 0),
+        stockBox: Number(productForm.stockBox || 0),
+        stockCard: Number(productForm.stockCard || 0),
+        imageUrl: productForm.imageUrl.trim() || undefined,
+        cardImageUrl: productForm.cardImageUrl.trim() || undefined,
+        description: productForm.description.trim() || undefined,
+        isNew: productForm.isNew,
+        isFeatured: productForm.isFeatured,
+      };
+      if (productForm.id) {
+        await adminApi.updateProduct(productForm.id, payload);
+        pushToast(`Đã cập nhật sản phẩm #${payload.sku}!`, 'success');
+      } else {
+        await adminApi.createProduct(payload);
+        pushToast(`Đã thêm mẫu xe mới #${payload.sku}!`, 'success');
+      }
+      setProductModalOpen(false);
+      loadTabData('products');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Lưu sản phẩm thất bại'), 'error');
+    } finally {
+      setSavingProduct(false);
+    }
+  };
+
+  const handleDeleteProduct = async (p: Product) => {
+    const pid = Number(p.id || p.productId);
+    if (!window.confirm(`Xác nhận XÓA sản phẩm #${p.sku} — "${p.name}"?`)) return;
+    try {
+      await adminApi.deleteProduct(pid);
+      setProducts((prev) => prev.filter((it) => Number(it.id || it.productId) !== pid));
+      pushToast(`Đã xóa sản phẩm #${p.sku}`, 'info');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Không thể xóa sản phẩm (có thể đã phát sinh đơn hàng)'), 'error');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const { blob, filename } = await adminApi.exportAnalyticsCsv(exportRange);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      pushToast(`Đã xuất báo cáo ${filename}`, 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Xuất báo cáo CSV thất bại (cần quyền Super Admin)'), 'error');
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -765,6 +1000,22 @@ export default function AdminPortalPage() {
                   <a href="/api/health" target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
                     <i className="fa-solid fa-heart-pulse" /> /api/health ↗
                   </a>
+                  <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
+                    <select
+                      className="select"
+                      style={{ width: 'auto', padding: '6px 10px', fontSize: '0.82rem' }}
+                      value={exportRange}
+                      onChange={(e) => setExportRange(e.target.value as '7d' | '30d' | '90d' | 'all')}
+                    >
+                      <option value="7d">7 ngày</option>
+                      <option value="30d">30 ngày</option>
+                      <option value="90d">90 ngày</option>
+                      <option value="all">Toàn thời gian</option>
+                    </select>
+                    <button type="button" className="btn btn-outline btn-sm" disabled={exportingCsv} onClick={handleExportCsv}>
+                      <i className="fa-solid fa-file-csv" /> {exportingCsv ? 'Đang xuất...' : 'Xuất báo cáo CSV'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </>
@@ -885,7 +1136,7 @@ export default function AdminPortalPage() {
             </div>
           )}
 
-          {/* TAB 3: PRODUCTS & QUICK-STOCK */}
+          {/* TAB 3: PRODUCTS & QUICK-STOCK + FULL CRUD */}
           {tab === 'products' && (
             <div className="panel">
               <div className="filter-bar">
@@ -895,8 +1146,19 @@ export default function AdminPortalPage() {
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
                 />
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTabData('products')}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={showHiddenProducts}
+                    onChange={(e) => setShowHiddenProducts(e.target.checked)}
+                  />
+                  Hiện xe đã ẩn
+                </label>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => loadTabData('products')}>
                   <i className="fa-solid fa-magnifying-glass" /> Tìm kiếm
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={openCreateProductModal}>
+                  <i className="fa-solid fa-plus" /> Thêm mẫu xe mới
                 </button>
               </div>
               <div className="table-wrap">
@@ -907,7 +1169,7 @@ export default function AdminPortalPage() {
                       <th>Giá Box / Card</th>
                       <th>Tồn Box</th>
                       <th>Tồn Card</th>
-                      <th>Trạng thái</th>
+                      <th>Trạng thái &amp; CRUD</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -950,10 +1212,18 @@ export default function AdminPortalPage() {
                             </div>
                           </td>
                           <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                               <span className={`badge ${p.status === 'pre_order' ? 'badge-warn' : Number(p.stock) > 0 ? 'badge-success' : 'badge-muted'}`}>
                                 {p.status === 'pre_order' ? 'Pre-Order' : Number(p.stock) > 0 ? 'Có sẵn' : 'Hết hàng'}
                               </span>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                style={{ padding: '3px 8px', fontSize: '0.74rem' }}
+                                onClick={() => openEditProductModal(p)}
+                              >
+                                <i className="fa-solid fa-pen" /> Sửa
+                              </button>
                               <button
                                 type="button"
                                 className="btn btn-ghost btn-sm"
@@ -969,6 +1239,15 @@ export default function AdminPortalPage() {
                                 }}
                               >
                                 <i className={`fa-regular ${p.isActive === false ? 'fa-eye-slash' : 'fa-eye'}`} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ padding: '2px 7px', fontSize: '0.74rem', color: 'var(--danger)' }}
+                                title="Xóa sản phẩm"
+                                onClick={() => handleDeleteProduct(p)}
+                              >
+                                <i className="fa-solid fa-trash-can" />
                               </button>
                               <Link
                                 href={`/products/${pid}`}
@@ -990,43 +1269,90 @@ export default function AdminPortalPage() {
             </div>
           )}
 
-          {/* TAB 4: USERS 360 */}
+          {/* TAB 4: USERS 360 + RBAC ROLE / LOCK */}
           {tab === 'users' && (
             <div className="panel">
+              <div className="filter-bar">
+                <input
+                  className="input filter-search"
+                  placeholder="Tìm tên, email hoặc số điện thoại..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                />
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 145 }}
+                  value={userRoleFilter}
+                  onChange={(e) => setUserRoleFilter(e.target.value as 'all' | 'admin' | 'customer')}
+                >
+                  <option value="all">Tất cả vai trò</option>
+                  <option value="admin">Quản trị viên</option>
+                  <option value="customer">Khách hàng</option>
+                </select>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTabData('users')}>
+                  <i className="fa-solid fa-magnifying-glass" /> Lọc
+                </button>
+              </div>
+
               <div className="table-wrap">
                 <table className="table">
                   <thead>
                     <tr>
                       <th>Hội viên</th>
-                      <th>Vai trò</th>
+                      <th>Vai trò &amp; Trạng thái</th>
                       <th>Đơn hàng</th>
                       <th>Tổng chi tiêu</th>
-                      <th>Hồ sơ 360°</th>
+                      <th>Hồ sơ 360° &amp; Phân quyền</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {users.map((u) => (
-                      <tr key={u.userId}>
-                        <td>
-                          <strong>{u.fullName}</strong>
-                          <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                            {u.email} {u.phone ? `• ${u.phone}` : ''}
-                          </div>
-                        </td>
-                        <td>
-                          <span className={`badge ${u.isSuperAdmin ? 'badge-danger' : u.role === 'admin' ? 'badge-warn' : 'badge-info'}`}>
-                            {u.isSuperAdmin ? 'Super Admin' : u.role}
-                          </span>
-                        </td>
-                        <td>{u.totalOrders ?? 0} đơn</td>
-                        <td><strong>{formatVND(u.totalSpent ?? 0)}</strong></td>
-                        <td>
-                          <button type="button" className="btn btn-outline btn-sm" onClick={() => handleInspectUser(u)}>
-                            <i className="fa-regular fa-eye" /> Xem đơn
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {users.map((u) => {
+                      const isSelf = Number(adminUser?.userId || adminUser?.id) === u.userId;
+                      const isProtected = Boolean(u.isFixedSuperAdmin || u.isSuperAdmin || isSelf);
+                      const isLocked = u.isActive === false;
+                      return (
+                        <tr key={u.userId} style={isLocked ? { opacity: 0.65 } : undefined}>
+                          <td>
+                            <strong>{u.fullName}</strong>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                              {u.email} {u.phone ? `• ${u.phone}` : ''}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                              <span className={`badge ${u.isSuperAdmin ? 'badge-danger' : u.role === 'admin' ? 'badge-warn' : 'badge-info'}`}>
+                                {u.isSuperAdmin ? 'Super Admin' : u.role}
+                              </span>
+                              {isLocked && <span className="badge badge-danger">Đã khóa</span>}
+                            </div>
+                          </td>
+                          <td>{u.totalOrders ?? 0} đơn</td>
+                          <td><strong>{formatVND(u.totalSpent ?? 0)}</strong></td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => handleInspectUser(u)}>
+                                <i className="fa-regular fa-eye" /> Xem đơn
+                              </button>
+                              {!isProtected && (
+                                <>
+                                  <button type="button" className="btn btn-outline btn-sm" onClick={() => handleChangeUserRole(u)}>
+                                    <i className="fa-solid fa-user-shield" /> {u.role === 'admin' ? 'Hạ Khách' : 'Cấp Admin'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${isLocked ? 'btn-primary' : 'btn-outline'}`}
+                                    onClick={() => handleToggleUserLock(u)}
+                                  >
+                                    <i className={`fa-solid ${isLocked ? 'fa-lock-open' : 'fa-lock'}`} />{' '}
+                                    {isLocked ? 'Mở khóa' : 'Khóa'}
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1534,6 +1860,239 @@ export default function AdminPortalPage() {
           )}
         </div>
       </div>
+
+      {/* MODAL THÊM / SỬA SẢN PHẨM (FULL CRUD + UPLOAD ẢNH SUPABASE) */}
+      {productModalOpen && (
+        <div className="overlay-backdrop modal-center" onClick={() => setProductModalOpen(false)}>
+          <form
+            className="quickview-modal"
+            style={{ maxWidth: 720, maxHeight: '90vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveProduct}
+          >
+            <div className="section-head" style={{ marginBottom: 14 }}>
+              <h3 style={{ margin: 0 }}>
+                {productForm.id ? `Chỉnh sửa mẫu xe #${productForm.sku}` : 'Thêm mẫu xe mô hình 1:64 mới'}
+              </h3>
+              <button type="button" className="btn-icon" onClick={() => setProductModalOpen(false)} aria-label="Đóng">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Mã SKU *</label>
+                <input
+                  className="input"
+                  required
+                  placeholder="VD: MGT01420"
+                  value={productForm.sku}
+                  onChange={(e) => setProductForm((f) => ({ ...f, sku: e.target.value.toUpperCase() }))}
+                />
+              </div>
+              <div className="field">
+                <label>Danh mục *</label>
+                <select
+                  className="select"
+                  required
+                  value={productForm.categoryId}
+                  onChange={(e) => setProductForm((f) => ({ ...f, categoryId: e.target.value }))}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id || c.categoryId} value={c.id || c.categoryId}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="field">
+              <label>Tên mẫu xe *</label>
+              <input
+                className="input"
+                required
+                minLength={3}
+                placeholder="VD: Porsche 911 GT3 R #80 AO Racing Rexy"
+                value={productForm.name}
+                onChange={(e) => setProductForm((f) => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Hãng sản xuất</label>
+                <input
+                  className="input"
+                  value={productForm.brand}
+                  onChange={(e) => setProductForm((f) => ({ ...f, brand: e.target.value }))}
+                />
+              </div>
+              <div className="field">
+                <label>Trạng thái bán</label>
+                <select
+                  className="select"
+                  value={productForm.status}
+                  onChange={(e) => setProductForm((f) => ({ ...f, status: e.target.value as 'in_stock' | 'pre_order' | 'sold_out' }))}
+                >
+                  <option value="in_stock">Sẵn kho (In Stock)</option>
+                  <option value="pre_order">Đặt cọc Pre-Order (30%)</option>
+                  <option value="sold_out">Hết hàng (Sold Out)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Quy cách đóng gói</label>
+                <select
+                  className="select"
+                  value={productForm.packagingType}
+                  onChange={(e) =>
+                    setProductForm((f) => ({ ...f, packagingType: e.target.value as 'both' | 'box_only' | 'card_only' }))
+                  }
+                >
+                  <option value="both">Cả 2 (Box &amp; Vỉ Card)</option>
+                  <option value="box_only">Chỉ Hộp Giấy (Box)</option>
+                  <option value="card_only">Chỉ Vỉ Nhựa (Card)</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Giảm giá (%)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={80}
+                  value={productForm.discountPercent}
+                  onChange={(e) => setProductForm((f) => ({ ...f, discountPercent: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Giá Box (VNĐ) *</label>
+                <input
+                  className="input"
+                  type="number"
+                  required
+                  min={1000}
+                  value={productForm.priceBox}
+                  onChange={(e) => setProductForm((f) => ({ ...f, priceBox: e.target.value }))}
+                />
+              </div>
+              <div className="field">
+                <label>Giá Vỉ Card (VNĐ)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  value={productForm.priceCard}
+                  onChange={(e) => setProductForm((f) => ({ ...f, priceCard: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Tồn kho Box</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  value={productForm.stockBox}
+                  onChange={(e) => setProductForm((f) => ({ ...f, stockBox: e.target.value }))}
+                />
+              </div>
+              <div className="field">
+                <label>Tồn kho Card</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  value={productForm.stockCard}
+                  onChange={(e) => setProductForm((f) => ({ ...f, stockCard: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="field-grid">
+              <div className="field">
+                <label>Ảnh chính (URL hoặc Upload từ máy)</label>
+                <input
+                  className="input"
+                  placeholder="image/ten-xe.webp hoặc /api/images/..."
+                  value={productForm.imageUrl}
+                  onChange={(e) => setProductForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingImg}
+                  onChange={(e) => handleUploadImageFile(e.target.files?.[0], 'imageUrl')}
+                  style={{ fontSize: '0.78rem' }}
+                />
+              </div>
+              <div className="field">
+                <label>Ảnh Vỉ Card (tùy chọn)</label>
+                <input
+                  className="input"
+                  placeholder="URL ảnh bản Vỉ Card..."
+                  value={productForm.cardImageUrl}
+                  onChange={(e) => setProductForm((f) => ({ ...f, cardImageUrl: e.target.value }))}
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingImg}
+                  onChange={(e) => handleUploadImageFile(e.target.files?.[0], 'cardImageUrl')}
+                  style={{ fontSize: '0.78rem' }}
+                />
+              </div>
+            </div>
+
+            <div className="field">
+              <label>Mô tả chi tiết</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                value={productForm.description}
+                onChange={(e) => setProductForm((f) => ({ ...f, description: e.target.value }))}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 16, marginBottom: 14 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.86rem' }}>
+                <input
+                  type="checkbox"
+                  checked={productForm.isNew}
+                  onChange={(e) => setProductForm((f) => ({ ...f, isNew: e.target.checked }))}
+                />
+                Gắn nhãn NEW
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.86rem' }}>
+                <input
+                  type="checkbox"
+                  checked={productForm.isFeatured}
+                  onChange={(e) => setProductForm((f) => ({ ...f, isFeatured: e.target.checked }))}
+                />
+                Nổi bật (Featured)
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-outline" onClick={() => setProductModalOpen(false)}>
+                Hủy
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={savingProduct || uploadingImg}>
+                <i className="fa-solid fa-floppy-disk" />{' '}
+                {savingProduct ? 'Đang lưu...' : productForm.id ? 'Cập nhật mẫu xe' : 'Tạo mẫu xe mới'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

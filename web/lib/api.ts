@@ -333,16 +333,62 @@ export const adminApi = {
     const { data } = await adminApiClient.get('/api/admin/stats');
     return data?.data ?? data;
   },
-  async getProducts(params?: { search?: string; page?: number; limit?: number }) {
+  async getProducts(params?: { search?: string; page?: number; limit?: number; showHidden?: number }) {
     const { data } = await adminApiClient.get('/api/admin/products', { params });
     return {
       items: (data?.data ?? []) as Product[],
       summary: data?.summary || null,
     };
   },
+  async getCategories() {
+    const { data } = await adminApiClient.get('/api/admin/categories');
+    return (data?.data ?? []) as Category[];
+  },
+  async createProduct(payload: Record<string, unknown>) {
+    const { data } = await adminApiClient.post('/api/admin/products', payload);
+    return (data?.data ?? data) as Product;
+  },
+  async updateProduct(productId: number, payload: Record<string, unknown>) {
+    const { data } = await adminApiClient.put(`/api/admin/products/${productId}`, payload);
+    return (data?.data ?? data) as Product;
+  },
+  async deleteProduct(productId: number) {
+    const { data } = await adminApiClient.delete(`/api/admin/products/${productId}`);
+    return data?.data ?? data;
+  },
+  async uploadProductImage(filename: string, dataUrl: string) {
+    const { data } = await adminApiClient.post('/api/admin/upload-product-image', {
+      filename,
+      data: dataUrl,
+    });
+    return (data?.data ?? data) as { url: string; imageId: number };
+  },
   async quickStock(productId: number, patch: { deltaBox?: number; deltaCard?: number; isActive?: boolean }) {
     const { data } = await adminApiClient.patch(`/api/admin/products/${productId}/quick-stock`, patch);
     return data?.data ?? data;
+  },
+  async updateUserRole(userId: number, role: 'admin' | 'customer', pin?: string) {
+    const { data } = await adminApiClient.put(`/api/admin/users/${userId}/role`, {
+      role,
+      ...(pin ? { pin } : {}),
+    });
+    return data?.data ?? data;
+  },
+  async updateUserStatus(userId: number, isActive: boolean) {
+    const { data } = await adminApiClient.put(`/api/admin/users/${userId}/status`, { isActive });
+    return data?.data ?? data;
+  },
+  async exportAnalyticsCsv(range = '30d') {
+    const res = await adminApiClient.get('/api/admin/analytics/export', {
+      params: { range },
+      responseType: 'blob',
+    });
+    const cd = String(res.headers['content-disposition'] || '');
+    const m = cd.match(/filename="?([^"]+)"?/i);
+    return {
+      blob: res.data as Blob,
+      filename: m?.[1] || `minigt-analytics-${range}.csv`,
+    };
   },
   async getOrders(params?: { status?: string; search?: string; limit?: number }) {
     const { data } = await adminApiClient.get('/api/admin/orders', { params });
