@@ -11,6 +11,7 @@ import { getEffectivePrices, resolveImageUrl, type AuthUser, type CartItem, type
 
 const CART_KEY = 'minigt_next_cart';
 const THEME_KEY = 'minigt_next_theme';
+const WISHLIST_KEY = 'minigt_next_wishlist';
 
 interface ToastItem {
   id: number;
@@ -25,6 +26,14 @@ interface StoreContextValue {
   cartDrawerOpen: boolean;
   openCartDrawer: () => void;
   closeCartDrawer: () => void;
+  wishlist: number[];
+  wishlistCount: number;
+  wishlistOpen: boolean;
+  openWishlist: () => void;
+  closeWishlist: () => void;
+  toggleWishlist: (productOrId: Product | number) => void;
+  isWishlisted: (productId: number) => boolean;
+  openAiChat: () => void;
   quickViewProduct: Product | null;
   openQuickView: (product: Product) => void;
   closeQuickView: () => void;
@@ -51,6 +60,8 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+  const [wishlist, setWishlist] = useState<number[]>([]);
+  const [wishlistOpen, setWishlistOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -67,6 +78,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (savedCart) {
         const parsed = JSON.parse(savedCart);
         if (Array.isArray(parsed)) setCart(parsed);
+      }
+      const savedWish = window.localStorage.getItem(WISHLIST_KEY);
+      if (savedWish) {
+        const parsedWish = JSON.parse(savedWish);
+        if (Array.isArray(parsedWish)) {
+          setWishlist(parsedWish.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0));
+        }
       }
       const savedToken = window.localStorage.getItem(CUSTOMER_TOKEN_KEY);
       const savedUser = window.localStorage.getItem(CUSTOMER_USER_KEY);
@@ -101,6 +119,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Ignore quota errors
     }
   }, [cart, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlist));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [wishlist, hydrated]);
 
   const pushToast = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -220,6 +247,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearCart = useCallback(() => setCart([]), []);
 
+  const toggleWishlist = useCallback(
+    (productOrId: Product | number) => {
+      const pid =
+        typeof productOrId === 'number'
+          ? productOrId
+          : Number(productOrId.id || productOrId.productId || 0);
+      if (!pid) return;
+      const label = typeof productOrId === 'number' ? `#${pid}` : `#${productOrId.sku}`;
+      setWishlist((prev) => {
+        if (prev.includes(pid)) {
+          pushToast(`Đã bỏ ${label} khỏi danh sách yêu thích`, 'info');
+          return prev.filter((id) => id !== pid);
+        }
+        pushToast(`❤️ Đã lưu ${label} vào danh sách xe mơ ước`, 'success');
+        return [pid, ...prev];
+      });
+    },
+    [pushToast]
+  );
+
+  const isWishlisted = useCallback((productId: number) => wishlist.includes(Number(productId)), [wishlist]);
+
+  const openAiChat = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('minigt:open-chat'));
+    }
+  }, []);
+
   const loginUser = useCallback((nextToken: string, nextUser: AuthUser) => {
     setToken(nextToken);
     setUser(nextUser);
@@ -274,6 +329,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         cartDrawerOpen,
         openCartDrawer: () => setCartDrawerOpen(true),
         closeCartDrawer: () => setCartDrawerOpen(false),
+        wishlist,
+        wishlistCount: wishlist.length,
+        wishlistOpen,
+        openWishlist: () => setWishlistOpen(true),
+        closeWishlist: () => setWishlistOpen(false),
+        toggleWishlist,
+        isWishlisted,
+        openAiChat,
         quickViewProduct,
         openQuickView: (p) => setQuickViewProduct(p),
         closeQuickView: () => setQuickViewProduct(null),

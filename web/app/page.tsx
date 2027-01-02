@@ -19,31 +19,34 @@ export default async function HomePage() {
   const heroConfig = settingsPayload?.data?.hero_banners_config || null;
 
   return (
-    <div className="container">
-      <HeroBannerSlider config={heroConfig} />
+    <>
+      {/* Full-bleed Hero Banner tràn viền khớp 100% HTML gốc */}
+      <HeroBannerSlider config={heroConfig} products={initialProducts} />
 
-      <div id="catalog" style={{ scrollMarginTop: 84 }}>
-        <div className="section-head" style={{ marginBottom: 14 }}>
-          <div>
-            <div className="section-kicker" style={{ marginBottom: 2 }}>
-              BỘ SƯU TẬP CHÍNH HÃNG 1:64
+      <div className="container">
+        <div id="catalog" style={{ scrollMarginTop: 84, marginTop: 28 }}>
+          <div className="section-head" style={{ marginBottom: 14 }}>
+            <div>
+              <div className="section-kicker" style={{ marginBottom: 2 }}>
+                BỘ SƯU TẬP CHÍNH HÃNG 1:64
+              </div>
+              <h2 style={{ margin: 0, fontSize: '1.45rem' }}>Kho Mô Hình Sẵn Hàng &amp; Pre-Order</h2>
             </div>
-            <h2 style={{ margin: 0, fontSize: '1.4rem' }}>Kho Mô Hình Sẵn Hàng &amp; Pre-Order</h2>
+            <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+              Cập nhật tồn kho thời gian thực từ Supabase PostgreSQL
+            </span>
           </div>
-          <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-            Cập nhật tồn kho thời gian thực từ Supabase PostgreSQL
-          </span>
+
+          <CatalogClient
+            initialProducts={initialProducts}
+            initialCategories={initialCategories}
+            ssrLoaded={initialProducts.length > 0}
+          />
         </div>
 
-        <CatalogClient
-          initialProducts={initialProducts}
-          initialCategories={initialCategories}
-          ssrLoaded={initialProducts.length > 0}
-        />
+        <ShowcaseZones products={initialProducts} />
+        <TrustAndNewsletter />
       </div>
-
-      <ShowcaseZones products={initialProducts} />
-      <TrustAndNewsletter />
-    </div>
+    </>
   );
 }

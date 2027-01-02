@@ -422,6 +422,13 @@ export default function AiChatWidget() {
     }
   }, [sessionId, user]);
 
+  // 0. Cho phép Mega Menu hoặc bất kỳ nút nào mở trực tiếp Bé Bot AI
+  useEffect(() => {
+    const onOpenChat = () => setOpen(true);
+    window.addEventListener('minigt:open-chat', onOpenChat);
+    return () => window.removeEventListener('minigt:open-chat', onOpenChat);
+  }, []);
+
   // 1. Poll nhẹ unread-count khi đóng chat (để hiện chấm đỏ khi PayOS duyệt / Admin trả lời / có mã SPX)
   useEffect(() => {
     if (open) return;
