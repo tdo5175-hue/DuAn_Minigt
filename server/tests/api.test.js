@@ -1094,9 +1094,13 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     assert.equal(typeof statsRes.body.data?.stats?.totalOrders, 'number');
     assert.equal(typeof statsRes.body.data?.stats?.totalProducts, 'number');
 
-    // 20C. Audit logs, Ads, Chat unread-count, and 63/34 Vietnam address JSONs
-    const [auditRes, adsRes, unreadRes, newAddrRes, oldAddrRes] = await Promise.all([
+    // 20C. Audit logs, AI usage, Admin chat inbox, Admin notifications, Subscribers, Ads, Chat unread-count, and 63/34 JSONs
+    const [auditRes, aiUsageRes, chatConvRes, adminNotifRes, subRes, adsRes, unreadRes, newAddrRes, oldAddrRes] = await Promise.all([
       requestJson('GET', '/api/admin/audit-logs?limit=5', { headers: { Authorization: `Bearer ${saToken}` } }),
+      requestJson('GET', '/api/admin/ai-usage', { headers: { Authorization: `Bearer ${saToken}` } }),
+      requestJson('GET', '/api/chat/admin/conversations', { headers: { Authorization: `Bearer ${saToken}` } }),
+      requestJson('GET', '/api/admin/notifications?limit=5', { headers: { Authorization: `Bearer ${saToken}` } }),
+      requestJson('GET', '/api/admin/subscribers', { headers: { Authorization: `Bearer ${saToken}` } }),
       requestJson('GET', '/api/ads/active'),
       requestJson('GET', '/api/chat/unread-count?sessionId=mgt_guest_contract_check'),
       requestJson('GET', '/data/vn-address-new.json'),
@@ -1104,6 +1108,14 @@ describe('MINI GT Store Backend — Core, Security & E-Commerce Tests', () => {
     ]);
     assert.equal(auditRes.status, 200);
     assert.ok(Array.isArray(auditRes.body.data), 'Audit logs must return an array');
+    assert.equal(aiUsageRes.status, 200);
+    assert.ok(aiUsageRes.body.data?.providers?.gemini, 'AI usage must include providers.gemini');
+    assert.equal(chatConvRes.status, 200);
+    assert.ok(Array.isArray(chatConvRes.body.data), 'Admin chat conversations must return an array');
+    assert.equal(adminNotifRes.status, 200);
+    assert.equal(typeof adminNotifRes.body.data?.unreadCount, 'number');
+    assert.equal(subRes.status, 200);
+    assert.ok(Array.isArray(subRes.body.data), 'Admin subscribers must return an array');
     assert.equal(adsRes.status, 200);
     assert.ok(Array.isArray(adsRes.body.data), 'Active ads must return an array');
     assert.equal(unreadRes.status, 200);

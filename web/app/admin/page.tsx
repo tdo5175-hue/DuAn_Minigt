@@ -1,11 +1,55 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, extractErrorMessage } from '@/lib/api';
 import { formatVND, resolveImageUrl, type Order, type Product } from '@/lib/types';
 import { useStore } from '@/components/StoreProvider';
+import AdminChatPanel from '@/components/AdminChatPanel';
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'users' | 'coupons' | 'audit' | 'insights';
+type AdminTab =
+  | 'overview'
+  | 'orders'
+  | 'products'
+  | 'users'
+  | 'coupons'
+  | 'chat'
+  | 'newsletter'
+  | 'ads'
+  | 'audit'
+  | 'insights'
+  | 'about';
+
+const TAB_TITLES: Record<AdminTab, string> = {
+  overview: 'Tổng Quan Hệ Thống & Chỉ Số Vận Hành',
+  orders: 'Quản Lý Đơn Hàng & Vận Đơn SPX',
+  products: 'Quản Lý Sản Phẩm & Kho Hàng',
+  users: 'Quản Lý Tài Khoản & Phân Quyền',
+  coupons: 'Quản Lý Mã Giảm Giá & Voucher VIP',
+  chat: 'Hỗ Trợ Khách Hàng & AI Chatbot',
+  newsletter: 'Bản Tin & Khách Hàng Tiềm Năng',
+  ads: 'Quản Lý Quảng Cáo Popup Storefront',
+  audit: 'Nhật Ký Hoạt Động Quản Trị (Hộp Đen)',
+  insights: 'Phân Tích Quan Tâm & Hành Vi Khách Hàng',
+  about: 'Giới Thiệu Đề Tài & Nhóm Tác Giả',
+};
+
+const ORDER_STATUS_META: Record<string, { label: string; cls: string }> = {
+  PENDING: { label: 'Chờ duyệt', cls: 'st-pending' },
+  CONFIRMED: { label: 'Đã xác nhận', cls: 'st-confirmed' },
+  PREPARING: { label: 'Đang đóng gói', cls: 'st-preparing' },
+  SHIPPING: { label: 'Đang giao SPX', cls: 'st-shipping' },
+  DELIVERED: { label: 'Hoàn tất', cls: 'st-delivered' },
+  CANCELLED: { label: 'Đã hủy', cls: 'st-cancelled' },
+};
+
+const PAY_STATUS_META: Record<string, { label: string; cls: string }> = {
+  PAID: { label: 'PAID • Đủ 100%', cls: 'pay-paid' },
+  PARTIALLY_PAID: { label: 'ĐÃ CỌC 30%', cls: 'pay-partial' },
+  UNPAID: { label: 'CHƯA TT', cls: 'pay-unpaid' },
+  REFUND_PENDING: { label: 'CHỜ HOÀN', cls: 'pay-partial' },
+  REFUNDED: { label: 'ĐÃ HOÀN', cls: 'pay-unpaid' },
+};
 
 interface StatsPayload {
   totalRevenue?: number;
@@ -43,7 +87,6 @@ interface AdminUserRow {
   isActive?: boolean;
   totalOrders?: number;
   totalSpent?: number;
-  loyaltyPoints?: number;
 }
 
 interface CouponRow {
@@ -64,8 +107,6 @@ interface AuditLogRow {
   admin_email?: string;
   admin_name?: string;
   action: string;
-  target_type?: string;
-  target_id?: string;
   summary: string;
   created_at?: string;
 }
@@ -76,7 +117,6 @@ interface InsightsPayload {
     viewed_products?: number;
     engaged_accounts?: number;
     hot_leads_count?: number;
-    avg_conversion_pct?: number;
   };
   top_products?: Array<{
     product_id: number;
@@ -85,12 +125,33 @@ interface InsightsPayload {
     total_clicks: number;
     sold_count?: number;
     conversion_rate?: number;
-    signal?: string;
   }>;
 }
 
+interface SubscriberRow {
+  SubscriberId?: number;
+  Email: string;
+  Topics?: string[];
+  LastWave?: string;
+  MailStatus?: string;
+  CreatedAt?: string;
+}
+
+interface AdRow {
+  id?: number;
+  adId?: number;
+  title?: string;
+  subtitle?: string;
+  imageUrl?: string;
+  image_url?: string;
+  linkUrl?: string;
+  link_url?: string;
+  isActive?: boolean;
+  is_active?: boolean;
+}
+
 export default function AdminPortalPage() {
-  const { adminUser, adminToken, adminPinVerified, setAdminSession, logoutAdmin, pushToast } = useStore();
+  const { adminUser, adminToken, adminPinVerified, setAdminSession, logoutAdmin, theme, toggleTheme, pushToast } = useStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -98,13 +159,20 @@ export default function AdminPortalPage() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loadingTab, setLoadingTab] = useState(false);
+
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [adminNotifs, setAdminNotifs] = useState<Array<{ id: number; title: string; message: string; isRead: boolean }>>([]);
+  const [adminUnread, setAdminUnread] = useState(0);
 
   const [stats, setStats] = useState<StatsPayload | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [productSearch, setProductSearch] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderCounts, setOrderCounts] = useState<Record<string, number>>({});
   const [orderStatusFilter, setOrderStatusFilter] = useState('');
+  const [orderSearch, setOrderSearch] = useState('');
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
 
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -113,6 +181,8 @@ export default function AdminPortalPage() {
   const [vipCounts, setVipCounts] = useState<Record<string, number>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
   const [insights, setInsights] = useState<InsightsPayload | null>(null);
+  const [subscribers, setSubscribers] = useState<SubscriberRow[]>([]);
+  const [ads, setAds] = useState<AdRow[]>([]);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,19 +221,43 @@ export default function AdminPortalPage() {
     }
   };
 
+  const loadNotifications = useCallback(async () => {
+    if (!adminToken || !adminPinVerified) return;
+    try {
+      const r = await adminApi.getNotifications(25);
+      setAdminUnread(r.unreadCount);
+      setAdminNotifs(
+        r.items.map((n) => ({
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          isRead: Boolean(n.isRead ?? n.is_read),
+        }))
+      );
+    } catch {
+      // Handled by 401 interceptor if expired
+    }
+  }, [adminToken, adminPinVerified]);
+
   const loadTabData = useCallback(
     async (targetTab: AdminTab) => {
       if (!adminToken || !adminPinVerified) return;
+      if (targetTab === 'chat' || targetTab === 'about') return;
       setLoadingTab(true);
       try {
         if (targetTab === 'overview') {
           setStats((await adminApi.getStats()) || {});
         } else if (targetTab === 'products') {
-          const r = await adminApi.getProducts({ search: productSearch.trim() || undefined, limit: 40 });
+          const r = await adminApi.getProducts({ search: productSearch.trim() || undefined, limit: 50 });
           setProducts(r.items || []);
         } else if (targetTab === 'orders') {
-          const r = await adminApi.getOrders({ status: orderStatusFilter || undefined, limit: 40 });
+          const r = await adminApi.getOrders({
+            status: orderStatusFilter || undefined,
+            search: orderSearch.trim() || undefined,
+            limit: 50,
+          });
           setOrders(r.items || []);
+          if (r.counts) setOrderCounts(r.counts);
         } else if (targetTab === 'users') {
           setUsers(await adminApi.getUsers());
         } else if (targetTab === 'coupons') {
@@ -171,9 +265,14 @@ export default function AdminPortalPage() {
           setCoupons(r.items || []);
           setVipCounts(r.vipTierCounts || {});
         } else if (targetTab === 'audit') {
-          setAuditLogs(await adminApi.getAuditLogs({ limit: 35 }));
+          setAuditLogs(await adminApi.getAuditLogs({ limit: 40 }));
         } else if (targetTab === 'insights') {
           setInsights((await adminApi.getUserInsights()) || {});
+        } else if (targetTab === 'newsletter') {
+          const r = await adminApi.getSubscribers();
+          setSubscribers(r.items || []);
+        } else if (targetTab === 'ads') {
+          setAds(await adminApi.getAds());
         }
       } catch (err) {
         const status = (err as { response?: { status?: number } })?.response?.status;
@@ -184,8 +283,12 @@ export default function AdminPortalPage() {
         setLoadingTab(false);
       }
     },
-    [adminToken, adminPinVerified, productSearch, orderStatusFilter, pushToast]
+    [adminToken, adminPinVerified, productSearch, orderStatusFilter, orderSearch, pushToast]
   );
+
+  useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
 
   useEffect(() => {
     loadTabData(tab);
@@ -258,14 +361,19 @@ export default function AdminPortalPage() {
     }
   };
 
+  // AUTH GATE 1: Login
   if (!adminToken || !adminUser) {
     return (
-      <div className="container">
-        <div className="panel" style={{ maxWidth: 460, margin: '0 auto' }}>
-          <span className="badge badge-danger">RBAC + PIN 6 SỐ • ADMIN PORTAL</span>
-          <h2 style={{ margin: '10px 0 6px' }}>Đăng nhập Quản trị (Next.js)</h2>
-          <p style={{ marginTop: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
-            Cổng quản trị sử dụng JWT 2 lớp (Email/Mật khẩu + PIN 6 số) kết nối Express API <code>/api/admin/*</code>.
+      <div className="admin-auth-screen">
+        <div className="panel admin-auth-card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/image/logo-minigt.webp" alt="MINI GT" style={{ height: 34 }} />
+            <span className="admin-logo-pill">ADMIN</span>
+          </div>
+          <h2 style={{ margin: '0 0 6px' }}>Cổng Quản Trị MINI GT Biên Hòa</h2>
+          <p style={{ marginTop: 0, fontSize: '0.86rem', color: 'var(--muted)' }}>
+            Đăng nhập JWT 2 lớp (Email/Mật khẩu + Mã PIN 6 số) kết nối Express API <code>/api/admin/*</code>.
           </p>
           <form onSubmit={handleAdminLogin}>
             <div className="field">
@@ -280,19 +388,25 @@ export default function AdminPortalPage() {
               {authLoading ? 'Đang kiểm tra...' : 'Tiếp tục bước xác thực PIN →'}
             </button>
           </form>
+          <div style={{ marginTop: 14, textAlign: 'center' }}>
+            <Link href="/" style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+              ← Quay lại Cửa hàng Storefront
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
+  // AUTH GATE 2: 6-Digit PIN
   if (!adminPinVerified) {
     return (
-      <div className="container">
-        <div className="panel" style={{ maxWidth: 440, margin: '0 auto' }}>
-          <span className="badge badge-warn">BẢO MẬT LỚP 2 • XÁC THỰC PIN</span>
-          <h2 style={{ margin: '10px 0 6px' }}>Nhập mã PIN 6 số</h2>
-          <p style={{ marginTop: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
-            Đang đăng nhập: <strong>{adminUser.fullName}</strong> ({adminUser.email}). Sai quá 5 lần sẽ tự khóa 15 phút.
+      <div className="admin-auth-screen">
+        <div className="panel admin-auth-card">
+          <span className="badge badge-warn">BẢO MẬT LỚP 2 • XÁC THỰC PIN 6 SỐ</span>
+          <h2 style={{ margin: '10px 0 6px' }}>Nhập mã PIN quản trị</h2>
+          <p style={{ marginTop: 0, fontSize: '0.86rem', color: 'var(--muted)' }}>
+            Tài khoản: <strong>{adminUser.fullName}</strong> ({adminUser.email}). Nhập sai quá 5 lần sẽ tự khóa 15 phút.
           </p>
           <form onSubmit={handleVerifyPin}>
             <div className="field">
@@ -307,12 +421,12 @@ export default function AdminPortalPage() {
                 required
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                style={{ letterSpacing: '0.35em', fontSize: '1.25rem', textAlign: 'center' }}
+                style={{ letterSpacing: '0.38em', fontSize: '1.35rem', textAlign: 'center', fontWeight: 800 }}
               />
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={authLoading}>
-                {authLoading ? 'Đang xác thực...' : 'Mở khóa Dashboard'}
+                {authLoading ? 'Đang xác thực...' : 'Mở khóa Admin Portal'}
               </button>
               <button type="button" className="btn btn-outline" onClick={logoutAdmin}>
                 Thoát
@@ -337,456 +451,750 @@ export default function AdminPortalPage() {
   const totalProdValue =
     stats?.stats?.totalProducts ?? stats?.kpis?.products?.total ?? stats?.totalProducts ?? products.length;
 
+  const navGroups: Array<{
+    group: string;
+    items: Array<{ id: AdminTab; label: string; icon: string; badge?: string }>;
+  }> = [
+    {
+      group: 'VẬN HÀNH',
+      items: [
+        { id: 'overview', label: 'Tổng quan hệ thống', icon: 'fa-chart-pie' },
+        { id: 'orders', label: 'Đơn hàng & SPX', icon: 'fa-box-open' },
+        { id: 'products', label: 'Sản phẩm & Kho hàng', icon: 'fa-car-side' },
+      ],
+    },
+    {
+      group: 'KHÁCH HÀNG & ƯU ĐÃI',
+      items: [
+        { id: 'users', label: 'Tài khoản & Phân quyền', icon: 'fa-users-gear' },
+        { id: 'coupons', label: 'Mã giảm giá & Voucher', icon: 'fa-ticket', badge: 'VIP' },
+        { id: 'chat', label: 'Hỗ trợ & AI Chat', icon: 'fa-headset' },
+        { id: 'newsletter', label: 'Đăng ký Bản tin', icon: 'fa-envelope-open-text' },
+      ],
+    },
+    {
+      group: 'CỬA HÀNG',
+      items: [{ id: 'ads', label: 'Quảng cáo Popup', icon: 'fa-rectangle-ad' }],
+    },
+    {
+      group: 'QUẢN TRỊ',
+      items: [
+        { id: 'audit', label: 'Nhật ký hoạt động', icon: 'fa-shield-halved' },
+        { id: 'insights', label: 'Phân tích quan tâm', icon: 'fa-chart-column' },
+        { id: 'about', label: 'Giới thiệu Đề tài & Tác giả', icon: 'fa-graduation-cap' },
+      ],
+    },
+  ];
+
+  const selectTab = (next: AdminTab) => {
+    setTab(next);
+    setSidebarOpen(false);
+  };
+
   return (
-    <div className="container">
-      <div className="section-head">
-        <div>
-          <h2 style={{ margin: 0 }}>🛡️ Next.js Admin Portal — MINI GT Biên Hòa</h2>
-          <small style={{ color: 'var(--muted)' }}>
-            {adminUser.fullName} ({adminUser.email}) • PIN Verified ✓ {adminUser.isSuperAdmin ? '• Super Admin' : ''}
-          </small>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => loadTabData(tab)}>
-            ↻ Làm mới
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={logoutAdmin}>
-            Đăng xuất Admin
+    <div className="admin-shell">
+      {/* Dark Navy SaaS Sidebar (Matches HTML Admin) */}
+      <aside className={`admin-sidebar ${sidebarOpen ? 'is-open' : ''}`}>
+        <div className="admin-sb-brand">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/image/logo-minigt.webp" alt="MINI GT" style={{ height: 28 }} />
+            <span className="admin-logo-pill">ADMIN</span>
+          </div>
+          <button type="button" className="admin-sb-close" onClick={() => setSidebarOpen(false)} aria-label="Đóng menu">
+            <i className="fa-solid fa-xmark" />
           </button>
         </div>
-      </div>
 
-      <div className="chip-row">
-        {(
-          [
-            ['overview', '📊 Tổng quan'],
-            ['products', '🚗 Kho & Quick-Stock'],
-            ['orders', '📦 Đơn hàng & SPX'],
-            ['users', '👥 Khách 360°'],
-            ['coupons', '🎟️ Voucher VIP'],
-            ['audit', '🛡️ Audit Log'],
-            ['insights', '📈 Quan tâm'],
-          ] as Array<[AdminTab, string]>
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`chip-btn ${tab === key ? 'active' : ''}`}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        <nav className="admin-sb-nav" aria-label="Menu quản trị">
+          {navGroups.map((g) => (
+            <div key={g.group} className="admin-sb-group">
+              <div className="admin-sb-group-title">{g.group}</div>
+              {g.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`admin-sb-item ${tab === item.id ? 'active' : ''}`}
+                  onClick={() => selectTab(item.id)}
+                >
+                  <i className={`fa-solid ${item.icon}`} />
+                  <span>{item.label}</span>
+                  {item.badge && <span className="admin-sb-badge">{item.badge}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
 
-      {loadingTab && (
-        <div className="panel" style={{ marginBottom: 16, textAlign: 'center', color: 'var(--muted)' }}>
-          Đang đồng bộ dữ liệu từ Express API...
-        </div>
-      )}
-
-      {tab === 'overview' && (
-        <>
-          <div className="kpi-grid">
-            <div className="kpi-card">
-              <div className="kpi-label">Doanh thu ghi nhận</div>
-              <div className="kpi-value" style={{ color: 'var(--accent)' }}>{formatVND(revValue)}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">Tổng số đơn hàng</div>
-              <div className="kpi-value">{totalOrdValue}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">Đơn chờ xử lý</div>
-              <div className="kpi-value" style={{ color: 'var(--warn)' }}>{pendingOrdValue}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">Mẫu xe đang quản lý</div>
-              <div className="kpi-value">{totalProdValue}</div>
+        <div className="admin-sb-footer">
+          <div className="admin-sb-user">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/image/DoQuocThinh_anhthe.jpg" alt={adminUser.fullName} />
+            <div style={{ minWidth: 0 }}>
+              <div className="admin-sb-uname">{adminUser.fullName}</div>
+              <div className="admin-sb-uemail">{adminUser.email}</div>
             </div>
           </div>
-          <div className="panel">
-            <h3 style={{ marginTop: 0 }}>Liên kết nhanh cho Demo / Chấm thi Backend</h3>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a href="/api-docs" target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
-                📘 Mở Swagger OpenAPI Docs ↗
-              </a>
-              <a href="/api/health" target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
-                🩺 Kiểm tra /api/health ↗
-              </a>
-            </div>
-          </div>
-        </>
-      )}
-
-      {tab === 'products' && (
-        <div className="panel">
-          <div className="filter-bar">
-            <input
-              className="input filter-search"
-              placeholder="Tìm theo mã SKU hoặc tên xe..."
-              value={productSearch}
-              onChange={(e) => setProductSearch(e.target.value)}
-            />
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTabData('products')}>
-              Tìm kiếm
+          <div className="admin-sb-foot-btns">
+            <Link href="/" className="admin-foot-btn">
+              <i className="fa-solid fa-store" /> Xem Store
+            </Link>
+            <button type="button" className="admin-foot-btn danger" onClick={logoutAdmin}>
+              <i className="fa-solid fa-right-from-bracket" /> Đăng xuất
             </button>
           </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Xe</th>
-                  <th>Giá Box / Card</th>
-                  <th>Tồn Box</th>
-                  <th>Tồn Card</th>
-                  <th>Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => {
-                  const pid = Number(p.id || p.productId);
-                  return (
-                    <tr key={pid}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={resolveImageUrl(p.imageUrl)}
-                            alt={p.name}
-                            style={{ width: 46, height: 36, objectFit: 'contain', borderRadius: 6 }}
-                          />
-                          <div>
-                            <strong style={{ color: 'var(--accent)', fontSize: '0.78rem' }}>#{p.sku}</strong>
-                            <div style={{ fontWeight: 600 }}>{p.name}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <div>Box: {formatVND(p.priceBox || p.price)}</div>
-                        {Number(p.priceCard || 0) > 0 && (
-                          <small style={{ color: 'var(--muted)' }}>Card: {formatVND(p.priceCard)}</small>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaBox: -1 })}>
-                            −
-                          </button>
-                          <strong>{p.stockBox ?? 0}</strong>
-                          <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaBox: 1 })}>
-                            +
-                          </button>
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaCard: -1 })}>
-                            −
-                          </button>
-                          <strong>{p.stockCard ?? 0}</strong>
-                          <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaCard: 1 })}>
-                            +
-                          </button>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`badge ${p.status === 'pre_order' ? 'badge-warn' : Number(p.stock) > 0 ? 'badge-success' : 'badge-muted'}`}>
-                          {p.status}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
         </div>
-      )}
+      </aside>
 
-      {tab === 'orders' && (
-        <div className="panel">
-          <div className="filter-bar">
-            <select
-              className="select"
-              style={{ width: 'auto', minWidth: 200 }}
-              value={orderStatusFilter}
-              onChange={(e) => setOrderStatusFilter(e.target.value)}
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="PENDING">PENDING</option>
-              <option value="CONFIRMED">CONFIRMED</option>
-              <option value="PREPARING">PREPARING</option>
-              <option value="SHIPPING">SHIPPING</option>
-              <option value="DELIVERED">DELIVERED</option>
-              <option value="CANCELLED">CANCELLED</option>
-            </select>
-          </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Mã đơn</th>
-                  <th>Khách hàng</th>
-                  <th>Tổng tiền</th>
-                  <th>Trạng thái</th>
-                  <th>Mã SPX &amp; Cập nhật</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((o) => {
-                  const oid = String(o.orderId || o.id || o.orderCode || o.code);
-                  const code = o.orderCode || o.code || oid;
-                  const done = o.status === 'DELIVERED' || o.status === 'CANCELLED';
-                  return (
-                    <tr key={oid}>
-                      <td>
-                        <strong>#{code}</strong>
-                        <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
-                          {o.shippingMethod === 'PICKUP' ? '🏪 Showroom' : '🚚 SPX'}
-                        </div>
-                      </td>
-                      <td>
-                        <div>{o.fullName || o.customer?.fullName || '—'}</div>
-                        <small style={{ color: 'var(--muted)' }}>{o.phone || o.customer?.phone || ''}</small>
-                      </td>
-                      <td>
-                        <strong>{formatVND(o.total)}</strong>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{o.paymentStatus}</div>
-                      </td>
-                      <td>
-                        <span className="badge badge-info">{o.status}</span>
-                      </td>
-                      <td>
-                        {done ? (
-                          <span style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>
-                            {o.trackingCode || 'Đã đóng đơn'}
-                          </span>
-                        ) : (
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                            <input
-                              className="input"
-                              style={{ width: 140, padding: '6px 8px', fontSize: '0.8rem' }}
-                              placeholder="Mã SPX..."
-                              value={trackingDrafts[oid] ?? o.trackingCode ?? ''}
-                              onChange={(e) => setTrackingDrafts((prev) => ({ ...prev, [oid]: e.target.value }))}
-                            />
-                            <button type="button" className="btn btn-outline btn-sm" onClick={() => handleUpdateOrder(o, 'CONFIRMED')}>
-                              Duyệt
-                            </button>
-                            <button type="button" className="btn btn-primary btn-sm" onClick={() => handleUpdateOrder(o, 'SHIPPING')}>
-                              Giao SPX
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {sidebarOpen && <div className="admin-sb-backdrop" onClick={() => setSidebarOpen(false)} />}
 
-      {tab === 'users' && (
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>👥 Khách hàng &amp; Phân quyền (Super Admin • Cách ly UserId)</h3>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Hội viên</th>
-                  <th>Vai trò</th>
-                  <th>Đơn hàng</th>
-                  <th>Tổng chi tiêu</th>
-                  <th>Hồ sơ 360°</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => (
-                  <tr key={u.userId}>
-                    <td>
-                      <strong>{u.fullName}</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                        {u.email} {u.phone ? `• ${u.phone}` : ''}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`badge ${u.isSuperAdmin ? 'badge-danger' : u.role === 'admin' ? 'badge-warn' : 'badge-info'}`}>
-                        {u.isSuperAdmin ? 'Super Admin' : u.role}
-                      </span>
-                    </td>
-                    <td>{u.totalOrders ?? 0} đơn</td>
-                    <td><strong>{formatVND(u.totalSpent ?? 0)}</strong></td>
-                    <td>
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => handleInspectUser(u)}>
-                        Xem đơn
+      {/* Main Content Area */}
+      <div className="admin-main">
+        <header className="admin-topbar">
+          <div className="admin-topbar-left">
+            <button type="button" className="btn-icon admin-menu-btn" onClick={() => setSidebarOpen(true)} aria-label="Mở menu">
+              <i className="fa-solid fa-bars" />
+            </button>
+            <h1>{TAB_TITLES[tab]}</h1>
+          </div>
+
+          <div className="admin-topbar-right">
+            <button type="button" className="btn-icon" onClick={toggleTheme} title="Đổi giao diện Sáng/Tối">
+              <i className={`fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}`} />
+            </button>
+
+            <span className="admin-cloud-pill">
+              <span className="cloud-dot" /> Supabase Cloud (Online)
+            </span>
+
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setNotifOpen((v) => !v)}
+                title="Thông báo quản trị"
+                style={{ position: 'relative' }}
+              >
+                <i className="fa-regular fa-bell" />
+                {adminUnread > 0 && <span className="bell-dot">{adminUnread > 99 ? '99+' : adminUnread}</span>}
+              </button>
+              {notifOpen && (
+                <div className="notif-dropdown">
+                  <div className="notif-head">
+                    <strong>Thông báo Admin ({adminUnread})</strong>
+                    {adminUnread > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={async () => {
+                          await adminApi.markAllNotificationsRead().catch(() => {});
+                          setAdminUnread(0);
+                          setAdminNotifs((prev) => prev.map((x) => ({ ...x, isRead: true })));
+                        }}
+                      >
+                        Đọc hết
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    )}
+                  </div>
+                  <div className="notif-list">
+                    {adminNotifs.length === 0 ? (
+                      <div className="notif-empty">Không có thông báo mới.</div>
+                    ) : (
+                      adminNotifs.map((n) => (
+                        <div key={n.id} className={`notif-item ${n.isRead ? '' : 'unread'}`}>
+                          <strong>{n.title}</strong>
+                          <div>{n.message}</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
-          {selectedUserOrders && (
-            <div style={{ marginTop: 18, padding: 14, borderRadius: 12, background: 'var(--surface-alt)', border: '1px solid var(--border)' }}>
-              <div className="section-head" style={{ marginBottom: 8 }}>
-                <strong>Lịch sử đơn của {selectedUserOrders.user.fullName} ({selectedUserOrders.orders.length} đơn)</strong>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedUserOrders(null)}>
-                  Đóng ✕
+            <span className="admin-topbar-name">{adminUser.fullName}</span>
+          </div>
+        </header>
+
+        <div className="admin-content">
+          {loadingTab && (
+            <div className="panel" style={{ marginBottom: 16, textAlign: 'center', color: 'var(--muted)' }}>
+              <i className="fa-solid fa-spinner fa-spin" /> Đang đồng bộ dữ liệu từ Supabase PostgreSQL...
+            </div>
+          )}
+
+          {/* TAB 1: OVERVIEW */}
+          {tab === 'overview' && (
+            <>
+              <div className="kpi-grid">
+                <div className="kpi-card">
+                  <div className="kpi-label">Doanh thu ghi nhận</div>
+                  <div className="kpi-value" style={{ color: 'var(--accent)' }}>{formatVND(revValue)}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Tổng số đơn hàng</div>
+                  <div className="kpi-value">{totalOrdValue}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Đơn chờ xử lý</div>
+                  <div className="kpi-value" style={{ color: 'var(--warn)' }}>{pendingOrdValue}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Mẫu xe đang quản lý</div>
+                  <div className="kpi-value">{totalProdValue}</div>
+                </div>
+              </div>
+
+              <div className="panel">
+                <div className="section-head">
+                  <h3 style={{ margin: 0 }}>Lối tắt vận hành &amp; Demo Chấm Thi Backend</h3>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => loadTabData('overview')}>
+                    <i className="fa-solid fa-rotate" /> Làm mới
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => selectTab('chat')}>
+                    <i className="fa-solid fa-headset" /> Mở Bộ máy Bé Bot AI &amp; Hộp thư
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => selectTab('orders')}>
+                    <i className="fa-solid fa-box-open" /> Duyệt đơn &amp; gắn mã SPX
+                  </button>
+                  <a href="/api-docs" target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
+                    <i className="fa-solid fa-book" /> Swagger OpenAPI 3.0 ↗
+                  </a>
+                  <a href="/api/health" target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
+                    <i className="fa-solid fa-heart-pulse" /> /api/health ↗
+                  </a>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* TAB 2: ORDERS & SPX */}
+          {tab === 'orders' && (
+            <div className="panel">
+              <div className="chip-row" style={{ marginBottom: 14 }}>
+                {(
+                  [
+                    ['', `Tất cả (${orderCounts.all ?? orders.length})`],
+                    ['PENDING', `Chờ duyệt (${orderCounts.pending ?? 0})`],
+                    ['CONFIRMED', `Đã xác nhận (${orderCounts.confirmed ?? 0})`],
+                    ['PREPARING', `Đóng gói (${orderCounts.preparing ?? 0})`],
+                    ['SHIPPING', `Đang giao (${orderCounts.shipping ?? 0})`],
+                    ['DELIVERED', `Hoàn tất (${orderCounts.delivered ?? 0})`],
+                    ['CANCELLED', `Đã hủy (${orderCounts.cancelled ?? 0})`],
+                  ] as const
+                ).map(([st, lbl]) => (
+                  <button
+                    key={st || 'all'}
+                    type="button"
+                    className={`chip-btn ${orderStatusFilter === st ? 'active' : ''}`}
+                    onClick={() => setOrderStatusFilter(st)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <div className="filter-bar">
+                <input
+                  className="input filter-search"
+                  placeholder="Tìm mã đơn MGT-..., tên khách hoặc SĐT..."
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                />
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTabData('orders')}>
+                  <i className="fa-solid fa-magnifying-glass" /> Lọc đơn
                 </button>
               </div>
-              {selectedUserOrders.orders.length === 0 ? (
-                <div style={{ color: 'var(--muted)', fontSize: '0.86rem' }}>Tài khoản này chưa có đơn hàng nào.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {selectedUserOrders.orders.map((o) => (
-                    <div key={o.orderCode || o.code || o.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
-                      <span><strong>#{o.orderCode || o.code}</strong> • {o.status} ({o.paymentStatus})</span>
-                      <strong>{formatVND(o.total)}</strong>
+
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Mã đơn</th>
+                      <th>Khách hàng</th>
+                      <th>Tổng tiền &amp; Thanh toán</th>
+                      <th>Trạng thái</th>
+                      <th>Mã SPX &amp; Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.map((o) => {
+                      const oid = String(o.orderId || o.id || o.orderCode || o.code);
+                      const code = o.orderCode || o.code || oid;
+                      const stKey = String(o.status || '').toUpperCase();
+                      const payKey = String(o.paymentStatus || 'UNPAID').toUpperCase();
+                      const stMeta = ORDER_STATUS_META[stKey] || { label: stKey, cls: 'st-pending' };
+                      const payMeta = PAY_STATUS_META[payKey] || { label: payKey, cls: 'pay-unpaid' };
+                      const done = stKey === 'DELIVERED' || stKey === 'CANCELLED';
+
+                      return (
+                        <tr key={oid}>
+                          <td>
+                            <strong>#{code}</strong>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                              {o.shippingMethod === 'PICKUP'
+                                ? `🏪 Showroom${o.pickupDate ? ` (${o.pickupDate})` : ''}`
+                                : '🚚 SPX Express'}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{o.fullName || o.customer?.fullName || '—'}</div>
+                            <small style={{ color: 'var(--muted)' }}>{o.phone || o.customer?.phone || ''}</small>
+                          </td>
+                          <td>
+                            <strong>{formatVND(o.total)}</strong>
+                            <div><span className={`pay-pill ${payMeta.cls}`}>{payMeta.label}</span></div>
+                          </td>
+                          <td>
+                            <span className={`order-st-pill ${stMeta.cls}`}>{stMeta.label}</span>
+                          </td>
+                          <td>
+                            {done ? (
+                              <span style={{ color: 'var(--muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+                                {o.trackingCode ? `📦 ${o.trackingCode}` : 'Đã đóng đơn'}
+                              </span>
+                            ) : (
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                                <input
+                                  className="input"
+                                  style={{ width: 145, padding: '6px 8px', fontSize: '0.8rem' }}
+                                  placeholder="Mã SPX..."
+                                  value={trackingDrafts[oid] ?? o.trackingCode ?? ''}
+                                  onChange={(e) => setTrackingDrafts((prev) => ({ ...prev, [oid]: e.target.value }))}
+                                />
+                                <button type="button" className="btn btn-outline btn-sm" onClick={() => handleUpdateOrder(o, 'CONFIRMED')}>
+                                  Duyệt
+                                </button>
+                                <button type="button" className="btn btn-primary btn-sm" onClick={() => handleUpdateOrder(o, 'SHIPPING')}>
+                                  Giao SPX
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: PRODUCTS & QUICK-STOCK */}
+          {tab === 'products' && (
+            <div className="panel">
+              <div className="filter-bar">
+                <input
+                  className="input filter-search"
+                  placeholder="Tìm theo mã SKU hoặc tên mô hình..."
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                />
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTabData('products')}>
+                  <i className="fa-solid fa-magnifying-glass" /> Tìm kiếm
+                </button>
+              </div>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Mô hình</th>
+                      <th>Giá Box / Card</th>
+                      <th>Tồn Box</th>
+                      <th>Tồn Card</th>
+                      <th>Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.map((p) => {
+                      const pid = Number(p.id || p.productId);
+                      return (
+                        <tr key={pid}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={resolveImageUrl(p.imageUrl)}
+                                alt={p.name}
+                                style={{ width: 48, height: 38, objectFit: 'contain', borderRadius: 6, background: 'var(--surface-alt)', padding: 2 }}
+                              />
+                              <div>
+                                <strong style={{ color: 'var(--accent)', fontSize: '0.78rem' }}>#{p.sku}</strong>
+                                <div style={{ fontWeight: 600 }}>{p.name}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <div>Box: <strong>{formatVND(p.priceBox || p.price)}</strong></div>
+                            {Number(p.priceCard || 0) > 0 && (
+                              <small style={{ color: 'var(--muted)' }}>Card: {formatVND(p.priceCard)}</small>
+                            )}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaBox: -1 })}>−</button>
+                              <strong>{p.stockBox ?? 0}</strong>
+                              <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaBox: 1 })}>+</button>
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaCard: -1 })}>−</button>
+                              <strong>{p.stockCard ?? 0}</strong>
+                              <button type="button" className="btn-icon" onClick={() => handleQuickStock(p, { deltaCard: 1 })}>+</button>
+                            </div>
+                          </td>
+                          <td>
+                            <span className={`badge ${p.status === 'pre_order' ? 'badge-warn' : Number(p.stock) > 0 ? 'badge-success' : 'badge-muted'}`}>
+                              {p.status === 'pre_order' ? 'Pre-Order' : Number(p.stock) > 0 ? 'Có sẵn' : 'Hết hàng'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: USERS 360 */}
+          {tab === 'users' && (
+            <div className="panel">
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Hội viên</th>
+                      <th>Vai trò</th>
+                      <th>Đơn hàng</th>
+                      <th>Tổng chi tiêu</th>
+                      <th>Hồ sơ 360°</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((u) => (
+                      <tr key={u.userId}>
+                        <td>
+                          <strong>{u.fullName}</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                            {u.email} {u.phone ? `• ${u.phone}` : ''}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`badge ${u.isSuperAdmin ? 'badge-danger' : u.role === 'admin' ? 'badge-warn' : 'badge-info'}`}>
+                            {u.isSuperAdmin ? 'Super Admin' : u.role}
+                          </span>
+                        </td>
+                        <td>{u.totalOrders ?? 0} đơn</td>
+                        <td><strong>{formatVND(u.totalSpent ?? 0)}</strong></td>
+                        <td>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => handleInspectUser(u)}>
+                            <i className="fa-regular fa-eye" /> Xem đơn
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {selectedUserOrders && (
+                <div style={{ marginTop: 18, padding: 14, borderRadius: 12, background: 'var(--surface-alt)', border: '1px solid var(--border)' }}>
+                  <div className="section-head" style={{ marginBottom: 8 }}>
+                    <strong>Lịch sử đơn của {selectedUserOrders.user.fullName} ({selectedUserOrders.orders.length} đơn)</strong>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedUserOrders(null)}>
+                      Đóng ✕
+                    </button>
+                  </div>
+                  {selectedUserOrders.orders.length === 0 ? (
+                    <div style={{ color: 'var(--muted)', fontSize: '0.86rem' }}>Tài khoản này chưa có đơn hàng nào.</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {selectedUserOrders.orders.map((o) => (
+                        <div key={o.orderCode || o.code || o.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                          <span><strong>#{o.orderCode || o.code}</strong> • {o.status} ({o.paymentStatus})</span>
+                          <strong>{formatVND(o.total)}</strong>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      {tab === 'coupons' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="kpi-grid">
-            {[1, 2, 3, 4, 5].map((tier) => (
-              <div key={tier} className="kpi-card">
-                <div className="kpi-label">Hội viên VIP {tier}</div>
-                <div className="kpi-value">{vipCounts[String(tier)] ?? 0}</div>
-              </div>
-            ))}
-          </div>
-          <div className="panel">
-            <h3 style={{ marginTop: 0 }}>🎟️ Danh sách Mã giảm giá &amp; Voucher</h3>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Mã</th>
-                    <th>Nội dung</th>
-                    <th>Mức giảm</th>
-                    <th>Lượt dùng</th>
-                    <th>Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {coupons.map((c) => (
-                    <tr key={c.couponId || c.id || c.code}>
-                      <td><strong style={{ color: 'var(--accent)' }}>{c.code}</strong></td>
-                      <td>{c.description || '—'}</td>
-                      <td>{c.discountType === 'percent' ? `-${c.discountValue}%` : `-${formatVND(c.discountValue)}`}</td>
-                      <td>{c.usedCount ?? 0} / {c.usageLimit || '∞'}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${c.isActive ? 'btn-primary' : 'btn-outline'}`}
-                          onClick={() => handleToggleCoupon(c)}
-                        >
-                          {c.isActive ? 'Đang bật' : 'Đang tắt'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'audit' && (
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>🛡️ Hộp Đen Nhật Ký Hoạt Động Quản Trị (Bất biến • Chỉ Super Admin)</h3>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Quản trị viên</th>
-                  <th>Hành động</th>
-                  <th>Chi tiết</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--muted)' }}>
-                      {log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : '—'}
-                    </td>
-                    <td>
-                      <strong>{log.admin_name || 'Admin'}</strong>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{log.admin_email}</div>
-                    </td>
-                    <td><span className="badge badge-info">{log.action}</span></td>
-                    <td>{log.summary}</td>
-                  </tr>
+          {/* TAB 5: COUPONS VIP */}
+          {tab === 'coupons' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="kpi-grid">
+                {[
+                  [1, 'Hạng Đồng (VIP1)'],
+                  [2, 'Hạng Bạc (VIP2)'],
+                  [3, 'Hạng Vàng (VIP3)'],
+                  [4, 'Bạch Kim (VIP4)'],
+                  [5, 'Kim Cương (VIP5)'],
+                ].map(([tier, label]) => (
+                  <div key={tier} className="kpi-card">
+                    <div className="kpi-label">{label}</div>
+                    <div className="kpi-value">{vipCounts[String(tier)] ?? 0}</div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {tab === 'insights' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="kpi-grid">
-            <div className="kpi-card">
-              <div className="kpi-label">Tổng lượt click xe</div>
-              <div className="kpi-value">{insights?.summary?.total_clicks ?? 0}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">Mẫu được quan tâm</div>
-              <div className="kpi-value">{insights?.summary?.viewed_products ?? 0}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">Tài khoản tương tác</div>
-              <div className="kpi-value">{insights?.summary?.engaged_accounts ?? 0}</div>
-            </div>
-            <div className="kpi-card">
-              <div className="kpi-label">Hot Leads tiềm năng</div>
-              <div className="kpi-value" style={{ color: 'var(--accent)' }}>
-                {insights?.summary?.hot_leads_count ?? 0}
+              </div>
+              <div className="panel">
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Mã giảm giá</th>
+                        <th>Nội dung</th>
+                        <th>Mức giảm</th>
+                        <th>Lượt dùng</th>
+                        <th>Trạng thái</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {coupons.map((c) => (
+                        <tr key={c.couponId || c.id || c.code}>
+                          <td><strong style={{ color: 'var(--accent)' }}>{c.code}</strong></td>
+                          <td>{c.description || '—'}</td>
+                          <td>{c.discountType === 'percent' ? `-${c.discountValue}%` : `-${formatVND(c.discountValue)}`}</td>
+                          <td>{c.usedCount ?? 0} / {c.usageLimit || '∞'}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${c.isActive ? 'btn-primary' : 'btn-outline'}`}
+                              onClick={() => handleToggleCoupon(c)}
+                            >
+                              {c.isActive ? 'Đang bật' : 'Đang tắt'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
-          </div>
-          <div className="panel">
-            <h3 style={{ marginTop: 0 }}>Top mẫu xe được click nhiều nhất</h3>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>SKU</th>
-                    <th>Tên mẫu xe</th>
-                    <th>Lượt click</th>
-                    <th>Đã bán</th>
-                    <th>CVR%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(insights?.top_products || []).map((item) => (
-                    <tr key={item.product_id || item.sku}>
-                      <td><strong>#{item.sku}</strong></td>
-                      <td>{item.name}</td>
-                      <td>{item.total_clicks}</td>
-                      <td>{item.sold_count ?? 0}</td>
-                      <td>{Number(item.conversion_rate || 0).toFixed(1)}%</td>
+          )}
+
+          {/* TAB 6: AI CHAT & 4-TIER QUOTA */}
+          {tab === 'chat' && <AdminChatPanel onToast={pushToast} />}
+
+          {/* TAB 7: NEWSLETTER SUBSCRIBERS */}
+          {tab === 'newsletter' && (
+            <div className="panel">
+              <div className="section-head">
+                <h3 style={{ margin: 0 }}>Danh sách Email đăng ký mở cọc ({subscribers.length})</h3>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => loadTabData('newsletter')}>
+                  <i className="fa-solid fa-rotate" /> Làm mới
+                </button>
+              </div>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Email</th>
+                      <th>Chủ đề quan tâm</th>
+                      <th>Đợt gần nhất</th>
+                      <th>Trạng thái mail</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {subscribers.map((s) => (
+                      <tr key={s.SubscriberId || s.Email}>
+                        <td><strong>{s.Email}</strong></td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {(s.Topics || ['preorder']).map((t) => (
+                              <span key={t} className="badge badge-info">{t}</span>
+                            ))}
+                          </div>
+                        </td>
+                        <td style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>{s.LastWave || '—'}</td>
+                        <td>
+                          <span className={`badge ${s.MailStatus === 'sent' ? 'badge-success' : 'badge-warn'}`}>
+                            {s.MailStatus || 'pending'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* TAB 8: POPUP ADS */}
+          {tab === 'ads' && (
+            <div className="panel">
+              <div className="section-head">
+                <h3 style={{ margin: 0 }}>Quảng cáo Popup đang đồng bộ Storefront ({ads.length})</h3>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => loadTabData('ads')}>
+                  <i className="fa-solid fa-rotate" /> Làm mới
+                </button>
+              </div>
+              <div className="product-grid">
+                {ads.map((a) => {
+                  const active = Boolean(a.isActive ?? a.is_active);
+                  return (
+                    <div key={a.id || a.adId || a.title} className="panel" style={{ padding: 14 }}>
+                      {(a.imageUrl || a.image_url) && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={resolveImageUrl(a.imageUrl || a.image_url)}
+                          alt={a.title || 'Popup Ad'}
+                          style={{ width: '100%', height: 150, objectFit: 'cover', borderRadius: 10, marginBottom: 10 }}
+                        />
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <strong>{a.title || 'Quảng cáo Popup'}</strong>
+                        <span className={`badge ${active ? 'badge-success' : 'badge-muted'}`}>
+                          {active ? 'Đang bật' : 'Tạm tắt'}
+                        </span>
+                      </div>
+                      {a.subtitle && <p style={{ fontSize: '0.82rem', color: 'var(--muted)', margin: '6px 0 0' }}>{a.subtitle}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 9: AUDIT LOG */}
+          {tab === 'audit' && (
+            <div className="panel">
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Thời gian</th>
+                      <th>Quản trị viên</th>
+                      <th>Hành động</th>
+                      <th>Chi tiết</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--muted)' }}>
+                          {log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : '—'}
+                        </td>
+                        <td>
+                          <strong>{log.admin_name || 'Admin'}</strong>
+                          <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{log.admin_email}</div>
+                        </td>
+                        <td><span className="badge badge-info">{log.action}</span></td>
+                        <td>{log.summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 10: USER INSIGHTS */}
+          {tab === 'insights' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="kpi-grid">
+                <div className="kpi-card">
+                  <div className="kpi-label">Tổng lượt click xe</div>
+                  <div className="kpi-value">{insights?.summary?.total_clicks ?? 0}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Mẫu được quan tâm</div>
+                  <div className="kpi-value">{insights?.summary?.viewed_products ?? 0}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Tài khoản tương tác</div>
+                  <div className="kpi-value">{insights?.summary?.engaged_accounts ?? 0}</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Hot Leads tiềm năng</div>
+                  <div className="kpi-value" style={{ color: 'var(--accent)' }}>
+                    {insights?.summary?.hot_leads_count ?? 0}
+                  </div>
+                </div>
+              </div>
+              <div className="panel">
+                <h3 style={{ marginTop: 0 }}>Top mẫu xe được click nhiều nhất</h3>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>SKU</th>
+                        <th>Tên mẫu xe</th>
+                        <th>Lượt click</th>
+                        <th>Đã bán</th>
+                        <th>CVR%</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(insights?.top_products || []).map((item) => (
+                        <tr key={item.product_id || item.sku}>
+                          <td><strong>#{item.sku}</strong></td>
+                          <td>{item.name}</td>
+                          <td>{item.total_clicks}</td>
+                          <td>{item.sold_count ?? 0}</td>
+                          <td>{Number(item.conversion_rate || 0).toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 11: ABOUT PROJECT & AUTHORS */}
+          {tab === 'about' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="panel" style={{ background: 'linear-gradient(135deg, #0b132b 0%, #1e293b 60%, #450a0a 100%)', color: '#fff' }}>
+                <span className="hero-kicker">ĐỒ ÁN MÔN HỌC • TRƯỜNG ĐẠI HỌC LẠC HỒNG (LHU)</span>
+                <h2 style={{ margin: '10px 0 8px' }}>XÂY DỰNG HỆ THỐNG THƯƠNG MẠI ĐIỆN TỬ &amp; ĐẶT CỌC MÔ HÌNH 1:64 — MINI GT STORE BIÊN HÒA</h2>
+                <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.9rem' }}>
+                  Kiến trúc Headless Full-Stack: Next.js 15 App Router + Express REST API phân tách domain + Supabase PostgreSQL + PayOS VietQR 24/7 + Bé Bot AI 4 tầng + JWT/PIN 6 số + 20/20 bài test tích hợp.
+                </p>
+              </div>
+              <div className="field-grid">
+                <div className="panel" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/image/DoQuocThinh_anhthe.jpg"
+                    alt="Đỗ Quốc Thịnh"
+                    style={{ width: 84, height: 102, objectFit: 'cover', borderRadius: 12, border: '2px solid var(--accent)' }}
+                  />
+                  <div>
+                    <span className="badge badge-danger">MSSV: 526000409</span>
+                    <h3 style={{ margin: '6px 0 2px' }}>Đỗ Quốc Thịnh</h3>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                      Trưởng nhóm • Full-Stack Developer &amp; System Architect (Node.js/PostgreSQL, PayOS, AI 4 tầng, Next.js)
+                    </div>
+                  </div>
+                </div>
+                <div className="panel" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/image/anh_the_manh_chien.jpg"
+                    alt="Ngô Hoàng Mạnh Chiến"
+                    style={{ width: 84, height: 102, objectFit: 'cover', borderRadius: 12, border: '2px solid #7c3aed' }}
+                  />
+                  <div>
+                    <span className="badge badge-info">MSSV: 526000364</span>
+                    <h3 style={{ margin: '6px 0 2px' }}>Ngô Hoàng Mạnh Chiến</h3>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                      Thành viên • Cố vấn Nghiệp vụ Đơn hàng, Chính sách VIP &amp; Kiểm thử UAT
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

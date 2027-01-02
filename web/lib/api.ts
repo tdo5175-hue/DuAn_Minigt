@@ -429,4 +429,112 @@ export const adminApi = {
     const { data } = await adminApiClient.post('/api/admin/coupons', payload);
     return data?.data ?? data;
   },
+  async getNotifications(limit = 30) {
+    const { data } = await adminApiClient.get('/api/admin/notifications', { params: { limit } });
+    const payload = data?.data ?? data ?? {};
+    const list = Array.isArray(payload?.notifications)
+      ? payload.notifications
+      : Array.isArray(payload?.items)
+      ? payload.items
+      : [];
+    return {
+      unreadCount: Number(payload?.unreadCount ?? 0),
+      items: list as Array<{ id: number; title: string; message: string; isRead?: boolean; is_read?: boolean; createdAt?: string; created_at?: string }>,
+    };
+  },
+  async markAllNotificationsRead() {
+    const { data } = await adminApiClient.post('/api/admin/notifications/read', { all: true });
+    return data?.data ?? data;
+  },
+  async getAiUsage() {
+    const { data } = await adminApiClient.get('/api/admin/ai-usage');
+    return data?.data ?? data;
+  },
+  async getChatConversations(params?: { status?: string; search?: string }) {
+    const { data } = await adminApiClient.get('/api/chat/admin/conversations', { params });
+    return {
+      items: (Array.isArray(data?.data) ? data.data : []) as Array<{
+        id: number;
+        user_id?: number | null;
+        customer_name?: string;
+        customer_email?: string;
+        customer_phone?: string;
+        status: string;
+        unread_admin?: number;
+        pending_count?: number;
+        total_messages?: number;
+        is_pinned?: boolean;
+        last_message?: string;
+        last_sender_type?: string;
+        last_message_time?: string;
+        updated_at?: string;
+      }>,
+      summary: (data?.summary || {}) as Record<string, number>,
+    };
+  },
+  async getChatMessages(conversationId: number) {
+    const { data } = await adminApiClient.get(`/api/chat/admin/conversations/${conversationId}/messages`);
+    const payload = data?.data ?? data ?? {};
+    return {
+      conversation: payload?.conversation || null,
+      messages: (Array.isArray(payload?.messages) ? payload.messages : Array.isArray(payload) ? payload : []) as Array<{
+        id: number;
+        sender_type: string;
+        sender_name?: string;
+        message: string;
+        needs_admin_reply?: boolean;
+        escalation_resolved?: boolean;
+        reply_to_preview?: string | null;
+        created_at?: string;
+      }>,
+    };
+  },
+  async replyChat(conversationId: number, message: string, replyToMessageId?: number | null) {
+    const { data } = await adminApiClient.post(`/api/chat/admin/conversations/${conversationId}/reply`, {
+      message,
+      ...(replyToMessageId ? { replyToMessageId } : {}),
+    });
+    return data?.data ?? data;
+  },
+  async updateChatStatus(conversationId: number, status: 'bot_active' | 'resolved' | 'admin_joined') {
+    const { data } = await adminApiClient.put(`/api/chat/admin/conversations/${conversationId}/status`, { status });
+    return data?.data ?? data;
+  },
+  async togglePinChat(conversationId: number) {
+    const { data } = await adminApiClient.patch(`/api/chat/admin/conversations/${conversationId}/pin`, {});
+    return data?.data ?? data;
+  },
+  async deleteChat(conversationId: number) {
+    const { data } = await adminApiClient.delete(`/api/chat/admin/conversations/${conversationId}`);
+    return data?.data ?? data;
+  },
+  async getSubscribers(params?: { search?: string; topic?: string }) {
+    const { data } = await adminApiClient.get('/api/admin/subscribers', { params });
+    return {
+      items: (Array.isArray(data?.data) ? data.data : []) as Array<{
+        SubscriberId?: number;
+        Email: string;
+        Topics?: string[];
+        LastWave?: string;
+        MailStatus?: string;
+        CreatedAt?: string;
+      }>,
+      topicCounts: (data?.topicCounts || {}) as Record<string, number>,
+    };
+  },
+  async getAds() {
+    const { data } = await adminApiClient.get('/api/admin/ads');
+    return (Array.isArray(data?.data) ? data.data : []) as Array<{
+      id?: number;
+      adId?: number;
+      title?: string;
+      subtitle?: string;
+      imageUrl?: string;
+      image_url?: string;
+      linkUrl?: string;
+      link_url?: string;
+      isActive?: boolean;
+      is_active?: boolean;
+    }>;
+  },
 };
