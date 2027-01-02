@@ -69,6 +69,86 @@ function getInitials(name?: string) {
   return (parts[0] || 'KH').slice(0, 2).toUpperCase();
 }
 
+function renderChatMessageClean(raw: string) {
+  const text = String(raw || '').replace(/\[PAYOS_CARD:([^|\]]+)[^\]]*\]/g, '[Thẻ VietQR PayOS #$1]');
+  const parts = text.split(/(\*\*[^*\n]+\*\*)/g);
+  return parts.map((seg, i) =>
+    seg.startsWith('**') && seg.endsWith('**') ? (
+      <strong key={i}>{seg.slice(2, -2)}</strong>
+    ) : (
+      <span key={i}>{seg}</span>
+    )
+  );
+}
+
+function GeminiBrandIcon() {
+  return (
+    <span className="ai-tier-icon is-gemini" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+        <defs>
+          <linearGradient id="nextGeminiGrad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#1BA1E3" />
+            <stop offset="45%" stopColor="#5489D6" />
+            <stop offset="80%" stopColor="#9B72CB" />
+            <stop offset="100%" stopColor="#D96570" />
+          </linearGradient>
+        </defs>
+        <path d="M16 2.5C17.3 10.2 21.8 14.7 29.5 16C21.8 17.3 17.3 21.8 16 29.5C14.7 21.8 10.2 17.3 2.5 16C10.2 14.7 14.7 10.2 16 2.5Z" fill="url(#nextGeminiGrad)" />
+      </svg>
+    </span>
+  );
+}
+
+function GroqBrandIcon() {
+  return (
+    <span className="ai-tier-icon is-groq" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+        <defs>
+          <linearGradient id="nextGroqGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#F55036" />
+            <stop offset="100%" stopColor="#FF8149" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#nextGroqGrad)" />
+        <path d="M16 8.2C11.7 8.2 8.2 11.7 8.2 16C8.2 20.3 11.7 23.8 16 23.8C19.8 23.8 22.9 21.1 23.6 17.5H16.2V14.7H23.8V16.2C23.8 22.2 20.3 25.5 16 25.5C10.8 25.5 6.5 21.2 6.5 16C6.5 10.8 10.8 6.5 16 6.5C18.9 6.5 21.5 7.8 23.2 9.9L20.8 11.9C19.6 10.4 17.9 9.5 16 9.5C12.4 9.5 9.5 12.4 9.5 16C9.5 19.6 12.4 22.5 16 22.5C18.8 22.5 20.9 20.9 21.6 18.6H16V15.8H24.6V16.4C24.6 21.4 20.8 24.8 16 24.8" fill="#ffffff" />
+        <circle cx="16" cy="16" r="2.2" fill="#ffffff" />
+      </svg>
+    </span>
+  );
+}
+
+function CloudflareBrandIcon() {
+  return (
+    <span className="ai-tier-icon is-cloudflare" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+        <path d="M23.6 22.2H9.2C6.9 22.2 5 20.4 5 18.1C5 16.1 6.4 14.4 8.3 14.1C8.8 10.9 11.6 8.5 14.9 8.5C18.3 8.5 21.1 10.9 21.6 14.2C21.8 14.2 22 14.1 22.3 14.1C24.7 14.1 26.7 16 26.7 18.3C26.7 20.5 25.3 22.2 23.6 22.2Z" fill="#F38020" />
+        <path d="M24.2 22.2H18.1C18.1 20.2 19.8 18.5 21.9 18.5C23.5 18.5 24.9 19.4 25.5 20.8C25.2 21.6 24.7 22.2 24.2 22.2Z" fill="#FAAE40" />
+      </svg>
+    </span>
+  );
+}
+
+function LocalBotBrandIcon() {
+  return (
+    <span className="ai-tier-icon is-local" aria-hidden="true">
+      <svg viewBox="0 0 36 36" width="24" height="24" fill="none">
+        <line x1="18" y1="3.5" x2="18" y2="8.5" stroke="#e10600" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="18" cy="3.5" r="2.2" fill="#e10600" />
+        <rect x="4" y="14" width="3.2" height="8" rx="1.6" fill="#cbd5e1" />
+        <rect x="28.8" y="14" width="3.2" height="8" rx="1.6" fill="#cbd5e1" />
+        <rect x="7" y="8" width="22" height="20" rx="8" fill="#ffffff" stroke="#e10600" strokeWidth="2" />
+        <path d="M13 8H23V10.6C23 11.4 22.3 12 21.5 12H14.5C13.7 12 13 11.4 13 10.6V8Z" fill="#e10600" />
+        <rect x="10.2" y="13.8" width="15.6" height="9.4" rx="4.2" fill="#0f172a" />
+        <circle cx="14.6" cy="18.3" r="1.9" fill="#38bdf8" />
+        <circle cx="21.4" cy="18.3" r="1.9" fill="#38bdf8" />
+        <path d="M15.4 21.1C16.2 22 19.8 22 20.6 21.1" stroke="#38bdf8" strokeWidth="1.3" strokeLinecap="round" />
+        <circle cx="10.8" cy="24.8" r="1.3" fill="#fda4af" />
+        <circle cx="25.2" cy="24.8" r="1.3" fill="#fda4af" />
+      </svg>
+    </span>
+  );
+}
+
 export default function AdminChatPanel({
   onToast,
 }: {
@@ -209,11 +289,14 @@ export default function AdminChatPanel({
           <div className="ai-tier-grid">
             <div className="ai-tier-card tier-1">
               <div className="ai-tier-top">
-                <div>
-                  <strong>Tầng 1 • Google Gemini</strong>
-                  <div className="ai-tier-model">{gem?.defaultModel || 'gemini-3-flash-preview'}</div>
+                <div className="ai-tier-identity">
+                  <GeminiBrandIcon />
+                  <div style={{ minWidth: 0 }}>
+                    <strong>Tầng 1 • Google Gemini</strong>
+                    <div className="ai-tier-model">{gem?.defaultModel || 'gemini-3-flash-preview'}</div>
+                  </div>
                 </div>
-                <span className={`badge ${gem?.configured ? 'badge-success' : 'badge-muted'}`}>
+                <span className={`badge ai-tier-badge ${gem?.configured ? 'badge-success' : 'badge-muted'}`}>
                   {gem?.cooldownSec ? `Chờ ${gem.cooldownSec}s` : gem?.configured ? 'Hoạt động' : 'Chưa cấu hình'}
                 </span>
               </div>
@@ -228,12 +311,15 @@ export default function AdminChatPanel({
 
             <div className="ai-tier-card tier-2">
               <div className="ai-tier-top">
-                <div>
-                  <strong>Tầng 2 • Groq Dự phòng</strong>
-                  <div className="ai-tier-model">{groq?.defaultModel || 'openai/gpt-oss-20b'}</div>
+                <div className="ai-tier-identity">
+                  <GroqBrandIcon />
+                  <div style={{ minWidth: 0 }}>
+                    <strong>Tầng 2 • Groq Dự phòng</strong>
+                    <div className="ai-tier-model">{groq?.defaultModel || 'openai/gpt-oss-20b'}</div>
+                  </div>
                 </div>
-                <span className={`badge ${groq?.configured ? 'badge-info' : 'badge-muted'}`}>
-                  {groq?.configured ? 'Dự phòng sẵn sàng' : 'Chưa cấu hình'}
+                <span className={`badge ai-tier-badge ${groq?.configured ? 'badge-info' : 'badge-muted'}`}>
+                  {groq?.configured ? 'Sẵn sàng' : 'Chưa cấu hình'}
                 </span>
               </div>
               <div className="ai-tier-bar"><div style={{ width: `${groq?.usedPct ?? 0}%` }} /></div>
@@ -247,12 +333,15 @@ export default function AdminChatPanel({
 
             <div className="ai-tier-card tier-3">
               <div className="ai-tier-top">
-                <div>
-                  <strong>Tầng 3 • Cloudflare AI</strong>
-                  <div className="ai-tier-model">{cf?.defaultModel || 'llama-3.3-70b-instruct'}</div>
+                <div className="ai-tier-identity">
+                  <CloudflareBrandIcon />
+                  <div style={{ minWidth: 0 }}>
+                    <strong>Tầng 3 • Cloudflare AI</strong>
+                    <div className="ai-tier-model">{cf?.defaultModel || 'llama-3.3-70b-instruct'}</div>
+                  </div>
                 </div>
-                <span className={`badge ${cf?.configured ? 'badge-warn' : 'badge-muted'}`}>
-                  {cf?.configured ? 'Dự phòng sẵn sàng' : 'Chưa cấu hình'}
+                <span className={`badge ai-tier-badge ${cf?.configured ? 'badge-warn' : 'badge-muted'}`}>
+                  {cf?.configured ? 'Sẵn sàng' : 'Chưa có key'}
                 </span>
               </div>
               <div className="ai-tier-bar"><div style={{ width: `${cf?.usedPct ?? 0}%` }} /></div>
@@ -260,17 +349,22 @@ export default function AdminChatPanel({
                 Đã dùng: <strong>{cf?.usedCalls ?? 0} / {cf?.dailyLimit ?? 250}</strong> lượt API ({cf?.usedPct ?? 0}%)
               </div>
               <div className="ai-tier-sub">
-                Tự động gánh khi cả Gemini và Groq hết hạn mức ngày.
+                {cf?.configured
+                  ? 'Tự động gánh khi cả Gemini và Groq hết hạn mức ngày.'
+                  : 'Thiếu CLOUDFLARE_ACCOUNT_ID / API_TOKEN trong .env máy local.'}
               </div>
             </div>
 
             <div className="ai-tier-card tier-4">
               <div className="ai-tier-top">
-                <div>
-                  <strong>Tầng 4 • Bé Bot AI 1:64</strong>
-                  <div className="ai-tier-model">PostgreSQL Local Engine</div>
+                <div className="ai-tier-identity">
+                  <LocalBotBrandIcon />
+                  <div style={{ minWidth: 0 }}>
+                    <strong>Tầng 4 • Bé Bot 1:64</strong>
+                    <div className="ai-tier-model">PostgreSQL Local Engine</div>
+                  </div>
                 </div>
-                <span className="badge badge-success">Luôn sẵn sàng</span>
+                <span className="badge badge-success ai-tier-badge">Luôn sẵn sàng</span>
               </div>
               <div className="ai-tier-stat" style={{ marginTop: 10 }}>
                 Fallback hôm nay: <strong>{local?.today?.chatReplies ?? 0} câu</strong>
@@ -436,7 +530,7 @@ export default function AdminChatPanel({
                         </div>
                       )}
                       <div className="admin-msg-bubble">
-                        {String(m.message || '').replace(/\[PAYOS_CARD:([^|\]]+)[^\]]*\]/g, '[Thẻ VietQR PayOS #$1]')}
+                        {renderChatMessageClean(m.message)}
                       </div>
                       {isUser && (
                         <button
