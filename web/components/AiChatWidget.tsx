@@ -380,6 +380,7 @@ function ChatPayosCard({
 export default function AiChatWidget() {
   const { user, cart, addToCart, openQuickView, openCartDrawer, pushToast } = useStore();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [resolvedIds, setResolvedIds] = useState<number[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -422,12 +423,19 @@ export default function AiChatWidget() {
     }
   }, [sessionId, user]);
 
-  // 0. Cho phép Mega Menu hoặc bất kỳ nút nào mở trực tiếp Bé Bot AI
+  // 0. Cho phép Mega Menu hoặc bất kỳ nút nào mở trực tiếp Bé Bot AI + Esc đóng chat
   useEffect(() => {
     const onOpenChat = () => setOpen(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && open) setOpen(false);
+    };
     window.addEventListener('minigt:open-chat', onOpenChat);
-    return () => window.removeEventListener('minigt:open-chat', onOpenChat);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('minigt:open-chat', onOpenChat);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   // 1. Poll nhẹ unread-count khi đóng chat (để hiện chấm đỏ khi PayOS duyệt / Admin trả lời / có mã SPX)
   useEffect(() => {
@@ -614,7 +622,7 @@ export default function AiChatWidget() {
   return (
     <div className="ai-widget-root">
       {open && (
-        <section className="ai-panel" aria-label="Trợ lý AI Bé Bot 1:64">
+        <section className={`ai-panel ${expanded ? 'is-expanded' : ''}`} aria-label="Trợ lý AI Bé Bot 1:64">
           <div className="ai-header">
             <div className="ai-header-brand">
               <div className="ai-avatar-circle">
@@ -630,9 +638,20 @@ export default function AiChatWidget() {
                 </div>
               </div>
             </div>
-            <button type="button" className="ai-close-btn" onClick={() => setOpen(false)} aria-label="Đóng chat">
-              <i className="fa-solid fa-xmark" />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="ai-close-btn ai-expand-btn"
+                onClick={() => setExpanded((v) => !v)}
+                title={expanded ? 'Thu gọn khung chat' : 'Phóng to khung chat'}
+                aria-label={expanded ? 'Thu gọn khung chat' : 'Phóng to khung chat'}
+              >
+                <i className={`fa-solid ${expanded ? 'fa-down-left-and-up-right-to-center' : 'fa-up-right-and-down-left-from-center'}`} />
+              </button>
+              <button type="button" className="ai-close-btn" onClick={() => setOpen(false)} aria-label="Đóng chat">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
           </div>
 
           <div className="ai-quick-bar">

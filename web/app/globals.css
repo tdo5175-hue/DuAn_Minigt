@@ -5797,3 +5797,43 @@ img {
     bottom: 126px !important;
   }
 }
+
+
+/* =====================================================================
+   ĐỢT 3 — AI CHAT EXPAND MODE & ADMIN INLINE FORM
+   ===================================================================== */
+.ai-panel {
+  transition: width 0.2s ease, height 0.2s ease;
+}
+
+.ai-panel.is-expanded {
+  width: min(680px, calc(100vw - 32px));
+  height: min(760px, calc(100vh - 88px));
+}
+
+.admin-inline-form {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 768px) {
+  .ai-expand-btn {
+    display: none;
+  }
+}
+
+/* Dark mode logo legibility & active chip contrast */
+[data-theme='dark'] .site-header .brand-logo-img,
+[data-theme='dark'] .footer-brand .brand-logo-img,
+[data-theme='dark'] .admin-auth-card img {
+  background: rgba(255, 255, 255, 0.94);
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+
+.chip-btn.active {
+  color: #ffffff !important;
+}

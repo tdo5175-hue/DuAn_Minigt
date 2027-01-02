@@ -230,7 +230,13 @@ export const couponsApi = {
       phone,
       email,
     });
-    return (data?.data ?? data) as CouponValidation;
+    const payload = (data?.data ?? data ?? {}) as Record<string, unknown>;
+    return {
+      ...payload,
+      valid: Boolean(payload.valid ?? true),
+      code: String(payload.code || code).toUpperCase(),
+      discountAmount: Number(payload.discountAmount ?? payload.discount ?? 0),
+    } as CouponValidation;
   },
 };
 
@@ -426,7 +432,10 @@ export const adminApi = {
     usageLimit?: number;
     isActive?: boolean;
   }) {
-    const { data } = await adminApiClient.post('/api/admin/coupons', payload);
+    const { data } = await adminApiClient.post('/api/admin/coupons', {
+      ...payload,
+      minOrderAmount: payload.minOrderValue ?? 0,
+    });
     return data?.data ?? data;
   },
   async getNotifications(limit = 30) {
@@ -536,5 +545,25 @@ export const adminApi = {
       isActive?: boolean;
       is_active?: boolean;
     }>;
+  },
+  async updateAd(adId: number, payload: Record<string, unknown>) {
+    const { data } = await adminApiClient.put(`/api/admin/ads/${adId}`, payload);
+    return data?.data ?? data;
+  },
+  async getSettings() {
+    const { data } = await adminApiClient.get('/api/admin/settings');
+    return (data?.data ?? data ?? {}) as StoreSettings;
+  },
+  async updateSettings(payload: Record<string, unknown>) {
+    const { data } = await adminApiClient.put('/api/admin/settings', payload);
+    return (data?.data ?? data ?? {}) as StoreSettings;
+  },
+  async getAppearance() {
+    const { data } = await adminApiClient.get('/api/admin/settings/appearance');
+    return (data?.data ?? data ?? {}) as { hero_banners_config?: StoreSettings['hero_banners_config'] };
+  },
+  async updateAppearance(payload: Record<string, unknown>) {
+    const { data } = await adminApiClient.put('/api/admin/settings/appearance', payload);
+    return data?.data ?? data;
   },
 };

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, extractErrorMessage } from '@/lib/api';
-import { formatVND, resolveImageUrl, type Order, type Product } from '@/lib/types';
+import { formatVND, resolveImageUrl, type HeroBannersConfig, type Order, type Product, type StoreSettings } from '@/lib/types';
 import { useStore } from '@/components/StoreProvider';
 import AdminChatPanel from '@/components/AdminChatPanel';
 
@@ -16,6 +16,7 @@ type AdminTab =
   | 'chat'
   | 'newsletter'
   | 'ads'
+  | 'settings'
   | 'audit'
   | 'insights'
   | 'about';
@@ -29,6 +30,7 @@ const TAB_TITLES: Record<AdminTab, string> = {
   chat: 'Hỗ Trợ Khách Hàng & AI Chatbot',
   newsletter: 'Bản Tin & Khách Hàng Tiềm Năng',
   ads: 'Quản Lý Quảng Cáo Popup Storefront',
+  settings: 'Cài Đặt Cửa Hàng & Hero Banner CMS',
   audit: 'Nhật Ký Hoạt Động Quản Trị (Hộp Đen)',
   insights: 'Phân Tích Quan Tâm & Hành Vi Khách Hàng',
   about: 'Giới Thiệu Đề Tài & Nhóm Tác Giả',
@@ -183,6 +185,19 @@ export default function AdminPortalPage() {
   const [insights, setInsights] = useState<InsightsPayload | null>(null);
   const [subscribers, setSubscribers] = useState<SubscriberRow[]>([]);
   const [ads, setAds] = useState<AdRow[]>([]);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>({});
+  const [heroCfg, setHeroCfg] = useState<HeroBannersConfig>({ autoplay_seconds: 6, slides: [] });
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Form tạo Voucher nhanh ngay trong tab coupons
+  const [newCouponOpen, setNewCouponOpen] = useState(false);
+  const [newCode, setNewCode] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [newType, setNewType] = useState<'fixed' | 'percent'>('fixed');
+  const [newVal, setNewVal] = useState('30000');
+  const [newMin, setNewMin] = useState('200000');
+  const [newLimit, setNewLimit] = useState('100');
+  const [creatingCoupon, setCreatingCoupon] = useState(false);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,6 +288,12 @@ export default function AdminPortalPage() {
           setSubscribers(r.items || []);
         } else if (targetTab === 'ads') {
           setAds(await adminApi.getAds());
+        } else if (targetTab === 'settings') {
+          const [sRes, aRes] = await Promise.allSettled([adminApi.getSettings(), adminApi.getAppearance()]);
+          if (sRes.status === 'fulfilled' && sRes.value) setStoreSettings(sRes.value);
+          if (aRes.status === 'fulfilled' && aRes.value?.hero_banners_config) {
+            setHeroCfg(aRes.value.hero_banners_config);
+          }
         }
       } catch (err) {
         const status = (err as { response?: { status?: number } })?.response?.status;
@@ -358,6 +379,82 @@ export default function AdminPortalPage() {
       pushToast(`Đã ${!c.isActive ? 'bật' : 'tạm tắt'} mã ${c.code}`, 'success');
     } catch (err) {
       pushToast(extractErrorMessage(err, 'Không đổi được trạng thái mã'), 'error');
+    }
+  };
+
+  const handleCreateCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCode.trim()) return;
+    setCreatingCoupon(true);
+    try {
+      await adminApi.createCoupon({
+        code: newCode.trim().toUpperCase(),
+        description: newDesc.trim() || undefined,
+        discountType: newType,
+        discountValue: Number(newVal || 0),
+        minOrderValue: Number(newMin || 0),
+        usageLimit: Number(newLimit || 100),
+        isActive: true,
+      });
+      pushToast(`Đã tạo mã giảm giá ${newCode.trim().toUpperCase()}!`, 'success');
+      setNewCode('');
+      setNewDesc('');
+      setNewCouponOpen(false);
+      loadTabData('coupons');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Tạo voucher thất bại'), 'error');
+    } finally {
+      setCreatingCoupon(false);
+    }
+  };
+
+  const handleToggleAd = async (a: AdRow) => {
+    const id = Number(a.id || a.adId || 0);
+    if (!id) return;
+    const nextActive = !Boolean(a.isActive ?? a.is_active);
+    try {
+      await adminApi.updateAd(id, { is_active: nextActive, isActive: nextActive });
+      setAds((prev) =>
+        prev.map((it) =>
+          Number(it.id || it.adId) === id ? { ...it, isActive: nextActive, is_active: nextActive } : it
+        )
+      );
+      pushToast(`Đã ${nextActive ? 'bật' : 'tạm tắt'} quảng cáo "${a.title || `#${id}`}"`, 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Không cập nhật được quảng cáo'), 'error');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      await adminApi.updateSettings({
+        store_name: storeSettings.store_name,
+        store_hotline: storeSettings.store_hotline,
+        store_email: storeSettings.store_email,
+        store_address: storeSettings.store_address,
+        announcement: storeSettings.announcement,
+        shipping_fee: Number(storeSettings.shipping_fee ?? 30000),
+        free_shipping_threshold: Number(storeSettings.free_shipping_threshold ?? 1000000),
+      });
+      pushToast('Đã lưu cài đặt cửa hàng lên Supabase PostgreSQL!', 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Cập nhật cài đặt thất bại (cần quyền Super Admin)'), 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleSaveHeroCms = async () => {
+    setSavingSettings(true);
+    try {
+      await adminApi.updateAppearance({ hero_banners_config: heroCfg });
+      pushToast('Đã cập nhật cấu hình Hero Banner CMS!', 'success');
+    } catch (err) {
+      pushToast(extractErrorMessage(err, 'Không lưu được cấu hình Hero Banner'), 'error');
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -474,7 +571,10 @@ export default function AdminPortalPage() {
     },
     {
       group: 'CỬA HÀNG',
-      items: [{ id: 'ads', label: 'Quảng cáo Popup', icon: 'fa-rectangle-ad' }],
+      items: [
+        { id: 'ads', label: 'Quảng cáo Popup', icon: 'fa-rectangle-ad' },
+        { id: 'settings', label: 'Cài đặt cửa hàng', icon: 'fa-sliders' },
+      ],
     },
     {
       group: 'QUẢN TRỊ',
@@ -770,6 +870,9 @@ export default function AdminPortalPage() {
                                 <button type="button" className="btn btn-primary btn-sm" onClick={() => handleUpdateOrder(o, 'SHIPPING')}>
                                   Giao SPX
                                 </button>
+                                <button type="button" className="btn btn-outline btn-sm" onClick={() => handleUpdateOrder(o, 'DELIVERED')}>
+                                  Hoàn tất
+                                </button>
                               </div>
                             )}
                           </td>
@@ -847,9 +950,36 @@ export default function AdminPortalPage() {
                             </div>
                           </td>
                           <td>
-                            <span className={`badge ${p.status === 'pre_order' ? 'badge-warn' : Number(p.stock) > 0 ? 'badge-success' : 'badge-muted'}`}>
-                              {p.status === 'pre_order' ? 'Pre-Order' : Number(p.stock) > 0 ? 'Có sẵn' : 'Hết hàng'}
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className={`badge ${p.status === 'pre_order' ? 'badge-warn' : Number(p.stock) > 0 ? 'badge-success' : 'badge-muted'}`}>
+                                {p.status === 'pre_order' ? 'Pre-Order' : Number(p.stock) > 0 ? 'Có sẵn' : 'Hết hàng'}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ padding: '2px 7px', fontSize: '0.74rem' }}
+                                title={p.isActive === false ? 'Đang ẩn — bấm để hiện' : 'Đang hiện — bấm để ẩn'}
+                                onClick={async () => {
+                                  const nextActive = p.isActive === false;
+                                  await adminApi.quickStock(pid, { isActive: nextActive }).catch(() => {});
+                                  setProducts((prev) =>
+                                    prev.map((it) => (Number(it.id || it.productId) === pid ? { ...it, isActive: nextActive } : it))
+                                  );
+                                  pushToast(`Đã ${nextActive ? 'hiển thị' : 'ẩn'} mẫu #${p.sku}`, 'info');
+                                }}
+                              >
+                                <i className={`fa-regular ${p.isActive === false ? 'fa-eye-slash' : 'fa-eye'}`} />
+                              </button>
+                              <Link
+                                href={`/products/${pid}`}
+                                target="_blank"
+                                className="btn btn-ghost btn-sm"
+                                style={{ padding: '2px 6px', fontSize: '0.74rem' }}
+                                title="Mở trên Store"
+                              >
+                                ↗
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -944,6 +1074,61 @@ export default function AdminPortalPage() {
                 ))}
               </div>
               <div className="panel">
+                <div className="section-head">
+                  <h3 style={{ margin: 0 }}>Danh sách Mã giảm giá ({coupons.length})</h3>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewCouponOpen((v) => !v)}>
+                    <i className={`fa-solid ${newCouponOpen ? 'fa-xmark' : 'fa-plus'}`} />{' '}
+                    {newCouponOpen ? 'Đóng form' : 'Tạo Voucher mới'}
+                  </button>
+                </div>
+
+                {newCouponOpen && (
+                  <form onSubmit={handleCreateCoupon} className="admin-inline-form">
+                    <div className="field-grid">
+                      <div className="field">
+                        <label>Mã Code *</label>
+                        <input
+                          className="input"
+                          required
+                          placeholder="VD: MINIGT50K"
+                          value={newCode}
+                          onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Loại ưu đãi</label>
+                        <select className="select" value={newType} onChange={(e) => setNewType(e.target.value as 'fixed' | 'percent')}>
+                          <option value="fixed">Giảm tiền cố định (VNĐ)</option>
+                          <option value="percent">Giảm theo phần trăm (%)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="field-grid">
+                      <div className="field">
+                        <label>Giá trị giảm *</label>
+                        <input className="input" type="number" required min={1} value={newVal} onChange={(e) => setNewVal(e.target.value)} />
+                      </div>
+                      <div className="field">
+                        <label>Đơn tối thiểu (VNĐ)</label>
+                        <input className="input" type="number" min={0} value={newMin} onChange={(e) => setNewMin(e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="field-grid">
+                      <div className="field">
+                        <label>Mô tả ngắn</label>
+                        <input className="input" placeholder="VD: Ưu đãi thành viên 1:64" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+                      </div>
+                      <div className="field">
+                        <label>Giới hạn lượt dùng</label>
+                        <input className="input" type="number" min={1} value={newLimit} onChange={(e) => setNewLimit(e.target.value)} />
+                      </div>
+                    </div>
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={creatingCoupon}>
+                      {creatingCoupon ? 'Đang tạo...' : 'Lưu Voucher mới'}
+                    </button>
+                  </form>
+                )}
+
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
@@ -1051,14 +1236,168 @@ export default function AdminPortalPage() {
                       )}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <strong>{a.title || 'Quảng cáo Popup'}</strong>
-                        <span className={`badge ${active ? 'badge-success' : 'badge-muted'}`}>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => handleToggleAd(a)}
+                        >
                           {active ? 'Đang bật' : 'Tạm tắt'}
-                        </span>
+                        </button>
                       </div>
                       {a.subtitle && <p style={{ fontSize: '0.82rem', color: 'var(--muted)', margin: '6px 0 0' }}>{a.subtitle}</p>}
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 8B: STORE SETTINGS & HERO BANNER CMS */}
+          {tab === 'settings' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <form onSubmit={handleSaveSettings} className="panel">
+                <div className="section-head">
+                  <h3 style={{ margin: 0 }}>Thông tin cửa hàng &amp; Vận chuyển</h3>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={savingSettings}>
+                    <i className="fa-solid fa-floppy-disk" /> {savingSettings ? 'Đang lưu...' : 'Lưu cài đặt'}
+                  </button>
+                </div>
+                <div className="field-grid">
+                  <div className="field">
+                    <label>Tên thương hiệu</label>
+                    <input
+                      className="input"
+                      value={storeSettings.store_name || ''}
+                      onChange={(e) => setStoreSettings((s) => ({ ...s, store_name: e.target.value }))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Hotline / Zalo</label>
+                    <input
+                      className="input"
+                      value={storeSettings.store_hotline || ''}
+                      onChange={(e) => setStoreSettings((s) => ({ ...s, store_hotline: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="field-grid">
+                  <div className="field">
+                    <label>Email liên hệ</label>
+                    <input
+                      className="input"
+                      value={storeSettings.store_email || ''}
+                      onChange={(e) => setStoreSettings((s) => ({ ...s, store_email: e.target.value }))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Địa chỉ Showroom Biên Hòa</label>
+                    <input
+                      className="input"
+                      value={storeSettings.store_address || ''}
+                      onChange={(e) => setStoreSettings((s) => ({ ...s, store_address: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label>Dòng thông báo đầu trang (Announcement Bar)</label>
+                  <input
+                    className="input"
+                    value={storeSettings.announcement || ''}
+                    onChange={(e) => setStoreSettings((s) => ({ ...s, announcement: e.target.value }))}
+                  />
+                </div>
+                <div className="field-grid">
+                  <div className="field">
+                    <label>Phí ship SPX mặc định (VNĐ)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      value={storeSettings.shipping_fee ?? 30000}
+                      onChange={(e) => setStoreSettings((s) => ({ ...s, shipping_fee: Number(e.target.value) }))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Ngưỡng Free Ship SPX (VNĐ)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      value={storeSettings.free_shipping_threshold ?? 1000000}
+                      onChange={(e) => setStoreSettings((s) => ({ ...s, free_shipping_threshold: Number(e.target.value) }))}
+                    />
+                  </div>
+                </div>
+              </form>
+
+              <div className="panel">
+                <div className="section-head">
+                  <div>
+                    <h3 style={{ margin: 0 }}>Hero Banner Slider CMS ({heroCfg.slides?.length || 0} slides)</h3>
+                    <small style={{ color: 'var(--muted)' }}>
+                      Đồng bộ trực tiếp với cả 2 mặt tiền HTML (`projectnhom2.vercel.app`) và Next.js (`localhost:3000`)
+                    </small>
+                  </div>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={savingSettings} onClick={handleSaveHeroCms}>
+                    <i className="fa-solid fa-floppy-disk" /> Lưu Hero CMS
+                  </button>
+                </div>
+
+                <div className="field" style={{ maxWidth: 280 }}>
+                  <label>Tự động chuyển slide sau (giây)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={3}
+                    max={20}
+                    value={heroCfg.autoplay_seconds ?? 6}
+                    onChange={(e) =>
+                      setHeroCfg((prev) => ({
+                        ...prev,
+                        autoplay_seconds: Math.max(3, Math.min(20, Number(e.target.value || 6))),
+                      }))
+                    }
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {(heroCfg.slides || []).map((sl, idx) => (
+                    <div
+                      key={sl.id || idx}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: 12,
+                        borderRadius: 12,
+                        background: 'var(--surface-alt)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <strong>
+                          Slide #{idx + 1}: {sl.title || sl.name || sl.id}
+                        </strong>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                          Loại: <code>{sl.type}</code> {sl.sku ? `• SKU: #${sl.sku}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${sl.enabled !== false ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() =>
+                          setHeroCfg((prev) => ({
+                            ...prev,
+                            slides: (prev.slides || []).map((item, i) =>
+                              i === idx ? { ...item, enabled: item.enabled === false } : item
+                            ),
+                          }))
+                        }
+                      >
+                        {sl.enabled !== false ? 'Đang bật' : 'Đã ẩn'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
