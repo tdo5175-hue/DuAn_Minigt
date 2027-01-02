@@ -78,6 +78,19 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       <CartDrawer />
       <QuickViewModal />
       <PopupAdBanner />
+      <a
+        href="https://zalo.me/0981903400"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="floating-zalo-btn"
+        aria-label="Liên hệ Zalo Admin 0981.903.400"
+      >
+        <span className="zalo-badge-circle">Zalo</span>
+        <span className="zalo-label-text">
+          <strong>Zalo Admin</strong>
+          <small>0981.903.400</small>
+        </span>
+      </a>
       <AiChatWidget />
     </>
   );

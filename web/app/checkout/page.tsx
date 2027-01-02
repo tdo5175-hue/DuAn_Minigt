@@ -39,6 +39,8 @@ export default function CheckoutPage() {
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [payosData, setPayosData] = useState<PayosLinkData | null>(null);
   const [paidStatus, setPaidStatus] = useState<'PENDING' | 'PAID' | 'CANCELLED'>('PENDING');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [checkingManual, setCheckingManual] = useState(false);
 
   const idemKeyRef = useRef<string>(createIdempotencyKey('next-ord'));
 
@@ -99,11 +101,13 @@ export default function CheckoutPage() {
     };
   }, [createdOrder, paidStatus, pushToast]);
 
-  const handleApplyVoucher = async () => {
-    if (!voucherCode.trim()) return;
+  const handleApplyVoucher = async (overrideCode?: string) => {
+    const codeToUse = (overrideCode ?? voucherCode).trim().toUpperCase();
+    if (!codeToUse) return;
+    if (overrideCode) setVoucherCode(codeToUse);
     setCheckingVoucher(true);
     try {
-      const res = await couponsApi.validate(voucherCode.trim(), cartSubtotal, phone, email);
+      const res = await couponsApi.validate(codeToUse, cartSubtotal, phone, email);
       setAppliedCoupon(res);
       pushToast(`Áp dụng mã ${res.code} (-${formatVND(res.discountAmount)}) thành công!`, 'success');
     } catch (err) {
@@ -188,18 +192,79 @@ export default function CheckoutPage() {
     }
   };
 
+  // Đếm ngược 5 phút cho màn hình PayOS QR
+  useEffect(() => {
+    if (!createdOrder || paidStatus !== 'PENDING') return;
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [createdOrder, paidStatus]);
+
+  const handleCopyText = async (val: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      pushToast(`Đã sao chép ${label}: ${val}`, 'success');
+    } catch {
+      pushToast(`Không thể sao chép tự động: ${val}`, 'info');
+    }
+  };
+
+  const handleCheckPayosNow = async () => {
+    const orderCode = createdOrder?.orderCode || createdOrder?.code;
+    if (!orderCode) return;
+    setCheckingManual(true);
+    try {
+      const res = await ordersApi.checkStatus(orderCode);
+      const pStatus = String(res?.paymentStatus || res?.order?.paymentStatus || '').toUpperCase();
+      const oStatus = String(res?.status || res?.order?.status || '').toUpperCase();
+      if (pStatus === 'PAID' || pStatus === 'PARTIALLY_PAID') {
+        setPaidStatus('PAID');
+        pushToast(`🎉 PayOS đã xác nhận thanh toán đơn #${orderCode}!`, 'success');
+      } else if (oStatus === 'CANCELLED') {
+        setPaidStatus('CANCELLED');
+        pushToast(`Đơn #${orderCode} đã hết hạn 5 phút và tự hủy.`, 'error');
+      } else {
+        pushToast('Hệ thống chưa thấy giao dịch. Chờ 10–15s sau khi chuyển rồi thử lại.', 'info');
+      }
+    } catch {
+      pushToast('Chưa thể kiểm tra trạng thái lúc này.', 'error');
+    } finally {
+      setCheckingManual(false);
+    }
+  };
+
   if (createdOrder) {
-    const code = createdOrder.orderCode || createdOrder.code;
+    const code = String(createdOrder.orderCode || createdOrder.code || '');
+    const expiresAt = Number(payosData?.expiresAt || 0);
+    const remainSec = expiresAt > 0 ? Math.max(0, Math.floor((expiresAt - nowMs) / 1000)) : 0;
+    const mm = String(Math.floor(remainSec / 60)).padStart(2, '0');
+    const ss = String(remainSec % 60).padStart(2, '0');
+
     return (
       <div className="container">
-        <div className="panel payos-card" style={{ maxWidth: 560, margin: '0 auto' }}>
-          <span className={`badge ${paidStatus === 'PAID' ? 'badge-success' : paidStatus === 'CANCELLED' ? 'badge-danger' : 'badge-warn'}`}>
-            {paidStatus === 'PAID'
-              ? '✅ ĐÃ NHẬN THANH TOÁN TỰ ĐỘNG'
-              : paidStatus === 'CANCELLED'
-              ? '❌ ĐƠN ĐÃ HẾT HẠN 5 PHÚT'
-              : '⏳ CHỜ QUÉT MÃ VIETQR PAYOS (5 PHÚT)'}
-          </span>
+        <div className="checkout-stepper" aria-label="Tiến trình đặt hàng">
+          <div className="step-item done"><span>1</span> Kiểm tra đơn</div>
+          <div className="step-item done"><span>2</span> Giao nhận</div>
+          <div className="step-item done"><span>3</span> Thanh toán</div>
+          <div className={`step-item ${paidStatus === 'PAID' ? 'done' : 'active'}`}><span>4</span> Hoàn tất</div>
+        </div>
+
+        <div className="panel payos-card" style={{ maxWidth: 580, margin: '0 auto' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <span className={`badge ${paidStatus === 'PAID' ? 'badge-success' : paidStatus === 'CANCELLED' ? 'badge-danger' : 'badge-warn'}`}>
+              {paidStatus === 'PAID'
+                ? '✅ ĐÃ NHẬN THANH TOÁN TỰ ĐỘNG'
+                : paidStatus === 'CANCELLED'
+                ? '❌ ĐƠN ĐÃ HẾT HẠN 5 PHÚT'
+                : '⏳ CHỜ QUÉT MÃ VIETQR PAYOS'}
+            </span>
+            {paidStatus === 'PENDING' && expiresAt > 0 && (
+              <span className={`badge ${remainSec <= 60 ? 'badge-danger' : 'badge-warn'}`}>
+                <i className="fa-regular fa-clock" style={{ marginRight: 4 }} />
+                Còn {mm}:{ss}
+              </span>
+            )}
+          </div>
+
           <h2 style={{ margin: 0 }}>Đơn hàng #{code}</h2>
           <p style={{ margin: 0, color: 'var(--muted)' }}>
             {shippingMethod === 'PICKUP'
@@ -209,7 +274,7 @@ export default function CheckoutPage() {
 
           {payosData && paidStatus === 'PENDING' && (
             <>
-              <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--accent)' }}>
+              <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--accent)' }}>
                 Cần chuyển khoản ngay: {formatVND(payosData.amount)}
               </div>
               {payosData.qrCode && (
@@ -226,21 +291,63 @@ export default function CheckoutPage() {
                   className="payos-qr"
                 />
               )}
-              <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
-                <div>Chủ TK: <strong>{payosData.accountName}</strong> • STK: <strong>{payosData.accountNumber}</strong></div>
-                <div>Hệ thống tự động đối soát trạng thái mỗi 5 giây (hết 5 phút tự hủy & hoàn kho).</div>
+
+              <div className="payos-copy-box">
+                <div>
+                  <span>Chủ tài khoản</span>
+                  <strong>{payosData.accountName || 'DO QUOC THINH'}</strong>
+                </div>
+                {payosData.accountNumber && (
+                  <div className="payos-copy-row">
+                    <div>
+                      <span>Số tài khoản</span>
+                      <strong>{payosData.accountNumber}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => handleCopyText(payosData.accountNumber!, 'STK')}
+                    >
+                      <i className="fa-regular fa-copy" /> Copy STK
+                    </button>
+                  </div>
+                )}
+                <div className="payos-copy-row">
+                  <div>
+                    <span>Nội dung chuyển khoản</span>
+                    <strong>{code}</strong>
+                  </div>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => handleCopyText(code, 'Mã đơn')}>
+                    <i className="fa-regular fa-copy" /> Copy Mã
+                  </button>
+                </div>
               </div>
-              {payosData.checkoutUrl && (
-                <a href={payosData.checkoutUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
-                  Mở trang thanh toán PayOS ↗
-                </a>
-              )}
+
+              <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                Hệ thống tự động đối soát trạng thái mỗi 5 giây (hết 5 phút tự hủy &amp; hoàn kho).
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                {payosData.checkoutUrl && (
+                  <a href={payosData.checkoutUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
+                    Mở trang PayOS ↗
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={checkingManual}
+                  onClick={handleCheckPayosNow}
+                >
+                  <i className="fa-solid fa-rotate" /> {checkingManual ? 'Đang kiểm tra...' : 'Kiểm tra đã duyệt'}
+                </button>
+              </div>
             </>
           )}
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-            <Link href="/orders" className="btn btn-outline">
-              Xem trong Tra cứu đơn
+          <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Link href={`/orders?code=${encodeURIComponent(code)}`} className="btn btn-outline">
+              Xem tiến độ đơn
             </Link>
             <Link href="/" className="btn btn-primary">
               Tiếp tục mua sắm
@@ -277,6 +384,34 @@ export default function CheckoutPage() {
       ) : (
         <form onSubmit={handleSubmitOrder} className="two-col">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            {/* Thanh tiến trình Free Ship SPX 1.000.000đ */}
+            {shippingMethod === 'SPX' && (
+              <div className="freeship-progress-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', marginBottom: 6 }}>
+                  {productPayable >= 1000000 ? (
+                    <strong style={{ color: 'var(--success)' }}>
+                      <i className="fa-solid fa-circle-check" /> Chúc mừng! Đơn hàng đã đạt Miễn Phí Vận Chuyển SPX (0đ)
+                    </strong>
+                  ) : (
+                    <span>
+                      <i className="fa-solid fa-truck-fast" style={{ color: 'var(--accent)' }} /> Mua thêm{' '}
+                      <strong style={{ color: 'var(--accent)' }}>{formatVND(1000000 - productPayable)}</strong> để được{' '}
+                      <strong>Free Ship SPX</strong> (hoặc chọn GDTT Showroom 0đ)
+                    </span>
+                  )}
+                  <span style={{ fontWeight: 800, fontSize: '0.78rem' }}>
+                    {Math.min(100, Math.round((productPayable / 1000000) * 100))}%
+                  </span>
+                </div>
+                <div className="freeship-bar-track">
+                  <div
+                    className="freeship-bar-fill"
+                    style={{ width: `${Math.min(100, Math.round((productPayable / 1000000) * 100))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="panel">
               <h3 style={{ marginTop: 0 }}>1. Danh sách mô hình ({cart.length})</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -413,7 +548,7 @@ export default function CheckoutPage() {
                 type="button"
                 className="btn btn-outline"
                 disabled={checkingVoucher}
-                onClick={handleApplyVoucher}
+                onClick={() => handleApplyVoucher()}
               >
                 Áp dụng
               </button>
@@ -427,7 +562,7 @@ export default function CheckoutPage() {
                     type="button"
                     className={`chip-btn ${appliedCoupon?.code === c.code ? 'active' : ''}`}
                     style={{ fontSize: '0.74rem', padding: '4px 10px' }}
-                    onClick={() => setVoucherCode(c.code)}
+                    onClick={() => handleApplyVoucher(c.code)}
                     title={c.description || c.code}
                   >
                     🎟️ {c.code} ({c.discountType === 'percent' ? `-${c.discountValue}%` : `-${formatVND(c.discountValue)}`})
